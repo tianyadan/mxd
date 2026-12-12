@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { WebSocket } from 'ws';
+import { CONTENT_VERSION, type Command, type Envelope, type Snapshot } from '../assets/scripts/online/protocol';
+import { gameServer } from '../server/http';
+
+async function fixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'moss-http-'));
+  const root = join(dir, 'public');
+  mkdirSync(root);
+  writeFileSync(join(root, 'index.html'), '<h1>苔光投手</h1>');
+  const { server, stop } = gameServer(':memory:', root);
+  t.after(async () => {
+    const closed = once(server, 'close');
+    stop();
+    await closed;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  const { port } = address;
+  const origin = 'http://127.0.0.1:' + port;
+
+  function client() {
+    // Node fetch does not maintain a cookie jar. Each client keeps its own session.
+    let cookie = '';
+    async function request(route: string, data?: object, status = 200) {
+      const response = await fetch(origin + '/api/' + route, {
+        method: data ? 'POST' : 'GET',
+        headers: { origin, cookie, 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(data),
+      });
+      const body = await response.json();
+      assert.equal(response.status, status, route + ' ' + JSON.stringify(body));
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      if (status >= 400) assert.equal(typeof body.error, 'string');
+      const set = response.headers.get('set-cookie');
+      if (set) {
+        assert.match(set, /^moss=/);
+        assert.match(set, /; HttpOnly/);
+        assert.match(set, /; SameSite=Strict/);
+        if (route === 'logout') assert.match(set, /^moss=; .*Max-Age=0;/);
+        cookie = set.split(';')[0]!;
+      }
+      return body;
+    }
+    async function snapshot(route = 'state', data?: object): Promise<Snapshot> {
+      const state = await request(route, data);
+      assert.equal(state.version, CONTENT_VERSION);
+      assert(state.self && state.profileKey);
+      return state;
+    }
+    async function live() {
+      const socket = new WebSocket('ws://127.0.0.1:' + port + '/api/live', { origin, headers: { cookie } });
+      await once(socket, 'open', { signal: AbortSignal.timeout(5000) });
+      return socket;
+    }
+    return { request, snapshot, live };
+  }
+  return { dir, root, origin, client };
+}
+
+function envelope(state: Snapshot, command: Command): Envelope {
+  return {
+    version: state.version, room: state.room?.code ?? '', revision: state.room?.revision ?? 0,
+    nonce: randomUUID(), command,
+  };
+}
+
+test('重登保留进度，接管与注销均使旧会话失效并关闭实时连接', async t => {
+  const { client } = await fixture(t);
+  const original = client(), replacement = client();
+  const credentials = { name: '青苔', password: '新芽-123456' };
+  await original.request('state', undefined, 401);
+  const start = await original.snapshot('register', credentials);
+  const edit = envelope(start, {
+    type: 'edit', profileKey: start.profileKey, action: { type: 'enhance', id: start.profile.weapon },
+  });
+  const edited = await original.snapshot('command', edit);
+  assert(edited.profile.gold < start.profile.gold);
+  assert.deepEqual((await original.snapshot('command', edit)).profile, edited.profile);
+  await replacement.request('login', { ...credentials, password: '错误-123456' }, 401);
+  const first = await original.live();
+  const [[code], restored] = await Promise.all([
+    once(first, 'close', { signal: AbortSignal.timeout(5000) }),
+    replacement.snapshot('login', credentials),
+  ]);
+  assert.equal(code, 4001);
+  assert.equal(restored.self, start.self);
+  assert.deepEqual(restored.profile, edited.profile);
+  await original.request('state', undefined, 401);
+  await original.request('command', edit, 401);
+  const second = await replacement.live();
+  const [[logoutCode], receipt] = await Promise.all([
+    once(second, 'close', { signal: AbortSignal.timeout(5000) }),
+    replacement.request('logout', {}),
+  ]);
+  assert.equal(logoutCode, 4001);
+  assert.deepEqual(receipt, { ok: true });
+  await replacement.request('state', undefined, 401);
+});
+
+test('双客户端持有独立档案，密码房通过实时通知同步，再分别加载进入同一战局', async t => {
+  const { client } = await fixture(t);
+  const host = client(), guest = client();
+  const a = await host.snapshot('register', { name: '秋叶', password: 'forest-123' });
+  const b = await guest.snapshot('register', { name: '飞萤', password: 'light-456' });
+  assert.notEqual(a.self, b.self);
+  const changed = await host.snapshot('command', envelope(a, {
+    type: 'edit', profileKey: a.profileKey, action: { type: 'enhance', id: a.profile.weapon },
+  }));
+  assert.notEqual(changed.profile.gold, b.profile.gold);
+  assert.deepEqual((await guest.snapshot()).profile, b.profile);
+
+  const socket = await host.live();
+  const password = '萤火相伴';
+  const created = await host.snapshot('command', envelope(changed, {
+    type: 'create', dungeon: 'first-seed', practice: false, stage: 1, solo: false, password,
+  }));
+  assert(created.room);
+  const { code } = created.room;
+  assert.match(code, /^\d{5}$/);
+  assert.equal(created.room.owner, a.self);
+  assert(!('secret' in created.room));
+  const lobby = await guest.snapshot();
+  assert.equal(lobby.room, null);
+  assert.equal(lobby.rooms[0]?.code, code);
+  assert.equal(lobby.rooms[0]?.locked, true);
+  assert(!JSON.stringify(lobby.rooms).includes(password));
+  await guest.request('command', envelope(lobby, { type: 'join', code, password: '错误' }), 403);
+  assert.equal((await guest.snapshot()).room, null);
+
+  const [[message], joined] = await Promise.all([
+    once(socket, 'message', { signal: AbortSignal.timeout(5000) }),
+    guest.snapshot('command', envelope(lobby, { type: 'join', code, password })),
+  ]);
+  assert.equal(message.toString(), 'sync');
+  assert.deepEqual(joined.profile, b.profile);
+  assert(joined.room);
+  assert.deepEqual(joined.room.seats.map(seat => seat.id), [a.self, b.self]);
+  assert(joined.room.seats.every(seat => !('profile' in seat) && !('gold' in seat)));
+  const synced = await host.snapshot();
+  assert.deepEqual(synced.room, joined.room);
+  assert.deepEqual(synced.profile, changed.profile);
+  await guest.request('command', envelope(joined, { type: 'start' }), 403);
+  await guest.snapshot('command', envelope(joined, { type: 'ready', ready: true }));
+  await host.request('command', envelope(synced, { type: 'start' }), 409);
+  const ready = await host.snapshot();
+  assert.equal(ready.room?.seats[1]?.ready, true);
+  const loading = await host.snapshot('command', envelope(ready, { type: 'start' }));
+  assert.equal(loading.room?.phase, 'loading');
+  const load = { type: 'loaded', token: loading.room.token } as const;
+  const waiting = await host.snapshot('command', envelope(loading, load));
+  assert.equal(waiting.room?.phase, 'loading');
+  const battle = await guest.snapshot('command', envelope(await guest.snapshot(), load));
+  assert.equal(battle.room?.phase, 'battle');
+  assert.equal(battle.room.arena?.players.length, 2);
+  const resumed = await host.snapshot('resume', {});
+  assert.equal(resumed.room?.match, battle.room.match);
+  assert.deepEqual(resumed.room?.arena, battle.room.arena);
+});
+
+test('API 校验同源与请求类型，静态文件支持缓存并限制在站点目录', async t => {
+  const { origin, dir, root } = await fixture(t);
+  const status = await fetch(origin + '/api/status');
+  assert.equal((await status.json()).version, CONTENT_VERSION);
+  const denied = await fetch(origin + '/api/logout', {
+    method: 'POST', headers: { Origin: 'https://other.invalid', 'Content-Type': 'application/json' }, body: '{}',
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('set-cookie'), null);
+  const text = await fetch(origin + '/api/logout', { method: 'POST', body: '{}' });
+  assert.equal(text.status, 415);
+  const index = await fetch(origin + '/');
+  assert.equal(await index.text(), '<h1>苔光投手</h1>');
+  assert.equal(index.headers.get('x-content-type-options'), 'nosniff');
+  const etag = index.headers.get('etag');
+  assert(etag);
+  assert.equal((await fetch(origin + '/', { headers: { 'If-None-Match': etag } })).status, 304);
+  writeFileSync(join(root, 'private.sqlite'), 'private');
+  assert.equal((await fetch(origin + '/private.sqlite')).status, 404);
+  if (process.platform !== 'win32') {
+    writeFileSync(join(dir, 'outside.html'), 'outside');
+    symlinkSync(join(dir, 'outside.html'), join(root, 'link.html'));
+    assert.equal((await fetch(origin + '/link.html')).status, 404);
+  }
+});

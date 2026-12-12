@@ -1,24 +1,26 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#142b31" />
-  <title>苔光投手 · Mosslight</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0d2026; }
-    body { display: grid; place-items: center; color: #e7edda; font-family: "PingFang SC", system-ui, sans-serif; }
-    canvas { display: block; width: min(100vw, calc(100dvh * 16 / 9)); height: min(100dvh, calc(100vw * 9 / 16)); touch-action: none; user-select: none; }
-    #loading { position: fixed; top: 45%; padding: 24px; white-space: pre-line; }
-    #rotate { display: none; position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); color: #c7ed9d; background: #163139ee; border-radius: 12px; padding: 12px 20px; font-size: 14px; pointer-events: none; }
-    @media (orientation: portrait) { #rotate { display: block; } }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#5fa8bf">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>苔光投手 · 浮岛营地</title>
+  <link rel="icon" href="/game-art/pet/01.webp">
+  <link rel="preload" as="image" href="/game-art/entrance.webp">
+  <link rel="stylesheet" href="/game.css">
+  <link rel="stylesheet" href="/inventory.css">
+  <link rel="stylesheet" href="/battle.css">
 </head>
 <body>
-  <canvas id="game" width="1280" height="720" aria-label="苔光投手：Enter 开始，方向键调节瞄准，1 至 4 选择技能，空格发射，Esc 暂停" tabindex="0"></canvas>
-  <div id="loading" role="status">正在唤醒苔光森林…</div>
-  <div id="rotate">横过手机，森林会更宽阔</div>
-  <script type="module" src="./game.js"></script>
+  <main id="stage">
+    <div id="view"></div>
+    <div id="panel" hidden></div>
+    <div id="dialog" hidden></div>
+    <div id="notice" role="status" hidden></div>
+    <div id="loading" role="status">正在唤醒苔光森林…</div>
+  </main>
+  <div id="rotate">横过手机，进入横屏冒险</div>
+  <script type="module" src="/game.js"></script>
 </body>
 </html>

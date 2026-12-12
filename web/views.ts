@@ -1,0 +1,188 @@
+import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
+import { canEnter, stats, weapons, xpNeeded, type Profile } from '../assets/scripts/online/progression';
+import { tactics, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
+
+export const safe = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const art = (name: string) => '/game-art/' + name + '.webp';
+export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="false" src="${art(name)}" alt="">`;
+export const button = (go: string, title: string, kind = '') =>
+  `<button type="button" class="wood ${kind}" data-go="${go}">${title}</button>`;
+export const getDungeon = (id: string) => dungeons.find((d) => d.id === id)!;
+export const number = (d: Dungeon) => d.art;
+const banner = (text: string) => `<h1 class="banner"><span>✦</span>${text}<span>✦</span></h1>`;
+const back = (go: string) =>
+  `<button data-go="${go}" class="back-btn" aria-label="返回">${pic('ui/back')}</button>`;
+const stars = (count: number) =>
+  `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
+const mode = (s: Selection) => (s.practice ? '练习 · 第 ' + s.stage + ' 关' : '正式 · 两关连战');
+const weaponKey = (id: string, form: number) => id + '-' + String(form >= 5 ? form : form + 1).padStart(2, '0');
+const titleOf = (id: string) => getDungeon(id).name;
+export const story: Record<string, [string, string]> = {
+  'first-seed': ['先近后远，给两块土床播种', '依次接住两滴露水，让鹿角开花'],
+  'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '敲响桥铃，护送蘑菇车到站'],
+  'twilight-warden': ['听果铃回声，按叶、月、叶点亮', '打断落枝，破除树皮护盾'],
+  'sand-workshop': ['看风向，依次击中三片迎风叶', '让两罐沙连续两轮保持平衡'],
+  'snow-observatory': ['趁灯光未熄，连续点亮两盏冰灯', '先救出两人，再击败霜羽领主'],
+  'sky-harbor': ['先松中扣，赶走寄居蟹解开缆绳', '修复飞船，守住六轮风暴'],
+  'dew-gallery': ['移至光板，接力点亮对岸的镜子', '观察耳朵图案，找出镜中真身'],
+  'star-tide-court': ['按左、右、右、左重奏钟声', '清除回声灵，破除双封印，平息逆潮'],
+};
+export const goal = (d: Dungeon, n: 1 | 2) => story[d.id]?.[n - 1] ?? story[d.rule]?.[n - 1] ?? d.stages[n - 1];
+export function entrance(register: boolean, invite: string) {
+  return `<div class="entrance">
+    <img src="${art('logo')}" alt="苔光投手" class="brand">
+    <div class="pollen">${['✦', '✧', '✦', '✦', '✧', '✦', '✦', '✧'].map((s, i) => `<i style="--x:${i}">${s}</i>`).join('')}</div>
+    <form class="paper passport" id="account">
+      ${banner(invite ? '加入房间 ' + invite : '浮岛营地')}
+      <div class="account-tabs">
+        <button type="button" data-go="login" class="${register ? '' : 'active'}">账号登录</button>
+        <button type="button" data-go="register" class="${register ? 'active' : ''}">创建角色</button>
+      </div>
+      <label>冒险家账号<input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
+      <label>密码<input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
+      <button class="wood enter-btn">${register ? '创建并进入' : '进入游戏'}</button>
+      <div class="footnote"><i></i> 本服存档 · ${register ? '请记住账号和密码' : '可在同一营地换设备登录'}</div>
+    </form>
+    <a href="/legacy.html" class="legacy">旧版单机</a>
+    <button class="screen-btn" title="全屏" aria-label="全屏" data-go="fullscreen">⛶</button>
+  </div>`;
+}
+
+export function town(state: Snapshot) {
+  const p = state.profile;
+  const marker = (go: string, name: string, x: number, y: number, active = false) =>
+    `<button data-go="${go}" class="place ${active ? 'featured' : ''}" style="left:${x}px;top:${y}px">${active ? pic('ui/pointer') : ''}<b>${name}</b></button>`;
+  const counter = (icon: string, n: number, label: string, go: string) =>
+    `<button class="currency" data-go="${go}" title="${label}">${pic('ui/' + icon)}<span>${n.toLocaleString('en-US')}</span><i>+</i></button>`;
+  const dock = [
+    ['shop', '商城'],
+    ['bag', '背包'],
+    ['outfit', '衣橱'],
+    ['pet', '宠物'],
+    ['forge', '强化'],
+    ['team', '组队'],
+  ];
+  const done = Object.keys(p.cleared).length;
+  const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
+  return `<div class="town">
+    <button class="identity" data-go="bag"><div class="face">${pic('hero/' + p.outfit)}<span>${p.level}</span></div>
+      <b>${safe(p.name)}</b><div class="exp"><i style="width:${(100 * p.xp) / (xpNeeded(p.level) || 1)}%"></i></div>
+      <strong>战力 ${stats(p).power}</strong></button>
+    <button class="vip" data-go="vip">VIP</button>
+    <div class="balances">${counter('coin', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '花粉', 'shop')}${counter('crystal', p.sand, '晶砂', 'forge')}</div>
+    <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
+    ${marker('shop', '商城', 280, 164)}${marker('forge', '铁匠铺', 219, 327)}${marker('adventure', '冒险大厅', 617, 229, true)}
+    ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
+    <button class="your-hero" data-go="outfit">${pic('hero/' + p.outfit)}${p.pet ? pic('pet/' + p.pet, 'my-pet') : ''}</button>
+    <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : '星潮已平息，重温冒险'}　›</span></button>
+    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${pic('dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
+  </div>`;
+}
+export function atlas(state: Snapshot, s: Selection) {
+  const p = state.profile,
+    d = getDungeon(s.dungeon),
+    can = canEnter(p, d.id),
+    score = p.cleared[d.id];
+  const cards = dungeons
+    .map(
+      (
+        e,
+      ) => `<button data-go="select:${e.id}" class="route ${e.id === d.id ? 'chosen' : ''}" style="background-image:url(${art('stage/' + number(e) + '-1')})">
+    <b>${number(e)}</b><span>${e.name}</span>${canEnter(p, e.id) ? (p.cleared[e.id] ? pic('ui/check') : '') : pic('ui/lock')}</button>`,
+    )
+    .join('');
+  const list = state.rooms.filter((room) => room.dungeon === d.id);
+  const rooms = list
+    .map(
+      (
+        r,
+      ) => `<button class="roomline" data-go="join:${r.code}"><span><b>${safe(r.host)}　${r.code}</b><small>${mode(r)}</small></span>
+      ${r.locked ? pic('ui/lock') : ''} ${r.count}/4　›</button>`,
+    )
+    .join('');
+  const missing = d.requires
+    .filter((id) => !p.cleared[id])
+    .map(titleOf)
+    .join('、');
+  return `<section class="map-view">
+    ${back('back')}${banner(state.room ? '切换副本' : '远征手册')}
+    <div class="routes">${cards}</div>
+    <div class="paper chapter">
+      <section class="chapter-info">
+        <div class="cover" style="background-image:url(${art('stage/' + number(d) + '-' + s.stage)})">
+          ${pic('boss/' + number(d))}<h2>${d.name}</h2><span>推荐等级 ${d.level}　·　${d.boss}</span>
+        </div>
+        <div class="modes"><button data-go="formal" class="${s.practice ? '' : 'chosen'}">正式挑战</button><button data-go="practice" class="${s.practice ? 'chosen' : ''}">自由练习</button></div>
+        ${([1, 2] as const)
+          .map(
+            (n) => `<button class="stage-line ${s.stage === n ? 'chosen' : ''}" data-go="stage:${n}">
+          ${pic('stage/' + number(d) + '-' + n)}<span><b>${n}　${d.stages[n - 1]}</b><small>${goal(d, n)}</small></span></button>`,
+          )
+          .join('')}
+        <p>${s.practice ? '从所选关开始，不发奖励、不计成绩' : !can ? '前置副本 · ' + missing : score ? '最佳成绩　' + score.bestRounds + ' 轮 ' + stars(score.stars) : '首通　金币 ×120　晶砂 ×2　花粉 ×' + d.pollen}</p>
+      </section>
+      <section class="chapter-rooms">
+        ${
+          state.room
+            ? `<h2>队伍整备</h2><div class="empty">${pic('pet/01')}换图会取消所有队员的准备状态</div>`
+            : `<h2>同副本房间 <small>${list.length} 间</small></h2>
+          <div class="listings">${rooms || `<div class="empty">${pic('pet/02')}还没有队伍，快来当房主吧</div>`}</div>
+          ${button('join', '输入房间号', 'cream')}${button('quick', '快速加入', 'teal')}`
+        }
+      </section>
+    </div>
+    <div class="map-actions">${state.room ? button('map', '确认换图') : button('create', '创建房间', 'teal') + button('solo', s.practice ? '开始练习' : can ? '单人出发' : '练习此关')}</div></section>`;
+}
+export function team(s: Snapshot) {
+  const r = s.room!,
+    d = getDungeon(r.dungeon),
+    owner = r.owner === s.self,
+    me = r.seats.find((x) => x.id === s.self)!;
+  const member = (m?: Seat) => {
+    if (!m) return `<button class="space" data-go="invite"><b>＋</b>邀请队友</button>`;
+    const status = !m.online
+      ? '离线'
+      : !m.eligible
+        ? '未解锁'
+        : r.owner === m.id
+          ? '房主'
+          : m.ready
+            ? '已准备'
+            : '整备中';
+    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}</small><span class="${m.ready ? 'ready' : ''}">${status}</span>
+      ${pic('hero/' + m.outfit, 'member')}${m.pet ? pic('pet/' + m.pet, 'sidekick') : ''}${pic('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
+      ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
+  };
+  return `<section class="map-view">${back('askleave')}${banner('房间号　' + r.code)}
+    <div class="lock-room">${owner ? button('password', r.locked ? '更改密码' : '设定密码', 'cream') : ''}</div>
+    <div class="seats">${[0, 1, 2, 3].map((i) => member(r.seats[i])).join('')}</div>
+    <div class="paper prep"><div class="cover" style="background-image:url(${art('stage/' + number(d) + '-' + r.stage)})">
+      ${pic('boss/' + number(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
+      <p>${goal(d, r.stage)}</p><div class="equipped">${pic('weapon/' + weaponKey(me.weapon, me.form))}${weapons.find((w) => w.id === s.profile.weapon)?.name}　+${s.profile.weapons[s.profile.weapon]!.level}</div>
+      <button class="skill-row" data-go="skills">${me.skills.map((k) => `<span>${pic('skill/0' + (Object.keys(tactics).indexOf(k) + 2))}${tactics[k]}</span>`).join('')}　切换 ›</button>
+    </div>
+    <div class="team-footer"><p>${safe(r.notice)}</p>${owner ? button('adventure', '地图选择', 'cream') : ''}${button('bag', '整备', 'cream')}${button('invite', '邀请', 'teal')}${owner ? button('start', '开始游戏') : button('ready', me.ready ? '取消准备' : '准备')}</div>
+  </section>`;
+}
+
+export function arrival(r: Room) {
+  const d = getDungeon(r.dungeon),
+    stage = r.phase === 'transition' ? 2 : r.stage;
+  return `<section class="arrival" style="background-image:url(${art('stage/' + number(d) + '-' + stage)})">
+    <h1>${stage === 2 && r.stage === 1 ? '第一关通过　✦　' : ''}${d.name} · ${d.stages[stage - 1]}</h1>
+    <p>${goal(d, stage)}</p><div class="party">${r.seats.map((m) => `<div>${pic('hero/' + m.outfit)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
+}
+export function result(r: Room, owner: boolean) {
+  const v = r.result!;
+  return `<section class="arrival" style="background-image:url(${art('stage/' + number(getDungeon(r.dungeon)) + '-' + r.arena!.stage)})">
+    <div class="paper conclusion">${banner(v.won ? '远征胜利' : '远征未完成')}
+      ${stars(v.stars)}<h2>${titleOf(r.dungeon)} · ${v.rounds} 轮</h2>
+      <p>${v.won ? '' : safe(r.arena!.message) + '<br>'}${safe(v.reward)
+        .split(' · ')
+        .map((piece) => '<span>' + piece + '</span>')
+        .join(' ')}</p>
+      ${button('leave', '返回主城', 'cream')}${owner ? button('return', r.solo ? '再次挑战' : '返回整备') : '<small>等待房主返回整备</small>'}
+    </div></section>`;
+}

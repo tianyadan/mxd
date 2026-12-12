@@ -1,39 +1,49 @@
 # 苔光投手 · Mosslight Tactics
 
-人物系统架构升级已增加独立 `assets/scripts/character` 模块与 **Character Studio**：运行 `npm run dev` 后访问 [人物工作台](http://127.0.0.1:4173/character-preview)。保留原角色绘制和全部六关。正式分层美术暂缺，当前仍使用现有完整角色作为兼容展示。
+横屏回合制冒险，支持 1–4 人同队。用 Linux 或 macOS 电脑开服，玩家用手机或电脑浏览器进入。同一服务器内，每个账号的角色、背包、货币、战果与进度独立保存在 SQLite。
 
-开发文档：[整体架构](docs/character/architecture.md)、[重点：美术制作规范](docs/character/asset-specification.md)、[骨骼](docs/character/skeleton.md)、[换装规则](docs/character/wardrobe.md)、[动画](docs/character/animation.md)、[双端接入与验证边界](docs/character/integration.md)。`npm run preview:character` 生成原生 Canvas 验证图，不代表已经通过浏览器页面或 Cocos 编辑器验收。
+[开服、组队、备份与恢复](docs/camp.md) · [联机架构与内容扩展](docs/online.md) · [游戏设计](docs/game-design/README.md) · [美术图册](art-source/ui-review/README.md)
 
-原创单人 2D 横版回合制 PVE 游戏。扮演大头小身体的 Q 版冒险家「苔苔」，搭配服装和武器，调节角度与力度，挑战六个主题副本。视觉参考卡通抛射游戏的大头比例和冒险氛围，角色、界面和地图均为本项目原创代码绘制。
+![联机版主城](docs/previews/camp-home.png)
 
-项目采用 **Cocos Creator 3.8.8 + TypeScript**，横屏逻辑分辨率 **1280 × 720**。第一阶段纯客户端，不包含服务端、PVP、联网匹配或多人模式。角色、场景和特效由本项目代码绘制，未引入第三方美术素材。
+## 从源码开服
 
-**第一版交付范围：Web 可玩，当前已扩展为六关、分层换装和武器切换；不要求安装 Cocos 编辑器或发布微信小游戏。** 当前 Web 版使用 Canvas 渲染，共用游戏逻辑；Cocos 引擎构建与微信发布作为后续阶段保留。
+安装 Node.js 24 LTS，在仓库根目录执行以下命令。拿到独立运行包时只需在解压后的 Mosslight 目录运行 `sh start.sh`。
 
-![主菜单](docs/previews/menu.png)
-
-## 立即运行 Web 预览
-
-环境：Node.js 22 LTS 或更新版本、npm。
-
-```bash
-cd /Users/tianhaowen/Desktop/code/mosslight-tactics
+```sh
 npm ci
 npm run dev
 ```
 
-访问 **http://127.0.0.1:4173**。这是共用正式战斗核心、应用控制器与绘图指令的 Canvas Web 预览，方便在没有编辑器时验证玩法；它不是 Cocos 编辑器导出的 WebGL 包。修改源码或配置后重启 `npm run dev`。
+在本机打开 **http://127.0.0.1:4173/**。其他玩家打开终端显示的局域网地址。默认使用 HTTP 并监听所有 IPv4 网卡，仅建议在可信局域网使用。只在本机运行可用 `HOST=127.0.0.1 npm run dev`。通过 `PORT` 指定端口，通过 `MOSS_DB` 指定存档路径，默认是开服目录下的 `data/moss.sqlite`。请在升级前备份。
 
-```bash
-npm run build           # 完整 TypeScript 检查 + 构建 Web 预览至 dist/
-npm test                # 领域逻辑、操作及连续通关回归测试
-npm run check:assets    # 场景 / Prefab / meta UUID 与引用检查
-npm run preview:render  # 原生 Canvas 回放并生成 docs/previews/*.png，不使用浏览器自动化
-```
+1. 每位玩家创建独立账号。进入「冒险大厅」，单人出发或创建房间，邀请其他玩家输入房间号或扫码加入。
+2. 在「第一颗种子」点选土床，**按住蓝色圆键或空格，蓄到青色区域松开**。正式模式连续通过两关才结算。自由练习可直接选全部八个副本的任意一关，练习不发奖。
+3. 前往衣橱、铁匠铺、宠物或商城切换装备和培养伙伴。当前开放简单档 PVE 和游戏货币购买，竞技场与 VIP 为预留入口。
 
-Web 预览服务器只监听本机。需要另一端口时执行 `PORT=4180 npm run dev`。`dist/`、依赖和编辑器生成目录不纳入版本控制。
+![联机版战斗](docs/previews/camp-battle.png)
 
-## 在 Cocos Creator 中运行
+## 开发和维护
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 构建 H5 并启动服务。修改前端或美术后需重启构建 |
+| `npm start` | 复用 dist 中的网页，运行 TypeScript 服务端 |
+| `npm run backup` | 对相同 MOSS_DB 执行在线备份及完整性检查 |
+| `npm run package:camp` | 类型检查、构建网页并生成独立开服目录 build/Mosslight-… |
+| `npm test` | 战斗、养成、存档、联机接口及旧版回归 |
+| `npm run check:assets` | 检查 Cocos 场景、Prefab、meta UUID 与引用 |
+| `npm run preview:render` | 生成旧版 Canvas 回放截图 |
+
+联机版以 `web/main.ts` 启动，采用 1280 × 720 的横屏 H5 界面和共享 TypeScript 规则。当前版本没有发布微信小程序。项目原有 Cocos Creator 3.8.8 工程、[单机六关](http://127.0.0.1:4173/legacy.html) 和 [人物工作台](http://127.0.0.1:4173/character-preview) 保留。浏览器旧档和联机账号独立，旧档不自动上传。
+
+人物模块资料包括[整体架构](docs/character/architecture.md)、[美术制作规范](docs/character/asset-specification.md)、[骨骼](docs/character/skeleton.md)、[换装规则](docs/character/wardrobe.md)、[动画](docs/character/animation.md)和[双端接入](docs/character/integration.md)。
+
+---
+
+以下记录原有 Cocos 工程与单机版的操作、关卡和测试范围。联机版请优先参照上面的开服和开发文档。
+
+## 旧版 · 在 Cocos Creator 中运行
 
 1. 安装 **Cocos Creator 3.8.8**，从 Dashboard 导入本项目根目录。
 2. 等待导入完成。编辑器会生成 `temp/tsconfig.cocos.json` 和资源库；不要手动提交这些目录。
@@ -58,7 +68,7 @@ npm run build:wechat
 
 **当前验证边界**：开发机器未检测到 Cocos Creator 编辑器，尚未执行编辑器资源导入、Cocos WebGL 构建、微信打包或真机验收。TypeScript 使用官方 `@cocos/creator-types@3.8.8` 检查；未以自行声明的引擎桩替代编译检查。原生 Canvas 截图验证不等价于编辑器预览或浏览器实测。
 
-## 操作与规则
+## 旧版 · 操作与规则
 
 | 操作 | 触摸 / 鼠标 | 键盘 |
 | --- | --- | --- |
@@ -82,7 +92,7 @@ npm run build:wechat
 
 ![多怪物战斗](docs/previews/multi-enemy.png)
 
-## 角色衣橱与武器库
+## 旧版 · 角色衣橱与武器库
 
 大厅、试衣间和战斗共用一套角色分层：3 种发型、4 种头饰（含不戴帽子）、3 套服装，组合为 36 种外观。试穿实时预览，点击「保存搭配」后才写入本地存档；直接返回会取消试穿。外观不改变战斗属性和命中范围，武器只在进入战斗时生成快照，不能中途切换属性。
 
@@ -96,7 +106,7 @@ npm run build:wechat
 
 原生 Canvas 使用渐变光照、描边、分层遮挡、接地阴影和不同远景营造卡通纵深。这是 2D 渲染，不是 3D 模型或骨骼动画。Cocos 保留类型兼容的表现适配器，但新版视觉仍未经过编辑器验收。
 
-## 六个测试副本
+## 旧版 · 六个测试副本
 
 | 副本 | 内容 | 通关条件 | 首通花粉 |
 | --- | --- | --- | --- |
@@ -111,7 +121,7 @@ npm run build:wechat
 
 星级根据结束时的生命比例评定：≥65% 为三星，≥30% 为二星，其余为一星。首通只发放一次花粉；重复挑战可以刷新最佳星级和最少回合。花粉目前是收藏奖励，尚无商城或成长消费。
 
-## 项目架构
+## 旧版 · 项目架构
 
 ```text
 assets/
@@ -148,7 +158,7 @@ tools/                  # Web 构建、Cocos 构建、资产检查、截图回�
 
 未来接入服务端时可在应用层增加战斗命令/结果服务，用服务端替换本地奖励授权与存储；当前本地随机种子只用于可重现测试，不提供反作弊保证。装备和成长可通过玩家实体工厂扩展基础属性。未提前引入网络框架、多人房间或分布式抽象。
 
-## 配置新增副本
+## 旧版 · 配置新增副本
 
 编辑 `assets/resources/game-data.json`：
 
@@ -182,11 +192,11 @@ tools/                  # Web 构建、Cocos 构建、资产检查、截图回�
 
 副本列表自动每页显示三关，无需修改核心逻辑。地图资源由 Web 根据配置加载、由 Cocos 自动加载 `resources/maps`；新增地图无须维护代码导入列表。新增核心技能类型或新的通关规则属于功能扩展，需要增加对应逻辑，而不是只增加配置。
 
-## 存档
+## 旧版 · 存档
 
 键名：`mosslight.progress.v1`，内容包括版本号、首通记录、最佳星级、最少回合、花粉、减少动态效果设置和 `loadout` 装备配置 ID。兼容先前没有装备字段的存档。Cocos 使用 `sys.localStorage`，Web 预览使用 `localStorage`，通过 `StoragePort` 隔离。存储损坏或写入失败时显示提示；读取损坏存档不会立即覆盖原始数据，存储不可用时进度仍保留在会话内。两个运行环境/域名的本地存档不会自动同步。
 
-## 开发阶段与验证记录
+## 旧版 · 开发阶段与验证记录
 
 | 阶段 | 交付 | 当前验证 |
 | --- | --- | --- |

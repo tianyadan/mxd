@@ -1,0 +1,539 @@
+import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { act, abandon, chargePower, createArena, dungeons, type Arena } from '../assets/scripts/online/arena';
+import {
+  canEnter,
+  editProfile,
+  fighter,
+  weaponForm,
+  walletSnapshot as wallet,
+  grantVictory,
+  type Profile,
+} from '../assets/scripts/online/progression';
+import {
+  CONTENT_VERSION,
+  tactics,
+  type Envelope,
+  type Input,
+  type Listing,
+  type Room,
+  type Selection,
+  type Snapshot,
+  type Tactic,
+} from '../assets/scripts/online/protocol';
+import { Store, AuthError } from './store';
+
+interface Member {
+  id: string;
+  name: string;
+  ready: boolean;
+  loaded: boolean;
+  skills: Tactic[];
+}
+interface RecordRoom extends Selection {
+  version: string;
+  code: string;
+  revision: number;
+  owner: string;
+  seats: Member[];
+  solo: boolean;
+  secret: string;
+  phase: Room['phase'];
+  match: string;
+  token: string;
+  charge: number;
+  deadline: number;
+  partySize: number;
+  initialHp: number;
+  firstRounds: number;
+  arena?: Arena;
+  notice: string;
+}
+const fail = (message: string, status = 409): never => {
+  throw new AuthError(message, status);
+};
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const makeSeat = (id: string, name: string): Member => ({
+  id,
+  name,
+  ready: false,
+  loaded: false,
+  skills: ['fire', 'heal', 'shield'],
+});
+function rule<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (err) {
+    if (err instanceof Error && err.constructor === Error && !('code' in err)) throw new AuthError(err.message);
+    throw err;
+  }
+}
+function selection(c: Selection): Selection {
+  if (
+    typeof c.practice !== 'boolean' ||
+    ![1, 2].includes(c.stage) ||
+    (!c.practice && c.stage !== 1) ||
+    !dungeons.some((d) => d.id === c.dungeon)
+  )
+    fail('副本或关序无效', 400);
+  return { dungeon: c.dungeon, practice: c.practice, stage: c.stage };
+}
+function password(value: string, salt: string = randomUUID()): string {
+  if (typeof value !== 'string' || value.length > 32) fail('房间密码限 32 字', 400);
+  return value ? salt + '.' + scryptSync(value, salt, 32).toString('hex') : '';
+}
+function eligible(p: Profile, r: Selection) {
+  return r.practice || canEnter(p, r.dungeon);
+}
+
+// Rooms are disposable, profiles and personal receipts are not. Commands always load a
+// private copy of the last committed room. A failed transaction cannot leak into memory.
+export class Camp {
+  private seen = new Map<string, number>();
+  private get db() {
+    return this.store.db;
+  }
+  constructor(
+    private store: Store,
+    private clock: () => number = Date.now,
+  ) {
+    this.store.transaction(() => {
+      for (const r of this.rooms()) {
+        if (r.version !== CONTENT_VERSION) {
+          // Never run an old snapshot against changed rules or award it a second time.
+          this.db
+            .prepare('INSERT INTO retired_rooms(retired_at,body) VALUES (?,?)')
+            .run(this.clock(), JSON.stringify(r));
+          this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
+          continue;
+        }
+        for (const s of r.seats) this.seen.set(s.id, this.clock());
+        if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
+        if (r.phase === 'battle' || r.phase === 'transition') {
+          r.deadline = 0;
+          r.charge = 0;
+          r.token = randomUUID();
+          for (const s of r.seats) s.loaded = false;
+        }
+        this.persist(r);
+      }
+    });
+  }
+  private rooms(): RecordRoom[] {
+    return this.db
+      .prepare('SELECT body FROM rooms')
+      .all()
+      .map((row) => JSON.parse(String(row.body)));
+  }
+  private find(code: string): RecordRoom | undefined {
+    const row = this.db.prepare('SELECT body FROM rooms WHERE code=?').get(code);
+    return row ? JSON.parse(String(row.body)) : undefined;
+  }
+  private mine(id: string): RecordRoom | undefined {
+    const row = this.db.prepare('SELECT room FROM seats WHERE user=?').get(id);
+    return row ? this.find(String(row.room)) : undefined;
+  }
+  private persist(r: RecordRoom) {
+    if (!r.seats.length) {
+      this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
+      return;
+    }
+    r.revision++;
+    this.db
+      .prepare('INSERT INTO rooms VALUES (?,?) ON CONFLICT(code) DO UPDATE SET body=excluded.body')
+      .run(r.code, JSON.stringify(r));
+    this.db.prepare('DELETE FROM seats WHERE room=?').run(r.code);
+    for (const s of r.seats) this.db.prepare('INSERT INTO seats VALUES (?,?)').run(s.id, r.code);
+  }
+  private online(id: string) {
+    return this.clock() - (this.seen.get(id) ?? 0) < 10_000;
+  }
+  private reset(r: RecordRoom, notice: string) {
+    r.phase = 'lobby';
+    r.match = '';
+    r.charge = 0;
+    r.deadline = 0;
+    r.notice = notice;
+    delete r.arena;
+    for (const s of r.seats) {
+      s.ready = false;
+      s.loaded = false;
+    }
+  }
+  private audit(id: string, source: string, action: unknown, before: ReturnType<typeof wallet>, p: Profile) {
+    this.store.save(id, p);
+    this.db
+      .prepare('INSERT INTO ledger VALUES (?,?,?,?,?,?)')
+      .run(id, source, JSON.stringify(action), JSON.stringify(before), JSON.stringify(wallet(p)), this.clock());
+  }
+  private nextTurn(r: RecordRoom) {
+    r.token = randomUUID();
+    r.charge = 0;
+    r.deadline = r.partySize > 1 ? this.clock() + 15_000 : 0;
+  }
+  private loading(r: RecordRoom, phase: 'loading' | 'transition') {
+    for (const s of r.seats) s.loaded = false;
+    r.phase = phase;
+    r.charge = 0;
+    r.token = randomUUID();
+    r.deadline = this.clock() + 30_000;
+  }
+  private begin(r: RecordRoom) {
+    if (r.seats.some((s) => !this.online(s.id) || !eligible(this.store.profile(s.id), r)))
+      fail('有人离线或未解锁副本');
+    if (r.seats.some((s) => s.id !== r.owner && !s.ready)) fail('请等待所有队员准备');
+    r.match = randomUUID();
+    r.firstRounds = 0;
+    r.partySize = r.seats.length;
+    this.loading(r, 'loading');
+  }
+  private launch(r: RecordRoom) {
+    if (r.phase === 'transition') {
+      const remaining = r.arena!.players.filter((p) => r.seats.some((s) => s.id === p.id));
+      r.arena = createArena(r.dungeon, 2, remaining, r.partySize);
+    } else {
+      const players = r.seats.map((s) => {
+        const p = this.store.profile(s.id);
+        if (!eligible(p, r)) fail('队员尚未解锁该副本');
+        return { ...fighter(p, s.id), skills: s.skills };
+      });
+      r.initialHp = players.reduce((sum, p) => sum + p.hp, 0);
+      r.arena = createArena(r.dungeon, r.stage, players);
+    }
+    r.phase = 'battle';
+    this.nextTurn(r);
+  }
+  private check(r: RecordRoom, turn: number) {
+    const a = r.arena!;
+    if (a.status === 'playing') {
+      if (a.turn !== turn) this.nextTurn(r);
+      return;
+    }
+    const won = a.status === 'won';
+    if (won && a.stage === 1) {
+      r.firstRounds = a.round;
+      this.loading(r, 'transition');
+      return;
+    }
+    r.phase = 'result';
+    r.charge = 0;
+    r.deadline = 0;
+    const rounds = r.firstRounds + a.round;
+    const hp = a.players.reduce((sum, p) => sum + (r.seats.some((s) => s.id === p.id) ? p.hp : 0), 0);
+    const stars = won ? (hp >= r.initialHp * 0.65 ? 3 : hp >= r.initialHp * 0.3 ? 2 : 1) : 0;
+    for (const s of r.seats) {
+      let reward = r.practice ? '练习模式，不计成绩与奖励' : '本次未通关，再试一次吧';
+      if (won && !r.practice) {
+        const p = this.store.profile(s.id),
+          before = wallet(p);
+        reward = grantVictory(p, r.dungeon, rounds, stars);
+        this.audit(s.id, r.match, { dungeon: r.dungeon, stars, rounds }, before, p);
+      }
+      this.db
+        .prepare('INSERT INTO results VALUES (?,?,?,?,?,?,?,?)')
+        .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock());
+    }
+  }
+  private play(r: RecordRoom, id: string, token: string, input: Input) {
+    const a = r.arena;
+    if (!a || r.phase !== 'battle' || !token || r.token !== token) return fail('行动已过期，请等待同步');
+    const now = this.clock();
+    if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'skill', 'skip', 'assist'].includes(input.type))
+      fail('无效操作', 400);
+    if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
+    if (input.type === 'cancel') {
+      r.charge = 0;
+      r.token = randomUUID();
+      return;
+    }
+    if (input.type === 'charge') {
+      if (r.charge) fail('已经开始蓄力');
+      r.charge = Math.max(now, 1);
+      return;
+    }
+    if (r.charge && input.type !== 'shoot') fail('请先取消蓄力');
+    const turn = a.turn;
+    if (input.type === 'shoot') {
+      if (!r.charge) fail('请先按住蓄力');
+      // Never accept client power, damage, target state or time.
+      const { angle, direction, skill } = input;
+      rule(() => act(a, id, { type: 'shoot', power: chargePower(now - r.charge), angle, direction, skill }));
+      r.charge = 0;
+    } else rule(() => act(a, id, input));
+    this.check(r, turn);
+  }
+  private remove(r: RecordRoom, id: string) {
+    const seat = r.seats.find((s) => s.id === id);
+    if (!seat) return fail('该席位已离开');
+    r.seats = r.seats.filter((s) => s.id !== id);
+    if (!r.seats.length) return;
+    if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
+    r.notice = seat.name + ' 离开了房间';
+    if (r.phase === 'loading') this.reset(r, '队员离开，请重新准备');
+    if (r.phase === 'battle') {
+      const turn = r.arena!.turn;
+      abandon(r.arena!, id);
+      this.check(r, turn);
+    } else if (r.phase === 'transition' && r.seats.every((s) => s.loaded)) this.launch(r);
+  }
+  // Called when a new document takes control, including a browser refresh mid-hold.
+  reconnect(id: string) {
+    this.seen.set(id, this.clock());
+    this.store.transaction(() => {
+      const r = this.mine(id);
+      if (!r) return;
+      if (r.phase === 'battle' && r.arena!.active === id) {
+        r.charge = 0;
+        r.token = randomUUID();
+      }
+      this.resume(r);
+      this.persist(r);
+    });
+  }
+  private resume(r: RecordRoom) {
+    if (r.deadline) return;
+    if (r.phase === 'transition') r.deadline = this.clock() + 30_000;
+    if (r.phase === 'battle' && r.partySize > 1) this.nextTurn(r);
+  }
+  tick(): boolean {
+    let changed = false;
+    const now = this.clock();
+    for (const r of this.rooms()) {
+      const expired = r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
+      const cancel = r.charge && !this.online(r.arena!.active);
+      if (!expired.length && !cancel && (!r.deadline || now < r.deadline)) continue;
+      this.store.transaction(() => {
+        if (cancel) {
+          r.charge = 0;
+          r.token = randomUUID();
+        }
+        for (const s of expired) this.remove(r, s.id);
+        if (r.seats.length && r.deadline && now >= r.deadline) {
+          if (r.phase === 'battle') {
+            const a = r.arena!,
+              turn = a.turn;
+            act(a, a.active, { type: 'skip' });
+            this.check(r, turn);
+          } else if (r.phase === 'transition') this.launch(r);
+          else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
+        }
+        this.persist(r);
+        changed = true;
+      });
+    }
+    for (const [id, time] of this.seen) if (now - time > 60_000) this.seen.delete(id);
+    return changed;
+  }
+  execute(id: string, e: Envelope): Snapshot {
+    const c = e?.command;
+    if (e?.version !== CONTENT_VERSION) fail('版本已更新，请刷新游戏');
+    if (typeof e.nonce !== 'string' || !/^[a-zA-Z0-9_-]{12,80}$/.test(e.nonce) || !c || typeof c.type !== 'string')
+      fail('操作格式无效', 400);
+    this.seen.set(id, this.clock());
+    this.store.transaction(() => {
+      const fingerprint = digest(e);
+      const prior = this.db.prepare('SELECT fingerprint FROM requests WHERE user=? AND nonce=?').get(id, e.nonce);
+      if (prior) {
+        if (prior.fingerprint !== fingerprint) fail('重复的操作编号');
+        return;
+      }
+      this.apply(id, e);
+      this.db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(id, e.nonce, fingerprint, this.clock());
+    });
+    return this.state(id);
+  }
+  private apply(id: string, e: Envelope) {
+    const c = e.command;
+    const current = this.mine(id);
+    if ((current?.code ?? '') !== e.room) fail('房间已经改变');
+    if (c.type === 'edit') {
+      if (current && current.phase !== 'lobby') fail('战局中不能变更装备');
+      const p = this.store.profile(id),
+        before = wallet(p);
+      if (digest(p) !== c.profileKey) fail('资料已变更，请刷新后确认');
+      rule(() => editProfile(p, c.action));
+      this.audit(id, e.nonce, c.action, before, p);
+      if (current) {
+        current.seats.find((s) => s.id === id)!.ready = false;
+        this.persist(current);
+      }
+      return;
+    }
+    if (c.type === 'create' || c.type === 'join') {
+      if (current) fail('请先离开原房间');
+      const p = this.store.profile(id);
+      const seat = makeSeat(id, p.name);
+      if (c.type === 'create') {
+        if (typeof c.solo !== 'boolean') fail('房间类型无效', 400);
+        let code: string;
+        do {
+          code = String(randomInt(10000, 100000));
+        } while (this.find(code));
+        const r: RecordRoom = {
+          ...selection(c),
+          version: CONTENT_VERSION,
+          code,
+          revision: 0,
+          owner: id,
+          seats: [seat],
+          solo: c.solo,
+          secret: password(c.password),
+          phase: 'lobby',
+          match: '',
+          token: '',
+          charge: 0,
+          deadline: 0,
+          partySize: 1,
+          initialHp: 0,
+          firstRounds: 0,
+          notice: '房间已创建',
+        };
+        if (!eligible(p, r)) fail('请先通关前置副本，或切换到练习模式');
+        if (r.solo) this.begin(r);
+        this.persist(r);
+      } else {
+        if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
+        const r = this.find(c.code);
+        if (!r || r.solo || r.phase !== 'lobby') return fail('房间不存在或已开战');
+        if (r.seats.length >= 4) fail('房间已满');
+        if (r.secret) {
+          const check = password(c.password, r.secret.split('.')[0]);
+          if (!check || !timingSafeEqual(Buffer.from(r.secret), Buffer.from(check))) fail('房间密码错误', 403);
+        }
+        if (!eligible(p, r)) fail('尚未解锁该副本，请房主选择练习模式');
+        r.seats.push(seat);
+        r.notice = seat.name + ' 加入了队伍';
+        this.persist(r);
+      }
+      return;
+    }
+    const r = current;
+    if (!r) return fail('未加入房间');
+    const me = r.seats.find((s) => s.id === id)!;
+    if (c.type === 'leave') this.remove(r, id);
+    else if (c.type === 'play') this.play(r, id, c.token, c.input);
+    else if (c.type === 'loaded') {
+      if ((r.phase !== 'loading' && r.phase !== 'transition') || c.token !== r.token) fail('加载已结束');
+      me.loaded = true;
+      if (r.seats.every((s) => s.loaded)) this.launch(r);
+    } else {
+      if (e.revision !== r.revision) fail('房间已更新，请重新确认');
+      if (c.type === 'return') {
+        if (r.phase !== 'result' || r.owner !== id) fail('请等待房主返回整备');
+        if (r.solo) {
+          this.reset(r, '');
+          this.begin(r);
+        } else this.reset(r, '已返回整备');
+      } else {
+        if (r.phase !== 'lobby') fail('房间已经开战');
+        if (c.type === 'ready') {
+          if (typeof c.ready !== 'boolean' || r.owner === id) fail('准备状态无效');
+          if (!eligible(this.store.profile(id), r)) fail('尚未解锁这个副本');
+          me.ready = c.ready;
+        } else if (c.type === 'skills') {
+          if (
+            !Array.isArray(c.skills) ||
+            c.skills.length !== 3 ||
+            new Set(c.skills).size !== 3 ||
+            !c.skills.every((s) => typeof s === 'string' && Object.prototype.hasOwnProperty.call(tactics, s))
+          )
+            fail('请选择三个不同技能');
+          me.skills = c.skills;
+          me.ready = false;
+        } else {
+          if (r.owner !== id) fail('仅房主可管理房间', 403);
+          switch (c.type) {
+            case 'map':
+              Object.assign(r, selection(c));
+              this.reset(r, '房主已换图，请重新准备');
+              break;
+            case 'password':
+              r.secret = password(c.password);
+              break;
+            case 'start':
+              this.begin(r);
+              break;
+            case 'kick':
+              if (c.id === id) fail('请使用离开房间');
+              this.remove(r, c.id);
+              break;
+            case 'transfer':
+              if (!r.seats.some((s) => s.id === c.id)) fail('队员已离开');
+              r.owner = c.id;
+              me.ready = false;
+              break;
+            default:
+              fail('未知操作', 400);
+          }
+        }
+      }
+    }
+    this.persist(r);
+  }
+  state(id: string): Snapshot {
+    this.seen.set(id, this.clock());
+    const profile = this.store.profile(id);
+    const r = this.mine(id);
+    let room: Room | null = null;
+    const rooms: Listing[] = [];
+    if (r) {
+      if (!r.deadline && (r.phase === 'transition' || (r.phase === 'battle' && r.partySize > 1))) {
+        this.store.transaction(() => {
+          this.resume(r);
+          this.persist(r);
+        });
+      }
+      room = {
+        ...selection(r),
+        code: r.code,
+        solo: r.solo,
+        owner: r.owner,
+        locked: Boolean(r.secret),
+        revision: r.revision,
+        phase: r.phase,
+        match: r.match,
+        token: r.token,
+        arena: r.arena,
+        notice: r.notice,
+        chargingId: r.charge ? r.arena!.active : '',
+        remainingMs: Math.max(0, r.deadline - this.clock()),
+        seats: r.seats.map((s) => {
+          const p = s.id === id ? profile : this.store.profile(s.id);
+          return {
+            ...s,
+            online: this.online(s.id),
+            eligible: eligible(p, r),
+            outfit: p.outfit,
+            weapon: p.weapon,
+            form: weaponForm(p.weapons[p.weapon]!),
+            level: p.level,
+            pet: p.pet,
+          };
+        }),
+      };
+      if (r.phase === 'result') {
+        const row = this.db
+          .prepare('SELECT won,stars,rounds,reward FROM results WHERE user=? AND match=?')
+          .get(id, r.match)!;
+        room.result = {
+          won: Boolean(row.won),
+          stars: Number(row.stars),
+          rounds: Number(row.rounds),
+          reward: String(row.reward),
+        };
+      }
+    } else {
+      for (const item of this.rooms()) {
+        if (!item.solo && item.phase === 'lobby')
+          rooms.push({
+            ...selection(item),
+            code: item.code,
+            host: item.seats.find((s) => s.id === item.owner)!.name,
+            count: item.seats.length,
+            locked: Boolean(item.secret),
+          });
+      }
+    }
+    return { version: CONTENT_VERSION, self: id, profile, profileKey: digest(profile), room, rooms };
+  }
+}

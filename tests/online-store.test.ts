@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { test, type TestContext } from 'node:test';
+import { snapshot } from '../server/backup';
+import { AuthError, Store } from '../server/store';
+
+function fixture(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'moss-store-'));
+  const file = join(dir, 'camp.sqlite');
+  const stores: Store[] = [];
+  t.after(() => {
+    for (const store of stores) store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return {
+    dir, file,
+    open(path = file) {
+      const store = new Store(path);
+      stores.push(store);
+      return store;
+    },
+  };
+}
+
+const status = (code: number) => (error: unknown) => error instanceof AuthError && error.status === code;
+
+test('账号校验、重名竞态、独立盐、单端登录与令牌过期', async t => {
+  const { open } = fixture(t);
+  const store = open(':memory:');
+  for (const name of [' ', '<script>', '超'.repeat(13)]) {
+    await assert.rejects(store.register(name, 'abc123'), status(400));
+  }
+  for (const pass of ['12345', '      ', 'a'.repeat(129)]) {
+    await assert.rejects(store.register('小苔', pass), status(400));
+  }
+  const pass = '绿叶-123456';
+  const registrations = await Promise.allSettled([
+    store.register(' 林间Ａ ', pass), store.register('林间a', pass),
+  ]);
+  const ok = registrations.find(entry => entry.status === 'fulfilled');
+  const duplicate = registrations.find(entry => entry.status === 'rejected');
+  assert(ok && duplicate && status(409)(duplicate.reason));
+  const first = ok.value, id = store.authenticate(first);
+  const second = await store.register('星萤', pass);
+  const other = store.authenticate(second);
+  assert.notEqual(id, other);
+  const users = store.db.prepare('SELECT salt, password_hash FROM users').all();
+  assert.equal(users.length, 2);
+  assert.notDeepEqual(users[0]!.salt, users[1]!.salt);
+  assert.notDeepEqual(users[0]!.password_hash, users[1]!.password_hash);
+  const session = store.db.prepare('SELECT token_hash FROM sessions WHERE user_id = ?').get(id)!;
+  assert.deepEqual(Buffer.from(session.token_hash as Uint8Array), createHash('sha256').update(first).digest());
+  await assert.rejects(store.login('林间A', '今晚下雨了啊'), status(401));
+  await assert.rejects(store.login('未注册', pass), status(401));
+  assert.equal(store.authenticate(first), id);
+  const next = await store.login('林间A', pass);
+  assert.throws(() => store.authenticate(first), status(401));
+  store.logout(first);
+  assert.equal(store.authenticate(next), id);
+  store.logout(next);
+  assert.throws(() => store.authenticate(next), status(401));
+  assert.equal(store.authenticate(second), other);
+  store.db.prepare('UPDATE sessions SET expires_at = ?').run(Date.now());
+  assert.throws(() => store.authenticate(second), status(401));
+  assert.throws(() => store.authenticate(''), status(401));
+});
+
+test('多人档案与回执同事务回滚，拒绝无效存档，重开后仍按用户隔离', async t => {
+  const { open } = fixture(t);
+  const store = open();
+  const tokenA = await store.register('甲', '123456'), tokenB = await store.register('乙', '123456');
+  const a = store.authenticate(tokenA), b = store.authenticate(tokenB);
+  const before = store.profile(a), after = { ...before, gold: before.gold + 33 };
+  const other = store.profile(b);
+  store.db.exec('CREATE TABLE receipts (player TEXT PRIMARY KEY REFERENCES users(id)) STRICT');
+  const grant = store.db.prepare('INSERT INTO receipts VALUES (?)');
+  assert.throws(() => store.transaction(() => {
+    store.save(a, after);
+    grant.run(a);
+    store.save(b, { ...other, pollen: other.pollen + 100 });
+    grant.run('未登记的玩家');
+  }), /FOREIGN KEY/);
+  assert.deepEqual(store.profile(a), before);
+  assert.deepEqual(store.profile(b), other);
+  assert.equal(store.db.prepare('SELECT * FROM receipts').get(), undefined);
+  assert.throws(() => store.transaction(async () => store.save(a, after)), /同步/);
+  assert.throws(() => store.save(a, { ...before, gold: -1 }));
+  assert.deepEqual(store.profile(a), before);
+  store.transaction(() => {
+    grant.run(a);
+    store.save(a, after);
+    assert.throws(() => store.transaction(() => {
+      store.save(b, { ...other, gold: 0 });
+      grant.run(a);
+    }), /UNIQUE/);
+  });
+  store.close();
+  const restart = open();
+  assert.deepEqual(restart.profile(restart.authenticate(tokenA)), after);
+  assert.deepEqual(restart.profile(restart.authenticate(tokenB)), other);
+  assert.equal(restart.db.prepare('SELECT player FROM receipts').get()?.player, a);
+  restart.db.prepare('UPDATE users SET profile = ? WHERE id = ?').run('{"version":999}', b);
+  assert.throws(() => restart.profile(b), /版本/);
+  assert.equal(restart.db.prepare('SELECT profile FROM users WHERE id = ?').get(b)?.profile, '{"version":999}');
+});
+
+test('热备脚本从 WAL 恢复已提交的数据，不读取进行中的事务，也不覆盖备份', async t => {
+  const { open, file, dir } = fixture(t);
+  const live = open();
+  assert.equal(live.db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
+  live.db.exec('PRAGMA wal_autocheckpoint = 0');
+  const pass = '1234abcd', account = '暖灯';
+  const token = await live.register(account, pass);
+  const id = live.authenticate(token), profile = live.profile(id);
+  const backup = join(dir, '快照.sqlite');
+  live.transaction(() => {
+    live.save(id, { ...profile, gold: 77 });
+    const saved = execFileSync(process.execPath, ['--import', 'tsx', 'server/backup.ts', backup], {
+      env: { ...process.env, MOSS_DB: file }, encoding: 'utf8',
+    });
+    assert.equal(saved.trim(), backup);
+  });
+  assert.equal(live.profile(id).gold, 77);
+  if (process.platform !== 'win32') {
+    for (const path of [file, file + '-wal', file + '-shm', backup]) {
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+    }
+  }
+  assert.throws(() => snapshot(live.db, file, backup), /EEXIST/);
+  const recovered = open(backup);
+  assert.deepEqual(recovered.profile(recovered.authenticate(token)), profile);
+  assert.equal(recovered.authenticate(await recovered.login(account, pass)), id);
+  assert.equal(live.authenticate(token), id);
+});
+
+test('版本过高拒绝打开，迁移前备份，迁移失败保留原库', t => {
+  const { dir, file, open } = fixture(t);
+  const original = new DatabaseSync(file);
+  original.exec("CREATE TABLE sessions (marker TEXT); INSERT INTO sessions VALUES ('旧数据'); PRAGMA user_version=999");
+  original.close();
+  assert.throws(() => open(), /不支持的数据库版本/);
+  const reset = new DatabaseSync(file);
+  reset.exec('PRAGMA user_version = 0');
+  reset.close();
+  assert.throws(() => open(), /already exists/);
+  const folder = join(dir, 'backups');
+  const backups = readdirSync(folder);
+  assert.equal(backups.length, 1);
+  for (const path of [file, join(folder, backups[0]!)]) {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 0);
+      assert.equal(db.prepare('SELECT marker FROM sessions').get()?.marker, '旧数据');
+      assert.equal(db.prepare("SELECT name FROM sqlite_schema WHERE name = 'users'").get(), undefined);
+    } finally { db.close(); }
+  }
+});

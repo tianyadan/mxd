@@ -8,7 +8,7 @@
     "version": "3.8.8"
   },
   "scripts": {
-    "dev": "node tools/dev.mjs",
+    "dev": "npm run build:web && npm start",
     "build": "npm run typecheck && npm run build:web",
     "build:web": "node tools/build-web.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
@@ -17,14 +17,26 @@
     "preview:render": "tsx tools/render-preview.ts",
     "preview:character": "tsx tools/render-character-preview.ts",
     "build:cocos:web": "node tools/build-cocos.mjs web-desktop",
-    "build:wechat": "node tools/build-cocos.mjs wechatgame"
+    "build:wechat": "node tools/build-cocos.mjs wechatgame",
+    "start": "tsx server/main.ts",
+    "backup": "tsx server/backup.ts",
+    "package:camp": "npm run build && node tools/package-camp.mjs"
   },
   "devDependencies": {
     "@cocos/creator-types": "3.8.8",
     "@napi-rs/canvas": "0.1.80",
     "@types/node": "22.15.30",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.2",
     "esbuild": "0.25.12",
     "tsx": "4.20.6",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

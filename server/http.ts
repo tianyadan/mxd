@@ -1,0 +1,230 @@
+import { createServer, type IncomingMessage } from 'node:http';
+import { createReadStream, realpathSync } from 'node:fs';
+import { realpath, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { networkInterfaces } from 'node:os';
+import { WebSocketServer, WebSocket } from 'ws';
+import { Store, AuthError } from './store';
+import { Camp } from './camp';
+import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
+
+const mime: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.map': 'application/json',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+const token = (r: IncomingMessage) => /(?:^|;\s*)moss=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+function allowed(r: IncomingMessage) {
+  const origin = r.headers.origin;
+  return !origin || origin === 'http://' + r.headers.host || origin === 'https://' + r.headers.host;
+}
+async function body(request: IncomingMessage) {
+  if (request.headers['content-type']?.split(';')[0] !== 'application/json')
+    throw new AuthError('需要 JSON 请求', 415);
+  let length = 0;
+  const chunks: Buffer[] = [];
+  for await (const data of request) {
+    if ((length += data.length) > 8192) throw new AuthError('请求过长', 413);
+    chunks.push(data);
+  }
+  try {
+    const input = JSON.parse(Buffer.concat(chunks).toString());
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error();
+    return input;
+  } catch {
+    throw new AuthError('请求不是有效的 JSON');
+  }
+}
+export function lanUrls(port: number) {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((ip) => ip?.family === 'IPv4' && !ip.internal)
+    .map((ip) => 'http://' + ip!.address + ':' + port);
+}
+
+export function gameServer(database: string, dist = 'dist') {
+  const root = realpathSync(dist);
+  if (database !== ':memory:' && path.resolve(database).startsWith(root + path.sep))
+    throw Error('存档必须放在网站目录之外');
+  const store = new Store(database);
+  const camp = new Camp(store);
+  const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
+  const peers = new Map<WebSocket, string>();
+  // Only send invalidations. Each client fetches its own authorized, complete snapshot.
+  const push = (except?: string) => {
+    for (const [socket, session] of peers) {
+      if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 2048) continue;
+      try {
+        if (store.authenticate(session) !== except) socket.send('sync');
+      } catch {
+        socket.close(4001);
+      }
+    }
+  };
+  const attempts = new Map<string, { until: number; count: number }>();
+  const server = createServer(async (req, res) => {
+    const url = (req.url ?? '/').split('?')[0]!;
+    const json = (value: unknown, status = 200) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(value));
+    };
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    try {
+      if (url.startsWith('/api/')) {
+        if (!allowed(req)) throw new AuthError('仅接受同源请求', 403);
+        if (req.method === 'GET' && url === '/api/status') {
+          let authenticated = false;
+          try {
+            authenticated = !!store.authenticate(token(req));
+          } catch (error) {
+            if (!(error instanceof AuthError)) throw error;
+          }
+          json({
+            version: CONTENT_VERSION,
+            authenticated,
+            urls: authenticated ? lanUrls(req.socket.localPort!) : [],
+          });
+          return;
+        }
+        if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
+        const posted = req.method === 'POST';
+        const input = posted ? await body(req) : null;
+        const session = token(req);
+        if (posted && (url === '/api/register' || url === '/api/login')) {
+          const ip = req.socket.remoteAddress ?? '';
+          let bucket = attempts.get(ip);
+          if (!bucket || bucket.until < Date.now()) {
+            bucket = { until: Date.now() + 60_000, count: 0 };
+            attempts.set(ip, bucket);
+          }
+          if (++bucket.count > 30) throw new AuthError('尝试过于频繁，请稍后重试', 429);
+          const key = await (url === '/api/login'
+            ? store.login(input.name, input.password)
+            : store.register(input.name, input.password));
+          const id = store.authenticate(key);
+          camp.reconnect(id);
+          push(id);
+          res.setHeader(
+            'Set-Cookie',
+            'moss=' +
+              key +
+              '; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict' +
+              (process.env.MOSS_SECURE_COOKIE === '1' ? '; Secure' : ''),
+          );
+          json(camp.state(id));
+          return;
+        }
+        if (posted && url === '/api/logout') {
+          store.logout(session);
+          push();
+          res.setHeader('Set-Cookie', 'moss=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');
+          json({ ok: true });
+          return;
+        }
+        const id = store.authenticate(session);
+        if (!posted && url === '/api/state') {
+          json(camp.state(id));
+          return;
+        }
+        if (posted && url === '/api/resume') {
+          camp.reconnect(id);
+          push(id);
+          json(camp.state(id));
+          return;
+        }
+        if (posted && url === '/api/command') {
+          const state = camp.execute(id, input);
+          json(state);
+          push(id);
+          return;
+        }
+        throw new AuthError('接口不存在', 404);
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new AuthError('不支持的请求方式', 405);
+      const key =
+        url === '/'
+          ? 'index.html'
+          : /^\/character-preview\/?$/.test(url)
+            ? 'character-studio/index.html'
+            : url.slice(1);
+      const target = path.resolve(root, key);
+      const type = mime[path.extname(target)];
+      const file = type && target.startsWith(root + path.sep) ? await realpath(target).catch(() => null) : null;
+      if (!file || !file.startsWith(root + path.sep) || file !== target || !(await stat(file)).isFile()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const info = await stat(file);
+      const etag = '"' + info.size + '-' + Math.floor(info.mtimeMs) + '"';
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304);
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': type!,
+        'Cache-Control': 'no-cache',
+        ETag: etag,
+        'Content-Length': info.size,
+      });
+      if (req.method === 'HEAD') res.end();
+      else
+        createReadStream(file)
+          .on('error', () => res.destroy())
+          .pipe(res);
+    } catch (err) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (err instanceof AuthError) json({ error: err.message }, err.status);
+      else {
+        console.error(err);
+        json({ error: '存档服务暂不可用，请稍后重试' }, 500);
+      }
+    }
+  });
+  server.on('upgrade', (req, socket, head) => {
+    try {
+      if (req.url !== '/api/live' || !allowed(req)) {
+        socket.destroy();
+        return;
+      }
+      const session = token(req);
+      store.authenticate(session);
+      live.handleUpgrade(req, socket, head, (ws) => {
+        peers.set(ws, session);
+        ws.on('error', () => ws.terminate());
+        ws.on('close', () => peers.delete(ws));
+        ws.on('message', () => ws.close(1008));
+      });
+    } catch {
+      socket.destroy();
+    }
+  });
+  const ticker = setInterval(() => {
+    try {
+      if (camp.tick()) push();
+    } catch (error) {
+      console.error('更新房间失败', error);
+    }
+    for (const [ip, value] of attempts) if (value.until < Date.now()) attempts.delete(ip);
+  }, 500);
+  ticker.unref();
+  function stop() {
+    clearInterval(ticker);
+    for (const socket of peers.keys()) socket.terminate();
+    live.close();
+    server.close(() => store.close());
+  }
+  return { server, stop };
+}
