@@ -1,0 +1,5 @@
+{
+  "id": "twilight-hollow", "name": "暮光树洞", "theme": "castle", "sky": "#a18eb5", "far": "#7b7495", "near": "#625e7e",
+  "ground": "#5c514a", "accent": "#efbf78", "groundY": 550,
+  "obstacles": [{ "x": 590, "y": 460, "width": 64, "height": 90 }]
+}

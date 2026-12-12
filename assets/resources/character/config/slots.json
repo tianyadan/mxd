@@ -1,0 +1,138 @@
+[
+  {
+    "id": "BODY",
+    "zIndex": 0
+  },
+  {
+    "id": "SKIN",
+    "zIndex": 10
+  },
+  {
+    "id": "FACE",
+    "zIndex": 20
+  },
+  {
+    "id": "HAIR_FRONT",
+    "zIndex": 30
+  },
+  {
+    "id": "HAIR_BACK",
+    "zIndex": 40
+  },
+  {
+    "id": "HAIR_SIDE",
+    "zIndex": 50
+  },
+  {
+    "id": "HAIR_TOP",
+    "zIndex": 60
+  },
+  {
+    "id": "EYE_LEFT",
+    "zIndex": 70
+  },
+  {
+    "id": "EYE_RIGHT",
+    "zIndex": 80
+  },
+  {
+    "id": "EYEBROW_LEFT",
+    "zIndex": 90
+  },
+  {
+    "id": "EYEBROW_RIGHT",
+    "zIndex": 100
+  },
+  {
+    "id": "MOUTH",
+    "zIndex": 110
+  },
+  {
+    "id": "BLUSH",
+    "zIndex": 120
+  },
+  {
+    "id": "HAT",
+    "zIndex": 130
+  },
+  {
+    "id": "GLASSES",
+    "zIndex": 140
+  },
+  {
+    "id": "EARRING_LEFT",
+    "zIndex": 150
+  },
+  {
+    "id": "EARRING_RIGHT",
+    "zIndex": 160
+  },
+  {
+    "id": "FACE_ACCESSORY",
+    "zIndex": 170
+  },
+  {
+    "id": "TOP",
+    "zIndex": 180
+  },
+  {
+    "id": "BOTTOM",
+    "zIndex": 190
+  },
+  {
+    "id": "SKIRT",
+    "zIndex": 200
+  },
+  {
+    "id": "SUIT",
+    "zIndex": 210
+  },
+  {
+    "id": "SLEEVE_LEFT",
+    "zIndex": 220
+  },
+  {
+    "id": "SLEEVE_RIGHT",
+    "zIndex": 230
+  },
+  {
+    "id": "GLOVE_LEFT",
+    "zIndex": 240
+  },
+  {
+    "id": "GLOVE_RIGHT",
+    "zIndex": 250
+  },
+  {
+    "id": "SHOE_LEFT",
+    "zIndex": 260
+  },
+  {
+    "id": "SHOE_RIGHT",
+    "zIndex": 270
+  },
+  {
+    "id": "BACK_ACCESSORY",
+    "zIndex": 280
+  },
+  {
+    "id": "WAIST_ACCESSORY",
+    "zIndex": 290
+  },
+  {
+    "id": "HEAD_EFFECT",
+    "zIndex": 300
+  },
+  {
+    "id": "BODY_EFFECT",
+    "zIndex": 310
+  },
+  {
+    "id": "FOOT_EFFECT",
+    "zIndex": 320
+  },
+  {
+    "id": "AURA",
+    "zIndex": 330
+  }
+]

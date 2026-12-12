@@ -1,0 +1,5 @@
+{
+  "id": "mushroom-crossing", "name": "蘑菇岔路", "theme": "mushroom", "sky": "#aaa0ca", "far": "#8785b4", "near": "#676b9a",
+  "ground": "#414d55", "accent": "#d1b5ed", "groundY": 550,
+  "obstacles": [{ "x": 555, "y": 489, "width": 70, "height": 61 }]
+}

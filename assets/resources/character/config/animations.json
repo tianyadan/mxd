@@ -1,0 +1,76 @@
+[
+  {
+    "id": "idle_default",
+    "state": "IDLE",
+    "duration": 3.2,
+    "loop": true,
+    "tracks": [
+      {
+        "bone": "root",
+        "property": "scaleY",
+        "keys": [
+          {
+            "time": 0,
+            "value": 1
+          },
+          {
+            "time": 1.6,
+            "value": 1.012
+          },
+          {
+            "time": 3.2,
+            "value": 1
+          }
+        ]
+      },
+      {
+        "bone": "head",
+        "property": "rotation",
+        "keys": [
+          {
+            "time": 0,
+            "value": -1
+          },
+          {
+            "time": 1.6,
+            "value": 1
+          },
+          {
+            "time": 3.2,
+            "value": -1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "display_default",
+    "state": "DISPLAY",
+    "duration": 1.5,
+    "loop": false,
+    "tracks": [
+      {
+        "bone": "head",
+        "property": "rotation",
+        "keys": [
+          {
+            "time": 0,
+            "value": 0
+          },
+          {
+            "time": 0.5,
+            "value": -4
+          },
+          {
+            "time": 1,
+            "value": 4
+          },
+          {
+            "time": 1.5,
+            "value": 0
+          }
+        ]
+      }
+    ]
+  }
+]

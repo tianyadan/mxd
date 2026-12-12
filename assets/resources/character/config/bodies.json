@@ -1,0 +1,36 @@
+[
+  {
+    "id": "male_default",
+    "name": "男性标准素体（兼容占位）",
+    "bodyType": "male",
+    "skeletonId": "standard",
+    "designWidth": 768,
+    "designHeight": 896,
+    "groundX": 384,
+    "groundY": 860,
+    "headRatio": 0.52,
+    "legacyScale": 4.5,
+    "defaultAppearance": [
+      "chestnut",
+      "forest-beret",
+      "forest-ranger"
+    ]
+  },
+  {
+    "id": "female_default",
+    "name": "女性标准素体（兼容占位）",
+    "bodyType": "female",
+    "skeletonId": "standard",
+    "designWidth": 768,
+    "designHeight": 896,
+    "groundX": 384,
+    "groundY": 860,
+    "headRatio": 0.52,
+    "legacyScale": 4.5,
+    "defaultAppearance": [
+      "chestnut",
+      "forest-beret",
+      "forest-ranger"
+    ]
+  }
+]

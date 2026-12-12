@@ -1,0 +1,4 @@
+{
+  "id": "fern-grove", "name": "蕨叶浅林", "theme": "forest", "sky": "#7cb7b0", "far": "#6c9b99", "near": "#467d7f",
+  "ground": "#32574a", "accent": "#b9ea8b", "groundY": 550, "obstacles": []
+}

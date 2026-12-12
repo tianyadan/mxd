@@ -1,0 +1,1 @@
+{ "id": "snow-observatory", "name": "雪夜观星台", "theme": "snow", "sky": "#808bc2", "far": "#9facd2", "near": "#7285aa", "ground": "#728397", "accent": "#e5f5ff", "groundY": 550, "obstacles": [{ "x": 550, "y": 471, "width": 75, "height": 79 }] }

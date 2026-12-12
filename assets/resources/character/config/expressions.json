@@ -1,0 +1,86 @@
+[
+  {
+    "id": "neutral",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "neutral",
+    "blush": 0.5
+  },
+  {
+    "id": "smile",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "smile",
+    "blush": 0.5
+  },
+  {
+    "id": "happy",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "smile",
+    "blush": 1
+  },
+  {
+    "id": "angry",
+    "eyeOpen": 1,
+    "eyebrow": 12,
+    "mouth": "neutral",
+    "blush": 0.5
+  },
+  {
+    "id": "sad",
+    "eyeOpen": 1,
+    "eyebrow": -12,
+    "mouth": "sad",
+    "blush": 0.5
+  },
+  {
+    "id": "cry",
+    "eyeOpen": 1,
+    "eyebrow": -12,
+    "mouth": "sad",
+    "blush": 0.5
+  },
+  {
+    "id": "hurt",
+    "eyeOpen": 0.45,
+    "eyebrow": 0,
+    "mouth": "neutral",
+    "blush": 0.5
+  },
+  {
+    "id": "surprise",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "open",
+    "blush": 0.5
+  },
+  {
+    "id": "wink",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "smile",
+    "blush": 0.5
+  },
+  {
+    "id": "sleepy",
+    "eyeOpen": 0.45,
+    "eyebrow": 0,
+    "mouth": "neutral",
+    "blush": 0.5
+  },
+  {
+    "id": "victory",
+    "eyeOpen": 1,
+    "eyebrow": 0,
+    "mouth": "smile",
+    "blush": 0.5
+  },
+  {
+    "id": "defeat",
+    "eyeOpen": 0.45,
+    "eyebrow": 0,
+    "mouth": "sad",
+    "blush": 0.5
+  }
+]

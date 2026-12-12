@@ -1,0 +1,11 @@
+[
+  {
+    "id": "legacy-body",
+    "slot": "BODY",
+    "resource": "legacy:composite",
+    "bone": "root",
+    "zIndex": 0,
+    "anchorX": 0,
+    "anchorY": 0
+  }
+]

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "full-hat-hair",
+    "when": {
+      "equippedTags": [
+        "full_hat"
+      ]
+    },
+    "actions": [
+      {
+        "type": "hideSlot",
+        "slot": "HAIR_TOP"
+      },
+      {
+        "type": "useVariant",
+        "slot": "HAIR_FRONT",
+        "variant": "with_hat"
+      }
+    ]
+  }
+]

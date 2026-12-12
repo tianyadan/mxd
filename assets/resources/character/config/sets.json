@@ -1,0 +1,28 @@
+[
+  {
+    "id": "forest-traveler",
+    "name": "林间旅行者（现有散件组合）",
+    "items": [
+      "chestnut",
+      "forest-beret",
+      "forest-ranger"
+    ],
+    "animations": {
+      "idle": "idle_default",
+      "display": "display_default"
+    }
+  },
+  {
+    "id": "moon-traveler",
+    "name": "月光旅行者（现有散件组合）",
+    "items": [
+      "moon-twin",
+      "star-witch",
+      "moon-mage"
+    ],
+    "animations": {
+      "idle": "idle_default",
+      "display": "display_default"
+    }
+  }
+]

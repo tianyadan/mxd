@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "files": {
+    "bodies": "character/config/bodies.json",
+    "skeletons": "character/config/skeletons.json",
+    "slots": "character/config/slots.json",
+    "layers": "character/config/layers.json",
+    "hairstyles": "character/config/hairstyles.json",
+    "eyes": "character/config/eyes.json",
+    "outfits": "character/config/outfits.json",
+    "accessories": "character/config/accessories.json",
+    "expressions": "character/config/expressions.json",
+    "sets": "character/config/sets.json",
+    "animations": "character/config/animations.json",
+    "compatibility": "character/config/compatibility.json"
+  },
+  "assets": [
+    {
+      "id": "legacy:composite",
+      "kind": "legacy",
+      "width": 768,
+      "height": 896
+    }
+  ]
+}

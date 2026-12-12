@@ -1,0 +1,25 @@
+{
+  "__version__": "1.0.12",
+  "modules": {
+    "graphics": { "pipeline": "legacy-pipeline" },
+    "globalConfigKey": "mosslight2d",
+    "configs": {
+      "mosslight2d": {
+        "name": "苔光 2D MVP",
+        "includeModules": ["base", "gfx-webgl", "gfx-webgl2", "2d", "ui", "graphics", "legacy-pipeline"],
+        "cache": {
+          "base": { "_value": true },
+          "gfx-webgl": { "_value": true },
+          "gfx-webgl2": { "_value": true },
+          "2d": { "_value": true },
+          "ui": { "_value": true },
+          "graphics": { "_value": true },
+          "render-pipeline": { "_value": true, "_option": "legacy-pipeline" },
+          "legacy-pipeline": { "_value": true }
+        },
+        "flags": {},
+        "noDeprecatedFeatures": { "value": false, "version": "" }
+      }
+    }
+  }
+}

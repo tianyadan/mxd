@@ -1,0 +1,30 @@
+{
+  "name": "mosslight-tactics",
+  "uuid": "bc6dbd51-3513-44b2-a68a-632dbcb2bf55",
+  "version": "0.1.0",
+  "private": true,
+  "description": "苔光投手：原创 2D 回合制 PVE 抛射冒险",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "npm run typecheck && npm run build:web",
+    "build:web": "node tools/build-web.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "test": "tsx --test tests/*.test.ts",
+    "check:assets": "node tools/check-assets.mjs",
+    "preview:render": "tsx tools/render-preview.ts",
+    "preview:character": "tsx tools/render-character-preview.ts",
+    "build:cocos:web": "node tools/build-cocos.mjs web-desktop",
+    "build:wechat": "node tools/build-cocos.mjs wechatgame"
+  },
+  "devDependencies": {
+    "@cocos/creator-types": "3.8.8",
+    "@napi-rs/canvas": "0.1.80",
+    "@types/node": "22.15.30",
+    "esbuild": "0.25.12",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  }
+}

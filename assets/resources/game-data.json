@@ -1,0 +1,74 @@
+{
+  "player": { "name": "苔苔", "hp": 160, "mana": 3, "color": "#b9ea8b", "skills": ["seed", "nova", "bloom", "shell"] },
+  "defaultLoadout": { "hair": "chestnut", "hat": "forest-beret", "clothes": "forest-ranger", "weapon": "acorn-cannon" },
+  "outfits": [
+    { "id": "chestnut", "name": "栗色短发", "slot": "hair", "style": "short", "color": "#693e32", "light": "#b9794b", "trim": "#432d31" },
+    { "id": "moon-twin", "name": "月光双马尾", "slot": "hair", "style": "twin", "color": "#7771bc", "light": "#d5ccff", "trim": "#4a447d" },
+    { "id": "sun-wave", "name": "暖金卷发", "slot": "hair", "style": "wave", "color": "#c4873e", "light": "#ffe5a0", "trim": "#85532f" },
+    { "id": "forest-beret", "name": "羽叶贝雷帽", "slot": "hat", "style": "beret", "color": "#36887f", "light": "#a4e4bc", "trim": "#f6d286" },
+    { "id": "star-witch", "name": "星星魔法帽", "slot": "hat", "style": "witch", "color": "#5b4a91", "light": "#b4a2e2", "trim": "#ffd78b" },
+    { "id": "pilot-goggles", "name": "云海护目镜", "slot": "hat", "style": "goggles", "color": "#9f673f", "light": "#e8be83", "trim": "#99e8f1" },
+    { "id": "no-hat", "name": "不戴帽子", "slot": "hat", "style": "none", "color": "#ffffff", "light": "#ffffff", "trim": "#ffffff" },
+    { "id": "forest-ranger", "name": "林间游侠", "slot": "clothes", "style": "ranger", "color": "#348e8b", "light": "#a1e4c6", "trim": "#f6ce88" },
+    { "id": "moon-mage", "name": "月光法师", "slot": "clothes", "style": "mage", "color": "#7660ad", "light": "#d0b9ef", "trim": "#ffe0a1" },
+    { "id": "sky-captain", "name": "天空船长", "slot": "clothes", "style": "captain", "color": "#bd5a68", "light": "#ffb5ad", "trim": "#ffe0a1" }
+  ],
+  "weapons": [
+    { "id": "acorn-cannon", "name": "橡果手炮", "description": "均衡单发 · 林叶流光", "damage": 36, "blastBonus": 0, "projectileRadius": 8, "color": "#bded9b", "effect": "leaf" },
+    { "id": "sun-bomber", "name": "日曜榴弹", "description": "大范围爆破 · 适合清群怪", "damage": 30, "blastBonus": 80, "projectileRadius": 11, "color": "#ffb567", "effect": "fire" },
+    { "id": "moon-launcher", "name": "月晶发射器", "description": "高伤单发 · 晶簇冲击", "damage": 45, "blastBonus": 0, "projectileRadius": 6, "color": "#bbceff", "effect": "crystal" }
+  ],
+  "skills": [
+    { "id": "seed", "name": "种子弹", "description": "直击 36 · 无消耗", "type": "projectile", "damage": 36, "cost": 0, "cooldown": 0, "blastRadius": 35, "color": "#e9f5a0" },
+    { "id": "nova", "name": "星火果", "description": "范围 46 · 灼烧 2 回合", "type": "projectile", "damage": 46, "cost": 2, "cooldown": 2, "blastRadius": 125, "color": "#ffbe85", "status": { "kind": "burn", "turns": 2, "value": 5 } },
+    { "id": "bloom", "name": "回春芽", "description": "恢复 38 生命", "type": "heal", "damage": 38, "cost": 2, "cooldown": 3, "blastRadius": 0, "color": "#8ce8c2" },
+    { "id": "shell", "name": "叶片盾", "description": "2 回合内减伤 55%", "type": "shield", "damage": 0, "cost": 1, "cooldown": 2, "blastRadius": 0, "color": "#9bd9eb", "status": { "kind": "shield", "turns": 2, "value": 0.55 } }
+  ],
+  "monsters": [
+    { "id": "bud", "name": "迷路芽灵", "hp": 52, "damage": 12, "radius": 27, "color": "#efb097", "aimError": 2.8, "boss": false },
+    { "id": "stone", "name": "石壳菇", "hp": 68, "damage": 16, "radius": 31, "color": "#b5a5e5", "aimError": 2, "boss": false },
+    { "id": "warden", "name": "暮光守林者", "hp": 184, "damage": 24, "radius": 46, "color": "#efbf78", "aimError": 1.2, "boss": true }
+  ],
+  "dungeons": [
+    {
+      "id": "first-seed", "name": "第一颗种子", "description": "找到角度，让第一颗种子划过林间。", "mapResource": "maps/fern-grove",
+      "prerequisites": [], "boss": false, "tutorial": true, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [{ "type": "bud", "position": { "x": 900, "y": 518 } }],
+      "victory": { "type": "defeatAll", "maxRounds": 20 }, "reward": { "pollen": 60, "stars": 3 }
+    },
+    {
+      "id": "mushroom-crossing", "name": "蘑菇岔路", "description": "三位不速之客。试试星火果的范围伤害。", "mapResource": "maps/mushroom-crossing",
+      "prerequisites": ["first-seed"], "boss": false, "tutorial": false, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [
+        { "type": "bud", "position": { "x": 790, "y": 518 } },
+        { "type": "stone", "position": { "x": 895, "y": 514 } },
+        { "type": "bud", "position": { "x": 1000, "y": 518 } }
+      ],
+      "victory": { "type": "defeatAll", "maxRounds": 24 }, "reward": { "pollen": 100, "stars": 3 }
+    },
+    {
+      "id": "twilight-warden", "name": "暮光守林者", "description": "古老的守林者醒来了。治疗与护盾同样重要。", "mapResource": "maps/twilight-hollow",
+      "prerequisites": ["mushroom-crossing"], "boss": true, "tutorial": false, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [{ "type": "warden", "position": { "x": 950, "y": 499 } }],
+      "victory": { "type": "defeatBoss", "maxRounds": 30 }, "reward": { "pollen": 180, "stars": 3 }
+    },
+    {
+      "id": "sand-workshop", "name": "流沙工坊", "description": "顺风与逆风之间，找到炮弹的落点。", "mapResource": "maps/sand-workshop", "wind": 20,
+      "prerequisites": [], "boss": false, "tutorial": false, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [{ "type": "stone", "position": { "x": 790, "y": 514 } }, { "type": "stone", "position": { "x": 970, "y": 514 } }],
+      "victory": { "type": "defeatAll", "maxRounds": 26 }, "reward": { "pollen": 120, "stars": 3 }
+    },
+    {
+      "id": "snow-observatory", "name": "雪夜观星台", "description": "晶光映亮雪原，迎战守林者与它的护卫。", "mapResource": "maps/snow-observatory", "wind": 12,
+      "prerequisites": ["sand-workshop"], "boss": true, "tutorial": false, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [{ "type": "bud", "position": { "x": 780, "y": 518 } }, { "type": "warden", "position": { "x": 960, "y": 499 } }],
+      "victory": { "type": "defeatBoss", "maxRounds": 30 }, "reward": { "pollen": 180, "stars": 3 }
+    },
+    {
+      "id": "sky-harbor", "name": "云海浮港", "description": "在浮空岛上，用你的搭配完成最后一战。", "mapResource": "maps/sky-harbor", "wind": 25,
+      "prerequisites": ["snow-observatory"], "boss": true, "tutorial": false, "playerPosition": { "x": 180, "y": 518 },
+      "monsters": [{ "type": "stone", "position": { "x": 790, "y": 514 } }, { "type": "warden", "position": { "x": 970, "y": 499 } }],
+      "victory": { "type": "defeatAll", "maxRounds": 32 }, "reward": { "pollen": 220, "stars": 3 }
+    }
+  ]
+}

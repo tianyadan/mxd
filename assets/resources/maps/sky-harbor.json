@@ -1,0 +1,1 @@
+{ "id": "sky-harbor", "name": "云海浮港", "theme": "sky", "sky": "#88b6ce", "far": "#a6c9d8", "near": "#7e9eae", "ground": "#657c92", "accent": "#def5e9", "groundY": 550, "obstacles": [{ "x": 585, "y": 473, "width": 60, "height": 77 }] }

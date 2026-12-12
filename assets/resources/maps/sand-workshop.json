@@ -1,0 +1,1 @@
+{ "id": "sand-workshop", "name": "流沙工坊", "theme": "desert", "sky": "#e8ad8b", "far": "#cba08b", "near": "#ae7f76", "ground": "#94705c", "accent": "#f8d791", "groundY": 550, "obstacles": [{ "x": 560, "y": 477, "width": 75, "height": 73 }] }

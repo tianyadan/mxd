@@ -1,0 +1,342 @@
+[
+  {
+    "id": "standard",
+    "bones": [
+      {
+        "id": "root",
+        "x": 384,
+        "y": 860,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "pelvis",
+        "parentId": "root",
+        "x": 0,
+        "y": -72,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "torso",
+        "parentId": "pelvis",
+        "x": 0,
+        "y": -80,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "chest",
+        "parentId": "torso",
+        "x": 0,
+        "y": -50,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "neck",
+        "parentId": "chest",
+        "x": 0,
+        "y": -60,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "head",
+        "parentId": "neck",
+        "x": 0,
+        "y": -134,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "face",
+        "parentId": "head",
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "hairFront",
+        "parentId": "head",
+        "x": 0,
+        "y": -90,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "hairBack",
+        "parentId": "head",
+        "x": 0,
+        "y": -90,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "hat",
+        "parentId": "head",
+        "x": 0,
+        "y": -90,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "glasses",
+        "parentId": "head",
+        "x": 0,
+        "y": -90,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "eyeLeft",
+        "parentId": "face",
+        "x": -63,
+        "y": 10,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "eyebrowLeft",
+        "parentId": "face",
+        "x": -63,
+        "y": -40,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "earLeft",
+        "parentId": "head",
+        "x": -150,
+        "y": 0,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "armLeft",
+        "parentId": "chest",
+        "x": -85,
+        "y": 20,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "forearmLeft",
+        "parentId": "armLeft",
+        "x": 0,
+        "y": 60,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "handLeft",
+        "parentId": "forearmLeft",
+        "x": 0,
+        "y": 50,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "legLeft",
+        "parentId": "pelvis",
+        "x": -40,
+        "y": 10,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "calfLeft",
+        "parentId": "legLeft",
+        "x": 0,
+        "y": 30,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "footLeft",
+        "parentId": "calfLeft",
+        "x": 0,
+        "y": 30,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "eyeRight",
+        "parentId": "face",
+        "x": 63,
+        "y": 10,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "eyebrowRight",
+        "parentId": "face",
+        "x": 63,
+        "y": -40,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "earRight",
+        "parentId": "head",
+        "x": 150,
+        "y": 0,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "armRight",
+        "parentId": "chest",
+        "x": 85,
+        "y": 20,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "forearmRight",
+        "parentId": "armRight",
+        "x": 0,
+        "y": 60,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "handRight",
+        "parentId": "forearmRight",
+        "x": 0,
+        "y": 50,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "legRight",
+        "parentId": "pelvis",
+        "x": 40,
+        "y": 10,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "calfRight",
+        "parentId": "legRight",
+        "x": 0,
+        "y": 30,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "footRight",
+        "parentId": "calfRight",
+        "x": 0,
+        "y": 30,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "mouth",
+        "parentId": "face",
+        "x": 0,
+        "y": 90,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      },
+      {
+        "id": "back",
+        "parentId": "chest",
+        "x": 0,
+        "y": 25,
+        "rotation": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "visible": true
+      }
+    ],
+    "attachments": [
+      {
+        "id": "weapon",
+        "bone": "handRight",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "hat",
+        "bone": "hat",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "back",
+        "bone": "back",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "ground",
+        "bone": "root",
+        "x": 0,
+        "y": 0
+      }
+    ]
+  }
+]
