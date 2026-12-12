@@ -31,7 +31,11 @@ function fixture(t: TestContext) {
     return { version: CONTENT_VERSION, room: r?.code ?? '', revision: r?.revision ?? 0, nonce: randomUUID(), command };
   }
   const send = (id: string, command: Command) => execute(id, packet(id, command));
-  const play = (id: string, input: Input) => send(id, { type: 'play', token: room(id).token, input });
+  const play = (id: string, input: Input) => {
+    const r = room(id);
+    time += r.playbackMs;
+    return send(id, { type: 'play', token: r.token, input });
+  };
   const load = (id: string) => send(id, { type: 'loaded', token: room(id).token });
   function prepareShot(id: string) {
     const a = room(id).arena!;
@@ -39,15 +43,32 @@ function fixture(t: TestContext) {
     const solution = aim(a);
     assert(solution, a.hint);
     const { angle, direction, power } = solution;
-    play(id, { type: 'charge' });
+    // A survivor keeps the original party's boss scaling. Spend stamina on focused bursts.
+    const combo = a.recommended === 'boss' && a.players.length < room(id).partySize ?
+      { extra: 2 as const, fork:false, boost:50 } : undefined;
+    play(id, { type: 'charge', combo });
     time += 16 * power;
     // 故意提供错误的客户端力度。服务端只应使用自己计时得到的值。
     const release = packet(id, { type: 'play', token: room(id).token,
-      input: { type: 'shoot', angle, direction, power: power === 100 ? 0 : 100 } });
+      input: { type: 'shoot', angle, direction, combo, power: power === 100 ? 0 : 100 } });
     return { release, power };
   }
+  // Simulate real aim and server-side hold time, including the new mandatory boss counter.
+  function finishStage(id: string, stopBeforeLast = false) {
+    for (let step = 0; step < 100; step++) {
+      const r = room(id);
+      if (r.phase !== 'battle') return r;
+      const a = r.arena!;
+      const boss = a.targets.find(t => t.kind === 'boss');
+      const seat = a.players.find(p => p.id === a.active)!;
+      if (stopBeforeLast && a.phase === 3 && boss && boss.hp <= seat.damage) return r;
+      if (a.recommended) execute(a.active,prepareShot(a.active).release);
+      else play(a.active,{type:'skip'});
+    }
+    throw new Error('关卡未结束');
+  }
   return {
-    state, room, packet, execute, send, play, load, prepareShot,
+    finishStage, state, room, packet, execute, send, play, load, prepareShot,
     shoot(id: string) { return execute(id, prepareShot(id).release).room!; },
     get db() { return store.db; },
     async player(name: string) { return store.authenticate(await store.register(name, '123456')); },
@@ -157,12 +178,15 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   assert.equal(turn.arena?.active, b);
   assert.deepEqual(h.execute(a, first.release).room, turn);
   assert.throws(() => h.execute(a, { ...first.release, nonce: randomUUID() }), /过期/);
+  assert.ok(turn.playbackMs > 0);
+  assert.equal(turn.remainingMs,15_000);
+  assert.throws(() => h.send(b, { type:'play', token:turn.token, input:{type:'charge'} }), /演出中/);
   h.play(b, { type: 'charge' });
   h.restart();
   assert.notEqual(h.room(b).token, turn.token);
   assert.equal(h.room(b).chargingId, '');
   assert.deepEqual(h.room(a).arena, turn.arena);
-  assert.equal(h.shoot(b).phase, 'transition');
+  assert.equal(h.finishStage(b).phase, 'transition');
   assert.deepEqual(h.state(a).profile, beforeA);
   assert.deepEqual(h.state(b).profile, beforeB);
   assert.equal(h.db.prepare('SELECT * FROM results').get(), undefined);
@@ -171,31 +195,35 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   h.load(b);
   assert.equal(h.room(a).arena?.stage, 2);
   assert.equal(h.shoot(a).arena?.active, b);
-  const last = h.prepareShot(b).release;
+  const ending = h.finishStage(b,true);
+  assert.equal(ending.phase,'battle');
+  const lastSeat = ending.arena!.active;
+  const last = h.prepareShot(lastSeat).release;
   // 第二人的回执写入失败时，第一人的余额、回执、整个战局必须一起回滚。
   h.db.exec(`CREATE TEMP TRIGGER reject_second BEFORE INSERT ON results
     WHEN EXISTS(SELECT 1 FROM results WHERE match = NEW.match)
     BEGIN SELECT RAISE(ABORT, '模拟结算失败'); END`);
-  assert.throws(() => h.execute(b, last), /模拟结算失败/);
+  assert.throws(() => h.execute(lastSeat, last), /模拟结算失败/);
   assert.equal(h.room(b).phase, 'battle');
   assert.deepEqual(h.state(a).profile, beforeA);
   assert.deepEqual(h.state(b).profile, beforeB);
   assert.equal(h.db.prepare('SELECT * FROM ledger').get(), undefined);
   h.db.exec('DROP TRIGGER reject_second');
-  const final = h.execute(b, last);
+  const final = h.execute(lastSeat, last);
   assert.equal(final.room?.phase, 'result');
   assert.equal(final.room?.match, loading.match);
   assert.equal(final.room?.result?.won, true);
-  assert.equal(final.room?.result?.rounds, 2);
+  const rounds = final.room!.result!.rounds;
+  assert.ok(rounds >= 5);
   h.restart();
-  assert.deepEqual(h.execute(b, last).profile, final.profile);
+  assert.deepEqual(h.execute(lastSeat, last).profile, final.profile);
   for (const [id, before] of [[a, beforeA], [b, beforeB]] as const) {
     const { room, profile } = h.state(id);
-    assert.equal(room?.result?.stars, 3);
+    assert.ok(room!.result!.stars >= 1);
     assert.match(room!.result!.reward, /首通/);
     assert.equal(profile.gold, before.gold + 120);
     assert.equal(profile.pollen, before.pollen + 60);
-    assert.deepEqual(profile.cleared[seed.dungeon], { stars: 3, bestRounds: 2 });
+    assert.deepEqual(profile.cleared[seed.dungeon], { stars: room!.result!.stars, bestRounds: rounds });
   }
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM results').get()?.n, 2);
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 2);
@@ -210,8 +238,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   assert.equal(h.state(b).rooms.length, 0);
   for (let stage = 1; stage <= 2; stage++) {
     h.load(a);
-    h.shoot(a);
-    h.shoot(a);
+    h.finishStage(a);
   }
   assert.equal(h.room(a).result?.won, true);
   h.send(a, { type: 'leave' });
@@ -225,7 +252,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
       assert.equal(h.play(a, { type: 'skip' }).room?.arena?.active, b);
       assert.equal(h.play(b, { type: 'skip' }).room?.arena?.active, c);
       assert.equal(h.shoot(c).arena?.active, d);
-      h.shoot(d);
+      h.finishStage(d);
     }
     assert.equal(h.room(a).result?.won, true);
   }
@@ -264,10 +291,10 @@ test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励�
   assert.deepEqual(h.room(b).arena?.players.map(p => p.id), [b]);
   assert.equal(h.state(a).room, null);
   h.shoot(b);
-  assert.equal(h.shoot(b).phase, 'transition');
+  assert.equal(h.finishStage(b).phase, 'transition');
   h.load(b);
   h.shoot(b);
-  assert.equal(h.shoot(b).result?.won, true);
+  assert.equal(h.finishStage(b).result?.won, true);
   assert.equal(h.state(a).profile.cleared[seed.dungeon], undefined);
   assert.equal(h.db.prepare('SELECT * FROM results WHERE user = ?').get(a), undefined);
 });
@@ -315,4 +342,93 @@ test('内容包换版保留上个版本的快照，只释放旧席位，不改�
   assert.equal(h.db.prepare("SELECT json_extract(body,'$.arena.progress') AS n FROM retired_rooms").get()?.n, 1);
   h.send(a, { type: 'create', ...seed, solo: true, password: '' });
   assert.equal(h.room(a).phase, 'loading');
+});
+
+test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时间和资产不变', async t => {
+  const h = fixture(t), id = await h.player('雨点'), before = h.state(id).profile;
+  const base = { type:'create', ...seed, solo:true, password:'', difficulty:'hard' } as const;
+  assert.throws(() => h.send(id, base), /前置/);
+  assert.throws(() => h.send(id, { ...base, trial:'01' }), /试装/);
+  h.send(id,{ ...base, trial:'03', practice:true, stage:2 });
+  h.load(id);
+  const snapshot = h.room(id);
+  assert.equal(snapshot.remainingMs,20_000);
+  assert.equal(snapshot.arena!.players[0]!.weapon,'06');
+  assert.equal(snapshot.arena!.players[0]!.trial,'03');
+  assert.equal(snapshot.arena!.targets.find(x=>x.id==='boss')!.hp,240);
+  h.play(id,{type:'rage'});
+  assert.equal(h.room(id).arena!.players[0]!.rage,100);
+  const combo = { extra:2, fork:true, boost:50 } as const;
+  h.play(id,{type:'charge',combo});
+  h.tick(1500);
+  const paused = h.send(id,{type:'pause',paused:true}).room!;
+  assert.equal(paused.chargingId,'');
+  assert.equal(paused.remainingMs,18_500);
+  h.tick(25_000);
+  h.reconnect(id);
+  assert.throws(()=>h.play(id,{type:'skip'}),/暂停/);
+  assert.equal(h.room(id).remainingMs,18_500);
+  h.send(id,{type:'pause',paused:false});
+  h.play(id,{type:'charge',combo});
+  h.tick(800);
+  const release = {type:'shoot', power:100, angle:45} as const;
+  assert.throws(()=>h.play(id,release),/变更组合/);
+  const result = h.play(id,{...release,combo}).room!;
+  assert.equal(result.arena!.lastShot!.bullets.length,9);
+  assert.equal(result.arena!.lastShot!.power,50);
+  assert.equal(result.remainingMs,20_000);
+  h.tick(result.playbackMs+501);
+  assert.equal(h.room(id).remainingMs,19_499);
+  h.tick(19_500);
+  assert.equal(h.room(id).arena!.round,3);
+  h.send(id,{type:'leave'});
+  assert.deepEqual(h.state(id).profile,before);
+});
+
+test('切换难度取消准备，非单人房间不能暂停，所有队友收到相同的外观与蓄力组合', async t => {
+  const h = fixture(t), a = await h.player('枫叶'), b = await h.player('松果');
+  h.joinTeam(a,b);
+  const look = { ...h.state(b).profile.look, hideHat:true };
+  h.send(b,{ type:'edit',profileKey:h.state(b).profileKey,action:{type:'saveLook',slot:0,look} });
+  h.send(b,{type:'ready',ready:true});
+  h.send(a,{type:'map',...seed,difficulty:'hard',practice:true});
+  assert.equal(h.room(a).seats[1]!.ready,false);
+  h.start(a,b);
+  assert.deepEqual(h.room(a).arena!.players[1]!.look,look);
+  assert.throws(()=>h.send(a,{type:'pause',paused:true}),/单人/);
+  const combo = { extra:1, fork:true, boost:30 } as const;
+  h.play(a,{type:'charge',combo});
+  assert.deepEqual(h.room(b).chargingCombo,combo);
+  h.play(a,{type:'cancel'});
+  assert.equal(h.room(b).chargingCombo,undefined);
+  assert.equal(h.room(b).arena!.players[0]!.stamina,100);
+});
+
+test('正式挑战逐档解锁，两关结算按难度保存且重启后不重复发首通资源', async t => {
+  const h = fixture(t), id = await h.player('新芽');
+  for (let i = 0; i < 12; i++) {
+    h.send(id, { type: 'edit', profileKey: h.state(id).profileKey, action: { type: 'enhance', id: '01' } });
+  }
+  const before = h.state(id).profile;
+  const create = { type: 'create', ...seed, solo: true, password: '' } as const;
+  assert.throws(() => h.send(id, { ...create, difficulty: 'normal' }), /前置/);
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+    h.send(id, { ...create, difficulty });
+    for (let stage = 1; stage <= 2; stage++) {
+      h.load(id);
+      assert.equal(h.room(id).arena?.difficulty, difficulty);
+      h.finishStage(id);
+    }
+    const result = h.room(id).result!;
+    assert.equal(result.won, true, difficulty);
+    assert.match(result.reward, difficulty === 'hard' ? /金章/ : difficulty === 'normal' ? /银章/ : /首通/);
+    h.send(id, { type: 'leave' });
+    h.restart();
+  }
+  const saved = h.state(id).profile;
+  assert.equal(saved.gold, before.gold + 120 + 60 + 60);
+  assert.equal(saved.pollen, before.pollen + 60);
+  assert(saved.cleared[seed.dungeon] && saved.records.normal[seed.dungeon] && saved.records.hard[seed.dungeon]);
+  const runs = h.db.prepare('SELECT difficulty FROM results ORDER BY difficulty').all();
+  assert.deepEqual(runs.map(row => row.difficulty), ['easy', 'hard', 'normal']);
 });

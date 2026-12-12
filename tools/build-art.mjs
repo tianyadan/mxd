@@ -152,6 +152,12 @@ export async function buildArt() {
     }
   }
 
+  await exportSheet('v15/bellbridge-night', 'stage', [{ name: '02-night' }]);
+  await exportSheet('v15/gatekeeper', 'boss', [{ name: '02-night', box: [0, 0, 1254, 1254] }]);
+  await exportSheet('v15/relics', 'relic', [
+    ...rows(['01', '02', '03'], [0, 512, 1024, 1536], 0, 488),
+    ...rows(['04', '05', '06'], [0, 512, 1024, 1536], 488, 1024),
+  ]);
   await exportSheet('screens/01-town-clean', '', [{ name: 'town' }]);
   await exportSheet('screens/00-entrance', '', [{ name: 'entrance' }]);
   await exportSheet('components/05-logo', '', [{ name: 'logo' }]);

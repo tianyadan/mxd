@@ -1,0 +1,116 @@
+import { outfits } from './progression-data';
+
+export const lookLabels = {
+  frontHair: '前发', backHair: '后发', hairColor: '发色', eyes: '眼型', eyeColor: '瞳色',
+  brows: '眉形', mouth: '嘴型', skin: '肤色', hat: '帽饰', glasses: '眼镜', face: '脸饰',
+  top: '上衣', bottom: '下装', dress: '连衣裙', coat: '外套', shoes: '鞋子', back: '背饰',
+} as const;
+export type LookPart = keyof typeof lookLabels;
+export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: boolean };
+export type LookSlot = 0 | 1 | 2;
+export const lookParts = Object.keys(lookLabels) as LookPart[];
+export const removable: LookPart[] = ['hat', 'glasses', 'face', 'dress', 'coat', 'back'];
+const dressSets = ['02', '04', '05', '06'];
+const free: LookPart[] = ['hairColor', 'eyeColor', 'skin', 'brows', 'mouth'];
+const starters: LookPart[] = ['frontHair', 'backHair', 'eyes', 'top', 'bottom'];
+
+const labels: Partial<Record<LookPart, string[]>> = {
+  frontHair: ['碎刘海', '侧卷发', '斜刘海', '齐刘海', '空气刘海', '星弧刘海'],
+  backHair: ['短发', '长卷发', '蓬松短发', '双马尾', '短卷发', '波浪长发'],
+  hairColor: ['栗棕', '丁香紫', '蜂蜜金', '银白', '冰蓝', '深紫'],
+  eyes: ['圆眼', '杏眼', '猫眼', '星瞳', '月牙眼', '丹凤眼'],
+  eyeColor: ['琥珀', '紫晶', '天蓝', '翡翠', '冰蓝', '深海'],
+  brows: ['平眉', '挑眉', '弯眉'], mouth: ['微笑', '惊讶', '猫嘴'],
+  skin: ['乳白', '蜜桃', '浅杏', '小麦', '焦糖', '可可'],
+  glasses: ['圆框', '半月', '护目镜', '心形', '雪镜', '星形'],
+  face: ['小叶', '弯月', '闪电', '樱花', '雪花', '星星'],
+  back: ['绿叶', '月轮', '羽翼', '蝴蝶结', '冰晶', '星环'],
+};
+
+export interface Piece {
+  part: LookPart;
+  id: string;
+  key: string;
+  name: string;
+  price: number;
+}
+
+// 每个部件只登记一次。新手款和基础色免费，其余均分原套装价格，余数按槽位顺序分配。
+export const pieces: Piece[] = outfits.flatMap((set, index) => {
+  const available = lookParts.filter(part =>
+    (part !== 'dress' || dressSets.includes(set.id)) && (!labels[part] || labels[part]![index]));
+  const paid = available.filter(part => !free.includes(part) && !(set.id === '02' && starters.includes(part)));
+  return available.map(part => {
+    const rank = paid.indexOf(part);
+    const price = rank < 0 ? 0 : Math.floor(set.price / paid.length) + Number(rank < set.price % paid.length);
+    const name = labels[part]?.[index] ?? set.name.slice(0, 2) + lookLabels[part];
+    return { part, id: set.id, key: part + ':' + set.id, name, price };
+  });
+});
+
+export function ownedPieces(sets: string[]): string[] {
+  return pieces.filter(piece => !piece.price || sets.includes(piece.id)).map(piece => piece.key);
+}
+
+export function setPrice(owned: string[], id: string): number {
+  return pieces.reduce((price, piece) =>
+    price + (piece.id === id && !owned.includes(piece.key) ? piece.price : 0), 0);
+}
+
+export function presetLook(id: string): Look {
+  if (!outfits.some(set => set.id === id)) throw new Error('套装编号无效');
+  const dress = dressSets.includes(id) ? id : '';
+  return {
+    frontHair: id, backHair: id, hairColor: id, eyes: id, eyeColor: id,
+    brows: '01', mouth: '01', skin: '01', hat: id, glasses: '', face: '',
+    top: dress ? '01' : id, bottom: dress ? '01' : id, dress, coat: id, shoes: id, back: '',
+    hideHat: false, hideBack: false,
+  };
+}
+
+export function changePart(look: Look, part: LookPart, id: string): Look {
+  const next = { ...look, [part]: id };
+  if (part === 'top' || part === 'bottom') next.dress = '';
+  if (part === 'hat') next.hideHat = false;
+  if (part === 'back') next.hideBack = false;
+  return next;
+}
+
+export function applyPreset(look: Look, id: string, locked: ReadonlySet<LookPart>): Look {
+  const next = presetLook(id);
+  for (const part of locked) next[part] = look[part];
+  // 连衣裙只遮挡分装，脱下后应恢复试穿前的上下装。
+  if (next.dress) {
+    next.top = look.top;
+    next.bottom = look.bottom;
+  }
+  if (locked.has('hat')) next.hideHat = look.hideHat;
+  if (locked.has('back')) next.hideBack = look.hideBack;
+  return next;
+}
+
+export function sameLook(a: Look, b: Look): boolean {
+  return a.hideHat === b.hideHat && a.hideBack === b.hideBack && lookParts.every(part => a[part] === b[part]);
+}
+
+/** 套装标签只比对可见的衣装，另存的上下装继续按完整搭配校验。 */
+export function wearsPreset(look: Look, id: string): boolean {
+  return sameLook(look, applyPreset(look, id, new Set()));
+}
+
+/** 即使某件被连衣裙遮住或被手动隐藏，服务器也要校验所有权。 */
+export function missingPieces(look: Look, owned: string[]): Piece[] {
+  if (!look || typeof look !== 'object' || Array.isArray(look) ||
+    Object.keys(look).length !== lookParts.length + 2 ||
+    typeof look.hideHat !== 'boolean' || typeof look.hideBack !== 'boolean' ||
+    (look.hideHat && !look.hat) || (look.hideBack && !look.back)) throw new Error('搭配或显隐设置无效');
+  const missing: Piece[] = [];
+  for (const part of lookParts) {
+    const id = look[part];
+    if (id === '' && removable.includes(part)) continue;
+    const item = pieces.find(piece => piece.part === part && piece.id === id);
+    if (!item) throw new Error(lookLabels[part] + '款式无效');
+    if (!owned.includes(item.key)) missing.push(item);
+  }
+  return missing;
+}

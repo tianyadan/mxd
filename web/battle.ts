@@ -1,12 +1,29 @@
-import { petSkill,petTraits,aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
-import type { Aim, Arena, ArenaAction, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
+import { comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
-type Command = ArenaAction | { type: 'charge' } | { type: 'cancel' };
+import { BattleArt, type ArtCue } from './battle-art';
+import { drawAvatar } from './avatar';
+import { presetLook } from '../assets/scripts/online/look';
+import { scaledDamage } from '../assets/scripts/online/arena-enemies';
+import type { Room, Input } from '../assets/scripts/online/protocol';
+
+type Command = Input;
 type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
 type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate' | 'fire';
-type Replay = { shot: Shot; scene: Arena; start: number; impact: number; sounded: boolean };
+type Replay = { shot: Shot; player: Player; start: number; impact: number; sounded: boolean };
+type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
+type Presentation = { end: number; actions: TimedEvent[] };
+type Bubble = { id: string; text: string; until: number; warning: boolean };
+const clearCombo = (): Combo => ({ extra: 0, fork: false, boost: 0 });
+const difficultyTitles = { easy: '简单', normal: '普通', hard: '困难' };
+const boostLevels = [10, 20, 30, 40, 50];
+const cards = [
+  ['plus1', 'Z', '+1', '追加', 20], ['plus2', 'X', '+2', '追加', 36],
+  ['fork', 'C', '⋔', '三叉', 28], ['boost', 'V', '↑', '增伤', 0],
+] as const;
+type Card = typeof cards[number][0];
 type Gesture = { id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
-type FloatText = Point & { start: number; text: string; color: string; attacker?: Point };
+type FloatText = Point & { start: number; text: string; color: string; id: string };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -26,7 +43,7 @@ function background(a: Arena, region: number) {
 const speed = 45;
 const radians = Math.PI / 180;
 const chargeKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
-const keys = [...chargeKeys, 'Space', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
+const keys = [...chargeKeys, 'Space', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Backspace'];
 
 // The DOM owns the stable control targets; polling must never replace a held button.
 const markup = `
@@ -36,14 +53,26 @@ const markup = `
   <div class="mb-team"></div>
   <div class="mb-top">
     <div class="mb-portrait"><img alt=""></div><div class="mb-ribbon"></div>
-    <div class="mb-gauge"><i></i><b></b></div>
-    <div class="mb-turn"><span class="mb-wind"></span><span class="mb-next"></span><b class="mb-clock"></b></div>
+    <div class="mb-gauge"><i></i><b></b><em></em></div>
+    <div class="mb-turn"><span class="mb-wind"></span><span class="mb-wind-old"></span><span class="mb-next"></span><b class="mb-clock"></b></div>
   </div>
   <div class="mb-quest"><div><b class="mb-round"></b><b class="mb-stage"></b></div>
     <div class="mb-goal"></div><div class="mb-task"></div><div class="mb-alert"></div>
   </div>
   <div class="mb-note" role="status"></div>
+  <div class="mb-bubble" hidden></div>
+  <button class="mb-recap" hidden>跳过演出</button>
   <div class="mb-live">
+    <div class="mb-cards">
+      ${cards.map(([key, hotkey, glyph, caption, cost]) => `<button data-combo="${key}" title="${caption} ${glyph}（${hotkey}）">
+        <em>${hotkey}</em><b>${glyph}</b><span>${caption}</span><small>${cost || '⌄'}</small></button>`).join('')}
+    </div>
+    <div class="mb-boost" hidden>
+      ${boostLevels.map(boost => `<button data-boost="${boost}">+${boost}%<small>体力 ${comboCost({ ...clearCombo(), boost })}</small></button>`).join('')}
+    </div>
+    <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
+    <button class="mb-item" hidden><img alt=""><span></span></button>
+    <button class="mb-refill" hidden>练习满怒</button>
     <div class="mb-moves">
       <button data-step="-1" title="向左移动 (Q)" aria-label="向左移动">◀</button>
       <button class="mb-face" title="切换朝向 (A / D)">转向</button>
@@ -59,7 +88,7 @@ const markup = `
       </div>
       <div class="mb-power"><i></i><s></s><b></b><em></em></div>
     </div>
-    <div class="mb-vitals">${['生命', '移动', '能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
+    <div class="mb-vitals">${['生命', '体力', '移动', '能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
     <button class="mb-skip">跳过 ▶</button>
     <button class="mb-ultimate" title="必杀 (R)"><span>必杀</span><b></b></button>
     <button class="mb-shoot" aria-label="按住蓄力" title="按住蓄力，松开发射 (空格)"><b></b><span></span></button>
@@ -74,9 +103,10 @@ const markup = `
     <section role="dialog" aria-modal="true" aria-label="战斗菜单">
       <h2>战斗手册</h2>
       <p class="mb-rule"></p>
-      <p>点选目标自动瞄准，拖动角度盘微调。按住蓝色大圆键或空格蓄力，在青色刻线松手。滑出圆键或按 Esc 取消。</p>
-      <p>Q / E 移动　← → 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能</p>
-      <div class="mb-switches"><button class="mb-sound"></button><button class="mb-motion"></button></div>
+      <p class="mb-instructions"></p>
+      <p>Q / E 移动　← → 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合</p>
+      <div class="mb-switches"><button class="mb-sound"></button><button class="mb-motion"></button><button class="mb-auto"></button></div>
+      <div class="mb-log"></div>
       <div class="mb-reminder"></div>
       <footer><button class="mb-exit">退出战斗</button><button class="mb-return">继续战斗</button></footer>
     </section>
@@ -89,7 +119,25 @@ export class BattleView {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly board: HTMLCanvasElement;
   private readonly fire: HTMLButtonElement;
+  private readonly artboard: BattleArt;
   private arena!: Arena;
+  private latest!: Arena;
+  private room?: Room;
+  private selfId = '';
+  private playback?: Presentation;
+  private waitingUntil = 0;
+  private paused = false;
+  private pendingPause = false;
+  private combo = clearCombo();
+  private bubble?: Bubble;
+  private speech = new Map<string, number>();
+  private recap: string[] = [];
+  private sidePaths: Flight[] = [];
+  private scenePath = '';
+  private effects = new Map<string, { start: number; end: number; cue: ArtCue }>();
+
+  private cardOpen = false;
+  private chargeStart = 0;
   private self!: Player;
   private active!: Player;
   private region = 0;
@@ -104,6 +152,7 @@ export class BattleView {
   private predicted: Flight = { path: [], hit: '' };
   private prediction = '';
   private auto = false;
+  private assistAim = true;
   private gesture?: Gesture;
   private deadline = 0;
   private charging = '';
@@ -121,12 +170,13 @@ export class BattleView {
   private currentPower = 0;
   private disposed = false;
 
-  constructor(host: HTMLElement, private readonly send: (action: Command) => Promise<void>, private readonly leave: () => void) {
+  constructor(host: HTMLElement, private readonly send: (action: Command) => Promise<void>, private readonly leave: () => void, private readonly pause?: (paused:boolean) => Promise<void>) {
     this.root.className = 'mb';
     this.root.innerHTML = markup;
     host.append(this.root);
     this.board = this.el<HTMLCanvasElement>('.mb-scene');
     this.ctx = this.board.getContext('2d')!;
+    this.artboard = new BattleArt(this.ctx, name => this.image(name));
     this.fire = this.el<HTMLButtonElement>('.mb-shoot');
     this.bind();
     this.frame = requestAnimationFrame(this.paint);
@@ -152,7 +202,7 @@ export class BattleView {
   }
 
   private get mine() {
-    return this.arena?.status === 'playing' && this.self.hp > 0 && this.arena.active === this.self.id;
+    return !this.playback && !this.waitingUntil && !this.paused && this.arena?.status === 'playing' && this.self.hp > 0 && this.arena.active === this.self.id;
   }
 
   private get ready() {
@@ -167,46 +217,100 @@ export class BattleView {
     return this.gesture?.role === 'charge' ? chargePower(performance.now() - this.gesture.started) : this.currentPower;
   }
 
-  update(arena: Arena, selfId: string, remainingMs: number, chargingId: string) {
-    if (this.disposed) return;
-    const self = arena.players.find(p => p.id === selfId);
-    if (!self) return;
-    const before = this.arena;
-    const first = !before || before.dungeonId !== arena.dungeonId || before.stage !== arena.stage;
-    const next = first || before.turn !== arena.turn || before.active !== arena.active || before.status !== arena.status;
-    const now = performance.now();
-    this.deadline = remainingMs > 0 ? now + remainingMs : 0;
+  // The wire snapshot is authoritative. Keep the displayed copy separate while
+  // individual effects are applied, so a heal and a hit never collapse to a net delta.
+  update(arena: Arena, selfId: string, remainingMs: number, chargingId: string, room?: Room) {
+    if (this.disposed || !arena.players.some(p => p.id === selfId)) return;
+    const now = performance.now(), previous = this.latest;
+    const first = !previous || previous.dungeonId !== arena.dungeonId || previous.stage !== arena.stage ||
+      (!!room && room.match !== this.room?.match);
+    if (!first && previous.seq > arena.seq) return;
+    const fresh = !first && arena.seq > previous.seq;
+    const events = fresh ? arena.events.filter(e => e.seq > previous.seq) : [];
+    const span = events.reduce((ms, e) => ms + e.duration, 0);
+    const left = room?.playbackMs ?? span;
+    this.selfId = selfId;
+    this.room = room;
+    this.paused = !!room?.paused;
+    this.latest = arena;
+    this.deadline = remainingMs > 0 ? now + remainingMs + left : 0;
+    if (this.charging !== chargingId) this.chargeStart = now;
     this.charging = chargingId;
-    this.arena = arena;
-    this.self = self;
-    this.active = arena.players.find(p => p.id === arena.active) ?? self;
+    this.waitingUntil = left > 0 ? now + left : 0;
     if (first) {
       this.region = Math.max(0, dungeons.findIndex(d => d.id === arena.dungeonId));
       this.art = dungeons[this.region]!.art;
-      this.replay = undefined;
-      this.move = undefined;
+      this.move = this.playback = this.replay = this.bubble = undefined;
       this.floats = [];
+      this.recap = [];
+      this.assistAim = arena.difficulty === 'easy';
+      this.speech.clear();
+      this.effects.clear();
       this.noteUntil = 0;
       this.watch = '';
-      this.prepare();
-      if (chargingId === selfId && this.mine) this.commit({ type: 'cancel' });
-    } else {
-      this.animateChanges(before, now);
     }
+    if (fresh) {
+      this.record(events);
+      // Ignore missing history after an extended disconnect. Only the current
+      // segment can be replayed against the preceding snapshot.
+      if (left && span && events[0]?.seq === previous.seq + 1 && span <= left + 1200) {
+        this.startPlayback(previous, events, now + left - span, now + left);
+        return;
+      }
+      this.playback = undefined;
+      if (!left && previous.turn === arena.turn) {
+        for (const e of events) {
+          if (e.kind === 'move') continue;
+          this.effect(e, now);
+        }
+      }
+    }
+    if (this.playback && left <= 0) {
+      for (const t of this.playback.actions) if (!t.shown) this.effect(t.action, t.at);
+    }
+    if (this.playback && left > 0) {
+      if (this.paused && !this.menu) this.toggleMenu(true);
+      this.playback.end = Math.min(this.playback.end, now + left);
+      this.waitingUntil = this.playback.end;
+      return;
+    }
+    this.playback = undefined;
+    this.present(first);
+    if (first && chargingId === selfId && this.mine) this.commit({ type: 'cancel' });
+  }
+
+  private present(first = false) {
+    const before = this.arena, arena = this.latest;
+    const next = first || before.turn !== arena.turn || before.active !== arena.active || before.status !== arena.status;
+    this.arena = arena;
+    this.self = arena.players.find(p => p.id === this.selfId)!;
+    this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
+    if (first) this.prepare();
     if (next) {
-      // The server has already expired the old turn. Do not cancel the new one.
       this.gesture = undefined;
       this.currentPower = 0;
+      this.combo = clearCombo();
+      this.cardOpen = false;
       this.mode = 'basic';
-      this.friend = self.id;
+      this.friend = this.self.id;
       this.aid = this.active.guide ? 'shield' : 'guide';
-      this.choose(arena.recommended, false);
+      this.choose(this.assistAim ? arena.recommended : '', false);
       this.prediction = '';
-    } else if (before.players.find(p => p.id === this.active.id)?.x !== this.active.x || before.recommended !== arena.recommended) {
-      this.choose(arena.recommended, false);
+      if (first || before.round !== arena.round) this.warn();
+    } else {
+      const oldX = before.players.find(p => p.id === this.active.id)?.x;
+      if (oldX !== undefined && oldX !== this.active.x) {
+        this.move = { id: this.active.id, start: performance.now(), from: oldX, to: this.active.x };
+      }
+      if ((oldX !== this.active.x || before.recommended !== arena.recommended) && !this.gesture) {
+        if (this.assistAim || this.target) this.choose(this.assistAim ? arena.recommended : this.target, false);
+        this.prediction = '';
+      }
     }
     if (this.watch && !arena.players.some(p => p.id === this.watch && p.hp > 0)) this.watch = '';
     if (!this.gesture && !this.locked && !next && this.reason(this.mode)) this.mode = 'basic';
+    if (this.paused && !this.menu) this.toggleMenu(true);
+    if (this.menu && this.paused) this.write('.mb-reminder', '已暂停 · 继续时保留操作时间');
     this.refresh();
   }
 
@@ -223,24 +327,25 @@ export class BattleView {
 
   private prepare() {
     const a = this.arena;
-    const scene = 'stage/' + this.art + '-' + a.stage;
+    const scene = this.scenePath = 'stage/' + this.art + '-' +
+      (a.difficulty === 'hard' && a.stage === 2 && this.art === '02' ? 'night' : a.stage);
     this.root.style.backgroundImage = 'url("' + src(scene) + '")';
     const { y, height } = background(a, this.region);
     this.root.style.backgroundPosition = 'center ' + y + 'px';
     this.root.style.backgroundSize = '1280px ' + height + 'px';
     this.root.classList.toggle('mb-ground', a.targets.some(t => t.kind === 'plate' || t.kind === 'ground'));
-    const portrait = (a.stage === 1 ? 'mob/' : 'boss/') + this.art;
+    const portrait = (a.stage === 1 ? 'mob/' : 'boss/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     this.el<HTMLImageElement>('.mb-portrait img').src = src(portrait);
-    this.write('.mb-title', dungeons[this.region]!.stages[a.stage - 1]!);
+    this.write('.mb-title', difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
     for (const path of [scene, 'mob/' + this.art, 'boss/' + this.art, 'ui/fire-down']) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
       for (const path of ['prone/' + p.outfit, 'hero/' + p.outfit, 'weapon/' + artKey(p), 'vfx/' + artKey(p)]) this.image(path);
       if (p.pet) this.image('pet/' + p.pet);
+      if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
-      button.innerHTML = '<img alt=""><span></span><small></small>';
-      button.querySelector('img')!.src = src('hero/' + p.outfit);
+      button.innerHTML = '<canvas width="84" height="84"></canvas><span></span><small></small>';
       button.querySelector('span')!.textContent = p.name;
       button.title = p.name;
       button.onclick = () => this.chooseFriend(p.id);
@@ -270,35 +375,223 @@ export class BattleView {
     });
   }
 
-  private animateChanges(previous: Arena, now: number) {
+  private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number) {
+    this.gesture = undefined;
+    this.cardOpen = false;
+    this.currentPower = 0;
+    this.arena = { ...previous, players: previous.players.map(p => ({ ...p })), targets: previous.targets.map(t => ({ ...t })) };
+    this.self = this.arena.players.find(p => p.id === this.selfId)!;
+    this.active = this.arena.players.find(p => p.id === previous.active) ?? this.self;
+    this.move = undefined;
+    this.bubble = undefined;
+    const shot = this.latest.lastShot;
+    let cursor = start;
+    const actions: TimedEvent[] = [];
+    for (const e of events) {
+      const from = cursor;
+      cursor += e.duration;
+      if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
+        const shooter = previous.players.find(p => p.id === e.source);
+        if (shooter) this.replay = { shot, player: shooter, start: from, impact: cursor, sounded: false };
+      }
+      let at = cursor;
+      if (this.replay && this.replay.shot.turn === e.turn && e.bullet !== undefined) {
+        const shots = this.replay.shot.bullets;
+        const bullet = shots[e.bullet];
+        if (bullet) at = this.replay.impact - shots[shots.length - 1]!.delay + bullet.delay;
+      }
+      actions.push({ action: e, start: from, end: cursor, at, shown: false });
+    }
+    this.playback = { end, actions };
+    if (this.paused && !this.menu) this.toggleMenu(true);
+    this.combo = clearCombo();
+    this.noteUntil = 0;
+    this.refresh();
+  }
+
+  private record(events: BattleEvent[]) {
+    for (const e of events) {
+      if (e.kind === 'move' || e.kind === 'shoot' || (e.kind === 'miss' && e.text === '已击败')) continue;
+      const who = e.source === 'burn' ? '灼烧' : this.nameFor(e.source), whom = this.nameFor(e.target);
+      const value = e.before !== undefined && e.after !== undefined ? ' ' + e.before + ' → ' + e.after : '';
+      const line = [who, whom && whom !== who ? '→ ' + whom : '', e.text ?? e.bubble ?? '', value].filter(Boolean).join(' ');
+      if (line) this.recap.push('第' + e.round + '轮　' + line);
+    }
+    this.recap = this.recap.slice(-12);
+    this.write('.mb-log', this.recap.slice(-3).join('\n'));
+  }
+
+  private nameFor(id: string) {
+    if (id === 'cart') return '蘑菇车';
+    if (id === 'ship') return '飞船';
+    return this.arena.players.find(p => p.id === id)?.name ??
+      this.arena.targets.find(t => t.id === id)?.name ??
+      this.latest.targets.find(t => t.id === id)?.name ?? '';
+  }
+
+  // The escort travels on a raised, foreshortened track. Draw its losses and
+  // attack target on that same track rather than over the first player's face.
+  private cartX(step: number) { return 379 + 223 * step; }
+
+  private pointFor(id: string): Point | undefined {
+    const p = this.arena.players.find(p => p.id === id);
+    if (p) return { x: p.x, y: ground - 55 };
+    if (id === 'cart') return { x: this.cartX(this.arena.progress), y: ground - 166 };
+    if (id === 'ship') return { x: 535, y: ground - 145 };
+    return this.arena.targets.find(t => t.id === id) ?? this.latest.targets.find(t => t.id === id);
+  }
+
+  private tickPlayback(now: number) {
+    let refresh = false;
+    if (this.playback) {
+      for (const t of this.playback.actions) {
+        if (t.shown || now < t.at) continue;
+        t.shown = true;
+        this.effect(t.action, t.at);
+        refresh = true;
+      }
+      if (now >= this.playback.end) return this.finishPlayback(false);
+    } else if (this.waitingUntil && now >= this.waitingUntil) {
+      this.waitingUntil = 0;
+      refresh = true;
+    }
+    if (refresh) this.refresh();
+  }
+
+  private finishPlayback(skip: boolean) {
+    if (skip) {
+      this.replay = undefined;
+      this.floats = [];
+      this.bubble = undefined;
+      this.effects.clear();
+    } else this.waitingUntil = 0;
+    this.playback = undefined;
+    this.present();
+  }
+
+  private effect(e: BattleEvent, now: number) {
+    const p = this.arena.players.find(p => p.id === e.target);
+    const t = this.arena.targets.find(t => t.id === e.target);
+    const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
+    if (e.bubble) this.say(e.kind === 'block' ? e.target : e.source, e.bubble);
+    const interrupt = e.kind === 'block' && !!e.duration && !!t;
+    if (interrupt) {
+      this.effects.set(e.target, { start: now, end: now + 380, cue: { kind: 'interrupt', t: 0 } });
+      if (!e.bubble) this.say(e.target, this.line('interrupt'));
+      if (e.text) this.notice(e.text);
+      return;
+    }
+    if (e.kind === 'phase' || e.kind === 'summon') {
+      if (e.kind === 'summon' && this.playback && !t) {
+        const unit = this.latest.targets.find(q => q.id === e.target);
+        if (unit) this.arena.targets.push({ ...unit });
+      }
+      this.effects.set(e.kind === 'summon' ? e.target : e.source,
+        { start: now, end: now + 530, cue: { kind: e.kind, t: 0 } });
+      if (e.text) this.notice(e.text);
+    }
+    if (e.kind === 'death') {
+      this.effects.delete(e.target);
+      if (p && e.text) this.notice(e.text);
+      if (t) this.say(e.target, this.line('flee'));
+    }
+    if (e.kind === 'mechanism' || e.kind === 'item' || e.kind === 'skip') {
+      if (e.text) this.notice(e.text);
+      if (e.kind === 'mechanism' && !e.bubble && /(打断|驱赶|压制|破裂|解除|获救|止风|封住)/.test(e.text ?? '')) {
+        const id = this.arena.stage === 1 ? 'mob0' : 'boss';
+        this.effects.set(id, { start: now, end: now + 380, cue: { kind: 'interrupt', t: 0 } });
+        this.say(id, this.line('interrupt'));
+      }
+    }
+    const hit = e.kind === 'hit', heal = e.kind === 'heal', blocked = e.kind === 'block';
+    if (blocked && p) this.effects.set(e.target, { start: now, end: now + 340, cue: { kind: 'hit', t: 0 } });
+    if (hit || heal) {
+      if (e.after !== undefined && this.playback) {
+        if (p) p.hp = e.after;
+        if (t && t.maxHp) t.hp = e.after;
+        if (e.target === 'cart' || e.target === 'ship') this.arena.durability = e.after;
+      }
+      this.effects.set(e.target, { start: now, end: now + 295, cue: { kind: heal ? 'heal' : 'hit', t: 0, bloom: e.text === '苔团回春' } });
+      if (hit && p) {
+        this.chime(270, 85, .13);
+        if (!this.bubble || this.bubble.until < now) this.say(e.source, this.line('hit'));
+      }
+    }
+    if (pos && (hit || heal || blocked || e.kind === 'miss' || e.kind === 'shield' || e.kind === 'skill' || e.kind === 'assist')) {
+      if (e.kind === 'miss' && (e.text === '已击败' || e.bullet !== undefined && e.bullet !== 0)) return;
+      const n = e.amount ?? Math.abs((e.after ?? 0) - (e.before ?? 0));
+      const text = hit ? '−' + n : heal ? '+' + n :
+        blocked ? '抵挡' + (n || '') : e.kind === 'miss' ? '落空' : e.text || '护盾';
+      const color = hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
+        heal ? '#c5ff76' : '#b3faff';
+      if (e.bullet !== undefined) {
+        const simultaneous = this.floats.find(f => f.id === e.target && f.start === now && f.color === color);
+        if (simultaneous) {
+          if (hit) simultaneous.text = '−' + (Number(simultaneous.text.slice(1)) + n);
+          return;
+        }
+      }
+      const near = this.floats.filter(f => Math.abs(f.x - pos.x) < 60 && now - f.start < 440).length;
+      this.floats.push({ id: e.target, start: now, text, color,
+        x: clamp(pos.x + (near % 3 - 1) * 18, 70, 1190),
+        y: clamp(pos.y - 35 - (near % 3) * 38, 185, 466) });
+    }
+  }
+
+  private cue(id: string, now: number): ArtCue {
+    const t = this.playback?.actions.find(t => {
+      const e = t.action;
+      const actor = e.kind === 'death' || e.kind === 'block' || e.kind === 'summon' ? e.target : e.source;
+      return actor === id && now >= t.start && now < t.end;
+    });
+    if (t) {
+      const e = t.action;
+      const kind = e.kind === 'attack' || e.kind === 'shoot' ? 'attack' : e.kind === 'death' ? 'dead' :
+        e.kind === 'phase' || e.kind === 'summon' ? e.kind : e.kind === 'block' ? 'interrupt' : 'cast';
+      return { kind, t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
+    }
+    const fx = this.effects.get(id);
+    if (fx && now < fx.end) return { ...fx.cue, t: clamp((now - fx.start) / (fx.end - fx.start)) };
+    const intent = this.arena.intents.find(i => i.source === id);
+    if (intent && !this.playback) return { kind: 'warn', t: (now % 1800) / 1800,
+      to: intent.target === 'cart' ? this.pointFor('cart') : { x: intent.x, y: ground - 48 } };
+    return { kind: 'idle', t: 0 };
+  }
+
+  private line(kind: 'intro' | 'interrupt' | 'lock' | 'hit' | 'flee') {
     const a = this.arena;
-    const shot = a.lastShot;
-    let impact = now;
-    if (shot && shot.path.length && (shot.turn !== previous.lastShot?.turn || shot.playerId !== previous.lastShot.playerId)) {
-      impact += this.reduced ? 160 : clamp(shot.path.length * 16, 285, 610);
-      this.replay = { shot, scene: previous, start: now, impact, sounded: false };
-      this.chime(710, 290, .14);
-      if (shot.playerId === this.self.id && !shot.hit) {
-        const t = previous.targets.find(item => item.id === this.target);
-        const end = shot.path[shot.path.length - 1]!;
-        if (t && t.kind === 'ground') this.notice((end.x - t.x) * shot.direction < 0 ? '落点偏近，再多蓄一会' : '落点偏远，提前松手');
-      }
+    const intro = a.stage === 1
+      ? ['那块地，我先看上的！', '蘑菇筐，要换位咯！', '跟着我的铃声唱！', '小心，起风啦！', '灯太亮了，让我扑一扑！', '这根绳我夹定了！', '光板上有谁呀？', '这一拍该谁啦？']
+      : ['听，蹄声近了。', '谁也别想过桥！', '第三声，整片林子都会落下。', '左罐还装得下吗？', '再吹一阵，笼子就封死了。', '右舷，接浪！', '看看我的耳朵，再猜一次。', '听见潮声了吗？'];
+    const interrupt = ['我的花苞……开了？', '牙都震麻了！', '谁把月铃敲响了？', '齿轮怎么空转了？', '谁融了我的星幕？', '风向变了？', '又少了一面镜子！', '钟声……断了。'];
+    if (kind === 'intro') return intro[this.region]!;
+    if (kind === 'interrupt' && a.stage === 2) return interrupt[this.region]!;
+    return ({
+      interrupt: ['咦？刚还在那儿！', '这下得缓一缓了。'], lock: ['我看见你啦！', '这次可要躲好！'],
+      hit: ['接住啦！', '这招够快吧？'], flee: ['我先撤啦！', '下次再会！'],
+    })[kind][a.round % 2]!;
+  }
+
+  private warn() {
+    const a = this.arena;
+    if (a.status !== 'playing') return;
+    const intent = a.intents.find(i => i.all || i.radius > 0) ?? a.intents[0];
+    if (a.round === 1) this.say(a.stage === 2 ? 'boss' : 'mob0', this.line('intro'), true);
+    else if (intent) {
+      const lines: Record<string, string> = {
+        啃车: '车轮交给我！', 啃船: '木板脆脆的！', 吐籽: '我瞄准那片叶子啦！', 落枝: '树冠要摇起来了！',
+        逆潮: '潮水要漫过' + (a.threat === 'left' ? '左' : '右') + '岸了！',
+        卷浪: '抓紧船舷！', 结霜: '冰晶要凝结了！', 回波: '脚下的光会回来的！',
+      };
+      this.say(intent.source, lines[intent.text] ?? (intent.radius ? this.line('lock') : intent.text + '！'), true);
     }
-    for (const p of a.players) {
-      const old = previous.players.find(o => o.id === p.id);
-      if (!old) continue;
-      if (p.x !== old.x) this.move = { id: p.id, start: now, from: old.x, to: p.x };
-      const delta = p.hp - old.hp;
-      if (delta || p.shield > old.shield || p.barrier > old.barrier || p.guide && !old.guide) {
-        const text = delta ? (delta > 0 ? '+' : '') + delta : p.guide && !old.guide ? '引路' : '护盾';
-        const attacker = delta < 0 ? previous.targets.find(t => t.kind === 'boss' || t.kind === 'enemy') : undefined;
-        this.floats.push({
-          x: p.x, y: ground - 104, start: impact + (delta < 0 ? 260 : 0), text, attacker,
-          color: delta < 0 ? '#ff8465' : '#b6ff58',
-        });
-      }
-    }
-    if (a.message && a.message !== previous.message && !(this.replay?.shot.damage && now < this.replay.impact) && now > this.noteUntil) this.notice(a.message);
+  }
+
+  private say(id: string, text: string, warning = false) {
+    if (!id || !text || (this.bubble?.warning && !warning && this.bubble.until > performance.now())) return;
+    if ((this.speech.get(text) ?? -20) + 2 > this.arena.round) return;
+    this.speech.set(text, this.arena.round);
+    this.bubble = { id, text, until: performance.now() + 1800, warning };
   }
 
   private notice(text: string) {
@@ -329,10 +622,30 @@ export class BattleView {
     const opts = { signal: this.listeners.signal };
     const onClick = (s: string, f: () => void) => this.el(s).addEventListener('click', f, opts);
     onClick('.mb-gear', () => this.toggleMenu(true));
+    onClick('.mb-clear', () => this.changeCombo('clear'));
+    onClick('.mb-refill', () => {
+      if (this.ready && this.arena.practice) this.commit({ type: 'rage' });
+    });
+    onClick('.mb-item', () => {
+      if (!this.ready || this.arena.relicUsed) return;
+      const mob = this.arena.targets.find(t => t.id === this.target && t.name.startsWith('芽灵'));
+      this.commit({ type: 'item', target: mob?.id });
+    });
+    onClick('.mb-recap', () => this.finishPlayback(true));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-combo]').forEach(button =>
+      button.onclick = () => this.changeCombo(button.dataset.combo as Card));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-boost]').forEach(button =>
+      button.onclick = () => this.changeCombo('boost', Number(button.dataset.boost)));
     onClick('.mb-return', () => this.toggleMenu(false));
-    onClick('.mb-exit', () => { this.toggleMenu(false); this.leave(); });
+    onClick('.mb-exit', () => this.leave());
     onClick('.mb-sound', () => { this.mute = !this.mute; this.toggleMenu(true); this.chime(550, 880, .2); });
     onClick('.mb-motion', () => { this.reduced = !this.reduced; this.toggleMenu(true); });
+    onClick('.mb-auto', () => {
+      this.assistAim = !this.assistAim;
+      this.choose(this.assistAim ? this.arena.recommended : '', false);
+      this.toggleMenu(true);
+      this.refresh();
+    });
     onClick('.mb-face', () => this.adjust(0, this.aim.direction === 1 ? -1 : 1));
     onClick('.mb-skip', () => { if (this.ready) this.commit({ type: 'skip' }); });
     onClick('.mb-ultimate', () => this.select('ultimate'));
@@ -369,12 +682,33 @@ export class BattleView {
 
   private toggleMenu(open: boolean) {
     this.cancel();
+    const wantsPause = open !== this.menu && (this.room?.partySize ?? this.arena.players.length) === 1 &&
+      this.arena.status === 'playing' && open !== this.paused;
+    if (wantsPause && this.pause && !this.pendingPause) {
+      this.pendingPause = true;
+      void this.pause(open).catch(error => this.notice(error instanceof Error ? error.message : String(error)))
+        .finally(() => {
+          this.pendingPause = false;
+          if (!this.disposed && this.paused !== this.menu) {
+            if (this.paused) this.toggleMenu(true);
+            else if (this.menu && open && !this.playback) this.write('.mb-reminder', '暂停未生效，计时仍在继续');
+          }
+        });
+    }
     this.menu = open;
+    this.cardOpen = false;
+    this.el('.mb-boost').hidden = true;
     this.el('.mb-overlay').hidden = !open;
     if (!open) return;
+    this.write('.mb-auto', this.assistAim ? '瞄准 · 自动' : '瞄准 · 手动');
+    this.write('.mb-instructions',
+      (this.assistAim ? '自动模式会预选目标。' : '手动模式请先拖动角度盘，再看力度尺选择松手时机。') +
+      '按住大圆键或空格蓄力，松开发射。点选目标可辅助瞄准，出现青色刻线时可参考它松手。滑出圆键或按 Esc 取消。');
     this.write('.mb-motion', this.reduced ? '动态效果 · 低' : '动态效果 · 高');
     this.write('.mb-sound', this.mute ? '音效 · 关' : '音效 · 开');
-    this.write('.mb-reminder', this.deadline ? '联机战斗中，菜单不会停止计时' : '本次行动不限时');
+    this.write('.mb-reminder', this.paused ? '已暂停 · 继续时保留操作时间' :
+      this.pendingPause ? '正在暂停…' : this.deadline ? '战斗中，菜单不会停止计时' : '本次行动不限时');
+    this.write('.mb-log', this.recap.slice(-3).join('\n'));
     this.el('.mb-return').focus({ preventScroll: true });
   }
 
@@ -387,6 +721,7 @@ export class BattleView {
     if (e.repeat && !chargeKeys.includes(e.code)) return;
     if (e.code === 'Escape') {
       if (this.gesture) this.cancel();
+      else if (this.cardOpen) { this.cardOpen = false; this.refresh(); }
       else if (!this.menu && this.mode !== 'basic') this.select('basic');
       else this.toggleMenu(!this.menu);
       return;
@@ -409,6 +744,11 @@ export class BattleView {
       case 'ArrowLeft': case 'KeyA': this.adjust(0, -1); break;
       case 'ArrowRight': case 'KeyD': this.adjust(0, 1); break;
       case 'KeyR': this.select('ultimate'); break;
+      case 'KeyZ': this.changeCombo('plus1'); break;
+      case 'KeyX': this.changeCombo('plus2'); break;
+      case 'KeyC': this.changeCombo('fork'); break;
+      case 'KeyV': this.changeCombo('boost', (this.combo.boost + 10) % 60); break;
+      case 'Backspace': this.changeCombo('clear'); break;
       case 'KeyT': {
         const viable = this.arena.targets.filter(t => t.kind !== 'plate');
         const index = viable.findIndex(t => t.id === this.target);
@@ -432,6 +772,10 @@ export class BattleView {
 
   private down(e: PointerEvent) {
     if (!this.ready || e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return;
+    if (this.cardOpen && !e.target.closest('.mb-boost, .mb-cards')) {
+      this.cardOpen = false;
+      this.el('.mb-boost').hidden = true;
+    }
     if (e.target.closest('.mb-shoot')) {
       if (!this.inside(e)) return;
       e.preventDefault();
@@ -486,10 +830,20 @@ export class BattleView {
   private choose(id: string, clicked = true) {
     const a = this.arena;
     const target = a.targets.find(t => t.id === id);
-    const predicted = aim(a, id);
+    let predicted = aim(a, id);
+    if (predicted && this.combo.fork && comboAngles(this.self.weapon, predicted.angle, this.combo)[0] !== predicted.angle) {
+      const angle = comboAngles(this.self.weapon, predicted.angle, this.combo)[0]!;
+      const direction = predicted.direction;
+      let power = -1;
+      for (let i = 0; i <= 100; i++) {
+        if (trajectory(a, angle, i, direction).hit === id && (power === -1 || Math.abs(i - predicted.power) < Math.abs(power - predicted.power))) power = i;
+      }
+      if (power === -1) predicted = null;
+      else predicted = { angle, direction, power };
+    }
     this.target = id;
     this.auto = !!predicted;
-    this.aim = predicted ?? this.active.lastAim ?? { angle: 48, power: 50, direction: -1 };
+    this.aim = predicted ?? this.active.lastAim ?? { angle: 48, power: 50, direction: 1 };
     // The visible landing window is only a prediction. The server still times the hold.
     if (predicted) {
       const valid = (power: number) => trajectory(a, predicted.angle, power, predicted.direction).hit === id;
@@ -511,13 +865,20 @@ export class BattleView {
     if (!this.ready) return;
     if (this.self.rooted > 0) return this.notice('扎根中，暂不能移动');
     if (this.self.movement <= 0) return this.notice('本轮移动已用完');
-    this.commit({ type: 'move', dx: clamp(dx, -this.self.movement, this.self.movement) });
+    const requested = clamp(dx, -this.self.movement, this.self.movement);
+    const nextCost = Math.ceil((this.self.moved + Math.abs(requested)) / 3) - Math.ceil(this.self.moved / 3);
+    if (comboCost(this.combo) + nextCost > this.self.stamina) this.notice('移动后体力可能不足，请调整组合');
+    this.commit({ type: 'move', dx: requested });
   }
 
   private select(key: Move) {
     if (!this.ready) return;
     const reason = this.reason(key);
     if (reason) return this.notice(reason);
+    if (key !== 'basic' && comboCost(this.combo)) {
+      this.notice(skills[key] + ' 独立使用，已清空投射组合');
+      this.combo = clearCombo();
+    }
     this.mode = key;
     if (key === 'dew') {
       const patient = this.arena.players.filter(p => p.hp > 0).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
@@ -525,6 +886,85 @@ export class BattleView {
     }
     this.chime(440, 770, .13);
     this.refresh();
+  }
+
+  private changeCombo(key: Card | 'clear', boost?: number) {
+    if (!this.ready) return;
+    if (key === 'boost' && boost === undefined) {
+      this.cardOpen = !this.cardOpen;
+      this.refresh();
+      return;
+    }
+    this.cardOpen = false;
+    const candidate = this.nextCombo(key, boost);
+    const cost = comboCost(candidate);
+    if (cost > this.self.stamina && cost >= comboCost(this.combo)) {
+      this.refresh();
+      return this.notice('体力还差 ' + (cost - this.self.stamina) + ' 点，已保留原组合');
+    }
+    const oldFork = this.combo.fork;
+    this.combo = candidate;
+    if (key !== 'clear' && this.mode !== 'basic') {
+      this.mode = 'basic';
+      this.notice('已切换为普通投射');
+    }
+    if (oldFork !== candidate.fork) {
+      const shifted = comboAngles(this.self.weapon, this.aim.angle, candidate)[0] !== this.aim.angle;
+      if (this.target) this.choose(this.target, false);
+      if (shifted) this.notice('三叉自动向内收角，请确认中路');
+    }
+    this.chime(540, cost ? 920 : 380, .1);
+    this.refresh();
+  }
+
+  private nextCombo(key: Card | 'clear', boost = 0): Combo {
+    const c = this.combo;
+    switch (key) {
+      case 'plus1': return { ...c, extra: c.extra === 1 ? 0 : 1 };
+      case 'plus2': return { ...c, extra: c.extra === 2 ? 0 : 2 };
+      case 'fork': return { ...c, fork: !c.fork };
+      case 'boost': return { ...c, boost: c.boost === boost ? 0 : boost };
+      default: return clearCombo();
+    }
+  }
+
+  private get centerAngle() {
+    return comboAngles(this.self.weapon, this.aim.angle, this.combo)[0]!;
+  }
+
+  private refreshCards() {
+    const a = this.arena;
+    const spectator = !this.mine && this.charging && !this.playback;
+    const c = spectator && this.room?.chargingCombo ? this.room.chargingCombo : this.combo;
+    const cost = comboCost(c);
+    const stamina = spectator ? this.active.stamina : this.self.stamina;
+    const count = (1 + c.extra) * (c.fork ? 3 : 1);
+    const info = [c.extra ? '追加 ' + c.extra + ' 发' : '', c.fork ? '三叉' : '', '共 ' + count + ' 枚',
+      c.boost ? '增伤 ' + c.boost + '%' : '', '体力 ' + stamina + ' → ' + (stamina - cost)].filter(Boolean);
+    this.write('.mb-load span', info.join(' · '));
+    this.el('.mb-load').hidden = !cost;
+    this.el('.mb-clear').hidden = !this.mine || !!this.gesture;
+    this.el('.mb-load').classList.toggle('low', cost > stamina);
+    this.el('.mb-boost').hidden = !this.cardOpen || !this.mine;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-combo], [data-boost]').forEach(button => {
+      const key = button.dataset.combo as Card | undefined;
+      const boost = Number(button.dataset.boost);
+      const chosen = key === 'fork' ? c.fork : key === 'plus1' ? c.extra === 1 : key === 'plus2' ? c.extra === 2 :
+        key === 'boost' ? !!c.boost : c.boost === boost;
+      const needed = comboCost(this.nextCombo(key ?? 'boost', key === 'boost' ? c.boost || 10 : boost));
+      button.classList.toggle('chosen', chosen);
+      button.setAttribute('aria-pressed', String(chosen));
+      button.classList.toggle('dim', !chosen && needed > this.self.stamina);
+      if (key === 'boost') button.querySelector('b')!.textContent = c.boost ? c.boost + '%' : '↑';
+    });
+    this.el('.mb-refill').hidden = !a.practice || !this.mine || this.self.rage === 100;
+    this.el('.mb-item').hidden = !a.relic || a.relicUsed || !this.mine;
+    if (a.relic) {
+      const id = a.relic === '缚藤夹' ? '04' : a.relic === '暖绒灯' ? '05' : '06';
+      this.write('.mb-item span', a.relic + ' ×1');
+      const img = this.el<HTMLImageElement>('.mb-item img');
+      if (!img.src.endsWith(src('relic/' + id))) img.src = src('relic/' + id);
+    }
   }
 
   private chooseFriend(id: string) {
@@ -570,7 +1010,7 @@ export class BattleView {
 
   private assistReason(key: Help) {
     const p = this.active;
-    if (this.arena.status !== 'playing' || !p.hp) return '等待队友行动';
+    if (this.playback || this.waitingUntil || this.paused || this.arena.status !== 'playing' || !p.hp) return '等待队友行动';
     if (this.self.assisted) return '本轮已助力';
     if (this.charging) return '队友正在蓄力';
     if (this.self.spirit < aidCosts[key]) return '助力能量不足';
@@ -589,12 +1029,17 @@ export class BattleView {
 
   private start(id: Gesture['id']) {
     if (!this.ready || this.instant) return;
+    if (this.mode === 'basic' && comboCost(this.combo) > this.self.stamina) {
+      return this.notice('体力还差 ' + (comboCost(this.combo) - this.self.stamina) + ' 点，请调整组合');
+    }
+    this.cardOpen = false;
     const hold: Gesture = { role: 'charge', id, started: performance.now() };
     this.gesture = hold;
     this.currentPower = 0;
     this.chime(340, 600, .18);
     this.refresh();
-    void this.send({ type: 'charge' }).catch(error => {
+    const skill = this.mode === 'ultimate' || this.mode === 'fire' ? this.mode : 'basic';
+    void this.send({ type: 'charge', skill, combo: skill === 'basic' ? this.combo : undefined }).catch(error => {
       if (this.disposed || hold !== this.gesture) return;
       this.gesture = undefined;
       this.notice(String(error));
@@ -620,7 +1065,7 @@ export class BattleView {
     this.currentPower = this.power;
     this.gesture = undefined;
     if (this.mine && (skill === 'basic' || skill === 'fire' || skill === 'ultimate')) {
-      this.commit({ type: 'shoot', ...this.aim, power: this.currentPower, skill });
+      this.commit({ type: 'shoot', ...this.aim, power: this.currentPower, skill, combo: skill === 'basic' ? this.combo : undefined });
     }
   }
 
@@ -640,7 +1085,10 @@ export class BattleView {
   private refresh() {
     const a = this.arena, p = this.self;
     const holding = this.gesture?.role === 'charge';
-    const boss = a.targets.find(t => t.kind === 'boss');
+    this.refreshCards();
+    this.el('.mb-recap').hidden = !this.playback;
+    const leader = a.targets.find(t => t.kind === 'boss');
+    const boss = leader?.maxHp ? leader : undefined;
     const fraction = a.objective.match(/(\d+)\/(\d+)/);
     const ratio = boss ? boss.hp / boss.maxHp : fraction ? Number(fraction[1]) / Number(fraction[2]) : a.status === 'won' ? 1 : 0;
     this.root.classList.toggle('mb-wait', !this.mine);
@@ -650,22 +1098,32 @@ export class BattleView {
     this.el('.mb-spirit').hidden = p.hp > 0;
     this.el('.mb-note').hidden = this.noteUntil <= performance.now();
     this.el('.mb-gauge').classList.toggle('hp', !!boss);
-    this.write('.mb-ribbon', a.stage === 2 ? dungeons[this.region]!.boss : dungeons[this.region]!.name);
-    this.write('.mb-gauge b', boss ? '生命 ' + Math.ceil(ratio * 100) + '%' : a.objective);
+    this.write('.mb-ribbon', leader?.name ?? (a.stage === 2 ? dungeons[this.region]!.boss : dungeons[this.region]!.name));
+    const phaseLine = this.art === '08' ? 65 : this.art === '05' ? 60 : 50;
+    const hpLabel = boss ? boss.hp + ' / ' + boss.maxHp + '　' + Math.ceil(ratio * 100) + '%' : '';
+    const badge = this.el('.mb-gauge em');
+    badge.hidden = !boss || a.phase > 1;
+    badge.style.left = phaseLine + '%';
+    this.write('.mb-gauge b', boss ? hpLabel : a.objective);
     this.el('.mb-gauge i').style.width = clamp(ratio) * 100 + '%';
     this.write('.mb-wind', a.wind ? '风力 ' + (a.wind < 0 ? '◀ ' : '▶ ') + Math.abs(a.wind) : '无风');
-    this.write('.mb-next', a.status === 'won' ? '关卡完成' : a.status === 'lost' ? '挑战结束'
+    this.write('.mb-wind-old', a.round > 1 ? '上轮 ' + (a.prevWind < 0 ? '◀ ' : a.prevWind ? '▶ ' : '') + Math.abs(a.prevWind) : '');
+    this.write('.mb-next', this.waitingUntil ? '战斗演出中' : a.status === 'won' ? '关卡完成' : a.status === 'lost' ? '挑战结束'
       : this.mine ? '你的回合' : this.active.name + (this.charging ? ' 蓄力中' : ' 行动中'));
     this.write('.mb-round', '回合  ' + a.round + ' / ' + a.limit);
     this.write('.mb-stage', '第 ' + a.stage + ' 关');
-    this.write('.mb-goal', boss ? a.objective : '');
+    this.write('.mb-goal', boss ? a.objective.replace(boss.name + ' ' + boss.hp + '/' + boss.maxHp, '击败' + boss.name) : '');
     this.write('.mb-task', a.hint || a.message);
-    this.write('.mb-alert', a.warning ? '⚠ ' + a.warning : '');
+    const danger = a.warning || a.intents[0]?.text;
+    this.write('.mb-alert', danger ? '⚠ ' + danger : '');
+    this.el('.mb-quest').classList.toggle('dense', (danger?.length ?? 0) + a.hint.length + (boss ? a.objective.length : 0) > 59);
     this.write('.mb-rule', [a.objective, a.hint, a.warning].filter(Boolean).join(' · '));
     const team = this.el('.mb-team');
     if (team.children.length !== a.players.length) this.prepare();
     a.players.forEach((player, i) => {
       const btn = team.children[i]!;
+      const marked = player.hp && a.intents.some(t => t.target === player.id && !t.radius);
+      btn.classList.toggle('marked', !!marked && !this.playback);
       btn.classList.toggle('dead', !player.hp);
       btn.classList.toggle('current', player.id === a.active);
       btn.classList.toggle('chosen', p.hp <= 0 ? player.id === this.watch : this.mode === 'dew' && player.id === this.friend);
@@ -697,8 +1155,8 @@ export class BattleView {
         key === 'offhand' ? '×' + p.uses : key !== 'basic' && key !== 'ultimate' ? '◆' + costs[key] : '';
     });
     const maxMove = 90 + Math.min(30, p.agility ?? 0);
-    [p.hp, p.movement, p.energy].forEach((v, i) => {
-      const max = [p.maxHp, maxMove, 3][i]!;
+    [p.hp, p.stamina, p.movement, p.energy].forEach((v, i) => {
+      const max = [p.maxHp, 100, maxMove, 3][i]!;
       this.write('.mb-v' + i + ' b', v + '/' + max);
       this.el('.mb-v' + i + ' i').style.width = clamp(v / max) * 100 + '%';
     });
@@ -706,7 +1164,7 @@ export class BattleView {
     this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100);
     this.el('.mb-ultimate').classList.toggle('chosen', this.mode === 'ultimate');
     this.el('.mb-moves').classList.toggle('dim', !p.movement);
-    this.write('.mb-dial b', this.aim.angle + '°');
+    this.write('.mb-dial b', this.centerAngle + '°');
     this.dial();
     this.write('.mb-shoot span', !this.mine ? '等待中' : holding ? '松开发射' : this.instant ? '确认施放' : '按住蓄力');
     this.fire.setAttribute('aria-label', this.el('.mb-shoot span').textContent!);
@@ -721,13 +1179,19 @@ export class BattleView {
     this.refreshPower();
     const plate = a.targets.find(t => t.kind === 'plate' && t.lit);
     const stepNeeded = plate && !a.players.some(player => player.hp > 0 && Math.abs(player.x - plate.x) <= plate.radius);
-    const tip = a.status !== 'playing' ? a.message : !this.mine ? '等待 ' + this.active.name + ' 行动'
+    const tip = this.waitingUntil ? (this.playback ? '' : '演出即将结束') :
+      a.status !== 'playing' ? a.message : !this.mine ? this.charging && this.room?.chargingSkill ?
+        this.active.name + ' · ' + skills[this.room.chargingSkill] + ' 蓄力中' : '等待 ' + this.active.name + ' 行动'
+      : comboCost(this.combo) ? (this.auto ? '建议力度 ' + this.aim.power + ' · ' : '') +
+        (holding ? this.auto ? '到青色刻线松手' : '看力度尺 · 松开发射' : '按住蓄力')
       : this.instant ? this.description(this.mode)
       : stepNeeded ? p.movement ? ('先向' + (plate.x > p.x ? '右' : '左') + '移动到' + plate.name + ' · 移动键或 Q / E')
         : '移动已用完 · 点击跳过，下回合继续移动'
       : this.auto ? (this.mode === 'basic' ? '' : skills[this.mode] + ' · ') + (holding ? '到青色线松手' : '长按大圆键或空格') + ' · 建议力度 ' + this.aim.power
-      : a.hint.includes('跳过') ? a.hint : '点击目标瞄准 · 拖动角度盘微调';
+      : holding ? '观察力度尺 · 松开发射，滑出取消'
+      : a.hint.includes('跳过') ? a.hint : '拖动调角 · 按住蓄力 · 点目标可辅助瞄准';
     this.write('.mb-prompt', tip);
+    this.el('.mb-prompt').classList.toggle('with-combo', comboCost(this.combo) > 0 || !!(this.charging && comboCost(this.room?.chargingCombo)));
   }
 
   private description(key: Move) {
@@ -770,7 +1234,7 @@ export class BattleView {
     c.fillStyle = '#85df00a8';
     c.beginPath();
     c.moveTo(0, 0);
-    c.arc(0, 0, 101, Math.PI + min * radians, Math.PI + this.aim.angle * radians);
+    c.arc(0, 0, 101, Math.PI + min * radians, Math.PI + this.centerAngle * radians);
     c.fill();
     for (let i = 0; i <= 90; i += 5) {
       c.strokeStyle = i >= min && i <= max ? '#fffade' : '#ba8f61';
@@ -782,7 +1246,7 @@ export class BattleView {
       c.rotate(5 * radians);
     }
     c.restore();
-    for (const [index, angle] of [this.self.lastAim?.angle, this.aim.angle].entries()) {
+    for (const [index, angle] of [this.self.lastAim?.angle, this.centerAngle].entries()) {
       if (angle == null) continue;
       const x = 150 - Math.cos(angle * radians) * 94, y = 125 - Math.sin(angle * radians) * 94;
       c.strokeStyle = index ? '#fffadd' : '#ffb970';
@@ -797,13 +1261,21 @@ export class BattleView {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.paint);
     if (!this.arena) return;
+    this.tickPlayback(now);
+    if (this.playback) {
+      const step = this.playback.actions.find(t => t.start <= now && now < t.end)?.action;
+      if (step?.text) {
+        const actor = step.kind === 'death' ? '' : this.nameFor(step.source);
+        this.write('.mb-next', actor && !step.text.startsWith(actor) ? actor + ' · ' + step.text : step.text);
+      }
+    }
     if (this.noteUntil < now && !this.el('.mb-note').hidden) this.el('.mb-note').hidden = true;
-    const seconds = this.deadline ? Math.max(0, Math.ceil((this.deadline - now) / 1000)) : 0;
-    this.write('.mb-clock', this.deadline && this.arena.status === 'playing' ? seconds + 's' : '');
+    const remaining = this.paused ? this.room?.remainingMs ?? 0 : this.deadline - now;
+    const seconds = Math.max(0, Math.ceil(remaining / 1000));
+    this.write('.mb-clock', !this.waitingUntil && this.deadline && this.arena.status === 'playing' ? seconds + 's' : '');
     this.el('.mb-clock').classList.toggle('urgent', seconds <= 5);
     this.refreshPower();
-    const showReplay = this.replay && now < this.replay.impact;
-    const scene = showReplay ? this.replay!.scene : this.arena;
+    const scene = this.arena;
     const c = this.ctx;
     c.clearRect(0, 0, 1280, 720);
     c.save();
@@ -813,7 +1285,7 @@ export class BattleView {
         const shift = clamp(640 - focus.x * 1.25, -320, 0);
         c.translate(shift, -115);
         c.scale(1.25, 1.25);
-        const bg = this.image('stage/' + this.art + '-' + scene.stage);
+        const bg = this.image(this.scenePath);
         const { y, height } = background(scene, this.region);
         if (bg.naturalWidth) c.drawImage(bg, 0, y, 1280, height);
       }
@@ -824,32 +1296,55 @@ export class BattleView {
     for (const p of scene.players) if (p !== actor) this.drawPlayer(p, false, now);
     if (actor) this.drawPlayer(actor, true, now);
     for (const t of scene.targets) {
-      if (t.kind === 'plate' && t.lit) {
-        this.oval(t.x, t.y + 2, t.radius, 7, '#ffe86140', '#fff013', 3);
-        this.label(t.name, t.x, t.y + 15, 17, '#fffd96');
+      if (t.kind === 'plate') {
+        this.oval(t.x, t.y + 2, t.radius, 7, t.lit ? '#ffe86140' : '#78cbfe50', t.lit ? '#fff013' : '#92ccff', 3);
+        this.label(t.name, t.x, t.y + 15, 17, t.lit ? '#fffd96' : '#adf5ff');
       }
     }
-    if (!showReplay && this.mine && !this.instant) this.preview(now);
+    if (this.mine && !this.instant) this.preview(now);
     if (this.replay) this.drawShot(this.replay, now);
     this.floats = this.floats.filter(f => now - f.start < 850);
     for (const f of this.floats) {
       const age = (now - f.start) / 850;
-      if (f.attacker && !this.reduced && age < .2) {
-        const t = clamp(1 + (now - f.start) / 260);
-        const x = f.attacker.x + (f.x - f.attacker.x) * t;
-        const y = f.attacker.y + (ground - 39 - f.attacker.y) * t - 92 * Math.sin(Math.PI * t);
-        this.glow(x, y, age < 0 ? 40 : 69, '#ff3c02');
-        this.oval(x, y, 10, 10, '#ffdc66', '#fff8c0');
-        if (age >= 0) this.oval(x, y, 15 + 165 * age, 14 + 160 * age, '#ff57262a', '#fed69f', 4);
-      }
       if (age < 0) continue;
       c.save();
       c.globalAlpha = clamp(3 * (1 - age));
-      this.label(f.text, f.x, f.y - age * 76, 35, f.color);
+      this.label(f.text, f.x, f.y - age * 76, f.text.length > 5 ? 21 : 33, f.color, '#61250e', 170);
       c.restore();
     }
     c.restore();
     this.minimap(scene);
+    if (scene.players.length > 1) {
+      const buttons = this.el('.mb-team').children;
+      scene.players.forEach((p, i) => {
+        const c = buttons[i]?.querySelector('canvas')?.getContext('2d');
+        if (!c) return;
+        c.clearRect(0, 0, 84, 84);
+        drawAvatar(c, p.look ?? presetLook(p.outfit), { x: 42, y: 84, height: 84, pose: 'face', time: 0 });
+      });
+    }
+    const speech = this.bubble;
+    const box = this.el('.mb-bubble');
+    const anchor = speech && this.pointFor(speech.id);
+    box.hidden = !speech || !anchor || now >= speech.until || !!this.watch || this.gesture?.role === 'charge' && !speech.warning;
+    if (!box.hidden && anchor && speech) {
+      this.write('.mb-bubble', speech.text);
+      box.classList.toggle('friend', speech.id === 'cart');
+      const boss = speech.id === 'boss';
+      const nearRight = anchor.x > 955;
+      let x = clamp(anchor.x - (nearRight ? 172 : boss ? 193 : 62), 337, 1060);
+      const y = boss ? 205 : clamp(anchor.y - 194, 208, 269);
+      const blocks = (x: number, y: number) => scene.targets.some(t => t.kind === 'mechanism' &&
+        Math.abs(t.x - x) < 125 + t.radius && Math.abs(t.y - y) < 66 + t.radius);
+      if (blocks(x, y)) {
+        const space = [anchor.x - 228, anchor.x + 226, 808, 495, 347, 640].find(candidate =>
+          candidate > 308 && candidate < 1080 && !blocks(candidate, y) && Math.abs(candidate - anchor.x) > 130);
+        if (space) x = space;
+        else box.hidden = true;
+      }
+      box.style.left = x + 'px';
+      box.style.top = y + 'px';
+    }
   };
 
   private sprite(path: string, x: number, y: number, w: number, h: number, flip = false, anchor = 1) {
@@ -896,31 +1391,48 @@ export class BattleView {
   private environment(a: Arena, now: number) {
     const c = this.ctx;
     const pulse = this.reduced ? 0 : Math.sin(now / 480);
-    if (a.threat) {
-      const x = a.threat === 'left' ? 0 : 640;
-      const g = c.createLinearGradient(0, 365, 0, 511);
+    // Region attacks are locked to the telegraphed world coordinate. The
+    // character can leave the zone without moving its warning marker.
+    for (const intent of a.intents) {
+      if (!intent.radius && !intent.all) continue;
+      const width = intent.all ? 1280 : intent.radius * 2;
+      const x = intent.all ? 0 : intent.x - intent.radius;
+      const g = c.createLinearGradient(0, 386, 0, ground + 6);
       g.addColorStop(0, '#ff310000');
-      g.addColorStop(1, '#ff1700a0');
+      g.addColorStop(1, '#fa31069a');
       c.fillStyle = g;
-      c.fillRect(x, 365, 640, 146);
-      c.fillStyle = '#fb5534';
-      c.fillRect(x, 508, 640, 6);
-      this.label('⚠ 逆潮', x + 320, 380, 24, '#fff496', '#951800');
+      c.fillRect(x, 386, width, ground - 380);
+      c.fillStyle = '#ff5030';
+      c.fillRect(x, ground - 2, width, 6);
+      for (let dx = 0; dx < width - 8; dx += 15) c.fillRect(x + dx, ground + 4, 8, 4);
+      c.strokeStyle = '#ff4d22'; c.lineWidth = 3;
+      c.beginPath();
+      for (const edge of [x, x + width]) {
+        c.moveTo(edge, ground); c.lineTo(edge, ground - 66);
+        c.lineTo(edge - 7, ground - 55); c.moveTo(edge, ground - 66); c.lineTo(edge + 7, ground - 55);
+      }
+      c.stroke();
     }
-    if (a.stage === 1) {
-      this.sprite('mob/' + this.art, 1184, ground - 1 + 3 * pulse, 110, 118);
-      if (dungeons[this.region]!.rule === 'first-seed' && a.progress) this.sprite('skill/03', 525, ground, 58, 58);
-    } else if (!a.targets.some(t => t.kind === 'boss')) {
-      // Guardians are scenery in puzzle stages, not extra attack targets.
-      const cart = dungeons[this.region]!.rule === 'mushroom-crossing';
-      const x = cart ? 150 + 320 * a.progress : dungeons[this.region]!.rule === 'sand-workshop' ? 810 : dungeons[this.region]!.rule === 'dew-gallery' ? 1168 : 806;
-      const floating = dungeons[this.region]!.rule === 'sky-harbor';
+    if (a.stage === 1 && this.art === '01' && a.progress) this.sprite('skill/03', 525, ground, 58, 58);
+    if (a.stage === 2 && this.art === '02') {
+      const cart: Target = { id: 'cart', name: '蒸汽车长', x: this.cartX(a.progress), y: ground - 68,
+        kind: 'enemy', hp: a.durability, maxHp: 90, lit: false, radius: 55, burn: 0 };
+      const moving = this.playback?.actions.find(t => t.action.kind === 'mechanism' && t.action.source === 'cart' && now >= t.start && now < t.end);
+      if (moving) cart.x += 223 * clamp((now - moving.start) / moving.action.duration);
+      // The rails are on the raised rear platform. Separate the cart and the
+      // first seat visually even when their world x coordinates coincide.
       c.save();
-      if (!cart) c.globalAlpha = .92;
-      this.sprite('boss/' + this.art, x, (floating ? 328 : ground - 6) + pulse * 4,
-        cart ? 160 : 268, cart ? 172 : 250);
-      if (cart) this.label('耐久 ' + a.durability, x, ground - 184, 18, '#f7f596');
+      c.lineWidth = 8; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(cart.x - 80, ground - 94); c.lineTo(cart.x + 80, ground - 94);
+      c.strokeStyle = '#512407'; c.stroke(); c.lineWidth = 4; c.strokeStyle = '#fed470'; c.stroke();
+      c.translate(0, -95);
+      this.artboard.enemy(a, cart, this.art, this.cue('cart', now), now, this.reduced);
       c.restore();
+      this.label('耐久 ' + a.durability, cart.x, ground - 248, 18, '#fff6a4');
+    }
+    if (a.stage === 2 && this.art === '06') {
+      const hit = this.cue('ship', now).kind === 'hit';
+      this.label('船体 ' + a.durability, 544, ground - 28, hit ? 26 : 19, hit ? '#ff9968' : '#fffcac');
     }
     if (this.reduced) return;
     // Faint drifting motes keep the foreground legible even over a dark stage.
@@ -933,7 +1445,7 @@ export class BattleView {
 
   private tagY(t: Target) {
     if (t.kind === 'ground' || t.kind === 'plate') return ground - 72;
-    if (t.kind === 'boss') return ground - 298;
+    if (t.kind === 'boss') return ground - (t.stance === undefined ? 298 : 257);
     return t.y - t.radius - 23;
   }
 
@@ -942,27 +1454,27 @@ export class BattleView {
     const selected = t.id === this.target;
     const pulse = this.reduced ? 0 : Math.sin(now / 220);
     const r = t.radius, x = t.x, y = t.y;
-    const hitTime = this.replay?.shot.hit === t.id ? now - this.replay.impact : Infinity;
     const boss = t.kind === 'boss';
     const unit = boss || t.kind === 'enemy';
     const tag = this.tagY(t);
     c.save();
     if (unit) {
-      const size = boss ? 288 : 109;
-      const stun = hitTime >= 0 && hitTime < 230 && this.replay?.shot.damage;
-      const jump = !this.reduced && stun ? Math.sin(hitTime / 230 * Math.PI) * 9 : 0;
-      this.oval(x, ground, size * .42, size * .048, '#41150663');
-      if (stun) c.filter = 'brightness(145%)';
-      this.sprite(boss ? 'boss/' + this.art : 'mob/' + (t.name === '芽灵' ? '01' : this.art),
-        x + jump, ground - jump + 2, size * 1.11, size + pulse * 2);
-      c.filter = 'none';
-      if (boss && (this.arena.phase === 2 || dungeons[this.region]!.rule === 'snow-observatory' && this.arena.progress < 2)) {
+      const cue = this.cue(t.id, now);
+      if (!t.hp && t.maxHp > 0 && cue.kind !== 'dead' && cue.kind !== 'hit') { c.restore(); return; }
+      const artTarget = boss && t.stance !== undefined ? { ...t, x: 1142 } : t;
+      this.artboard.enemy(this.arena, artTarget, this.art, cue, now, this.reduced);
+      const guarded = boss && (this.arena.phase === 2 ||
+        this.art === '05' && this.arena.progress < 2 || this.art === '01' && this.arena.progress < 2);
+      if (guarded) {
         this.oval(x, ground - 128, 144, 133, '#57c7fd31', '#8cf6ff', 4);
         this.sprite('skill/04', x, ground - 34, 50, 50);
       }
-      if (!boss) {
+      if (!boss && t.maxHp) {
         c.fillStyle = '#4a190b'; c.fillRect(x - 44, ground - 8, 88, 10);
         c.fillStyle = '#ff5030'; c.fillRect(x - 42, ground - 6, 84 * t.hp / t.maxHp, 6);
+      }
+      if (t.stance !== undefined) {
+        this.label(t.stance ? boss && this.art !== '02' ? '◆ 架势' : '◆ 可压制' : '◇ 已压制', clamp(x, 60, 1155), tag + 22, 16, t.stance ? '#ffcc66' : '#91fbff');
       }
       if (t.burn) this.label('灼烧 ' + t.burn, x, tag + 25, 17, '#ff9340');
     } else if (t.kind === 'ground' || t.kind === 'plate') {
@@ -993,6 +1505,10 @@ export class BattleView {
       g.addColorStop(.7, '#9b500e'); g.addColorStop(1, '#ffd754');
       this.oval(x, cy, r * .88, r * .88, g, '#854508', 3);
       this.oval(x, cy, r * .74, r * .74, t.lit ? '#93184d' : '#21518a', '#fff3bc');
+      if (t.name.includes('方边')) {
+        c.lineWidth = 4; c.strokeStyle = '#ffe492';
+        c.strokeRect(x - r * .62, cy - r * .62, r * 1.24, r * 1.24);
+      }
       const icon = this.mechanism(t);
       if (icon.length > 1) {
         c.save();
@@ -1011,13 +1527,17 @@ export class BattleView {
           c.lineWidth = 4; c.strokeStyle = selected ? '#7affff' : '#fff549'; c.stroke();
         }
       }
-      this.label('▼', x, tag - 28 + pulse * 4, 25, selected ? '#7affff' : '#fff14d', '#633813');
+      if (tag > 197) this.label('▼', x, tag - 28 + pulse * 4, 25, selected ? '#7affff' : '#fff14d', '#633813');
     }
-    this.label(t.name, x, tag, 21, t.lit ? '#fff66b' : '#fff');
+    if (t.kind !== 'plate') this.label(t.name, clamp(x, 72, 1151), tag < 170 ? y + r + 21 : tag, 21, t.lit ? '#fff66b' : '#fff', '#41200d', 130);
     c.restore();
   }
 
   private mechanism(t: Target) {
+    if (t.name.includes('月牙')) return '☾';
+    if (t.name.includes('根')) return t.name.includes('花') ? '✿' : 'offhand/02';
+    if (t.name.includes('羽')) return t.name.includes('收拢') ? '✧' : '≋';
+    if (t.name.includes('鳍')) return t.name.includes('缺口') ? '◓' : '◉';
     if (t.name.includes('锁') || t.name.includes('笼')) return 'ui/lock';
     if (t.name.includes('铃')) return 'ui/bell';
     if (t.name.includes('灯')) return 'ui/lantern';
@@ -1034,13 +1554,21 @@ export class BattleView {
   private drawPlayer(p: Player, actor: boolean, now: number) {
     const c = this.ctx;
     const bob = this.reduced ? 0 : Math.sin(now / 390);
+    const cue = this.cue(p.id, now);
     c.save();
+    if (cue.kind === 'dead') {
+      c.globalAlpha = 1 - cue.t;
+      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: clamp(p.x - 40, 55, 1190), y: ground,
+        pose: 'prone', height: 75, hurt: 1, right: p.lastAim?.direction !== -1 });
+      c.restore();
+      return;
+    }
     if (!p.hp) {
       const y = 345 + bob * 9;
       this.glow(p.x, y, 60, '#8bfcff');
       c.globalAlpha = .67;
-      c.filter = 'grayscale(1) brightness(1.25)';
-      this.sprite('hero/' + p.outfit, p.x, y, 88, 88, false, .5);
+      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: p.x, y: y + 44, height: 88, pose: 'stand', time: this.reduced ? 0 : now, spirit: true });
+      if (p.pet) this.artboard.pet(p, p.x + 40, y + 10, 1, 34, { kind: 'idle', t: 0 }, now, this.reduced);
       c.restore();
       this.label(p.name, p.x, y + 50, 16, '#a7f6ff', '#09284e', 94);
       return;
@@ -1057,24 +1585,45 @@ export class BattleView {
     const y = ground - offset - Math.sin(step * Math.PI * 2) * 4;
     const width = Math.min(actor ? this.arena.players.length > 1 ? 145 : 187 : 111,
       Math.max(92, (dir === 1 ? x : 1280 - x) + 9));
-    const center = clamp(x - dir * (width / 2 - 9), width / 2 + 1, 1279 - width / 2);
+    const center = clamp(x - dir * (width * .42 - 12), width / 2 + 1, 1279 - width / 2);
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
     this.oval(center, y, width * .46, 8, '#46260964');
     if (actor) this.oval(x, y, 47, 7, '#14abfa44', '#80fcff', 3);
-    if (p.shield || p.ward || p.barrier || p.rooted) this.oval(center, y - 42, width / 2 + 8, 58, '#38affc54', '#bdffff', 3);
-    const hurting = this.floats.some(f => f.x === p.x && f.text.startsWith('-') && now >= f.start && now < f.start + 220);
-    if (hurting) c.filter = 'sepia(.6) saturate(3) brightness(1.4)';
+    if (p.shield || p.ward || p.barrier || p.rooted || p.protection) this.oval(center, y - 42, width / 2 + 8, 58, '#38affc54', '#bdffff', 3);
+    const strength = this.gesture?.role === 'charge' ? this.power / 100 : clamp((now - this.chargeStart) / 1600);
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha = .62;
-    this.sprite('prone/' + p.outfit, center, y + 3 + bob, width, 110, dir === 1);
-    c.filter = 'none';
-    if (p.pet && actor) this.sprite('pet/' + p.pet, clamp(center - dir * (width * .5 + 25), 33, 1247), y - 44 - bob * 4, 54, 54);
+    if (p.pet) {
+      const casting = this.playback?.actions.some(t => t.action.source === p.id && t.action.text === petTraits(p.pet).label &&
+        now >= t.start && now < t.end);
+      const petCue: ArtCue = casting || cue.kind === 'hit' || cue.kind === 'heal' ? cue :
+        step < 1 ? { kind: 'move', t: step } : { kind: 'idle', t: 0 };
+      this.artboard.pet(p, clamp(center - dir * width * .34, 34, 1246), y - width * .61 - 12,
+        dir, actor ? 60 : 39, petCue, now, this.reduced);
+    }
+    drawAvatar(c, p.look ?? presetLook(p.outfit), {
+      x: center, y: y + 3, width, height: width / 1.6, right: dir === 1, pose: 'prone',
+      time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: step < 1 ? step : 0,
+      hurt: cue.kind === 'hit' ? 1 - cue.t : 0, fire: currentShot ? 1 - cue.t : 0,
+      aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
+      victory: this.arena.status === 'won' ? 1 : 0,
+    });
     const handX = x + 26 * dir, handY = y - 42;
-    if (charge) this.glow(handX, handY, 36 + this.power * .4, '#fff789');
-    this.sprite('weapon/' + artKey(p), handX, handY + 10, actor ? 50 : 33, actor ? 49 : 32, dir === -1, .5);
+    const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : cue;
+    weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
+    this.artboard.weapon(p, handX, handY + 8, dir, actor ? 59 : 36, weapon, now, this.reduced);
     if (actor) {
-      this.label('▼', x, y - 124 + bob * 4, 27, '#32ceff', '#083f8a');
+      this.label('▼', x, y - 124 + bob * 4, 24, '#32ceff', '#083f8a');
       this.label(p.name + (p.guide ? ' ✧' : ''), x, y - 146, 20, '#eaffff', '#003858', 150);
-      if (this.mine && !this.instant) this.label(this.aim.angle + '°', clamp(handX + dir * 45, 31, 1248), y - 104, 26, '#ecffd4', '#264700');
+      if (this.mine && !this.instant) {
+        const cx = clamp(handX + dir * 54, 56, 1160);
+        this.label(this.centerAngle + '°', cx, y - 101, 26, '#ecffd4', '#264700');
+        if (p.lastAim) this.label('上次 ' + p.lastAim.angle + '°', cx, y - 127, 15, '#fff');
+      }
+      if (p.protection) this.label('反击盾 +' + p.protection + (this.arena.round > this.arena.phaseRound ? ' · 本轮' : ' · 下轮'), clamp(x + 128, 84, 1160), y - 153, 17, '#a5ffff', '#17416a');
+    }
+    const focused = this.arena.intents.filter(i => i.radius ? Math.abs(i.x - p.x) <= i.radius : i.target === p.id || i.all);
+    if (focused.length && !this.playback && actor) {
+      this.label((focused.some(i => i.radius) ? '危险 −' : '锁定 −') + focused.reduce((n, i) => n + Math.round(scaledDamage(this.arena, i.amount)), 0), clamp(x + 16, 68, 1158), y - (actor ? 173 : 90), 16, '#ffefa8', '#a72400');
     }
     c.restore();
   }
@@ -1082,10 +1631,12 @@ export class BattleView {
   private preview(now: number) {
     const a = this.arena;
     const power = this.gesture?.role === 'charge' || this.locked ? this.power : this.aim.power;
-    const key = [a.turn, this.self.x, this.aim.angle, power, this.aim.direction].join('-');
+    const key = [a.turn, this.self.x, this.aim.angle, power, this.aim.direction, this.combo.fork].join('-');
     if (this.prediction !== key) {
       this.prediction = key;
-      this.predicted = trajectory(a, this.aim.angle, power, this.aim.direction);
+      const angles = comboAngles(this.self.weapon, this.aim.angle, this.combo);
+      this.predicted = trajectory(a, angles[0]!, power, this.aim.direction);
+      this.sidePaths = angles.slice(1).map(angle => trajectory(a, angle, power, this.aim.direction));
     }
     const { path, hit } = this.predicted;
     const count = this.self.guide ? path.length : Math.min(path.length, Math.max(7, Math.floor(path.length * .54)));
@@ -1094,6 +1645,13 @@ export class BattleView {
     c.save();
     c.lineCap = 'round'; c.lineJoin = 'round'; c.setLineDash([3, 13]);
     c.lineDashOffset = this.reduced ? 0 : -now / 60;
+    for (const route of this.sidePaths) {
+      c.beginPath();
+      c.moveTo(route.path[0]!.x, route.path[0]!.y);
+      for (const p of route.path.slice(1, this.self.guide ? undefined : count)) c.lineTo(p.x, p.y);
+      c.strokeStyle = '#256169b0'; c.lineWidth = 6; c.stroke();
+      c.strokeStyle = '#adfff9'; c.lineWidth = 3; c.stroke();
+    }
     c.beginPath(); c.moveTo(path[0]!.x, path[0]!.y);
     for (const p of path.slice(1, count)) c.lineTo(p.x, p.y);
     c.strokeStyle = '#975300d9'; c.lineWidth = 7; c.stroke();
@@ -1114,58 +1672,34 @@ export class BattleView {
   }
 
   private drawShot(replay: Replay, now: number) {
-    const { shot, scene, start, impact } = replay;
-    const p = scene.players.find(o => o.id === shot.playerId);
-    if (!p) { this.replay = undefined; return; }
-    const path = shot.path, c = this.ctx;
-    const end = path[path.length - 1]!;
-    if (now < impact) {
-      const cursor = clamp((now - start) / (impact - start)) * (path.length - 1);
-      const index = Math.floor(cursor);
-      const current = path[index]!, next = path[index + 1] ?? current;
-      const x = current.x + (next.x - current.x) * (cursor - index);
-      const y = current.y + (next.y - current.y) * (cursor - index);
-      c.save();
-      c.lineCap = 'round';
-      for (let i = 1; i <= Math.min(index, 10); i++) {
-        const pos = path[index - i]!;
-        this.oval(pos.x, pos.y, 10 - i, 10 - i, '#ffe52aa5');
-      }
-      this.glow(x, y, 40, '#ffdc24');
-      c.translate(x, y); c.rotate((now - start) * .014);
-      this.sprite('weapon/' + artKey(p), 0, 0, 46, 46, false, .5);
-      c.restore();
-      return;
+    const { shot, player, start, impact } = replay;
+    if (now < start) return;
+    if (now >= impact + 650) { this.replay = undefined; return; }
+    const bullets = shot.bullets;
+    const flight = impact - start - bullets[bullets.length - 1]!.delay;
+    let finale = 0;
+    bullets.forEach((b, index) => { if (b.damage || b.hit) finale = index; });
+    for (const [index, b] of bullets.entries()) {
+      const elapsed = now - start - b.delay;
+      if (elapsed < 0 || elapsed > flight + 650) continue;
+      this.artboard.projectile(player, b.path, clamp(elapsed / flight), elapsed - flight,
+        !!b.hit || !!b.damage, this.reduced, index !== finale);
     }
+    if (now < impact) return;
     if (!replay.sounded) {
       replay.sounded = true;
-      this.chime(shot.hit ? 420 : 180, shot.hit ? 970 : 82, .26);
+      this.chime(shot.hit || shot.damage ? 420 : 180, shot.hit || shot.damage ? 970 : 82, .24);
+      if (!shot.hit && !shot.damage && shot.playerId === this.selfId && this.latest.message.includes('蓄')) this.notice(this.latest.message);
     }
-    const stage = (now - impact) / 675;
-    if (stage > 1) { this.replay = undefined; return; }
-    const target = scene.targets.find(t => t.id === shot.hit);
-    c.save();
-    c.globalAlpha = clamp((1 - stage) * 2);
-    const radius = (this.reduced ? .85 : .52 + Math.sin(stage * Math.PI) * .55) * (shot.hit ? 96 + p.form * 8 : 52);
-    const color = shot.hit ? '#fff9a0' : '#fff7db';
-    this.glow(end.x, end.y, radius, color);
-    if (target && shot.damage > 0) this.sprite('vfx/' + artKey(p), end.x, end.y, radius * 2, radius * 2, false, .5);
-    else {
-      this.oval(end.x, end.y, radius * .6, radius * .27, '#ffffff38', color, 4);
-      for (let i = 0; i < 14; i++) {
-        const d = (1 + i % 4) * 24 * stage;
-        this.oval(end.x + Math.cos(i * 3) * d, end.y - Math.sin(i) * d - 48 * stage, 4, 4, color);
-      }
+    if (shot.critical && shot.damage) {
+      const p = shot.path[shot.path.length - 1]!;
+      this.label('暴击', clamp(p.x + 46, 75, 1160), clamp(p.y - 126, 182, 378), 31, '#ffee52', '#9e250a');
     }
-    const value = shot.damage > 0 ? '−' + shot.damage : !target ? '落空' : '';
-    if (value) this.label(value, clamp(end.x, 76, 1204), Math.max(168, end.y - 42 - stage * 91), shot.damage ? 46 : 28, '#ffed46', '#7b2004');
-    this.label('力度 ' + shot.power, clamp(p.x, 70, 1210), ground - 187, 19, '#fff9bb');
-    c.restore();
   }
 
   private minimap(a: Arena) {
     const c = this.el<HTMLCanvasElement>('.mb-map canvas').getContext('2d')!;
-    const bg = this.image('stage/' + this.art + '-' + a.stage);
+    const bg = this.image(this.scenePath);
     c.clearRect(0, 0, 206, 60);
     if (bg.naturalWidth) {
       c.globalAlpha = .38;

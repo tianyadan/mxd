@@ -11,6 +11,7 @@ export function angleRange(weapon: string): [number, number] {
 // The head and torso share one id. An area effect overlapping both still hits once.
 export function volumes(t: Target): { id: string; x: number; y: number; radius: number }[] {
   const { id, x } = t;
+  if (t.stance !== undefined) return [t];
   if (t.kind === 'boss') return [
     { id, x, y: ground - 175, radius: 86 }, { id, x, y: ground - 78, radius: 78 },
   ];
@@ -65,21 +66,28 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
   const target = a.targets.find(t => t.id === targetId);
   if (!target || !player || target.kind === 'plate' || a.status !== 'playing') return null;
   const direction = target.x < player.x ? -1 : 1;
-  const dx = Math.abs(target.x - player.x) - 26;
-  const dy = (target.kind === 'ground' ? ground - weaponTraits(player.weapon).radius : target.y) - launchHeight;
   const [min, max] = angleRange(player.weapon);
-  // Prefer a medium arc so both the target and the apex stay in view.
-  for (let offset = 0; offset <= 2 * (max - min); offset++) {
-    const angle = 48 + (offset % 2 ? -1 : 1) * Math.ceil(offset / 2);
-    if (angle < min || angle > max) continue;
-    const radians = angle * Math.PI / 180;
-    const tangent = Math.tan(radians);
-    const time2 = 2 * (dy + dx * tangent) / (GRAVITY + direction * a.wind * tangent);
-    if (time2 <= 0) continue;
-    const speed = (dx - direction * a.wind * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
-    const power = Math.round((speed - 280) / 5.6);
-    if (power < 0 || power > 100) continue;
-    if (trajectory(a, angle, power, direction).hit === target.id) return { angle, power, direction };
+  // 邻近目标可能遮住中心点。先试中线，再尝试圆内的边缘点，所有解都要通过完整碰撞复验。
+  const edge = target.radius * .86;
+  const offsets = target.kind === 'ground' ? [[0, 0], [edge, 0], [-edge, 0]] as const :
+    [[0, 0], [edge, 0], [-edge, 0], [0, -edge], [0, edge]] as const;
+  for (const [offsetX, offsetY] of offsets) {
+    const dx = Math.abs(target.x - player.x) - 26 + offsetX;
+    const dy = (target.kind === 'ground' ? ground - weaponTraits(player.weapon).radius : target.y + offsetY) - launchHeight;
+    if (dx <= 0) continue;
+    // Prefer a medium arc so both the target and the apex stay in view.
+    for (let offset = 0; offset <= 2 * (max - min); offset++) {
+      const angle = 48 + (offset % 2 ? -1 : 1) * Math.ceil(offset / 2);
+      if (angle < min || angle > max) continue;
+      const radians = angle * Math.PI / 180;
+      const tangent = Math.tan(radians);
+      const time2 = 2 * (dy + dx * tangent) / (GRAVITY + direction * a.wind * tangent);
+      if (time2 <= 0) continue;
+      const speed = (dx - direction * a.wind * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
+      const power = Math.round((speed - 280) / 5.6);
+      if (power < 0 || power > 100) continue;
+      if (trajectory(a, angle, power, direction).hit === target.id) return { angle, power, direction };
+    }
   }
   return null;
 }

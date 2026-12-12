@@ -1,6 +1,8 @@
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
-import { canEnter, stats, weapons, xpNeeded, type Profile } from '../assets/scripts/online/progression';
-import { tactics, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
+import { canEnter, clearRecord, stats, weapons, xpNeeded } from '../assets/scripts/online/progression';
+import { difficultyNames, tactics, trials, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
+import { avatarHtml } from './avatar';
+import { townLife } from './town-life';
 
 export const safe = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -15,11 +17,15 @@ const back = (go: string) =>
   `<button data-go="${go}" class="back-btn" aria-label="返回">${pic('ui/back')}</button>`;
 const stars = (count: number) =>
   `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
-const mode = (s: Selection) => (s.practice ? '练习 · 第 ' + s.stage + ' 关' : '正式 · 两关连战');
+const mode = (s: Selection) => difficultyNames[s.difficulty ?? 'easy'] + ' · ' +
+  (s.practice ? '练习 · 第 ' + s.stage + ' 关' : '正式 · 两关连战');
+export const stageArt = (s: Selection, stage: number) => 'stage/' + number(getDungeon(s.dungeon)) + '-' +
+  (s.difficulty === 'hard' && s.dungeon === 'mushroom-crossing' && stage === 2 ? 'night' : stage);
+const bossArt = (d: Dungeon) => 'boss/' + number(d) + (d.id === 'mushroom-crossing' ? '-night' : '');
 const weaponKey = (id: string, form: number) => id + '-' + String(form >= 5 ? form : form + 1).padStart(2, '0');
 const titleOf = (id: string) => getDungeon(id).name;
 export const story: Record<string, [string, string]> = {
-  'first-seed': ['先近后远，给两块土床播种', '依次接住两滴露水，让鹿角开花'],
+  'first-seed': ['避开芽灵，先近后远播种', '接露破角，避开藤圈，击败鹿王'],
   'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '敲响桥铃，护送蘑菇车到站'],
   'twilight-warden': ['听果铃回声，按叶、月、叶点亮', '打断落枝，破除树皮护盾'],
   'sand-workshop': ['看风向，依次击中三片迎风叶', '让两罐沙连续两轮保持平衡'],
@@ -66,7 +72,8 @@ export function town(state: Snapshot) {
   const done = Object.keys(p.cleared).length;
   const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
   return `<div class="town">
-    <button class="identity" data-go="bag"><div class="face">${pic('hero/' + p.outfit)}<span>${p.level}</span></div>
+    ${townLife}
+    <button class="identity" data-go="bag"><div class="face">${avatarHtml(p.look,'face')}<span>${p.level}</span></div>
       <b>${safe(p.name)}</b><div class="exp"><i style="width:${(100 * p.xp) / (xpNeeded(p.level) || 1)}%"></i></div>
       <strong>战力 ${stats(p).power}</strong></button>
     <button class="vip" data-go="vip">VIP</button>
@@ -74,7 +81,7 @@ export function town(state: Snapshot) {
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
     ${marker('shop', '商城', 280, 164)}${marker('forge', '铁匠铺', 219, 327)}${marker('adventure', '冒险大厅', 617, 229, true)}
     ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
-    <button class="your-hero" data-go="outfit">${pic('hero/' + p.outfit)}${p.pet ? pic('pet/' + p.pet, 'my-pet') : ''}</button>
+    <button class="your-hero" data-go="outfit" aria-label="试穿时装">${avatarHtml(p.look,'stand','','wave')}${p.pet ? pic('pet/' + p.pet, 'my-pet pet-' + p.pet) : ''}</button>
     <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : '星潮已平息，重温冒险'}　›</span></button>
     <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${pic('dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
   </div>`;
@@ -82,14 +89,15 @@ export function town(state: Snapshot) {
 export function atlas(state: Snapshot, s: Selection) {
   const p = state.profile,
     d = getDungeon(s.dungeon),
-    can = canEnter(p, d.id),
-    score = p.cleared[d.id];
+    difficulty = s.difficulty ?? 'easy',
+    can = canEnter(p, d.id, difficulty),
+    score = clearRecord(p, d.id, difficulty);
   const cards = dungeons
     .map(
       (
         e,
       ) => `<button data-go="select:${e.id}" class="route ${e.id === d.id ? 'chosen' : ''}" style="background-image:url(${art('stage/' + number(e) + '-1')})">
-    <b>${number(e)}</b><span>${e.name}</span>${canEnter(p, e.id) ? (p.cleared[e.id] ? pic('ui/check') : '') : pic('ui/lock')}</button>`,
+    <b>${number(e)}</b><span>${e.name}</span>${canEnter(p, e.id,difficulty) ? (clearRecord(p,e.id,difficulty) ? pic('ui/check') : '') : pic('ui/lock')}</button>`,
     )
     .join('');
   const list = state.rooms.filter((room) => room.dungeon === d.id);
@@ -105,22 +113,29 @@ export function atlas(state: Snapshot, s: Selection) {
     .filter((id) => !p.cleared[id])
     .map(titleOf)
     .join('、');
+  const requirements = difficulty === 'easy' ? '先通过 ' + missing : '先通过本副本' + (difficulty === 'hard' ? '普通' : '简单') + '档';
+  const medal = difficulty === 'normal' ? '银章' : '金章';
+  const reward = difficulty === 'easy' ? '首通　金币 ×120　晶砂 ×2　花粉 ×' + d.pollen :
+    '首通 · ' + medal + (difficulty === 'hard' && d.art === '02' ? '　耐久 ≥70 另获夜班车票章' : '');
+  const trial = trials.find(t => t.id === s.trial);
   return `<section class="map-view">
     ${back('back')}${banner(state.room ? '切换副本' : '远征手册')}
     <div class="routes">${cards}</div>
     <div class="paper chapter">
       <section class="chapter-info">
-        <div class="cover" style="background-image:url(${art('stage/' + number(d) + '-' + s.stage)})">
-          ${pic('boss/' + number(d))}<h2>${d.name}</h2><span>推荐等级 ${d.level}　·　${d.boss}</span>
+        <div class="cover" style="background-image:url(${art(stageArt(s,s.stage))})">
+          ${pic(bossArt(d))}<h2>${d.name}</h2><span>推荐等级 ${Math.min(10,d.level+({easy:0,normal:2,hard:4})[difficulty])}　·　${d.boss}</span>
         </div>
+        <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
+          `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!s.practice && !canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>
         <div class="modes"><button data-go="formal" class="${s.practice ? '' : 'chosen'}">正式挑战</button><button data-go="practice" class="${s.practice ? 'chosen' : ''}">自由练习</button></div>
         ${([1, 2] as const)
           .map(
             (n) => `<button class="stage-line ${s.stage === n ? 'chosen' : ''}" data-go="stage:${n}">
-          ${pic('stage/' + number(d) + '-' + n)}<span><b>${n}　${d.stages[n - 1]}</b><small>${goal(d, n)}</small></span></button>`,
+          ${pic(stageArt(s,n))}<span><b>${n}　${d.stages[n - 1]}${stageArt(s,n).endsWith('night')?' · 夜班车':''}</b><small>${goal(d, n)}</small></span></button>`,
           )
           .join('')}
-        <p>${s.practice ? '从所选关开始，不发奖励、不计成绩' : !can ? '前置副本 · ' + missing : score ? '最佳成绩　' + score.bestRounds + ' 轮 ' + stars(score.stars) : '首通　金币 ×120　晶砂 ×2　花粉 ×' + d.pollen}</p>
+        <p>${s.practice ? '从所选关开始 · 不发奖励 · 可试必杀' : !can ? requirements : score ? (score.ticket ? '夜班车票章　' : '')+'最佳成绩　' + score.bestRounds + ' 轮 ' + stars(score.stars) : reward}</p>
       </section>
       <section class="chapter-rooms">
         ${
@@ -132,14 +147,18 @@ export function atlas(state: Snapshot, s: Selection) {
         }
       </section>
     </div>
+    ${s.practice ? `<div class="trials"><span>全队试装<b>${trial?.name ?? '原装备'}</b></span>
+      <button data-go="trial:" aria-pressed="${!trial}">原装</button>
+      ${trials.map(t=>`<button data-go="trial:${t.id}" aria-label="${t.name}" title="${t.name}" aria-pressed="${s.trial===t.id}">${pic('relic/'+t.id)}</button>`).join('')}</div>`:''}
     <div class="map-actions">${state.room ? button('map', '确认换图') : button('create', '创建房间', 'teal') + button('solo', s.practice ? '开始练习' : can ? '单人出发' : '练习此关')}</div></section>`;
 }
 export function team(s: Snapshot) {
   const r = s.room!,
     d = getDungeon(r.dungeon),
+    trial = trials.find(t => t.id === r.trial),
     owner = r.owner === s.self,
     me = r.seats.find((x) => x.id === s.self)!;
-  const member = (m?: Seat) => {
+  const member = (i: number, m?: Seat) => {
     if (!m) return `<button class="space" data-go="invite"><b>＋</b>邀请队友</button>`;
     const status = !m.online
       ? '离线'
@@ -151,15 +170,15 @@ export function team(s: Snapshot) {
             ? '已准备'
             : '整备中';
     return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}</small><span class="${m.ready ? 'ready' : ''}">${status}</span>
-      ${pic('hero/' + m.outfit, 'member')}${m.pet ? pic('pet/' + m.pet, 'sidekick') : ''}${pic('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
+      ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic('pet/' + m.pet, 'sidekick pet-' + m.pet) : ''}${pic(trial ? 'relic/'+trial.id : 'weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };
   return `<section class="map-view">${back('askleave')}${banner('房间号　' + r.code)}
     <div class="lock-room">${owner ? button('password', r.locked ? '更改密码' : '设定密码', 'cream') : ''}</div>
-    <div class="seats">${[0, 1, 2, 3].map((i) => member(r.seats[i])).join('')}</div>
-    <div class="paper prep"><div class="cover" style="background-image:url(${art('stage/' + number(d) + '-' + r.stage)})">
-      ${pic('boss/' + number(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
-      <p>${goal(d, r.stage)}</p><div class="equipped">${pic('weapon/' + weaponKey(me.weapon, me.form))}${weapons.find((w) => w.id === s.profile.weapon)?.name}　+${s.profile.weapons[s.profile.weapon]!.level}</div>
+    <div class="seats">${[0, 1, 2, 3].map((i) => member(i, r.seats[i])).join('')}</div>
+    <div class="paper prep"><div class="cover" style="background-image:url(${art(stageArt(r,r.stage))})">
+      ${pic(bossArt(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
+      <p>${goal(d, r.stage)}</p><div class="equipped">${trial ? pic('relic/'+trial.id) + '试装 · ' + trial.name : pic('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}</div>
       <button class="skill-row" data-go="skills">${me.skills.map((k) => `<span>${pic('skill/0' + (Object.keys(tactics).indexOf(k) + 2))}${tactics[k]}</span>`).join('')}　切换 ›</button>
     </div>
     <div class="team-footer"><p>${safe(r.notice)}</p>${owner ? button('adventure', '地图选择', 'cream') : ''}${button('bag', '整备', 'cream')}${button('invite', '邀请', 'teal')}${owner ? button('start', '开始游戏') : button('ready', me.ready ? '取消准备' : '准备')}</div>
@@ -169,16 +188,19 @@ export function team(s: Snapshot) {
 export function arrival(r: Room) {
   const d = getDungeon(r.dungeon),
     stage = r.phase === 'transition' ? 2 : r.stage;
-  return `<section class="arrival" style="background-image:url(${art('stage/' + number(d) + '-' + stage)})">
+  return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${stage === 2 && r.stage === 1 ? '第一关通过　✦　' : ''}${d.name} · ${d.stages[stage - 1]}</h1>
-    <p>${goal(d, stage)}</p><div class="party">${r.seats.map((m) => `<div>${pic('hero/' + m.outfit)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <p>${difficultyNames[r.difficulty ?? 'easy']} · ${goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {
   const v = r.result!;
-  return `<section class="arrival" style="background-image:url(${art('stage/' + number(getDungeon(r.dungeon)) + '-' + r.arena!.stage)})">
+  return `<section class="arrival" style="background-image:url(${art(stageArt(r,r.arena!.stage))})">
+    <div class="finish-party">${r.seats.map((m, i) => `<figure>
+      ${avatarHtml(m.look, 'stand', 'finish-' + i, v.won ? 'victory' : 'idle')}
+      <figcaption>${safe(m.name)}</figcaption></figure>`).join('')}</div>
     <div class="paper conclusion">${banner(v.won ? '远征胜利' : '远征未完成')}
-      ${stars(v.stars)}<h2>${titleOf(r.dungeon)} · ${v.rounds} 轮</h2>
+      ${stars(v.stars)}<h2>${titleOf(r.dungeon)} · ${difficultyNames[r.difficulty ?? 'easy']} · ${v.rounds} 轮</h2>
       <p>${v.won ? '' : safe(r.arena!.message) + '<br>'}${safe(v.reward)
         .split(' · ')
         .map((piece) => '<span>' + piece + '</span>')

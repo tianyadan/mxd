@@ -160,3 +160,38 @@ test('版本过高拒绝打开，迁移前备份，迁移失败保留原库', t 
     } finally { db.close(); }
   }
 });
+
+test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登录不重发', async t => {
+  const { open, dir, file } = fixture(t);
+  const first = open();
+  const id = first.authenticate(await first.register('橘猫','abc123'));
+  const old = {
+    ...first.profile(id), version:2, gold:1087, outfits:['01','04'], outfit:'04',
+    cleared:{ 'first-seed': { stars:2, bestRounds:11 } },
+  } as Record<string, unknown>;
+  const legacyKeys = ['version','name','level','xp','gold','sand','stones','pollen','weapon','offhand',
+    'outfit','pet','weapons','offhands','outfits','pets','shards','cleared'];
+  for(const key of Object.keys(old)) if(!legacyKeys.includes(key)) delete old[key];
+  first.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(old),id);
+  first.db.exec('ALTER TABLE results DROP COLUMN difficulty; PRAGMA user_version=2');
+  first.db.prepare("INSERT INTO results VALUES (?, 'old', 'first-seed', 1,2,11, '旧奖励', 1)").run(id);
+  first.close();
+  const migrated = open();
+  const p = migrated.profile(id);
+  assert.equal(p.version,3);
+  assert.equal(p.gold,1087);
+  assert.equal(p.outfit,'04');
+  assert.deepEqual(p.cleared,old.cleared);
+  assert.equal(migrated.db.prepare('SELECT difficulty FROM results').get()!.difficulty,'easy');
+  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,3);
+  const backups = readdirSync(join(dir,'backups'));
+  assert.equal(backups.length,1);
+  const saved = new DatabaseSync(join(dir,'backups',backups[0]!),{readOnly:true});
+  try {
+    assert.deepEqual(JSON.parse(saved.prepare('SELECT profile FROM users').get()!.profile as string), old);
+  } finally {saved.close();}
+  migrated.close();
+  const again = open(file);
+  assert.deepEqual(again.profile(id),p);
+  assert.equal(again.db.prepare('SELECT count(*) AS n FROM ledger').get()!.n,0);
+});

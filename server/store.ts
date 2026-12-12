@@ -50,6 +50,9 @@ const migrations = [`
   CREATE TABLE retired_rooms (
     id INTEGER PRIMARY KEY, retired_at INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
   ) STRICT;
+`, `
+  ALTER TABLE results ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'easy'
+    CHECK(difficulty IN ('easy','normal','hard'));
 `];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
@@ -188,7 +191,11 @@ export class Store {
   profile(id: string): Profile {
     const row = this.db.prepare('SELECT profile FROM users WHERE id = ?').get(id);
     if (!row) throw new AuthError('账号不存在', 404);
-    return upgradeProfile(JSON.parse(row.profile as string));
+    const saved = JSON.parse(row.profile as string);
+    const current = upgradeProfile(saved);
+    // Persist a valid upgrade once. Invalid saves fail before the original bytes are touched.
+    if (current.version !== saved.version) this.save(id, current);
+    return current;
   }
 
   save(id: string, profile: Profile): void {

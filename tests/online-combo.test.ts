@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  act, aim, comboAngles, comboCost, createArena, playbackDuration, trajectory, validateShot,
+  type Arena, type Combo, type Fighter, type ShotSkill,
+} from '../assets/scripts/online/arena';
+
+const nine: Combo = { extra: 2, fork: true, boost: 50 };
+const hero: Fighter = {
+  id: 'A', name: '投手', weapon: '01', hp: 160, damage: 36, pet: '02', petStars: 4, form: 0, outfit: '01',
+};
+const ally: Fighter = { ...hero, id: 'B' };
+
+function fire(a: Arena, target: string, combo?: Combo, skill: ShotSkill = 'basic') {
+  const input = aim(a, target);
+  assert.ok(input, '找不到目标 ' + target);
+  act(a, a.active, { type: 'shoot', ...input, combo, skill });
+  return a.lastShot!;
+}
+
+test('组合计费、角度边界及伪造指令', () => {
+  assert.deepEqual([0, 10, 20, 30, 40, 50].map(boost => comboCost({ extra: 0, fork: false, boost })), [0, 8, 14, 20, 26, 34]);
+  assert.equal(comboCost(nine), 98);
+  assert.deepEqual(comboAngles('01', 15, nine), [21, 27, 15]);
+  assert.deepEqual(comboAngles('04', 70, nine), [64, 70, 58]);
+  const a = createArena('twilight-warden', 2, [hero]);
+  const before = JSON.stringify(a);
+  for (const invalid of [null, {}, { ...nine, boost: 60 }, { ...nine, boost: '10' }, { ...nine, extra: -1 },
+    { ...nine, extra: 3 }, { ...nine, fork: 1 }, { ...nine, multiplier: 2 }]) {
+    assert.throws(() => fire(a, 'boss', invalid as Combo), /组合/);
+  }
+  assert.throws(() => fire(a, 'boss', nine, 'ultimate'), /不能叠加/);
+  assert.throws(() => fire(a, 'boss', nine, 'fire'), /不能叠加/);
+  assert.throws(() => act(a, 'A', { type: 'rage' }), /练习/);
+  assert.equal(JSON.stringify(a), before);
+});
+
+test('移动按累计实际路程扣体力，折返不免费，校验失败不扣费', () => {
+  const a = createArena('twilight-warden', 2, [hero, ally]);
+  const p = a.players[0]!;
+  for (const dx of [1, -1, 1]) act(a, p.id, { type: 'move', dx });
+  assert.equal(p.stamina, 99);
+  act(a, p.id, { type: 'move', dx: 27 });
+  assert.deepEqual([p.moved, p.movement, p.stamina], [30, 60, 90]);
+  const before = JSON.stringify(a);
+  assert.throws(() => validateShot(p, 'basic', nine), /差 8/);
+  assert.throws(() => fire(a, 'boss', nine), /差 8/);
+  assert.equal(JSON.stringify(a), before);
+  const shot = fire(a, 'boss', { ...nine, fork: false });
+  assert.equal(shot.damage, 73);
+  assert.equal(p.stamina, 20);
+  act(a, ally.id, { type: 'skip' });
+  assert.deepEqual([p.moved, p.movement, p.stamina], [0, 90, 80]);
+});
+
+test('九枚同中按目标累计取整，一次暴击判定、一次回怒和宠能奖励', () => {
+  const a = createArena('twilight-warden', 2, [hero, ally]);
+  a.critSeed = 6;
+  const turn = a.turn, seq = a.seq;
+  const shot = fire(a, 'boss', nine);
+  assert.equal(shot.damage, 87);
+  assert.equal(shot.bullets.length, 9);
+  assert.equal(shot.bullets.reduce((sum, b) => sum + b.damage, 0), shot.damage);
+  assert.deepEqual(shot.bullets.map(b => b.delay), [0, 0, 0, 140, 140, 140, 280, 280, 280]);
+  assert.equal(new Set(shot.bullets.map(b => b.angle)).size, 3);
+  assert.equal(a.critSeed, (Math.imul(6, 1664525) + 1013904223) >>> 0);
+  assert.equal(a.turn, turn + 1);
+  const p = a.players[0]!;
+  assert.deepEqual([p.stamina, p.energy, p.rage, p.petEnergy], [2, 3, 25, 36]);
+  const hits = a.events.filter(e => e.kind === 'hit' && e.target === 'boss');
+  assert.deepEqual(hits.map(h => h.bullet), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(hits.reduce((sum, hit) => sum + hit.before! - hit.after!, 0), shot.damage);
+  assert.equal(playbackDuration(a, seq), a.events.find(e => e.kind === 'shoot')!.duration);
+  assert.equal(playbackDuration(a, a.seq), 0);
+  act(a, ally.id, { type: 'skip' });
+  assert.equal(p.stamina, 62);
+});
+
+test('全部 36 种基础组合的伤害、次数与扣费一致', () => {
+  for (const extra of [0, 1, 2] as const) for (const fork of [false, true]) {
+    for (const boost of [0, 10, 20, 30, 40, 50]) {
+      const a = createArena('twilight-warden', 2, [hero, ally]);
+      const combo = { extra, fork, boost };
+      const shot = fire(a, 'boss', combo);
+      const total = 36 * [100, 120, 135][extra]! * (fork ? 120 : 100) * (100 + boost);
+      assert.equal(shot.damage, Math.round(total / 1_000_000), JSON.stringify(combo));
+      assert.equal(shot.bullets.length, (extra + 1) * (fork ? 3 : 1));
+      assert.equal(a.players[0]!.stamina, 100 - comboCost(combo));
+    }
+  }
+});
+
+test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与伤害', () => {
+  const a = createArena('mushroom-crossing', 2, [hero, ally]);
+  act(a, hero.id, { type: 'shoot', power: 83, direction: 1, angle: 48, combo: nine });
+  const shot = a.lastShot!;
+  assert.equal(shot.bullets.filter(b => b.hit === 'bell').length, 3);
+  assert.equal(shot.bullets.filter(b => b.hit === 'mob2').length, 6);
+  assert.equal(shot.damage, 58);
+  assert.equal(a.waiting, false);
+  assert.ok(!a.events.some(e => e.kind === 'mechanism'));
+});
+
+test('体力耗尽仍可免费普通投射或独立必杀，不得叠加组合', () => {
+  for (const skill of ['basic', 'ultimate'] as const) {
+    const a = createArena('twilight-warden', 2, [hero, ally]);
+    a.practice = true;
+    const p = a.players[0]!;
+    p.stamina = 0;
+    act(a, hero.id, { type: 'rage' });
+    assert.throws(() => fire(a, 'boss', nine, skill));
+    assert.equal(p.rage, 100);
+    const shot = fire(a, 'boss', undefined, skill);
+    assert.equal(shot.damage, skill === 'basic' ? 36 : 54);
+    assert.equal(p.rage, skill === 'basic' ? 100 : 0);
+    assert.equal(p.stamina, 0);
+  }
+});
+
+test('落空仍计费，三叉触及角度边缘时预览与结算一致', () => {
+  const a = createArena('twilight-warden', 2, [hero, ally]);
+  const paths = comboAngles(hero.weapon, 15, nine).map(angle => trajectory(a, angle, 0, -1));
+  act(a, hero.id, { type: 'shoot', angle: 15, direction: -1, power: 0, combo: nine });
+  assert.equal(a.lastShot!.angle, 21);
+  assert.equal(a.lastShot!.damage, 0);
+  a.lastShot!.bullets.forEach((b, i) => assert.deepEqual(b.path, paths[i % 3]!.path));
+  assert.equal(a.events.filter(e => e.kind === 'miss').length, 9);
+  assert.deepEqual([a.players[0]!.stamina, a.players[0]!.rage, a.players[0]!.petEnergy], [2, 0, 30]);
+});
+
+test('组合只有第一拍中路可击中冰笼，练习怒气独立且不跨场', () => {
+  const a = createArena('snow-observatory', 2, [hero, ally]);
+  a.practice = true;
+  act(a, hero.id, { type: 'rage' });
+  assert.equal(a.players[0]!.rage, 100);
+  assert.throws(() => act(a, hero.id, { type: 'rage' }));
+  fire(a, 'left', nine);
+  assert.equal(a.flags[0], 1);
+  assert.equal(a.progress, 0);
+  assert.deepEqual(a.events.filter(e => e.kind === 'mechanism').map(e => e.bullet), [0]);
+  const b = createArena('twilight-warden', 2, a.players);
+  assert.equal(b.players[0]!.stamina, 100);
+  assert.equal(b.players[0]!.rage, 0);
+  assert.equal(b.practice, false);
+});
+
+test('同一行动保留独立的治疗与受击事件，回放只留最近两轮', () => {
+  const a = createArena('twilight-warden', 2, [hero]);
+  a.players[0]!.hp = 62;
+  act(a, hero.id, { type: 'skill', skill: 'heal' });
+  const heal = a.events.find(e => e.kind === 'heal')!;
+  const hurt = a.events.find(e => e.target === hero.id && e.before === 100 && e.after === 76)!;
+  assert.deepEqual([heal.before, heal.after, heal.amount], [62, 100, 38]);
+  assert.ok(heal.seq < hurt.seq);
+  assert.equal(a.players[0]!.hp, 76);
+  const seq = a.seq;
+  act(a, hero.id, { type: 'skip' });
+  assert.ok(a.events.every(e => e.round >= 2 && e.seq > seq));
+  assert.ok(playbackDuration(a, seq) > 0 && playbackDuration(a, seq) <= 3500);
+});
+
+test('整组九枚暴击触发一次阶段保护，锁血后余弹不跨阶段', () => {
+  const a = createArena('twilight-warden', 2, [{ ...hero, damage: 91, luck: 4 }]);
+  a.critSeed = 1972;
+  const shot = fire(a, 'boss', nine);
+  assert.equal(shot.critical, true);
+  assert.equal(shot.damage, 144);
+  assert.equal(a.phase, 2);
+  assert.equal(a.players[0]!.protection, 12);
+  assert.equal(a.events.filter(e => e.kind === 'phase').length, 1);
+  assert.equal(a.events.filter(e => e.kind === 'shield').length, 1);
+  assert.ok(a.events.some(e => e.kind === 'block' && e.target === 'boss'));
+  assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 144);
+  assert.equal(shot.bullets.reduce((sum, b) => sum + b.damage, 0), 144);
+});
+
+test('伤害超过当前血段 65 点换 6 点盾，精灵护盾另计', () => {
+  const a = createArena('twilight-warden', 2, [hero]);
+  a.targets.find(t => t.id === 'boss')!.hp = 152;
+  const shot = fire(a, 'boss', { ...nine, fork: false });
+  assert.equal(shot.damage, 8);
+  const p = a.players[0]!;
+  assert.deepEqual([p.protection, p.barrier], [6, 0]);
+  const b = createArena('first-seed', 1, [hero, ally]);
+  Object.assign(b.players[1]!, { hp: 0, spirit: 1 });
+  act(b, ally.id, { type: 'assist', skill: 'shield' });
+  assert.equal(b.turn, 1);
+  act(b, hero.id, { type: 'skip' });
+  assert.equal(b.players[0]!.hp, hero.hp);
+  const shield = b.events.find(e => e.kind === 'shield')!;
+  assert.deepEqual([shield.source, shield.target, shield.amount], ['B', 'A', 12]);
+  assert.ok(b.events.some(e => e.kind === 'block' && e.target === hero.id && e.amount === 8));
+});

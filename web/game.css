@@ -1136,3 +1136,121 @@ input::placeholder {
     display: none;
   }
 }
+
+/* A fixed 1280 × 720 scene keeps the contact points in the illustration stable. */
+.town-life {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.town .face > svg { border-radius: 50%; overflow: hidden; }
+.your-hero {
+  width: 166px;
+  height: 186px;
+  top: 334px;
+  left: 541px;
+  filter: drop-shadow(0 5px 2px #64240d69);
+}
+.your-hero::before {
+  content: '';
+  position: absolute;
+  background: radial-gradient(ellipse, #77360996, transparent 68%);
+  inset: auto 13% -4px;
+  height: 27px;
+  z-index: -1;
+}
+.your-hero .my-pet { right:-52px; bottom: 2px; }
+.member { position:absolute; bottom:8px; width:155px; }
+.party svg { display:block; margin:0 auto; width:165px; height:193px; }
+.party div { max-width:274px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sidekick, .my-pet { transform-origin:50% 95%; }
+.pet-01 { animation: garden-hop 2.55s infinite; }
+.pet-02 { animation: garden-flight 3.3s infinite; }
+@keyframes garden-hop {
+  0%,60%,100% {transform:none}
+  65%,87% {transform:scale(1.07,.88)}
+  75% {transform:translate(-7px,-28px) rotate(-8deg)}
+  83% {transform:translateY(-7px) rotate(5deg)}
+}
+@keyframes garden-flight {
+  0%,100% {transform:translate(0,-13px) rotate(4deg)}
+  35% {transform:translate(-8px,-30px) rotate(-8deg)}
+  72% {transform:translate(4px,-2px) rotate(3deg)}
+}
+.chapter-info .cover { height:133px; padding:12px 18px; }
+.chapter-info .cover h2 { font-size:34px; margin:7px 0; }
+.difficulty {
+  display:flex;
+  gap:7px;
+  padding:8px 0 0;
+}
+.difficulty button, .trials button {
+  background:linear-gradient(#fff3d0,#f2cb92);
+  box-shadow:inset 0 2px #fff9df,0 2px #bb773c;
+  border:2px solid #da9e50;
+  border-radius:11px;
+  font-size:20px;
+  color:#915224;
+  height:41px;
+  flex:1;
+}
+.difficulty img { height:22px; margin:-3px 0 0 6px; }
+.difficulty [aria-pressed=true],.trials [aria-pressed=true] {
+  color:white;
+  text-shadow:0 2px #873b12;
+  border-color:#ba4b12;
+  background:linear-gradient(#ffac25,#ee6014);
+  box-shadow:inset 0 2px #ffe572,0 2px #8f3e15;
+}
+.difficulty [data-go="difficulty:hard"][aria-pressed=true] {background:linear-gradient(#f6656d,#bc2747)}
+.chapter-info .modes { margin:0 0 6px; }
+.chapter-info .modes button { padding:7px 0; }
+.chapter-info .stage-line { padding:4px 8px; }
+.chapter-info p { margin:4px 0; }
+.chapter-rooms > .empty { height:85%; }
+.trials {
+  position:absolute;
+  left:313px;
+  bottom:23px;
+  width:419px;
+  display:flex;
+  gap:7px;
+  padding:7px 13px;
+  align-items:center;
+  background:linear-gradient(#67381d,#482337);
+  border:2px solid #ffdb82;
+  box-shadow:0 2px 0 #653012;
+  border-radius:18px;
+  color:white;
+  font-size:17px;
+}
+.trials span {width:94px;text-align:center}
+.trials b {display:block;color:#ffe176;font-size:20px}
+.trials button { height:58px; }
+.trials img {width:54px;height:52px;filter:drop-shadow(0 2px 1px #5d2409a1)}
+@media (prefers-reduced-motion: reduce) {
+  .pet-01,.pet-02,.featured img,.pollen i,.town svg * { animation:none!important; }
+}
+.finish-party {
+  position: absolute;
+  inset: 12% 26px;
+  display: grid;
+  grid-template-columns: 244px 244px;
+  grid-template-rows: 1fr 1fr;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+.finish-party figure {
+  margin: 0;
+  text-align: center;
+  color: #fff8d0;
+  font-size: 22px;
+  text-shadow: 0 2px 4px #2e1c12;
+}
+.finish-party svg { display: block; height: 227px; filter: drop-shadow(0 7px 6px #230f3055); }
+.finish-party figure:only-child, .finish-party figure:first-child:nth-last-child(2),
+.finish-party figure:nth-child(2):last-child { grid-row: 1 / 3; }
+.finish-party figcaption { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

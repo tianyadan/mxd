@@ -1,5 +1,8 @@
 import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { act, abandon, chargePower, createArena, dungeons, type Arena } from '../assets/scripts/online/arena';
+import {
+  act, abandon, chargePower, createArena, dungeons, playbackDuration, validateShot,
+  type Arena, type Combo, type ShotSkill,
+} from '../assets/scripts/online/arena';
 import {
   canEnter,
   editProfile,
@@ -12,6 +15,7 @@ import {
 import {
   CONTENT_VERSION,
   tactics,
+  trials,
   type Envelope,
   type Input,
   type Listing,
@@ -41,6 +45,10 @@ interface RecordRoom extends Selection {
   match: string;
   token: string;
   charge: number;
+  chargingCombo?: Combo;
+  chargingSkill?: ShotSkill;
+  opensAt: number;
+  pausedMs?: number;
   deadline: number;
   partySize: number;
   initialHp: number;
@@ -68,6 +76,11 @@ function rule<T>(run: () => T): T {
   }
 }
 function selection(c: Selection): Selection {
+  const difficulty = c.difficulty === undefined ? 'easy' : c.difficulty;
+  if (!['easy', 'normal', 'hard'].includes(difficulty)) fail('副本难度无效', 400);
+  if (c.trial !== undefined && c.trial !== '' && (!c.practice || !trials.some(t => t.id === c.trial))) {
+    fail('试装只在练习模式开放', 400);
+  }
   if (
     typeof c.practice !== 'boolean' ||
     ![1, 2].includes(c.stage) ||
@@ -75,14 +88,23 @@ function selection(c: Selection): Selection {
     !dungeons.some((d) => d.id === c.dungeon)
   )
     fail('副本或关序无效', 400);
-  return { dungeon: c.dungeon, practice: c.practice, stage: c.stage };
+  return { dungeon: c.dungeon, practice: c.practice, stage: c.stage, difficulty, trial: c.trial ?? '' };
 }
 function password(value: string, salt: string = randomUUID()): string {
   if (typeof value !== 'string' || value.length > 32) fail('房间密码限 32 字', 400);
   return value ? salt + '.' + scryptSync(value, salt, 32).toString('hex') : '';
 }
 function eligible(p: Profile, r: Selection) {
-  return r.practice || canEnter(p, r.dungeon);
+  return r.practice || canEnter(p, r.dungeon, r.difficulty);
+}
+
+function turnBudget(r: RecordRoom) {
+  return r.partySize > 1 ? 15_000 : r.difficulty === 'hard' ? 20_000 : 0;
+}
+
+// An omitted default combo and an explicitly empty combo describe the same shot.
+function sameCombo(a?: Combo, b?: Combo) {
+  return (a?.extra ?? 0) === (b?.extra ?? 0) && !!a?.fork === !!b?.fork && (a?.boost ?? 0) === (b?.boost ?? 0);
 }
 
 // Rooms are disposable, profiles and personal receipts are not. Commands always load a
@@ -110,6 +132,7 @@ export class Camp {
         if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
         if (r.phase === 'battle' || r.phase === 'transition') {
           r.deadline = 0;
+          r.opensAt = 0;
           r.charge = 0;
           r.token = randomUUID();
           for (const s of r.seats) s.loaded = false;
@@ -152,6 +175,8 @@ export class Camp {
     r.match = '';
     r.charge = 0;
     r.deadline = 0;
+    r.opensAt = 0;
+    delete r.pausedMs;
     r.notice = notice;
     delete r.arena;
     for (const s of r.seats) {
@@ -165,17 +190,19 @@ export class Camp {
       .prepare('INSERT INTO ledger VALUES (?,?,?,?,?,?)')
       .run(id, source, JSON.stringify(action), JSON.stringify(before), JSON.stringify(wallet(p)), this.clock());
   }
-  private nextTurn(r: RecordRoom) {
+  private nextTurn(r: RecordRoom, playback = 0) {
     r.token = randomUUID();
     r.charge = 0;
-    r.deadline = r.partySize > 1 ? this.clock() + 15_000 : 0;
+    r.opensAt = this.clock() + playback;
+    const budget = turnBudget(r);
+    r.deadline = budget ? r.opensAt + budget : 0;
   }
   private loading(r: RecordRoom, phase: 'loading' | 'transition') {
     for (const s of r.seats) s.loaded = false;
     r.phase = phase;
     r.charge = 0;
     r.token = randomUUID();
-    r.deadline = this.clock() + 30_000;
+    r.deadline = Math.max(r.opensAt, this.clock()) + 30_000;
   }
   private begin(r: RecordRoom) {
     if (r.seats.some((s) => !this.online(s.id) || !eligible(this.store.profile(s.id), r)))
@@ -189,25 +216,33 @@ export class Camp {
   private launch(r: RecordRoom) {
     if (r.phase === 'transition') {
       const remaining = r.arena!.players.filter((p) => r.seats.some((s) => s.id === p.id));
-      r.arena = createArena(r.dungeon, 2, remaining, r.partySize);
+      r.arena = createArena(r.dungeon, 2, remaining, r.partySize, r.difficulty);
     } else {
       const players = r.seats.map((s) => {
         const p = this.store.profile(s.id);
         if (!eligible(p, r)) fail('队员尚未解锁该副本');
-        return { ...fighter(p, s.id), skills: s.skills };
+        const trial = trials.find(item => item.id === r.trial);
+        if (r.practice && trial) {
+          // This private profile copy is discarded after creating the fighter.
+          p.weapon = trial.base;
+          p.weapons[p.weapon] ??= { level: 0, tier: 0, active: false };
+        }
+        return { ...fighter(p, s.id), trial: r.trial, skills: s.skills };
       });
       r.initialHp = players.reduce((sum, p) => sum + p.hp, 0);
-      r.arena = createArena(r.dungeon, r.stage, players);
+      r.arena = createArena(r.dungeon, r.stage, players, r.partySize, r.difficulty);
     }
+    r.arena.practice = r.practice;
     r.phase = 'battle';
     this.nextTurn(r);
   }
-  private check(r: RecordRoom, turn: number) {
+  private check(r: RecordRoom, turn: number, seq: number) {
     const a = r.arena!;
     if (a.status === 'playing') {
-      if (a.turn !== turn) this.nextTurn(r);
+      if (a.turn !== turn) this.nextTurn(r, playbackDuration(a, seq));
       return;
     }
+    r.opensAt = this.clock() + playbackDuration(a, seq);
     const won = a.status === 'won';
     if (won && a.stage === 1) {
       r.firstRounds = a.round;
@@ -225,20 +260,23 @@ export class Camp {
       if (won && !r.practice) {
         const p = this.store.profile(s.id),
           before = wallet(p);
-        reward = grantVictory(p, r.dungeon, rounds, stars);
-        this.audit(s.id, r.match, { dungeon: r.dungeon, stars, rounds }, before, p);
+        const ticket = r.difficulty === 'hard' && r.dungeon === 'mushroom-crossing' && a.durability >= 70;
+        reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
+        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket }, before, p);
       }
       this.db
-        .prepare('INSERT INTO results VALUES (?,?,?,?,?,?,?,?)')
-        .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock());
+        .prepare('INSERT INTO results(user,match,dungeon,won,stars,rounds,reward,created,difficulty) VALUES (?,?,?,?,?,?,?,?,?)')
+        .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock(), r.difficulty ?? 'easy');
     }
   }
   private play(r: RecordRoom, id: string, token: string, input: Input) {
     const a = r.arena;
     if (!a || r.phase !== 'battle' || !token || r.token !== token) return fail('行动已过期，请等待同步');
     const now = this.clock();
+    if (r.pausedMs !== undefined) fail('战斗已暂停');
+    if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
-    if (!input || !['cancel', 'charge', 'shoot', 'move', 'skill', 'skip', 'assist'].includes(input.type))
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'skill', 'skip', 'assist', 'item', 'rage'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {
@@ -248,19 +286,26 @@ export class Camp {
     }
     if (input.type === 'charge') {
       if (r.charge) fail('已经开始蓄力');
+      rule(() => validateShot(a.players.find(p => p.id === id)!, input.skill, input.combo));
+      r.chargingSkill = input.skill ?? 'basic';
+      r.chargingCombo = input.combo;
       r.charge = Math.max(now, 1);
       return;
     }
     if (r.charge && input.type !== 'shoot') fail('请先取消蓄力');
-    const turn = a.turn;
+    const { turn, seq } = a;
     if (input.type === 'shoot') {
       if (!r.charge) fail('请先按住蓄力');
       // Never accept client power, damage, target state or time.
-      const { angle, direction, skill } = input;
-      rule(() => act(a, id, { type: 'shoot', power: chargePower(now - r.charge), angle, direction, skill }));
+      const { angle, direction } = input;
+      if ((input.skill ?? 'basic') !== r.chargingSkill || !sameCombo(r.chargingCombo, input.combo)) {
+        fail('蓄力后不可变更组合，请取消后重试');
+      }
+      rule(() => act(a, id, { type: 'shoot', power: chargePower(now - r.charge), angle, direction,
+        skill: r.chargingSkill, combo: r.chargingCombo }));
       r.charge = 0;
     } else rule(() => act(a, id, input));
-    this.check(r, turn);
+    this.check(r, turn, seq);
   }
   private remove(r: RecordRoom, id: string) {
     const seat = r.seats.find((s) => s.id === id);
@@ -271,9 +316,14 @@ export class Camp {
     r.notice = seat.name + ' 离开了房间';
     if (r.phase === 'loading') this.reset(r, '队员离开，请重新准备');
     if (r.phase === 'battle') {
-      const turn = r.arena!.turn;
+      const { turn, seq } = r.arena!;
+      const wait = Math.max(0, r.opensAt - this.clock());
       abandon(r.arena!, id);
-      this.check(r, turn);
+      this.check(r, turn, seq);
+      if (wait && turn !== r.arena!.turn) {
+        r.opensAt += wait;
+        if (r.deadline) r.deadline += wait;
+      }
     } else if (r.phase === 'transition' && r.seats.every((s) => s.loaded)) this.launch(r);
   }
   // Called when a new document takes control, including a browser refresh mid-hold.
@@ -291,9 +341,9 @@ export class Camp {
     });
   }
   private resume(r: RecordRoom) {
-    if (r.deadline) return;
+    if (r.deadline || r.pausedMs !== undefined) return;
     if (r.phase === 'transition') r.deadline = this.clock() + 30_000;
-    if (r.phase === 'battle' && r.partySize > 1) this.nextTurn(r);
+    if (r.phase === 'battle' && turnBudget(r)) this.nextTurn(r);
   }
   tick(): boolean {
     let changed = false;
@@ -310,10 +360,9 @@ export class Camp {
         for (const s of expired) this.remove(r, s.id);
         if (r.seats.length && r.deadline && now >= r.deadline) {
           if (r.phase === 'battle') {
-            const a = r.arena!,
-              turn = a.turn;
+            const a = r.arena!, { turn, seq } = a;
             act(a, a.active, { type: 'skip' });
-            this.check(r, turn);
+            this.check(r, turn, seq);
           } else if (r.phase === 'transition') this.launch(r);
           else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
         }
@@ -382,6 +431,7 @@ export class Camp {
           match: '',
           token: '',
           charge: 0,
+          opensAt: 0,
           deadline: 0,
           partySize: 1,
           initialHp: 0,
@@ -412,6 +462,20 @@ export class Camp {
     const me = r.seats.find((s) => s.id === id)!;
     if (c.type === 'leave') this.remove(r, id);
     else if (c.type === 'play') this.play(r, id, c.token, c.input);
+    else if (c.type === 'pause') {
+      if (r.phase !== 'battle' || r.partySize !== 1 || typeof c.paused !== 'boolean') fail('仅单人战斗可暂停');
+      const now = this.clock();
+      if (e.revision !== r.revision || (r.deadline && r.deadline <= now)) fail('战斗已经更新');
+      if (c.paused && r.pausedMs === undefined) {
+        r.pausedMs = r.deadline ? r.deadline - Math.max(r.opensAt, now) : 0;
+        r.deadline = 0;
+      } else if (!c.paused && r.pausedMs !== undefined) {
+        r.deadline = r.pausedMs ? Math.max(r.opensAt, now) + r.pausedMs : 0;
+        delete r.pausedMs;
+      }
+      r.charge = 0;
+      r.token = randomUUID();
+    }
     else if (c.type === 'loaded') {
       if ((r.phase !== 'loading' && r.phase !== 'transition') || c.token !== r.token) fail('加载已结束');
       me.loaded = true;
@@ -477,12 +541,13 @@ export class Camp {
     let room: Room | null = null;
     const rooms: Listing[] = [];
     if (r) {
-      if (!r.deadline && (r.phase === 'transition' || (r.phase === 'battle' && r.partySize > 1))) {
+      if (!r.deadline && r.pausedMs === undefined && (r.phase === 'transition' || (r.phase === 'battle' && turnBudget(r)))) {
         this.store.transaction(() => {
           this.resume(r);
           this.persist(r);
         });
       }
+      const now = this.clock();
       room = {
         ...selection(r),
         code: r.code,
@@ -495,8 +560,13 @@ export class Camp {
         token: r.token,
         arena: r.arena,
         notice: r.notice,
+        partySize: r.partySize,
+        paused: r.pausedMs !== undefined,
+        playbackMs: Math.max(0, r.opensAt - now),
         chargingId: r.charge ? r.arena!.active : '',
-        remainingMs: Math.max(0, r.deadline - this.clock()),
+        chargingCombo: r.charge ? r.chargingCombo : undefined,
+        chargingSkill: r.charge ? r.chargingSkill : undefined,
+        remainingMs: r.pausedMs ?? Math.max(0, r.deadline - Math.max(now, r.opensAt)),
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);
           return {
@@ -504,6 +574,7 @@ export class Camp {
             online: this.online(s.id),
             eligible: eligible(p, r),
             outfit: p.outfit,
+            look: p.look,
             weapon: p.weapon,
             form: weaponForm(p.weapons[p.weapon]!),
             level: p.level,

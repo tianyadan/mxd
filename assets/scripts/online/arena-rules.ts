@@ -1,70 +1,11 @@
 import { ground } from './arena-aim';
-import type { Arena, Player, Target } from './arena';
-import { dungeonFor, petTraits } from './arena-data';
-
-function target(id: string, name: string, x: number, y: number, kind: Target['kind'], radius: number, hp = 0): Target {
-  return { id, name, x, y, kind, radius, hp, maxHp: hp, lit: false, burn: 0 };
-}
-
-function mob(a: Arena, index: number, name: string, x: number, hp: number): void {
-  a.targets.push(target('mob' + index, name, x, ground - 52, 'enemy', 43, hp));
-}
-
-export function spawn(a: Arena, count: number): void {
-  const { rule, boss } = dungeonFor(a.dungeonId);
-  if (a.stage !== 2) return;
-  const hp = rule === 'twilight-warden' ? 184 : rule === 'snow-observatory' ? 140 :
-    rule === 'star-tide-court' ? 260 : 0;
-  if (hp) {
-    a.targets.push(target('boss', boss, 825, ground - 106, 'boss', 96, Math.round(hp * (1 + .65 * (count - 1)))));
-  }
-  if (rule === 'mushroom-crossing') {
-    a.durability = 90;
-    mob(a, 0, '芽灵', 520, 52);
-    mob(a, 1, '芽灵', 770, 52);
-    mob(a, 2, '石壳菇', 1060, 68);
-  }
-  if (rule === 'sky-harbor') {
-    a.durability = 100;
-    mob(a, 0, '寄居蟹', 700, 68);
-  }
-  if (rule === 'sand-workshop') a.sand = 4;
-}
-
-function living(a: Arena): Player[] { return a.players.filter(p => p.hp > 0); }
-function nextVictim(a: Arena, offset = 0): Player | undefined {
-  const people = living(a);
-  return people[(a.round - 1 + offset) % people.length];
-}
-
-export function beginRound(a: Arena): void {
-  const { rule, wind: max } = dungeonFor(a.dungeonId);
-  a.windSeed = (Math.imul(a.windSeed, 1664525) + 1013904223) >>> 0;
-  const wind = (a.windSeed % (2 * max + 1)) - max;
-  a.wind = rule === 'sand-workshop' && a.stage === 2 && a.round % 2 === 0 ?
-    (a.wind > 0 ? -1 : 1) * Math.max(1, Math.abs(wind)) : wind;
-  a.waiting = false;
-  a.interrupt = '';
-  a.threat = '';
-  if (a.stage === 2) {
-    const side = a.round % 2 ? 'left' : 'right';
-    if (rule === 'twilight-warden' && a.phase !== 2 && a.round % 3 === 0) a.interrupt = side;
-    if (rule === 'star-tide-court') {
-      if (a.phase === 1 && a.round % 3 === 0) a.interrupt = side;
-      if (a.phase === 3) a.threat = side;
-    }
-  } else if (rule === 'sky-harbor') {
-    a.interrupt = a.round % 2 ? 'left' : 'right';
-  }
-  for (const p of a.players) {
-    if (p.hp === 0) p.spirit = Math.min(3, p.spirit + 1);
-    p.assisted = p.guide = p.warmed = p.ward = p.bloom = false;
-    p.barrier = 0;
-  }
-}
+import { emit } from './arena';
+import type { Arena, Target } from './arena';
+import { dungeonFor } from './arena-data';
+import { cancel, finish, mob, plates, scaledDamage, target } from './arena-enemies';
+export { beginRound, enemyPhase, finish, spawn, strike } from './arena-enemies';
 
 const sides = ['left', 'right'];
-const plates = [505, 775, 640];
 const plateName = ['左', '右', '中'];
 const mirrors = ['月牙', '菱形', '六角星'];
 const bells = ['left', 'right', 'left'];
@@ -74,72 +15,112 @@ function mirrorIndex(a: Arena): number {
   const open = [0, 1, 2].filter(i => !a.flags[i]);
   return open[a.round % open.length] ?? 0;
 }
+function mirrorName(a: Arena, i: number): string {
+  if (a.difficulty !== 'hard') return mirrors[i]!;
+  return ['月牙·圆边', '月牙·方边', '六角星·圆边'][i]!;
+}
 function powered(a: Arena): boolean {
-  return living(a).some(p => Math.abs(p.x - plates[a.progress]!) <= 24);
+  return a.players.some(p => p.hp > 0 && Math.abs(p.x - plates[a.progress]!) <= 24);
+}
+function side(id: string): string { return id === 'left' ? '左' : '右'; }
+function opposite(id: string): string { return id === 'left' ? 'right' : 'left'; }
+function bellHint(a: Arena): string {
+  return '钟舌朝' + (a.round % 2 ? '右' : '左') + '，敲同侧真铃';
 }
 
-// Mechanism hit volumes and HUD prompts are projections of the same stage state.
-// Rebuild after each action, retaining only the actual combatants between turns.
+function warning(a: Arena): string {
+  const intent = a.intents.find(i => i.source === 'boss') ?? a.intents[0];
+  if (!intent) return a.restUntil >= a.round ? '首领休整' : '';
+  const name = a.targets.find(t => t.id === intent.source)?.name ?? '';
+  const vehicle = intent.target === 'cart' || intent.target === 'ship';
+  const amount = vehicle ? intent.amount : Math.round(scaledDamage(a, intent.amount));
+  const who = intent.all ? '全队' : intent.radius ? (intent.radius === 320 ? side(a.threat) + '半场' : '躲开标记') :
+    a.players.find(p => p.id === intent.target)?.name ?? '';
+  return name + '·' + intent.text + ' −' + amount + ' ' + who;
+}
+
+// 只从战局生成机关和提示。移动、退出、换席时重算，不重复投骰或改变预警区域。
 export function refresh(a: Arena): void {
   const { rule } = dungeonFor(a.dungeonId);
   if (a.status !== 'playing') return;
   const n = a.progress;
-  a.targets = a.targets.filter(t => t.hp > 0);
-  a.warning = '';
-  a.recommended = '';
-  const victim = nextVictim(a)?.name ?? '';
+  a.targets = a.targets.filter(t => t.hp > 0 || t.stance !== undefined);
+  a.intents = a.intents.filter(i => i.radius || i.all || i.target === 'ship' || i.target === 'cart' ||
+    a.players.some(p => p.id === i.target && p.hp));
   function add(id: string, name: string, x: number, y = 416, radius = 50, kind: Target['kind'] = 'mechanism'): void {
     a.targets.push(target(id, name, x, y, kind, radius));
   }
-  function prompt(objective: string, hint: string, recommended = '', warning = ''): void {
+  function prompt(objective: string, hint: string, recommended = ''): void {
     a.objective = objective;
     a.hint = hint;
     a.recommended = recommended;
-    a.warning = warning;
+    a.warning = warning(a);
+  }
+  function weakPoints(trueLabel: string, falseLabel: string, y = 262): void {
+    for (const id of sides) {
+      if (hard || id === a.interrupt) add(id, id === a.interrupt ? trueLabel : falseLabel, id === 'left' ? 585 : 960, y, 40);
+    }
   }
   const boss = a.targets.find(t => t.kind === 'boss');
+  const bossHp = boss ? boss.name + ' ' + boss.hp + '/' + boss.maxHp : '';
   const mobs = a.targets.filter(t => t.kind === 'enemy');
-  const first = a.stage === 1;
-  const odd = a.round % 2 === 1;
+  const first = a.stage === 1, odd = a.round % 2 === 1, hard = a.difficulty === 'hard';
+  const counter = a.phase === 2;
   switch (rule) {
     case 'first-seed':
-      if (!n) add('left', first ? '近土床' : '左露叶', 525, ground, 60, 'ground');
-      add('right', first ? '远土床' : '右露叶', first ? 1010 : odd ? 1050 : 840, ground, 60, 'ground');
-      prompt((first ? '播种 ' : '鹿角开花 ') + n + '/2',
-        first ? (n ? '加大力度，落进远土床' : '按住蓄力，松手落进近土床') :
-          (n ? '右叶每轮换位，调整力度' : '先落进左叶，再接右叶露水'), n ? 'right' : 'left');
+      if (first) {
+        if (!n) add('left', '近土床', 525, ground, 60, 'ground');
+        const rooting = n === 1 && a.round === 1;
+        add('right', rooting ? '扎根中' : '远土床', 1010, ground, 60, 'ground');
+        prompt('播种 ' + n + '/2', rooting ? '新苗扎根中，压制芽灵或跳过' :
+          n ? '加大力度，落进远土床' : '按住蓄力，松手落进近土床', rooting ? (mobs[0]?.stance ? 'mob0' : '') : n ? 'right' : 'left');
+      } else if (counter) {
+        if (a.interrupt) weakPoints('花根', '叶根');
+        prompt(bossHp, a.interrupt ? (hard ? '真根长花，' : '') + '打断亮根或走出藤圈' : '藤圈解除后再攻击', a.interrupt);
+      } else {
+        if (a.interrupt) add('horn', '亮角', 745, 245, 43);
+        if (n < 2) {
+          if (!n) add('left', '左露叶', 525, ground, 60, 'ground');
+          add('right', '右露叶', odd ? 855 : 740, ground, 60, 'ground');
+          prompt('鹿角开花 ' + n + '/2', n ? '右叶换位，接露可打断践踏' : '先落进左叶，再接右叶露水', n ? 'right' : 'left');
+        } else prompt(bossHp, a.interrupt ? '击亮角打断践踏，或集中攻击鹿王' : '集中攻击鹿王，可追加两发', 'boss');
+      }
       break;
     case 'mushroom-crossing':
       if (first) {
-        add('left', '圆帽筐', odd ? 550 : 960);
-        add('right', '尖帽筐', odd ? 960 : 550);
-        prompt('装车 ' + n + '/3', '圆帽 → 尖帽 → 圆帽，本次投' + (n === 1 ? '尖帽' : '圆帽'), bells[n], '轮末交换两筐');
+        add('left', '圆帽筐', a.flags[0] ? 960 : 550);
+        add('right', '尖帽筐', a.flags[0] ? 550 : 960);
+        prompt('装车 ' + n + '/3', '圆 → 尖 → 圆，投' + (n === 1 ? '尖' : '圆') + '帽筐。压制可停换位', bells[n]);
       } else {
-        if (!a.waiting) add('bell', '桥铃' + (n + 1), 560 + 245 * n, 295);
-        const gnaw = mobs.find(t => t.id !== 'mob2');
-        prompt('护送 ' + n + '/3 · 耐久 ' + a.durability + '/90', a.waiting ? '轮末过桥，可清怪或跳过' : '击响桥铃，开路一站',
-          a.waiting ? gnaw?.id ?? mobs[0]?.id : 'bell', gnaw ? '芽灵啃车 −12' : '');
+        const night = hard && n === 2;
+        if (!a.waiting) {
+          if (night) {
+            add('bell', odd ? '右铃' : '左铃', odd ? 1030 : 760, 260);
+            add('decoy', odd ? '左铃' : '右铃', odd ? 760 : 1030, 260);
+          } else add('bell', '桥铃' + (n + 1), 560 + 245 * n, 295);
+        }
+        const gnaw = a.intents.find(i => i.target === 'cart')?.source;
+        prompt('护送 ' + n + '/3 · 耐久 ' + a.durability + '/90',
+          a.waiting ? '轮末过桥，可清怪或跳过' : night ? bellHint(a) : '敲桥铃开路，打菇王腰铃可止锤',
+          a.waiting ? gnaw ?? mobs[0]?.id : 'bell');
       }
       break;
     case 'twilight-warden':
       if (first) {
         add('left', '叶铃', 565, 350);
         add('right', '月铃', 945, 310);
-        prompt('回声 ' + n + '/3', '叶 → 月 → 叶，本次敲' + (n === 1 ? '月' : '叶') + '铃', bells[n], '错音回退一格');
-      } else if (boss) {
-        const shield = a.phase === 2;
-        if (shield || a.interrupt) {
-          if (!a.flags[0] || !shield) add('left', '叶铃', 530, 314);
-          if (!a.flags[1] || !shield) add('right', '月铃', 1110, 314);
+        prompt('回声 ' + n + '/3', '叶 → 月 → 叶，敲' + (n === 1 ? '月' : '叶') + '铃震退哨鸟', bells[n]);
+      } else if (counter) {
+        if (!a.flags[0]) add('left', '叶铃', 530, 314);
+        if (!a.flags[1] && (a.difficulty === 'easy' || a.flags[0])) add('right', '月铃', 1110, 314);
+        prompt('树皮护盾 ' + n + '/2', n === 2 ? '双铃已响，等待护盾瓦解' : '先敲叶铃，再敲月铃', n === 2 ? '' : a.flags[0] ? 'right' : 'left');
+      } else {
+        if (a.interrupt) {
+          add('left', '叶铃', 530, 314);
+          add('right', '月铃', 1110, 314);
         }
-        const warning = a.interrupt ? '落枝 · 全体 −22' : a.waiting ? '落枝已打断' :
-          (shield ? '轻击 ' : a.phase === 3 ? '狂怒 ' : '挥枝 ') + victim;
-        const player = a.players.find(p => p.id === a.active)!;
-        const advice = player.rage === 100 ? '怒气已满，可用终结技' :
-          player.hp <= 42 && (!player.skills || player.skills.includes('heal')) ? '生命偏低，留意回春芽' : '攻击守林者';
-        prompt(shield ? '树皮护盾 ' + n + '/2' : '守林者 ' + boss.hp + '/' + boss.maxHp,
-          shield ? '两铃各敲一次，解除护盾' : a.interrupt ? '敲亮铃打断落枝' : advice,
-          shield ? (a.flags[0] ? 'right' : 'left') : a.interrupt || 'boss', warning);
+        const order = a.interrupt === 'left' ? '先月后叶' : '先叶后月';
+        prompt(bossHp, a.interrupt ? (hard ? order + '，敲末响' : '敲亮铃') + '打断落枝' : '攻击守林者，增伤可配合连发', a.interrupt || 'boss');
       }
       break;
     case 'sand-workshop':
@@ -149,26 +130,35 @@ export function refresh(a: Arena): void {
         add('left', '左叶', x - 80, y, 43);
         add('right', '右叶', x + 80, y, 43);
         prompt('风帆 ' + n + '/3 · 积沙 ' + a.sand + '/4',
-          a.wind ? '瞄准迎风的' + (a.wind > 0 ? '左叶' : '右叶') : '无风，两片均可', a.wind < 0 ? 'right' : 'left', '背风叶增加积沙');
+          a.wind ? '迎风击' + (a.wind > 0 ? '左叶' : '右叶') + '，背风增加积沙' : '无风，两片均可', a.wind < 0 ? 'right' : 'left');
       } else {
         add('left', '左罐 ' + a.sand, 550);
         add('right', '右罐 ' + (4 - a.sand), 1000);
-        prompt('平衡 ' + n + '/2 · ' + a.sand + '∶' + (4 - a.sand), a.sand === 2 ? '已平衡，跳过保持两轮' : '击中沙多的一侧，移一份到对面',
-          a.sand === 2 ? '' : a.sand > 2 ? 'left' : 'right', odd ? '下轮侧风反向' : '');
+        if (a.interrupt) for (const id of sides) {
+          if (hard || id === a.interrupt) add('valve-' + id, side(id) + '风阀', id === 'left' ? 630 : 940, 230, 36);
+        }
+        const balanced = a.sand === 2;
+        prompt('平衡 ' + n + '/2 · ' + a.sand + '∶' + (4 - a.sand),
+          (balanced ? '保持两轮' : '击中沙多的罐') + (a.interrupt ? '，击迎风' + side(a.interrupt) + '阀可止沙' : balanced ? '，可以跳过' : '，移一份到对面'),
+          balanced ? (a.interrupt ? 'valve-' + a.interrupt : '') : a.sand > 2 ? 'left' : 'right');
       }
       break;
     case 'snow-observatory':
       if (first) {
-        const lit = a.flags.map(x => Math.max(0, x - a.round + 1));
+        const lit = a.flags.slice(0, 2).map(x => Math.max(0, x - a.round + 1));
         add('left', '左灯 ' + lit[0], 545, 398);
         add('right', '右灯 ' + lit[1], 980, 370);
-        prompt('点灯 ' + lit.filter(Boolean).length + '/2', '连续点亮两盏冰灯', lit[0] ? 'right' : 'left', '灯火持续至下轮结束');
-      } else if (boss) {
+        prompt('点灯 ' + lit.filter(Boolean).length + '/2', '连续点亮两灯，先点未受扑的一侧',
+          lit[0] ? 'right' : lit[1] ? 'left' : a.threat === 'left' ? 'right' : 'left');
+      } else if (counter) {
+        if (a.interrupt) weakPoints('收拢羽', '抖动羽');
+        prompt(bossHp, a.interrupt ? (hard ? side(a.interrupt) + '翼先收，' : '') + '击亮羽或离开俯冲圈' : '等待星核显露', a.interrupt);
+      } else {
         if (a.flags[0]! < 2) add('left', '冰笼 ×' + (2 - a.flags[0]!), 515);
         if (a.flags[1]! < 2) add('right', '冰笼 ×' + (2 - a.flags[1]!), 1115);
-        prompt(n < 2 ? '救援 ' + n + '/2 · 寒冷 ' + (a.round - 1) + '/7' : '霜羽领主 ' + boss.hp + '/' + boss.maxHp,
-          n < 2 ? '每笼直击两次，七轮内救出两人' : '星幕消失，攻击领主',
-          n < 2 ? a.flags[0]! < 2 ? 'left' : 'right' : 'boss', '霜击 ' + victim);
+        prompt(n < 2 ? '救援 ' + n + '/2 · 寒冷 ' + (a.round - 1) + '/7' : bossHp,
+          n < 2 ? '七轮内每笼直击两次，可化同侧霜' : '星幕消失，攻击领主',
+          n < 2 ? a.flags[0]! < 2 ? 'left' : 'right' : 'boss');
       }
       break;
     case 'sky-harbor':
@@ -184,8 +174,10 @@ export function refresh(a: Arena): void {
       } else {
         const repair = !a.waiting && a.durability < 100;
         if (repair) add('repair', '修理 +20', 535, 318);
-        prompt('守船 ' + (a.round - 1) + '/6 · 耐久 ' + a.durability + '/100', repair ? '修理或击退寄居蟹' : mobs.length ? '击退寄居蟹' : '守住甲板，可以跳过',
-          repair ? 'repair' : mobs[0]?.id, odd ? '下轮风暴 −20' : '轮末风暴 −20');
+        if (a.interrupt) weakPoints('缺口鳍', '反光鳍', 190);
+        prompt('守船 ' + (a.round - 1) + '/6 · 耐久 ' + a.durability + '/100',
+          a.interrupt ? '打' + side(a.interrupt) + '侧缺口鳍阻止卷浪' : repair ? '修理或击退寄居蟹' : mobs.length ? '击退寄居蟹' : '守住甲板，可以跳过',
+          a.interrupt || (repair ? 'repair' : mobs[0]?.id));
       }
       break;
     case 'dew-gallery':
@@ -196,84 +188,141 @@ export function refresh(a: Arena): void {
         }
         prompt('传光 ' + n + '/3', (powered(a) ? '光已接通' : '先移动到' + plateName[n] + '板') + '，再击' + ['右镜', '左镜', '顶镜'][n], 'mirror' + n);
       } else {
-        for (let i = 0; i < 3; i++) if (!a.flags[i]) add('mirror' + i, mirrors[i]!, 540 + i * 261, 370);
-        prompt('封镜 ' + n + '/3', a.waiting ? '本轮已封镜，请跳过' : '兔耳纹样是' + mirrors[mirrorIndex(a)] + '，击中同形镜面', a.waiting ? '' : 'mirror' + mirrorIndex(a));
+        for (let i = 0; i < 3; i++) if (!a.flags[i]) add('mirror' + i, mirrorName(a, i), 540 + i * 261, 370);
+        prompt('封镜 ' + n + '/3', a.waiting ? '本轮已封镜，请跳过' : '兔耳' + mirrorName(a, mirrorIndex(a)) + '，击中同形镜面', a.waiting ? '' : 'mirror' + mirrorIndex(a));
       }
       break;
     case 'star-tide-court':
       if (first) {
         add('left', '左台', 545, 396);
         add('right', '右台', 980, 396);
-        prompt('重奏 ' + n + '/4', '左 右｜右 左，本拍击' + (notes[n] === 'left' ? '左' : '右') + '台', notes[n], '错拍重奏当前小节');
-      } else if (boss) {
+        prompt('重奏 ' + n + '/4', '左 右｜右 左，本拍击' + (notes[n] === 'left' ? '左' : '右') + '台', notes[n]);
+      } else {
         for (const [i, id] of sides.entries()) {
-          if (a.phase === 2 && a.flags[i]) continue;
-          const locked = a.phase === 2 && (a.waiting || mobs.some(t => t.id === 'mob' + i));
-          add(id, (i ? '右台' : '左台') + (locked ? '·锁' : ''), i ? 1125 : 485, 310);
+          if (counter && a.flags[i]) continue;
+          const locked = counter && (a.waiting || mobs.some(t => t.id === 'mob' + i));
+          add(id, side(id) + '台' + (locked ? '·锁' : ''), i ? 1125 : 485, i ? 310 : 374);
         }
-        if (a.phase === 2) {
-          prompt('破封 ' + n + '/2', a.waiting ? '回声灵即将现身，请跳过' : mobs.length ? '击退回声灵，解锁同侧音台' : '直击解锁的音台', a.waiting ? '' : mobs[0]?.id ?? (a.flags[0] ? 'right' : 'left'));
+        if (counter) {
+          const ready = sides.find((id, i) => !a.flags[i] && !mobs.some(t => t.id === 'mob' + i));
+          prompt('破封 ' + n + '/2', a.waiting ? '回声灵即将现身，请跳过' : mobs.length ? '击退回声灵，解锁同侧音台' : '直击解锁的音台', a.waiting ? '' : mobs[0]?.id ?? ready);
         } else {
-          const counter = a.threat === 'left' ? 'right' : 'left';
-          prompt((a.phase === 1 ? '唤钟 ' : '逆潮 ') + boss.hp + '/' + boss.maxHp, a.interrupt ? '直击亮台打断钟波' :
-            a.threat ? '躲开预警区或击' + (counter === 'left' ? '左' : '右') + '台，再攻钟灵' : '攻击潮汐司钟', a.interrupt || 'boss',
-            a.interrupt ? '钟波 · 全体 −20' : a.threat ? (a.threat === 'left' ? '左' : '右') + '区逆潮 −26' : a.phase === 1 && !a.waiting ? '钟袭 ' + victim : '');
+          const beat = hard && a.threat ? '假拍' + side(opposite(a.threat)) + '，摆锤落' + side(a.threat) + '，' : '';
+          prompt(bossHp, a.interrupt ? '直击亮台打断钟波' :
+            a.threat ? beat + '躲开或击' + side(opposite(a.threat)) + '台止潮' : '攻击潮汐司钟', a.interrupt || 'boss');
         }
       }
       break;
   }
   for (const t of a.targets) {
     t.lit = t.id === a.recommended || (t.kind === 'plate' && t.id === 'plate' + n)
-      || (rule === 'sand-workshop' && first && !a.wind)
-      || (a.threat !== '' && sides.includes(t.id) && t.id !== a.threat);
+      || (rule === 'sand-workshop' && first && !a.wind && t.kind === 'mechanism')
+      || t.id === a.interrupt && !(rule === 'sky-harbor' && first) && rule !== 'sand-workshop'
+      || t.id === 'valve-' + a.interrupt
+      || (rule === 'star-tide-court' && !!a.threat && t.id === opposite(a.threat));
   }
 }
 
-export function finish(a: Arena, won: boolean, message: string): void {
-  a.status = won ? 'won' : 'lost';
-  a.message = message;
-  if (won) a.objective = message;
-  a.warning = a.recommended = '';
-  a.hint = '';
-  a.active = '';
-  a.targets = a.targets.filter(t => t.hp > 0);
+function thaw(a: Arena): void {
+  a.intents = a.intents.filter(i => i.target !== 'zone');
+  a.threat = '';
+}
+
+export function useRelic(a: Arena, requested?: string): void {
+  if (!a.relic || a.relicUsed) throw new Error('本关没有可用道具');
+  if (requested !== undefined && typeof requested !== 'string') throw new Error('道具目标无效');
+  let id = requested, text = '';
+  if (a.relic === '缚藤夹') {
+    id ??= a.intents.find(i => i.target === 'cart')?.source;
+    if (!id || (id !== 'mob0' && id !== 'mob1') || !a.intents.some(i => i.source === id)) {
+      throw new Error('请选择能啃车的芽灵，首领免疫');
+    }
+    a.intents = a.intents.filter(i => i.source !== id);
+    text = '芽灵本轮停手';
+  } else if (a.relic === '暖绒灯') {
+    id ??= a.threat;
+    if (!id || id !== a.threat || !a.intents.some(i => i.target === 'zone')) throw new Error('请选结霜地块，暖灯不能抵挡俯冲');
+    thaw(a);
+    text = side(id) + '侧霜已化';
+  } else {
+    id ??= 'boss';
+    if (id !== 'boss' || !a.intents.some(i => i.source === 'boss') ||
+      (dungeonFor(a.dungeonId).rule === 'star-tide-court' && !a.threat && !a.interrupt)) {
+      throw new Error('当前没有可重放的预告');
+    }
+    text = a.hint;
+  }
+  a.relicUsed = true;
+  a.message = a.relic + ' · ' + text;
+  emit(a, { kind: 'item', source: a.active, target: id, text: a.message, bubble: text, duration: 300 });
+  refresh(a);
 }
 
 export function hitMechanism(a: Arena, t: Target): void {
   const { rule } = dungeonFor(a.dungeonId);
   const first = a.stage === 1;
-  const id = t.id, n = a.progress;
+  const id = t.id, n = a.progress, hard = a.difficulty === 'hard';
   const index = id === 'left' ? 0 : 1;
   function advance(count: number, message: string): void {
     a.progress++;
     a.message = message;
     if (a.progress === count) finish(a, true, message + ' ' + count + '/' + count);
   }
+  function stop(text: string, bubble?: string): void {
+    a.interrupt = a.threat = '';
+    cancel(a, 'boss', text, bubble);
+  }
   a.message = '目标顺序不对';
+  if (t.stance !== undefined) {
+    if (!t.stance) { a.message = '本轮已压制'; return; }
+    if (first) {
+      a.interrupt = a.threat = '';
+      cancel(a, id, t.name + '已压制', rule === 'sky-harbor' ? '哎，松手！' : undefined);
+    } else if (rule === 'mushroom-crossing') stop('腰铃碎响，菇王停手');
+    else a.message = '请攻击发亮的机关';
+    return;
+  }
   switch (rule) {
     case 'first-seed':
-      if (id === (n ? 'right' : 'left')) advance(2, first ? '幼苗发芽' : '鹿角开花');
+      if (first) {
+        if (n && a.round === 1) a.message = '新苗扎根中';
+        else if (id === (n ? 'right' : 'left')) advance(2, '幼苗发芽');
+      } else if (id === a.interrupt) {
+        stop(id === 'horn' ? '践踏已打断' : '藤圈已解除');
+      } else if (n < 2 && id === (n ? 'right' : 'left')) {
+        if (a.interrupt) stop('接露打断践踏');
+        else a.message = '鹿角开花';
+        a.progress++;
+        emit(a, { kind: 'phase', source: 'boss', target: 'boss', before: 2 - n, after: 1 - n,
+          text: '花苞保护 −1', bubble: '我的花苞……开了？' });
+        if (a.progress === 2) {
+          a.flags[2] = a.turn;
+          mob(a, 0, '花芽卫', 570, 18);
+          mob(a, 1, '花芽卫', 770, 18);
+        }
+      }
       break;
     case 'mushroom-crossing':
       if (first) {
         if (id === bells[n]) advance(3, '蘑菇装车');
-      } else {
+      } else if (id === 'bell') {
         a.waiting = true;
-        a.message = '桥已开，轮末通车';
-      }
+        stop('桥已开，轮末通车');
+      } else a.message = '假铃，继续看钟舌方向';
       break;
     case 'twilight-warden':
       if (first) {
-        if (id === bells[n]) advance(3, '回声相合');
-        else { a.progress = Math.max(0, n - 1); a.message = '错音，回退一格'; }
+        if (id === bells[n]) {
+          cancel(a, 'mob0', '哨鸟震退');
+          advance(3, '回声相合');
+        } else { a.progress = Math.max(0, n - 1); a.message = '错音，回退一格'; }
       } else if (a.phase === 2) {
         a.flags[index] = 1;
+        a.progress++;
         a.message = '果铃已响';
-        if (++a.progress === 2) { a.phase = 3; a.message = '树皮护盾破裂'; }
       } else if (a.interrupt === id) {
-        a.interrupt = '';
-        a.waiting = true;
-        a.message = '落枝已打断';
+        stop('落枝已打断', '谁把月铃敲响了？');
+        if (hard) a.restUntil = a.round + 1;
       }
       break;
     case 'sand-workshop':
@@ -281,6 +330,9 @@ export function hitMechanism(a: Arena, t: Target): void {
         if (t.lit) { a.sand = Math.max(0, a.sand - 1); advance(3, '风帆校准'); }
         else if (++a.sand >= 4) finish(a, false, '积沙满四格，齿轮停转');
         else a.message = '请打亮起的一侧';
+      } else if (id.startsWith('valve-')) {
+        if (id === 'valve-' + a.interrupt) stop('风阀已关', '齿轮怎么空转了？');
+        else a.message = '应打迎风阀';
       } else {
         const next = a.sand + (index ? 1 : -1);
         if (next < 0 || next > 4) a.message = '空罐没有沙';
@@ -292,150 +344,79 @@ export function hitMechanism(a: Arena, t: Target): void {
         a.flags[index] = a.round + 1;
         a.message = '点亮冰灯';
         if (a.flags[1 - index]! >= a.round) finish(a, true, '冰灯齐亮 2/2');
+      } else if (a.phase === 2) {
+        if (id === a.interrupt) {
+          stop('俯冲已打断');
+          if (hard) a.restUntil = a.round + 1;
+        } else a.message = '另一侧先收拢';
       } else {
+        if (a.threat === id) thaw(a);
         a.flags[index] = a.flags[index]! + 1;
         a.message = '冰笼开裂';
-        if (a.flags[index] === 2) { a.progress++; a.message = '观星员获救'; }
+        if (a.flags[index] === 2) {
+          a.progress++;
+          a.message = '观星员获救';
+          if (a.progress === 2) a.flags[2] = a.turn;
+        }
       }
       break;
     case 'sky-harbor':
       if (first) {
         if (!n && id !== 'middle') { a.message = '先解中扣'; break; }
-        if (id === a.interrupt) { a.interrupt = ''; a.message = '寄居蟹已驱赶'; break; }
+        if (id === a.interrupt) { a.interrupt = ''; cancel(a, 'mob0', '寄居蟹已驱赶', '哎，松手！'); break; }
         a.flags[['left', 'middle', 'right'].indexOf(id)] = 1;
         advance(3, '解开缆绳');
-      } else {
+      } else if (id === 'repair') {
         a.waiting = true;
+        const before = a.durability;
         a.durability = Math.min(100, a.durability + 20);
         a.message = '修复船身';
-      }
+        emit(a, { kind: 'heal', source: a.active, target: 'ship', before, after: a.durability, amount: a.durability - before });
+      } else if (id === a.interrupt) stop('卷浪已打断', '风向变了？');
+      else a.message = '这是反光，请认缺口鳍';
       break;
     case 'dew-gallery':
       if (first) {
         if (!powered(a)) a.message = '请先站上' + plateName[n] + '板';
         else if (id === 'mirror' + n) advance(3, '传光成功');
       } else if (a.waiting) a.message = '每轮只能封住一面镜子';
-      else if (t.lit) { a.flags[mirrorIndex(a)] = 1; a.waiting = true; advance(3, '封住真身'); }
+      else if (t.lit) {
+        a.flags[mirrorIndex(a)] = 1;
+        a.waiting = true;
+        stop('投影已散', '又少了一面镜子！');
+        advance(3, '封住真身');
+      } else {
+        a.message = '错镜，镜狐将反击';
+        const intent = a.intents.find(i => i.source === 'boss');
+        if (intent && intent.text !== '错镜反击') {
+          intent.text = '错镜反击';
+          intent.amount = 20;
+          intent.target = a.active;
+          intent.x = a.players.find(p => p.id === a.active)!.x;
+        }
+      }
       break;
     case 'star-tide-court':
       if (first) {
         if (id === notes[n]) advance(4, '钟音相合');
-        else { a.progress = n - n % 2; a.message = '错拍，本小节重来'; }
+        else {
+          a.progress = n - n % 2;
+          a.message = '错拍，本小节重来';
+          if (a.intents.length && !a.intents.some(i => i.all)) {
+            a.intents.push({ source: 'mob0', target: 'all', x: 640, radius: 0, amount: 6, text: '声浪', all: true });
+          }
+        }
       } else if (a.phase === 2) {
         if (a.waiting || a.targets.some(m => m.id === 'mob' + index && m.hp > 0)) a.message = '先击退同侧回声灵';
         else {
           a.flags[index] = 1;
           a.message = '破除一道封印';
-          if (++a.progress === 2) { a.phase = 3; a.message = '双封印解除'; }
+          a.progress++;
         }
       } else if (a.interrupt === id || (a.threat && id !== a.threat)) {
-        a.interrupt = a.threat = '';
-        a.waiting = true;
-        a.message = '预警已解除';
+        if (a.threat) a.restUntil = a.round + 1;
+        stop('预警已解除', '钟声……断了。');
       } else a.message = '音台未亮，请攻击首领';
       break;
-  }
-}
-
-// Both direct hits and damage over time use this gate. Overkill cannot skip a puzzle.
-export function strike(a: Arena, t: Target, amount: number, fire = false): number {
-  const { rule } = dungeonFor(a.dungeonId);
-  const hp = t.hp;
-  const boss = t.kind === 'boss';
-  const clock = rule === 'star-tide-court';
-  const ice = rule === 'snow-observatory';
-  if (boss && (a.phase === 2 || (ice && a.progress < 2))) {
-    a.message = ice ? '先解开冰笼' : '首领有护盾';
-    return 0;
-  }
-  t.hp = Math.max(0, hp - amount);
-  if (fire) t.burn = 2;
-  if (boss && !ice && a.phase === 1 && t.hp <= Math.round(t.maxHp * (clock ? .65 : .5))) {
-    t.hp = Math.round(t.maxHp * (clock ? .65 : .5));
-    a.phase = 2;
-    a.interrupt = '';
-    a.waiting = clock;
-    a.message = clock ? '双封印出现' : '树皮护盾出现';
-  } else if (t.hp === 0 && boss) finish(a, true, '击败' + t.name);
-  else a.message = t.name + ' −' + (hp - t.hp);
-  return hp - t.hp;
-}
-
-function hurt(a: Arena, player: Player | undefined, amount: number): void {
-  if (!player || player.hp <= 0 || a.status !== 'playing') return;
-  const afterArmor = amount * 100 / (100 + (player.defense ?? 0)) - (player.armor ?? 0) - (player.ward ? 4 : 0);
-  const petRate = player.rooted > 0 ? ((player.petStars ?? 1) >= 5 ? .65 : (player.petStars ?? 1) >= 3 ? .75 : .85) : 1;
-  const raw = Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1) * petRate));
-  const absorbed = Math.min(raw, player.barrier);
-  player.barrier -= absorbed;
-  if (raw <= absorbed) return;
-  player.hp = Math.max(0, player.hp - (raw - absorbed));
-  player.rage = Math.min(100, player.rage + 15);
-  if (player.hp && petTraits(player.pet).passive === 'bloom' && (player.petStars ?? 1) >= 2 && !player.bloom) {
-    player.hp = Math.min(player.maxHp, player.hp + (player.petStars! >= 4 ? 4 : 2));
-    player.bloom = true;
-  }
-  if (!living(a).length) finish(a, false, '所有队员都已倒下');
-}
-
-function bossAttack(a: Arena): void {
-  const { rule } = dungeonFor(a.dungeonId);
-  if (rule === 'snow-observatory') {
-    hurt(a, nextVictim(a), a.progress < 2 ? 10 : 16);
-  } else if (rule === 'twilight-warden') {
-    if (a.interrupt) for (const p of living(a)) hurt(a, p, 22);
-    else if (!a.waiting) hurt(a, nextVictim(a), a.phase === 2 ? 12 : a.phase === 3 ? 30 : 24);
-  } else if (a.phase === 1) {
-    if (a.interrupt) for (const p of living(a)) hurt(a, p, 20);
-    else if (!a.waiting) hurt(a, nextVictim(a), 16);
-  } else if (a.threat) {
-    for (const p of living(a)) if ((p.x < 640 ? 'left' : 'right') === a.threat) hurt(a, p, 26);
-  }
-}
-
-export function enemyPhase(a: Arena): void {
-  const { rule } = dungeonFor(a.dungeonId);
-  if (a.stage === 1) return;
-  let attacked = false;
-  let offset = 0;
-  const cart = rule === 'mushroom-crossing', ship = rule === 'sky-harbor';
-  const enemies = a.targets.filter(t => t.hp > 0);
-  if (cart) {
-    const x = 150 + 320 * a.progress;
-    enemies.sort((l, r) => Math.abs(l.x - x) - Math.abs(r.x - x));
-  }
-  for (const t of enemies) {
-    if (t.burn) {
-      t.burn--;
-      strike(a, t, 5);
-      if (a.status !== 'playing') return;
-      if (t.hp === 0) continue;
-    }
-    if (t.kind === 'boss') bossAttack(a);
-    else if (!attacked && ((cart && t.id !== 'mob2') || ship)) {
-      attacked = true;
-      a.durability = Math.max(0, a.durability - (cart ? 12 : 10));
-      if (!a.durability) { finish(a, false, cart ? '蘑菇车损毁' : '飞船损毁'); return; }
-    } else {
-      const amount = ship ? 16 : cart ? (t.id === 'mob2' ? 16 : 12) : 6;
-      hurt(a, nextVictim(a, offset++), amount);
-    }
-    if (a.status !== 'playing') return;
-  }
-  if (cart && a.waiting && ++a.progress === 3) finish(a, true, '护送到站 3/3');
-  if (rule === 'sand-workshop') {
-    a.progress = a.sand === 2 ? a.progress + 1 : 0;
-    if (a.progress === 2) finish(a, true, '沙漏平衡 2/2');
-  }
-  if (rule === 'snow-observatory' && a.progress < 2 && a.round >= 7) finish(a, false, '冰笼已冻结');
-  if (ship && a.round % 2 === 0) {
-    a.durability = Math.max(0, a.durability - 20);
-    if (!a.durability) finish(a, false, '风暴摧毁了飞船');
-    else if (a.round === 6) finish(a, true, '成功起飞 6/6');
-    else mob(a, a.round / 2, '寄居蟹', a.round === 2 ? 920 : 1120, 68);
-  }
-  if (rule === 'star-tide-court' && a.phase === 2 && a.waiting) {
-    mob(a, 0, '回声灵', 570, 28);
-    mob(a, 1, '回声灵', 1070, 28);
   }
 }

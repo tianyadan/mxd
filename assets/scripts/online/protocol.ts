@@ -1,13 +1,22 @@
 import { arenaPacks } from './arena-data';
-import type { Arena, ArenaAction } from './arena';
+import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill } from './arena';
+import type { Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
 export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+');
 export const tactics = { fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴' };
 export type Tactic = keyof typeof tactics;
+export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
+export const trials = [
+  { id: '01', name: '回声铃杖', base: '04' },
+  { id: '02', name: '晴雨伞', base: '01' },
+  { id: '03', name: '星砂绘笔', base: '06' },
+] as const;
 export interface Selection {
   dungeon: string;
+  difficulty?: Difficulty;
+  trial?: string;
   practice: boolean;
   stage: 1 | 2;
 }
@@ -21,6 +30,7 @@ export interface Seat {
   id: string;
   name: string;
   outfit: string;
+  look: Look;
   weapon: string;
   form: number;
   pet: string;
@@ -51,6 +61,11 @@ export interface Room extends Selection {
   token: string;
   chargingId: string;
   remainingMs: number;
+  partySize: number;
+  paused: boolean;
+  playbackMs: number;
+  chargingCombo?: Combo;
+  chargingSkill?: ShotSkill;
   notice: string;
 }
 export interface Snapshot {
@@ -61,7 +76,7 @@ export interface Snapshot {
   room: Room | null;
   rooms: Listing[];
 }
-export type Input = ArenaAction | { type: 'charge' } | { type: 'cancel' };
+export type Input = ArenaAction | { type: 'charge'; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
   | ({ type: 'create'; password: string; solo: boolean } & Selection)
   | ({ type: 'map' } & Selection)
@@ -72,6 +87,7 @@ export type Command =
   | { type: 'skills'; skills: Tactic[] }
   | { type: 'start' | 'leave' | 'return' }
   | { type: 'loaded'; token: string }
+  | { type: 'pause'; paused: boolean }
   | { type: 'play'; token: string; input: Input }
   | { type: 'edit'; profileKey: string; action: ProfileAction };
 export interface Envelope {

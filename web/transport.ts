@@ -25,6 +25,12 @@ async function request<T>(path: string, data?: unknown): Promise<T> {
       body: data ? JSON.stringify(data) : undefined,
       signal: controller.signal,
     });
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new ServiceError(
+        response.status === 404 ? '此地址没有营地接口，请核对开服终端显示的网址和端口' : '返回内容异常，请检查营地服务或代理设置',
+        response.ok ? 502 : response.status,
+      );
+    }
     const json = await response.json();
     if (!response.ok) throw new ServiceError(json.error, response.status);
     if (json.version && json.version !== CONTENT_VERSION) throw new ServiceError('游戏已更新，请刷新页面', 409);

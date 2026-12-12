@@ -19,12 +19,12 @@ export interface ArenaPack {
 // deck 为两幅横屏原画缩放到 1280×720 后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 1,
+  version: 2,
   dungeons: [
     { id: 'first-seed', rule: 'first-seed', art: '01', deck: [548, 532], name: '第一颗种子',
-      requires: [], stages: ['晨露苗圃', '金叶温室'], pollen: 60, limits: [20, 8], wind: 0, boss: '花冠鹿王', level: 1 },
+      requires: [], stages: ['晨露苗圃', '金叶温室'], pollen: 60, limits: [20, 12], wind: 0, boss: '花冠鹿王', level: 1 },
     { id: 'mushroom-crossing', rule: 'mushroom-crossing', art: '02', deck: [464, 482], name: '蘑菇岔路',
-      requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], pollen: 100, limits: [8, 24], wind: 0, boss: '蘑菇蒸汽车长', level: 2 },
+      requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], pollen: 100, limits: [8, 24], wind: 0, boss: '拦路菇王', level: 2 },
     { id: 'twilight-warden', rule: 'twilight-warden', art: '03', deck: [468, 470], name: '暮光守林者',
       requires: ['mushroom-crossing'], stages: ['暮林哨径', '树心王庭'], pollen: 180, limits: [8, 30], wind: 0, boss: '暮光守林者', level: 3 },
     { id: 'sand-workshop', rule: 'sand-workshop', art: '04', deck: [488, 458], name: '流沙工坊',

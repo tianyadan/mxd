@@ -3,6 +3,7 @@ import { dungeons } from '../assets/scripts/online/arena';
 import { canEnter, extensions } from '../assets/scripts/online/progression';
 import {
   CONTENT_VERSION,
+  difficultyNames,
   tactics,
   type Command,
   type CampTransport,
@@ -13,8 +14,10 @@ import {
 } from '../assets/scripts/online/protocol';
 import { BrowserCamp, requestId, ServiceError } from './transport';
 import { BattleView } from './battle';
+import { preloadAvatar } from './avatar';
+import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
-import { entrance, town, arrival, team, result, atlas, safe, button, pic, number, art, getDungeon } from './views';
+import { entrance, town, arrival, team, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
 
 const host = document.querySelector<HTMLElement>('#stage')!;
 const view = document.querySelector<HTMLElement>('#view')!;
@@ -26,6 +29,7 @@ const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
+let stopTown: (() => void) | undefined;
 let register = false,
   picking = false,
   unsubscribe: (() => void) | undefined;
@@ -71,6 +75,8 @@ function closeBag() {
   panel.hidden = true;
 }
 function reset() {
+  stopTown?.();
+  stopTown = undefined;
   unsubscribe?.();
   unsubscribe = undefined;
   session = undefined;
@@ -98,8 +104,12 @@ function failure(e: unknown) {
 }
 function show(markup: string) {
   if (markup === lastView) return;
+  stopTown?.();
+  stopTown = undefined;
   lastView = markup;
   view.innerHTML = markup;
+  const scene = view.querySelector<HTMLCanvasElement>('.town-life');
+  if (scene) stopTown = animateTown(scene);
 }
 function loadStage(r: Room) {
   show(arrival(r));
@@ -107,10 +117,11 @@ function loadStage(r: Room) {
   loadToken = r.token;
   const key = number(getDungeon(r.dungeon));
   const assets = [
-    'stage/' + key + '-' + (r.phase === 'transition' ? 2 : r.stage),
+    stageArt(r, r.phase === 'transition' ? 2 : r.stage),
     'boss/' + key,
     'mob/' + key,
-    ...r.seats.map((m) => 'prone/' + m.outfit),
+    ...(key === '02' ? ['boss/02-night'] : []),
+    ...(r.trial ? ['relic/' + r.trial] : []),
   ];
   const preload = assets.map(
     (path) =>
@@ -121,7 +132,7 @@ function loadStage(r: Room) {
         img.src = art(path);
       }),
   );
-  Promise.all([...preload, new Promise((done) => setTimeout(done, 800))])
+  Promise.all([...preload, ...r.seats.map(m => preloadAvatar(m.look)), new Promise((done) => setTimeout(done, 800))])
     .then(() => {
       if (session?.room?.token === r.token) return send({ type: 'loaded', token: r.token });
     })
@@ -139,17 +150,19 @@ function render() {
     closeBag();
   }
   if (r?.arena && battle && r.phase !== 'battle' && finalToken !== r.token) {
-    battle.update(r.arena, s.self, 0, '');
+    battle.update(r.arena, s.self, 0, '', r);
     finalToken = r.token;
     phaseTimer = window.setTimeout(() => {
       phaseTimer = 0;
       render();
-    }, 1450);
+    }, r.playbackMs + 200);
     return;
   }
   if (phaseTimer) return;
   if (r?.phase === 'battle' && r.arena) {
     if (!battle) {
+      stopTown?.();
+      stopTown = undefined;
       lastView = '';
       view.innerHTML = '';
       dismiss();
@@ -157,9 +170,10 @@ function render() {
         view,
         (input) => send({ type: 'play', token: session!.room!.token, input }),
         () => go('askleave'),
+        (paused) => send({ type: 'pause', paused }),
       );
     }
-    battle.update(r.arena, s.self, r.remainingMs, r.chargingId);
+    battle.update(r.arena, s.self, r.remainingMs, r.chargingId, r);
     return;
   }
   if (battle) {
@@ -235,6 +249,11 @@ function send(command: Command) {
   const user = session.self;
   return enqueue(async () => {
     if (session?.self !== user) throw Error('会话已经切换');
+    // A blur can queue a charge cancellation immediately before visibilitychange.
+    // Pause the resulting single-player state, never a room entered in the meantime.
+    if (command.type === 'pause' && session.room?.code === envelope.room && session.room.phase === 'battle') {
+      envelope.revision = session.room.revision;
+    }
     try {
       receive(await client.command(envelope));
     } catch (error) {
@@ -271,7 +290,10 @@ function pick(id?: string) {
     r?.dungeon ??
     dungeons.find((d) => !s.profile.cleared[d.id] && canEnter(s.profile, d.id))?.id ??
     selection.dungeon;
-  selection = { dungeon: next, practice: r?.practice ?? false, stage: r?.stage ?? 1 };
+  selection = {
+    dungeon: next, practice: r?.practice ?? false, stage: r?.stage ?? 1,
+    difficulty: r?.difficulty ?? 'easy', trial: r?.trial ?? '',
+  };
   picking = true;
   render();
 }
@@ -380,14 +402,21 @@ async function choose(key: string) {
       break;
     case 'formal':
       selection.practice = false;
+      selection.trial = '';
       selection.stage = 1;
+      break;
+    case 'difficulty':
+      if (arg === 'easy' || arg === 'normal' || arg === 'hard') selection.difficulty = arg;
+      break;
+    case 'trial':
+      if (selection.practice) selection.trial = arg;
       break;
     case 'practice':
       selection.practice = true;
       break;
     case 'create':
     case 'solo': {
-      const open = canEnter(s.profile, selection.dungeon);
+      const open = canEnter(s.profile, selection.dungeon, selection.difficulty);
       if (!open && !selection.practice) {
         selection.practice = true;
         render();
@@ -397,7 +426,7 @@ async function choose(key: string) {
       if (cmd === 'solo') return send({ type: 'create', ...selection, solo: true, password: '' });
       return popup(
         '创建组队房间',
-        `<p>${getDungeon(selection.dungeon).name} · ${selection.practice ? '练习' : '正式'} · 最多四人</p>${passwordField}${submit('创建房间')}`,
+        `<p>${getDungeon(selection.dungeon).name} · ${difficultyNames[selection.difficulty ?? 'easy']} · ${selection.practice ? '练习' : '正式'} · 最多四人</p>${passwordField}${submit('创建房间')}`,
         'create',
       );
     }
@@ -405,9 +434,12 @@ async function choose(key: string) {
       const room = s.rooms.find(
         (x) =>
           x.dungeon === selection.dungeon &&
+          x.difficulty === selection.difficulty &&
+          x.practice === selection.practice &&
+          x.stage === selection.stage &&
           !x.locked &&
           x.count < 4 &&
-          (x.practice || canEnter(s.profile, x.dungeon)),
+          (x.practice || canEnter(s.profile, x.dungeon, x.difficulty)),
       );
       if (!room) return toast('暂无可加入的公开队伍');
       return send({ type: 'join', code: room.code, password: '' });
@@ -513,6 +545,10 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
+  const room = session?.room;
+  if (document.hidden && room?.phase === 'battle' && room.partySize === 1 && !room.paused) {
+    void send({ type: 'pause', paused: true }).catch(failure);
+  }
 });
 client
   .status()

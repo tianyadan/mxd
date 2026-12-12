@@ -1,4 +1,8 @@
-import { dungeons, type Fighter } from './arena';
+import { dungeons, type Difficulty, type Fighter } from './arena';
+import {
+  type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook,
+  sameLook, setPrice, wearsPreset,
+} from './look';
 import {
   type Attributes, type Currency, type ItemKind, type Wallet, catalog, currencies, limits,
   offhands, outfits, pets, rewards, weapons,
@@ -23,6 +27,9 @@ export interface PetState {
   active: number;
 }
 
+type Clear = { stars: number; bestRounds: number; ticket?: boolean };
+type Clears = Record<string, Clear>;
+
 export interface Profile extends Wallet {
   version: number;
   name: string;
@@ -37,10 +44,17 @@ export interface Profile extends Wallet {
   outfits: string[];
   pets: Record<string, PetState>;
   shards: Record<string, number>;
-  cleared: Record<string, { stars: number; bestRounds: number }>;
+  cleared: Clears;
+  records: { normal: Clears; hard: Clears };
+  wardrobe: string[];
+  look: Look;
+  looks: [Look, Look | null, Look | null];
+  activeLook: LookSlot;
 }
 
 export type ProfileAction =
+  | { type: 'buyPart'; part: LookPart; id: string }
+  | { type: 'saveLook'; slot: LookSlot; look: Look }
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
   | { type: 'enhance'; kind?: 'weapon' | 'offhand'; id: string }
@@ -105,7 +119,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 2;
+const profileVersion = 3;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -113,15 +127,21 @@ export function walletSnapshot(profile: Profile): Wallet {
   return Object.fromEntries(currencyIds.map(key => [key, profile[key]])) as Wallet;
 }
 
+function wardrobeState(id: string, sets: string[]): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
+  const look = presetLook(id);
+  return { look, looks: [{ ...look }, null, null], activeLook: 0, wardrobe: ownedPieces(sets), records: { normal: {}, hard: {} } };
+}
+
 export function newProfile(name: string): Profile {
   check(typeof name === 'string' && name.trim() && [...name.trim()].length <= 12, '昵称需要 1–12 个字符');
+  const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
   // 试玩初始物资足够体验一把主手从原形到进阶三。读档不会再发放。
   return {
     version: profileVersion, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
     weapons: Object.fromEntries(weapons.filter(entry => !entry.price).map(entry => [entry.id, starterWeapon()])),
-    offhands: {}, outfits: outfits.filter(entry => !entry.price).map(entry => entry.id),
+    offhands: {}, outfits: sets, ...wardrobeState('01', sets),
     pets: {}, shards: Object.fromEntries(pets.map(entry => [entry.id, 10])), cleared: {},
   };
 }
@@ -168,8 +188,25 @@ function validateProgress(profile: Profile): void {
     item(catalog[kind], id);
     check(hasItem(profile, kind, id), '存档中的出战物品未持有');
   }
-  for (const clear of Object.values(profile.cleared)) {
-    check(record(clear) && integer(clear.stars, 1, 3) && integer(clear.bestRounds, 1), error);
+  check(Array.isArray(profile.wardrobe) && new Set(profile.wardrobe).size === profile.wardrobe.length &&
+    profile.wardrobe.every(key => pieces.some(piece => piece.key === key)) &&
+    ownedPieces(profile.outfits).every(key => profile.wardrobe.includes(key)), error);
+  check(outfits.every(set => profile.outfits.includes(set.id) === (setPrice(profile.wardrobe, set.id) === 0)), error);
+  check(Array.isArray(profile.looks) && profile.looks.length === 3 && profile.looks[0] &&
+    integer(profile.activeLook, 0, 2), error);
+  for (const look of profile.looks) {
+    if (look !== null) check(!missingPieces(look, profile.wardrobe).length, error);
+  }
+  const current = profile.looks[profile.activeLook];
+  check(current && !missingPieces(profile.look, profile.wardrobe).length && sameLook(current, profile.look), error);
+  check(record(profile.records) && record(profile.records.normal) && record(profile.records.hard), error);
+  for (const table of [profile.cleared, profile.records.normal, profile.records.hard]) {
+    for (const [id, clear] of Object.entries(table)) {
+      check(record(clear) && integer(clear.stars, 1, 3) && integer(clear.bestRounds, 1), error);
+      check(clear.ticket === undefined || (table === profile.records.hard && id === 'mushroom-crossing' && clear.ticket === true), error);
+      if (table !== profile.cleared) check(profile.cleared[id], error);
+      if (table === profile.records.hard) check(profile.records.normal[id], error);
+    }
   }
 }
 
@@ -192,11 +229,13 @@ export function upgradeProfile(value: unknown): Profile {
   const name = legacy ? '苔苔' : value.name;
   check(typeof name === 'string', '玩家存档缺少昵称');
   const defaults = newProfile(name);
-  if (value.version === profileVersion) {
-    check(Object.keys(defaults).every(key => value[key] !== undefined), '玩家存档不完整');
+  if (value.version === profileVersion || value.version === 2) {
+    const added = Object.keys(wardrobeState('01', ['01']));
+    check(Object.keys(defaults).every(key => value[key] !== undefined ||
+      (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
   }
   const profile = { ...defaults, ...value, name: defaults.name, version: profileVersion } as Profile;
-  if (value.version !== profileVersion) {
+  if (value.version === undefined || value.version === 1) {
     profile.weapons = upgradeItems(profile.weapons, starterWeapon());
     profile.offhands = upgradeItems(profile.offhands, { level: 0, active: false });
     profile.pets = upgradeItems(profile.pets, starterPet());
@@ -208,6 +247,10 @@ export function upgradeProfile(value: unknown): Profile {
     if (old.clothes === 'moon-mage') profile.outfit = '02';
     if (old.clothes === 'sky-captain') profile.outfit = '03';
     profile.outfits = ['01', '02', '03'];
+  }
+  if (value.version !== profileVersion) {
+    check(Array.isArray(profile.outfits), '玩家衣橱存档损坏，请恢复备份');
+    Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
   }
   validateProgress(profile);
   return profile;
@@ -260,7 +303,7 @@ export function fighter(profile: Profile, id: string): Fighter {
   const { name, weapon, pet, outfit, offhand } = profile;
   const { hp, shot, defense, agility, luck, uses } = stats(profile);
   return {
-    id, name, weapon, pet, outfit, offhand, hp, damage: shot, form: weaponForm(profile.weapons[weapon]!),
+    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, hp, damage: shot, form: weaponForm(profile.weapons[weapon]!),
     defense, agility, luck, uses, petStars: profile.pets[pet]?.stars ?? 0,
   };
 }
@@ -277,8 +320,12 @@ function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolea
   check(!activate || kind !== 'outfit', '装扮无需激活');
   const fee = activate && kind !== 'outfit' ? item(catalog[kind], id).activation : 0;
   check(integer(product.price) && integer(fee), '商品价格配置无效');
-  pay(profile, product.currency, product.price + fee);
-  if (kind === 'outfit') profile.outfits.push(id);
+  const price = kind === 'outfit' ? setPrice(profile.wardrobe, id) : product.price;
+  pay(profile, product.currency, price + fee);
+  if (kind === 'outfit') {
+    profile.outfits.push(id);
+    profile.wardrobe = [...new Set([...profile.wardrobe, ...ownedPieces([id])])];
+  }
   if (kind === 'weapon') profile.weapons[id] = { ...starterWeapon(), active: activate };
   if (kind === 'offhand') profile.offhands[id] = { level: 0, active: activate };
   if (kind === 'pet') profile.pets[id] = { ...starterPet(), active: activate ? 1 : 0 };
@@ -303,7 +350,30 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
-  check(record(action) && typeof action.id === 'string', '物品操作无效');
+  check(record(action), '物品操作无效');
+  if (action.type === 'saveLook') {
+    check(Object.keys(action).every(key => ['type', 'slot', 'look'].includes(key)) &&
+      integer(action.slot, 0, 2), '搭配方案无效');
+    check(!missingPieces(action.look, profile.wardrobe).length, '请先购买未拥有的部件');
+    profile.look = { ...action.look };
+    profile.looks[action.slot] = { ...action.look };
+    profile.activeLook = action.slot;
+    // 旧版界面仍可用完整套装作为头像回退，散件不伪造整套所有权。
+    const matching = profile.outfits.find(id => wearsPreset(action.look, id));
+    if (matching) profile.outfit = matching;
+    return;
+  }
+  check(typeof action.id === 'string', '物品操作无效');
+  if (action.type === 'buyPart') {
+    check(Object.keys(action).every(key => ['type', 'part', 'id'].includes(key)), '单件购买参数无效');
+    const piece = pieces.find(entry => entry.part === action.part && entry.id === action.id);
+    check(piece, '部件不存在');
+    check(!profile.wardrobe.includes(piece.key), '已经拥有该部件');
+    pay(profile, 'pollen', piece.price);
+    profile.wardrobe.push(piece.key);
+    if (!setPrice(profile.wardrobe, piece.id)) profile.outfits.push(piece.id);
+    return;
+  }
   const keys = ['type', 'id'];
   if (action.type === 'buy') keys.push('activate');
   if (action.type !== 'star' && action.type !== 'advance') keys.push('kind');
@@ -327,6 +397,10 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       if (action.type === 'activate') return activateEntry(profile, kind, id);
       check(hasItem(profile, kind, id), '请先获取该物品');
       profile[kind] = id;
+      if (kind === 'outfit') {
+        profile.look = applyPreset(profile.look, id, new Set());
+        profile.looks[profile.activeLook] = { ...profile.look };
+      }
       return;
     }
     case 'enhance': {
@@ -373,35 +447,50 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
   }
 }
 
-export function canEnter(profile: Profile, dungeonId: string): boolean {
+export function clearRecord(profile: Profile, dungeonId: string, difficulty: Difficulty = 'easy'): Clear | undefined {
+  return (difficulty === 'easy' ? profile.cleared : profile.records[difficulty])[dungeonId];
+}
+
+export function canEnter(profile: Profile, dungeonId: string, difficulty: Difficulty = 'easy'): boolean {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
-  return !!dungeon && dungeon.requires.every(id => !!profile.cleared[id]);
+  if (!dungeon) return false;
+  if (difficulty === 'normal') return !!profile.cleared[dungeonId];
+  if (difficulty === 'hard') return !!profile.records.normal[dungeonId];
+  return difficulty === 'easy' && dungeon.requires.every(id => !!profile.cleared[id]);
 }
 
 /** 每次调用对应一次已核实的整本胜利。战局去重与个人回执由服务端事务负责。 */
-export function grantVictory(profile: Profile, dungeonId: string, rounds: number, stars: number): string {
+export function grantVictory(profile: Profile, dungeonId: string, rounds: number, stars: number,
+  difficulty: Difficulty = 'easy', ticket = false): string {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
   check(dungeon, '副本编号无效');
-  check(canEnter(profile, dungeonId), '前置副本尚未通关');
+  check(canEnter(profile, dungeonId, difficulty), '前置副本或上一难度尚未通关');
   check(integer(rounds, 1) && integer(stars, 1, 3), '结算成绩无效');
-  const previous = profile.cleared[dungeonId];
+  const previous = clearRecord(profile, dungeonId, difficulty);
   const first = !previous;
-  const gold = first ? 120 : 60;
-  const sand = first ? 2 : 1;
-  const xp = first ? 100 : 40;
-  const pollen = first ? dungeon.pollen : 0;
+  // 普通、困难首通以该档成绩点亮纪念章，资源只给常规重玩份额。
+  const opening = first && difficulty === 'easy';
+  const gold = opening ? 120 : 60;
+  const sand = opening ? 2 : 1;
+  const xp = opening ? 100 : 40;
+  const pollen = opening ? dungeon.pollen : 0;
   const extra = rewards[dungeon.id];
+  const score: Clear = {
+    stars: Math.max(stars, previous?.stars ?? 0),
+    bestRounds: Math.min(rounds, previous?.bestRounds ?? rounds),
+  };
+  if (difficulty === 'hard' && dungeonId === 'mushroom-crossing' && (previous?.ticket || ticket)) score.ticket = true;
   const next: Profile = {
     ...profile,
     gold: profile.gold + gold, sand: profile.sand + sand, xp: profile.xp + xp,
     pollen: profile.pollen + pollen, stones: profile.stones + (extra?.stones ?? 0),
     shards: { ...profile.shards }, pets: { ...profile.pets }, offhands: { ...profile.offhands },
-    cleared: { ...profile.cleared, [dungeonId]: {
-      stars: Math.max(stars, previous?.stars ?? 0),
-      bestRounds: Math.min(rounds, previous?.bestRounds ?? rounds),
-    } },
   };
+  if (difficulty === 'easy') next.cleared = { ...profile.cleared, [dungeonId]: score };
+  else next.records = { ...profile.records, [difficulty]: { ...profile.records[difficulty], [dungeonId]: score } };
   const summary = [first ? '首通' : '再胜', '金币 +' + gold, '晶砂 +' + sand];
+  if (first && difficulty !== 'easy') summary.push(dungeon.name + (difficulty === 'normal' ? '银章' : '金章'));
+  if (score.ticket && !previous?.ticket) summary.push('夜班车票章');
   if (pollen) summary.push('花粉 +' + pollen);
   if (extra?.stones) summary.push('进阶石 +' + extra.stones);
   while (next.level < limits.level && next.xp >= xpNeeded(next.level)) {
@@ -420,7 +509,7 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
     summary.push('伙伴经验 +25');
   }
   const fragments = { ...extra?.shards };
-  if (first && extra?.pet) {
+  if (opening && extra?.pet) {
     const id = extra.pet;
     if (next.pets[id]) fragments[id] = (fragments[id] ?? 0) + 10;
     else {
@@ -432,7 +521,7 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
     next.shards[id] = (next.shards[id] ?? 0) + amount;
     summary.push(item(pets, id).name + '碎片 +' + amount);
   }
-  if (first && extra?.offhand && !next.offhands[extra.offhand]) {
+  if (opening && extra?.offhand && !next.offhands[extra.offhand]) {
     next.offhands[extra.offhand] = { level: 0, active: false };
     summary.push('获得' + item(offhands, extra.offhand).name);
   }

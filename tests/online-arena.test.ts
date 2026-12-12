@@ -31,22 +31,32 @@ function play(a: Arena): Arena {
       act(a, a.active, { type: 'move', dx: plate.x - p.x });
       if (Math.abs(p.x - plate.x) > plate.radius) { skip(a); continue; }
     }
-    if (!a.recommended) skip(a);
-    else if (a.recommended === 'boss' && p.hp <= 42 && p.energy >= 2 && !p.cooldown.heal) {
+    // 躲开锁定原地的藤蔓和霜区，保留连发所需的体力。
+    if (a.intents.some(i => i.source === 'boss' && i.radius > 0 && i.radius < 60 && Math.abs(i.x - p.x) <= i.radius)) {
+      act(a, a.active, { type: 'move', dx: p.x < 180 ? 60 : -60 });
+    }
+    if (a.threat && a.dungeonId === 'star-tide-court' && a.stage === 2 && a.threat === 'left') {
+      shot(a, 'right');
+    } else if (!a.recommended) skip(a);
+    else if (a.recommended === 'boss' && p.hp <= 38 && p.energy >= 2 && !p.cooldown.heal && a.targets.find(t => t.id === 'boss')!.hp > 60) {
       act(a, a.active, { type: 'skill', skill: 'heal' });
-    } else if (a.recommended === 'boss' && p.rage === 100) shot(a, 'boss', 'ultimate');
-    else if (a.recommended === 'boss' && p.energy >= 2 && !p.cooldown.fire) shot(a, 'boss', 'fire');
-    else shot(a);
+    } else if (a.recommended === 'boss' || a.recommended.startsWith('mob')) {
+      const hint = aim(a);
+      assert.ok(hint, [a.dungeonId, a.stage, a.round, a.active, a.recommended, a.wind, a.hint].join(' '));
+      if (p.stamina >= 56) {
+        act(a, a.active, { type: 'shoot', ...hint, combo: { extra: 2, fork: false, boost: p.stamina >= 70 ? 50 : 30 } });
+      } else shot(a, a.recommended, p.rage === 100 ? 'ultimate' : 'basic');
+    } else shot(a);
   }
   return a;
 }
 
 for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
   test(dungeon.name + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
-    for (const { id: weapon } of weapons) {
+    for (const difficulty of ['easy', 'normal', 'hard'] as const) for (const { id: weapon } of weapons) {
       for (const count of [1, 2, 3, 4]) {
-        const a = play(createArena(dungeon.id, stage, team(count, weapon)));
-        assert.equal(a.status, 'won', [dungeon.id, stage, weapon, count, a.round, a.message].join(' '));
+        const a = play(createArena(dungeon.id, stage, team(count, weapon), count, difficulty));
+        assert.equal(a.status, 'won', [dungeon.id, stage, difficulty, weapon, count, a.round, a.message].join(' '));
       }
     }
     const failed = createArena(dungeon.id, stage, team());
@@ -125,15 +135,16 @@ test('树心王庭半血截停，破盾免伤与跨轮解锁', () => {
   const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, damage: 500 })));
   shot(a, 'boss');
   assert.equal(a.phase, 2);
-  assert.equal(a.players[0]!.hp, 148);
-  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, 92);
+  assert.equal(a.players[0]!.hp, 160);
+  assert.equal(a.players[0]!.protection, 12);
+  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, 144);
   shot(a, 'boss');
   assert.equal(a.lastShot!.damage, 0);
   shot(a, 'right');
   assert.equal(a.phase, 2);
   shot(a, 'left');
   assert.equal(a.phase, 3);
-  assert.equal(a.players[0]!.hp, 94);
+  assert.equal(a.players[0]!.hp, 136);
   shot(a, 'boss');
   assert.equal(a.status, 'won');
 });
@@ -142,7 +153,7 @@ test('终夜钟庭双封印强制执行，转阶段当轮不开逆潮', () => {
   const a = createArena('star-tide-court', 2, team(2).map(p => ({ ...p, damage: 999 })));
   shot(a, 'boss');
   assert.equal(a.phase, 2);
-  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, Math.round(429 * .65));
+  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, Math.round(726 * .65));
   assert.equal(a.targets.filter(t => t.kind === 'enemy').length, 0);
   shot(a, 'left');
   assert.equal(a.progress, 0);
@@ -214,7 +225,7 @@ test('装备与技能快照、完整冷却、转场复原与人数倍率', () =>
   const b = createArena('twilight-warden', 2, won.players, 2);
   assert.equal(b.players[0]!.uses, 1);
   assert.equal(b.players[0]!.lastAim, null);
-  assert.equal(b.targets.find(t => t.kind === 'boss')?.hp, Math.round(184 * 1.65));
+  assert.equal(b.targets.find(t => t.kind === 'boss')?.hp, Math.round(288 * 1.65));
   assert.equal(roster[0]!.uses, 2);
 });
 
@@ -278,6 +289,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
+  assert.equal(grove.version, 2);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -325,4 +337,245 @@ test('武器和宠物按配置复用招式，新增普通武器与治疗伙伴�
   assert.equal(a.lastShot?.damage, 36);
   act(a, '1', { type: 'skill', skill: 'pet' });
   assert.equal(a.players[0]?.hp, 160 - 24 + 20 - 24);
+});
+
+test('十六关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
+  for (const d of dungeons) for (const stage of [1, 2] as const) {
+    const a = createArena(d.id, stage, team());
+    const source = a.intents[0]!.source;
+    const t = a.targets.find(t => t.id === source)!;
+    assert.ok(t && (t.hp || t.stance), d.id);
+    if (t.stance !== undefined) assert.equal(t.maxHp, 0);
+    skip(a);
+    const attack = a.events.find(e => e.kind === 'attack' && e.source === source)!;
+    assert.ok(attack.duration && attack.from && attack.to, d.id);
+    assert.ok(a.events.some(e => e.seq > attack.seq && e.source === source && (e.kind === 'hit' || e.kind === 'miss')));
+  }
+});
+
+test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别结算', () => {
+  const stationary = createArena('first-seed', 1, team());
+  shot(stationary);
+  assert.equal(stationary.progress, 1);
+  assert.equal(stationary.players[0]!.hp, 152);
+  shot(stationary, 'mob0');
+  assert.equal(stationary.players[0]!.hp, 152);
+  assert.equal(stationary.intents[0]!.source, 'mob0');
+  const dodge = createArena('first-seed', 1, team());
+  act(dodge, '1', { type: 'move', dx: 60 });
+  assert.equal(dodge.intents[0]!.x, 126);
+  skip(dodge);
+  assert.equal(dodge.players[0]!.hp, 160);
+  assert.ok(dodge.events.some(e => e.kind === 'miss' && e.to?.x === 126));
+  const coop = createArena('first-seed', 1, team(3));
+  shot(coop, 'left');
+  assert.equal(coop.recommended, 'mob0');
+  shot(coop, 'right');
+  assert.equal(coop.progress, 1);
+  shot(coop, 'mob0');
+  assert.equal(coop.round, 2);
+  assert.equal(coop.players[0]!.hp, 160);
+  shot(coop);
+  assert.equal(coop.status, 'won');
+});
+
+test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
+  const a = createArena('first-seed', 2, team().map(p => ({ ...p, damage: 180 })));
+  const p = a.players[0]!;
+  assert.equal(a.limit, 12);
+  shot(a, 'boss');
+  assert.equal(a.lastShot!.damage, 0);
+  assert.equal(p.hp, 146);
+  shot(a, 'left');
+  assert.equal(p.hp, 146);
+  shot(a, 'right');
+  assert.equal(a.targets.filter(t => t.name === '花芽卫' && t.hp === 18).length, 2);
+  assert.equal(p.hp, 132);
+  shot(a, 'boss');
+  assert.equal(a.phase, 2);
+  assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 80);
+  assert.equal(p.hp, 120); // 只承受两只花芽卫的攻击，不消耗下一轮的保护。
+  assert.equal(p.protection, 10);
+  assert.equal(a.intents[0]!.amount, 16);
+  shot(a);
+  assert.equal(p.hp, 118);
+  assert.equal(p.protection, 0);
+  assert.equal(a.phase, 3);
+  shot(a, 'boss');
+  assert.equal(a.status, 'won');
+});
+
+test('车长首轮完整回放、三档伤害缩放与离场不改点名', () => {
+  const a = createArena('mushroom-crossing', 2, team());
+  skip(a);
+  assert.deepEqual(a.events.filter(e => e.kind === 'hit').map(e => [e.source, e.target, e.before, e.after]), [
+    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 148], ['mob2', '1', 148, 132],
+  ]);
+  assert.equal(a.intents.find(i => i.source === 'boss')!.amount, 22);
+  shot(a, 'boss');
+  assert.equal(a.players[0]!.hp, 104);
+  assert.equal(a.progress, 0);
+  assert.equal(a.durability, 66);
+  const teamArena = createArena('twilight-warden', 2, team(2));
+  abandon(teamArena, '1');
+  assert.equal(teamArena.intents.length, 0);
+  skip(teamArena);
+  assert.equal(teamArena.players[0]!.hp, 160);
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+    const b = createArena('mushroom-crossing', 2, team(), 1, difficulty);
+    skip(b);
+    assert.equal(b.durability, 78);
+    assert.equal(b.players[0]!.hp, { easy: 132, normal: 129, hard: 127 }[difficulty]);
+  }
+});
+
+test('夜班车假铃不误开桥，同轮队友能修正，缚藤夹全队共享且不占行动', () => {
+  const a = createArena('mushroom-crossing', 2, team(2), 2, 'hard');
+  assert.throws(() => act(a, '1', { type: 'item', target: 'boss' }), /首领/);
+  assert.equal(a.relicUsed, false);
+  act(a, '1', { type: 'item' });
+  assert.equal(a.turn, 1);
+  assert.equal(a.active, '1');
+  shot(a, 'bell');
+  assert.throws(() => act(a, '2', { type: 'item' }), /道具/);
+  skip(a);
+  assert.equal(a.durability, 90);
+  shot(a, 'bell'); skip(a);
+  assert.equal(a.progress, 2);
+  assert.match(a.hint, /钟舌/);
+  shot(a, 'decoy');
+  assert.equal(a.waiting, false);
+  shot(a, 'bell');
+  assert.equal(a.status, 'won');
+  assert.equal(a.durability, 66);
+});
+
+test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不改初始人数', () => {
+  const a = createArena('twilight-warden', 2, team(4).map(p => ({ ...p, damage: 9999 })), 4, 'hard');
+  const boss = a.targets.find(t => t.id === 'boss')!;
+  assert.equal(boss.maxHp, Math.round(432 * 2.95));
+  shot(a, 'boss');
+  assert.equal(boss.hp, Math.round(boss.maxHp / 2));
+  assert.equal(a.phase, 2);
+  assert.equal(a.targets.some(t => t.id === 'right'), false);
+  shot(a, 'left'); shot(a, 'right'); shot(a, 'boss');
+  assert.equal(a.lastShot!.damage, 0);
+  assert.equal(a.phase, 2);
+  assert.equal(a.round, 2);
+  for (const id of ['3', '4', '1']) abandon(a, id);
+  assert.equal(a.players[0]!.protection, 12);
+  skip(a);
+  assert.equal(a.phase, 3);
+  assert.equal(a.players[0]!.hp, 158);
+  assert.equal(boss.maxHp, Math.round(432 * 2.95));
+  shot(a, 'boss');
+  assert.equal(a.status, 'won');
+});
+
+test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
+  const a = createArena('twilight-warden', 2, team());
+  const boss = a.targets.find(t => t.id === 'boss')!;
+  boss.hp = 193;
+  shot(a, 'boss', 'fire');
+  assert.equal(boss.hp, 144);
+  assert.equal(boss.burn, 0);
+  assert.equal(a.phase, 2);
+  assert.equal(a.players[0]!.hp, 160);
+  assert.ok(a.events.some(e => e.kind === 'hit' && e.source === 'burn' && e.amount === 3));
+  assert.equal(a.events.some(e => e.kind === 'attack'), false);
+});
+
+test('复现旧版霜羽领主 140 点暴击，新版停在 192 并产生 1 点保护，暖灯不能挡俯冲', () => {
+  const a = createArena('snow-observatory', 2, team().map(p => ({ ...p, damage: 73, luck: 4 })));
+  for (let i = 0; i < 4; i++) shot(a);
+  a.critSeed = 1972;
+  shot(a, 'boss', 'fire');
+  assert.equal(a.lastShot!.critical, true);
+  assert.equal(a.lastShot!.damage, 128);
+  assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 192);
+  assert.equal(a.players[0]!.protection, 1);
+  assert.throws(() => act(a, '1', { type: 'item' }), /俯冲/);
+  const before = a.players[0]!.hp;
+  skip(a);
+  assert.equal(a.players[0]!.hp, before - 25);
+  assert.equal(a.phase, 3);
+  act(a, '1', { type: 'item' });
+  assert.equal(a.intents.some(i => i.text === '结霜'), false);
+  assert.equal(a.intents.some(i => i.text === '霜击'), true);
+});
+
+test('映潮镜只重放提示，错封不退档，正确封镜取消反击', () => {
+  const a = createArena('dew-gallery', 2, team(), 1, 'hard');
+  const saved = [a.turn, a.progress, a.recommended, a.hint];
+  act(a, '1', { type: 'item' });
+  assert.deepEqual([a.turn, a.progress, a.recommended, a.hint], saved);
+  assert.match(a.hint, /方边/);
+  shot(a, 'mirror0');
+  assert.equal(a.players[0]!.hp, 136);
+  assert.equal(a.progress, 0);
+  shot(a);
+  assert.equal(a.progress, 1);
+  assert.equal(a.players[0]!.hp, 136);
+});
+
+test('新号开放的两副本四关，原始橡果只按提示单发也能过简单档', () => {
+  for (const dungeon of ['first-seed', 'sand-workshop']) for (const stage of [1, 2] as const) {
+    const a = createArena(dungeon, stage, team());
+    while (a.status === 'playing') {
+      if (a.recommended) shot(a); else skip(a);
+    }
+    assert.equal(a.status, 'won');
+    assert.equal(a.relicUsed, false);
+  }
+});
+
+test('夜班车清掉两只芽灵后仍需逐站敲铃，无道具也能拿满耐久', () => {
+  const a = createArena('mushroom-crossing', 2, team(), 1, 'hard');
+  for (const id of ['mob0', 'mob1']) {
+    const fire = aim(a, id)!;
+    act(a, '1', { type: 'shoot', ...fire, combo: { extra: 2, fork: false, boost: 50 } });
+  }
+  assert.equal(a.progress, 0);
+  for (let i = 0; i < 3; i++) shot(a, 'bell');
+  assert.equal(a.status, 'won');
+  assert.equal(a.durability, 90);
+  assert.equal(a.relicUsed, false);
+});
+
+test('风暴浪伤不重复，困难假鳍不消浪，真正打断仍结算蟹伤', () => {
+  for (const correct of [true, false]) {
+    const a = createArena('sky-harbor', 2, team(), 1, 'hard');
+    skip(a);
+    assert.equal(a.durability, 90);
+    const fin = a.targets.find(t => t.name === (correct ? '缺口鳍' : '反光鳍'))!;
+    shot(a, fin.id);
+    assert.equal(a.durability, correct ? 80 : 60);
+    assert.equal(a.events.filter(e => e.kind === 'hit' && e.source === 'boss' && e.target === 'ship').length, correct ? 0 : 1);
+  }
+});
+
+test('困难落枝、俯冲和逆潮打断后，首领下一轮休整再出手', () => {
+  const roster = team().map(p => ({ ...p, damage: 1200 }));
+  const tree = createArena('twilight-warden', 2, roster, 1, 'hard');
+  skip(tree); skip(tree);
+  assert.match(tree.hint, /末响/);
+  shot(tree, tree.interrupt);
+  const ice = createArena('snow-observatory', 2, roster, 1, 'hard');
+  for (let i = 0; i < 5; i++) shot(ice);
+  assert.match(ice.hint, /先收/);
+  shot(ice, ice.interrupt);
+  const clock = createArena('star-tide-court', 2, roster, 1, 'hard');
+  for (const id of ['boss', 'mob0', 'left', 'mob1', 'right']) shot(clock, id);
+  assert.equal(clock.phase, 3);
+  assert.match(clock.hint, /假拍.*摆锤/);
+  const before = clock.threat;
+  act(clock, '1', { type: 'item' });
+  assert.equal(clock.threat, before);
+  shot(clock, before === 'left' ? 'right' : 'left');
+  for (const arena of [tree, ice, clock]) {
+    assert.equal(arena.restUntil, arena.round);
+    assert.equal(arena.intents.length, 0);
+    skip(arena);
+    assert.ok(arena.intents.length);
+  }
 });
