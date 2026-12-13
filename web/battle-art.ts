@@ -1,5 +1,7 @@
 import { ground } from '../assets/scripts/online/arena-aim';
-import type { Arena, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
+import { weaponTraits } from '../assets/scripts/online/arena-data';
+import { artKey, flightRibbon, impactMs, palette, projectileStyle, type ProjectileStyle } from './projectile';
+import type { Arena, Bullet, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
 
 export type ArtCue = {
   kind: 'idle' | 'charge' | 'attack' | 'hit' | 'dead' | 'warn' | 'cast' | 'interrupt' | 'move' | 'phase' | 'summon' | 'heal';
@@ -19,11 +21,6 @@ function rise(t: number, start: number, end: number) {
 function pulse(t: number, start: number, peak: number, end: number) {
   return rise(t, start, peak) * (1 - rise(t, peak, end));
 }
-const forms = ['01', '02', '03', '04', '05', '05', '06'];
-const key = (p: Player) => p.weapon + '-' + (forms[p.form] ?? '01');
-const elements: Record<string, string> = {
-  '01': '#a4fc3c', '02': '#ff9829', '03': '#72efff', '04': '#ff9ddd', '05': '#ff4078', '06': '#77baff',
-};
 const enemyColors: Record<string, string> = {
   '01': '#b6ff50', '02': '#ffc549', '03': '#ff9634', '04': '#ffd061',
   '05': '#73ecff', '06': '#c184ff', '07': '#67ffe0', '08': '#ffe675',
@@ -131,12 +128,12 @@ export class BattleArt {
 
   private sprite(id: string, x: number, y: number, size: number, joints?: Joint[]) {
     const c = this.c, img = this.image(id);
-    if (!img.naturalWidth || !img.naturalHeight || size <= 0) return;
+    if (!img.naturalWidth || !img.naturalHeight || size <= 0) return false;
     const k = size / Math.max(img.naturalHeight, img.naturalWidth);
     const w = img.naturalWidth * k, h = img.naturalHeight * k;
     if (!joints?.length) {
       c.drawImage(img, x - w / 2, y - h / 2, w, h);
-      return;
+      return true;
     }
     c.save();
     c.translate(x - w / 2, y - h / 2);
@@ -164,6 +161,7 @@ export class BattleArt {
       c.restore();
     }
     c.restore();
+    return true;
   }
 
   private oval(x: number, y: number, width: number, height: number, color: string | CanvasGradient, line = 0, angle = 0) {
@@ -481,11 +479,11 @@ export class BattleArt {
   }
 
   weapon(p: Player, x: number, y: number, dir: Direction, size: number, cue: ArtCue, now: number, reduced: boolean) {
-    const c = this.c, id = p.weapon, color = elements[id] ?? '#fff793';
+    const c = this.c, id = p.weapon, color = palette(id)[0];
     const charge = cue.kind === 'charge' ? unit(cue.t) : 0;
     const release = cue.kind === 'attack' && !reduced ? pulse(cue.t, 0, .06, .29) : 0;
     const phase = reduced ? .25 : now / 500;
-    const art = p.trial ? 'relic/' + p.trial : 'weapon/' + key(p);
+    const art = p.trial ? 'relic/' + p.trial : 'weapon/' + artKey(p);
     const spread = size * (.93 - charge * .43);
     c.save();
     c.translate(x - dir * release * size * .19, y);
@@ -536,102 +534,202 @@ export class BattleArt {
     c.restore();
   }
 
-  projectile(p: Player, path: Point[], progress: number, afterMs: number, hit: boolean, reduced: boolean, minor = false) {
-    const end = path[path.length - 1];
-    if (!end || afterMs >= 650) return;
-    const c = this.c, color = elements[p.weapon] ?? '#ffe77d';
-    c.save();
-    if (afterMs < 0) {
-      this.flight(p, path, unit(progress), color, reduced, minor);
-    } else if (!hit || minor) {
-      // Dust stays at the actual terrain/edge, never snaps to a nearby target.
-      const time = unit(afterMs / (minor ? 180 : 310));
-      if (time < 1) {
-        c.translate(end.x, end.y);
-        if (end.x < 1 || end.x >= 1279) c.rotate(end.x < 1 ? PI / 2 : -PI / 2);
-        c.globalAlpha *= 1 - rise(time, .38, 1);
-        const u = reduced ? .4 : time;
-        if (hit) {
-          this.glow(0, 0, 38, color);
-          this.spark(0, 0, 26, '#fff6c2', PI / 4);
-          this.oval(0, 0, 13 + 20 * u, 13 + 20 * u, color, 2);
-        } else {
-          this.oval(0, 0, 16 + 25 * u, 5 + 7 * u, '#ffe4bb', 2);
-          for (let j = -2; j <= 2; j++) {
-            this.oval(17 * j * u, -sin(PI * u) * (25 - j * j * 3), 4, 5, '#ffe1aa');
-          }
+  /** One discharge per beat. Each fork and repeat keeps its own contact and
+   * full theme, including terrain, edge exits and zero-damage interactions. */
+  volley(p: Player, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean) {
+    if (!bullets.length) return;
+    const lastBeat = bullets[bullets.length - 1]!.delay;
+    const split = bullets.length > 1 && bullets[0]!.delay === bullets[1]!.delay;
+    const style = projectileStyle(p, split);
+    const c = this.c;
+    for (let i = 0; i < bullets.length; i++) {
+      const {delay, path} = bullets[i]!;
+      const age = elapsed - delay, after = age - flightMs;
+      const end = path[path.length - 1];
+      const repeated = delay < lastBeat;
+      if (!end || age < 0 || after >= (repeated ? 405 : impactMs)) continue;
+      c.save();
+      if (after < 0) {
+        if (age < 175 && delay !== bullets[i - 1]?.delay && !reduced && path.length > 1) {
+          this.launch(path[0]!, path[1]!, age / 175, style);
         }
+        this.flight(p, path, age / flightMs, style, reduced);
+      } else {
+        // Repeats land on the same points 140 ms apart. Dim only lingering
+        // light from earlier beats, regardless of which bullet dealt damage.
+        if (repeated) c.globalAlpha *= 1 - rise(after, 135, 405);
+        this.finish(p, end, after, style, reduced);
       }
-    } else {
-      this.finish(p, end, afterMs, color, reduced);
+      c.restore();
+    }
+  }
+
+  private launch(from: Point, to: Point, t: number, fx: ProjectileStyle) {
+    const c = this.c, r = 24 + 1.1 * fx.radius;
+    c.save();
+    c.translate(from.x, from.y);
+    c.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+    c.translate(11 + t * 18, 0);
+    c.globalAlpha *= 1 - rise(t, .21, 1);
+    this.glow(0, 0, r * 1.43, fx.light);
+    this.spark(0, 0, r * (1 - t), '#ffffec', PI * .25);
+    this.oval(0, 0, r * (.15 + t * .27), r * (.28 + t * .77), fx.light, 4);
+    this.oval(0, 0, r * (.15 + t * .27), r * (.28 + t * .77), '#fffde2', 1.5);
+    for (let j = -3; j <= 3; j++) {
+      c.save();
+      c.rotate(j * .39);
+      const size = r * (.77 + .43 * (j % 2 === 0 ? 1 : 0));
+      c.translate(size * (.36 + t), 0);
+      c.scale(size * (1 - t), 4);
+      c.fillStyle = j % 2 ? fx.accent : '#ffffd5';
+      c.fill(mask('M-1 0L.08 -1L1 0L.08 1Z'));
+      c.restore();
     }
     c.restore();
   }
 
-  private flight(p: Player, path: Point[], progress: number, color: string, reduced: boolean, minor: boolean) {
-    const c = this.c, id = p.weapon;
-    const cursor = progress * (path.length - 1), last = Math.floor(cursor);
-    const a = path[last]!, b = path[last + 1] ?? a;
-    const x = a.x + (b.x - a.x) * (cursor - last), y = a.y + (b.y - a.y) * (cursor - last);
-    const r = (minor ? 8 : 12) + p.form * .8;
-    const spin = progress * tau;
-    if (!reduced && last) {
-      const count = minor ? 3 : 4 + p.form;
-      const start = Math.max(last - count, 0), head = path[start]!;
-      const trail = c.createLinearGradient(head.x, head.y, x, y);
-      trail.addColorStop(0, color + '00'); trail.addColorStop(.82, color + 'bb'); trail.addColorStop(1, '#fffdd3');
-      c.lineJoin = c.lineCap = 'round';
-      c.beginPath(); c.moveTo(head.x, head.y);
-      for (let i = start + 1; i <= last; i++) c.lineTo(path[i]!.x, path[i]!.y);
-      c.lineTo(x, y);
-      c.strokeStyle = trail; c.lineWidth = r * .74; c.stroke();
-      c.strokeStyle = '#ffffe693'; c.lineWidth = 1.7; c.stroke();
-      for (let i = start; i < last; i += minor ? 3 : 2) {
-        const q = path[i]!, extent = r * (1 - (last - i) / (count + 1));
-        const offset = sin(i * 2.3 + spin) * 9;
-        if (p.trial === '03') this.spark(q.x, q.y, 7, '#ffed9a');
-        else if (id === '01') this.leaf(q.x, q.y, extent * .83, offset * .18);
-        else if (id === '03') this.oval(q.x, q.y + offset, extent * .27, extent * .81, '#afffff', 0, offset);
-        else if (id === '04') this.oval(q.x, q.y + offset, extent * .52, extent * .5, '#fff3ffce');
-        else if (id === '05') this.leaf(q.x, q.y + offset, extent * .68, offset, '#ff558b');
-        else if (id === '06') this.note(q.x, q.y + offset, extent * .75, .33);
-        else this.spark(q.x, q.y + offset, extent, '#ffde67', offset);
+  private trail(p: Player, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
+    const c = this.c, {light, shade, accent, radius: r, tier} = fx;
+    const head = points[0]!, tail = points[points.length - 1]!;
+    const band = (width: number, offset: number, base: string, tip: string) => {
+      const g = c.createLinearGradient(tail.x, tail.y, head.x, head.y);
+      g.addColorStop(0, base + '00');
+      g.addColorStop(.36, base + 'b0');
+      g.addColorStop(1, tip);
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < points.length; i++) {
+          const q = points[side < 0 ? i : points.length - 1 - i]!;
+          const wave = offset * (.76 + .35 * sin(q.weight * 9 - spin * 1.6));
+          const d = r * (side * width * q.weight + wave);
+          c.lineTo(q.x + q.nx * d, q.y + q.ny * d);
+        }
       }
+      c.closePath();
+      c.fillStyle = g;
+      c.fill();
+    };
+    band(1.10, 0, shade, light + 'aa');
+    band(.70, 0, accent, light);
+    band(.29, 0, light, '#fffde4');
+    if (tier >= 1) band(.12, -.76, light, '#ffffff');
+    if (tier >= 2) band(.16, .74, accent, '#ffffd6');
+    if (tier >= 4) {
+      band(.088, -1.27, accent, '#ffeba1');
+      band(.088, 1.27, light, '#fff6bc');
     }
-    c.translate(x, y);
-    this.glow(0, 0, r * (id === '02' && !reduced ? 2.6 + .43 * sin(spin * 6) : 2.55), color);
-    this.oval(0, 0, r, r, color);
-    this.oval(0, 0, r, r, '#fffac4', 1.6);
-    if (p.trial === '01') this.bell(0, 0, r, .3);
-    else if (id === '01') {
-      this.oval(0, 0, r * .64, r * .78, '#c77f26', 0, -.6);
-      this.leaf(0, -r * .45, r * .78, .8);
-    } else if (id === '02') this.spark(0, 0, r * 1.4, '#fffeb1', reduced ? 0 : spin);
-    else if (id === '03') {
-      this.oval(0, 0, r * .7, r * .7, '#e8ffff');
-      this.oval(r * .24, -r * .24, r * .61, r * .62, '#5f8ed6');
-    } else if (id === '04') {
-      for (let i = -1; i <= 1; i++) this.oval(i * r * .56, i ? 2 : -1, r * .48, r * .52, '#fffcff');
-    } else if (id === '05') {
-      for (let i = 0; i < 5; i++) {
-        const a = tau * i / 5 + (reduced ? 0 : spin);
-        this.oval(cos(a) * r * .47, sin(a) * r * .47, r * .49, r * .35, '#fff1c3', 0, a);
-      }
-      this.oval(0, 0, r * .29, r * .29, '#f53376');
-    } else this.note(0, 0, r, .2);
+    // Evenly spaced motes irrespective of how many trajectory samples are visible.
+    const gap = .22 - tier * .017;
+    let next = .93;
+    for (const q of points) {
+      if (q.weight > next) continue;
+      next -= gap;
+      const d = r * 1.38 * sin(q.weight * 20 + spin);
+      const x = q.x + q.nx * d, y = q.y + q.ny * d;
+      const size = r * (.22 + .28 * q.weight);
+      if (p.trial === '03') this.spark(x, y, size, '#ffed9a');
+      else if (p.weapon === '01') this.leaf(x, y, size, d * .23);
+      else if (p.weapon === '03') this.spark(x, y, size * 1.3, '#afffff', .51);
+      else if (p.weapon === '04') this.oval(x, y, size * .58, size * .58, '#fff3ffce');
+      else if (p.weapon === '05') this.leaf(x, y, size, d, '#ff558b');
+      else if (p.weapon === '06') this.note(x, y, size, .33);
+      else this.spark(x, y, size * 1.35, '#ffde67', d);
+    }
   }
 
-  private finish(p: Player, end: Point, ms: number, color: string, reduced: boolean) {
-    const c = this.c, id = p.weapon, tier = p.form, finale = tier === 6;
-    const t = reduced ? .53 : ms / 650;
-    const radius = (58 + tier * 12) * (reduced ? .75 : 1);
+  private flight(p: Player, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
+    const c = this.c, {light, shade, accent, radius: r, tier} = fx;
+    const points = flightRibbon(path, progress, fx.length);
+    const {x, y, nx, ny} = points[0]!;
+    const spin = reduced ? 0 : progress * tau;
+    if (points.length > 1 && !reduced) this.trail(p, points, fx, spin);
+    c.translate(x, y);
+    this.glow(0, 0, r * 2.52, light);
+    if (tier >= 3) {
+      // Fins follow the tangent. The emblem stays upright on the return arc.
+      c.save();
+      c.rotate(Math.atan2(-nx, ny));
+      c.scale(r, r);
+      for (const side of [-1, 1]) {
+        c.save();
+        c.scale(1, side);
+        const count = tier === 6 ? 3 : 1;
+        for (let i = 0; i < count; i++) {
+          c.rotate(.21);
+          c.fillStyle = i % 2 ? light : '#fff4ad';
+          c.fill(mask('M-.18 -.7Q-1.26 -1.55 -2.1 -1.07Q-1.59 -1.04 -.72 -.32Z'));
+          c.fillStyle = accent;
+          c.fill(mask('M-.35 -.72Q-1.14 -1.23 -1.78 -1.1Q-1.35 -1 -.67 -.5Z'));
+        }
+        c.restore();
+      }
+      c.restore();
+    }
+    const orb = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    orb.addColorStop(0, shade);
+    orb.addColorStop(.65, shade + 'f9');
+    orb.addColorStop(.87, light);
+    orb.addColorStop(1, '#fffddb');
+    c.fillStyle = orb;
+    c.beginPath(); c.arc(0, 0, r, 0, tau); c.fill();
+    this.oval(0, 0, r, r, shade, 1.4);
+    if (tier >= 1) {
+      const angle = spin * 1.8;
+      this.spark(cos(angle) * r, sin(angle) * r, r * .6, '#fffacf', angle);
+    }
+    if (tier >= 4) {
+      for (let j = 0; j < (tier === 4 ? 1 : 2); j++) {
+        const angle = (j ? 1 : -1) * (.52 + .22 * sin(spin));
+        this.oval(0, 0, r * 1.63, r * .62, j ? light : '#ffdf64', 2.2, angle);
+        const a = spin * 1.7 + j * PI;
+        this.spark(cos(a) * r * 1.54, sin(a) * r, r * .55, '#ffffdb', angle);
+      }
+    }
+    if (p.trial === '01') this.bell(0, 0, r, .3);
+    else if (!this.sprite(fx.image, 0, 0, r * (tier >= 2 ? 2.48 : 2.06))) {
+      this.spark(0, 0, r, '#ffffc8', spin);
+    }
+    this.oval(-r * .48, -r * .66, r * .25, r * .077, '#ffffffee', 0, -.61);
+  }
+
+  private finish(p: Player, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
+    const c = this.c, id = p.weapon, {light: color, tier} = fx, finale = tier === 6;
+    const t = reduced ? .53 : ms / impactMs;
+    const radius = fx.bloom * (reduced ? .75 : 1);
     const grow = rise(t, id === '03' ? .17 : .04, .52);
     const open = rise(t, .15, .68);
     const spread = .21 + grow * .79;
-    c.translate(end.x, end.y);
-    c.globalAlpha *= 1 - rise(ms / 650, .72, 1);
+    // Only the direction of the surface spray depends on the contact point.
+    // A miss and a zero-damage mechanism trigger the same weapon bloom.
+    const edge = end.x <= 0 ? 1 : end.x >= 1280 ? -1 : 0;
+    const floor = end.y >= ground - weaponTraits(id).radius - .01;
+    c.translate(end.x, Math.max(0, end.y));
+    c.globalAlpha *= 1 - rise(ms / impactMs, .68, 1);
+    c.save();
+    if (edge) c.rotate(edge * PI / 2);
+    const ring = radius * (.18 + .93 * rise(t, 0, .66));
+    const squash = edge || floor ? .21 : .84;
+    this.oval(0, 0, ring, ring * squash, fx.accent + 'ad', 4);
+    this.oval(0, 0, ring * .96, ring * squash, '#ffffdbda', 1.8);
+    if (!reduced) {
+      const count = 7 + tier;
+      const arc = edge || floor ? PI : tau;
+      const extent = radius * (.25 + rise(t, 0, .44));
+      for (let i = 0; i < count; i++) {
+        const a = (i + .5) * arc / count;
+        const distance = extent * (.70 + .14 * (i % 3));
+        const x = cos(a) * distance, y = -sin(a) * distance + (floor ? radius * .65 * t * t : 0);
+        const size = radius * (.22 - .18 * rise(t, .1, .54));
+        this.oval(x, y, size, size * .13, i % 2 ? '#fffadd' : color, 0, -a);
+      }
+    }
+    c.restore();
     this.glow(0, 0, radius * (.56 + .6 * grow), color);
-    this.spark(0, 0, radius * (1 - rise(t, .14, .38)), '#fffddd', PI / 5);
+    if (!reduced && t < .32) {
+      const flash = radius * (1 - rise(t, .04, .32));
+      this.spark(0, 0, flash * .72, fx.accent + 'cb', PI / 5);
+      this.spark(0, 0, flash * .49, '#fffde6ef', -.42);
+    }
 
     if (id === '01') {
       this.vines(0, 12, radius, rise(t, .01, .56), '#8bdb2f');
@@ -676,8 +774,7 @@ export class BattleArt {
       }
     }
 
-    // Four growth upgrades unlock longer trails and orbiting marks. The second
-    // ascension shares its sprite with the first, but echoes precisely 100ms later.
+    // The second ascension shares art with the first and adds a delayed echo.
     if (tier >= 2) {
       this.oval(0, 0, radius * spread, radius * spread * .39, color + 'ba', 2.5, -.23);
       if (tier >= 3) this.oval(0, 0, radius * spread, radius * spread * .49, '#fff0a4c8', 2, .37);
@@ -688,11 +785,13 @@ export class BattleArt {
       this.oval(0, 0, radius * u * 1.19, radius * u * 1.19, '#fffabf', 1.6);
     }
     c.save();
-    const lift = id === '01' || id === '02' ? open * (.53 + (finale ? .48 : 0)) : .23 * grow;
-    c.translate(0, -radius * lift);
+    const lift = id === '01' || id === '02' ? open * (.53 + (finale ? .36 : 0)) : .23 * grow;
+    // Keep the flare at the endpoint but let the ornament open into view.
+    const riseBy = floor ? Math.max(lift, .49 * open) : lift;
+    c.translate(edge * radius * .59 * open, end.y < 0 ? radius * .64 * open : -radius * riseBy);
     if (id === '05') c.rotate((1 - open) * .8);
     const emblem = radius * spread * (1.42 + (finale ? .38 : 0));
-    this.sprite('vfx/' + key(p), 0, 0, emblem);
+    this.sprite(fx.image, 0, 0, emblem);
     c.restore();
     if (!reduced) {
       const n = 4 + tier * 2;

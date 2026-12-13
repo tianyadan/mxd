@@ -102,6 +102,7 @@ test('六把主武器各有七个演出阶段，+12 封顶，进阶二只增强�
     for (const [level, form] of expected.entries()) {
       if (level) editProfile(player, { type: 'enhance', id });
       assert.equal(weaponForm(gear), form);
+      assert.equal(fighter(player, 'a').weaponLevel, level);
       assert.equal(fighter(player, 'a').damage, weapon.damage + level * 2);
     }
     assert.equal(player.gold, 0);

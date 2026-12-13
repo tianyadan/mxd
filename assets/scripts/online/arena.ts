@@ -33,7 +33,7 @@ export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
 export interface Fighter extends Ratings {
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
-  hp: number; damage: number; form: number;
+  hp: number; damage: number; form: number; weaponLevel?: number;
   offhand?: string; uses?: number; petStars?: number; skills?: string[];
 }
 export interface Player extends Fighter {

@@ -357,8 +357,10 @@ export function stats(profile: Profile) {
 export function fighter(profile: Profile, id: string): Fighter {
   const { name, weapon, pet, outfit, offhand } = profile;
   const { shot, power, delay, ...sheet } = stats(profile);
+  const equipped = profile.weapons[weapon]!;
   return {
-    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot, form: weaponForm(profile.weapons[weapon]!),
+    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
+    form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
   };
 }

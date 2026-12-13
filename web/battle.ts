@@ -5,6 +5,7 @@ import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Pl
 
 import { tile } from './skill-art';
 import { BattleArt, type ArtCue } from './battle-art';
+import { artKey, impactMs, projectileStyle } from './projectile';
 import { drawAvatar } from './avatar';
 import { BattlePlayer, playerLayout } from './battle-player';
 import { presetLook } from '../assets/scripts/online/look';
@@ -30,9 +31,7 @@ type Gesture = { frozen?: number; id: number | 'space'; started: number; role: '
 type FloatText = Point & { start: number; text: string; color: string; id: string };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
-const pad = (n: number) => String(n).padStart(2, '0');
 const src = (name: string) => '/game-art/' + name + '.webp';
-const artKey = (p: Player) => p.weapon + '-' + pad(Math.min(p.form, 4) + (p.form === 6 ? 2 : 1));
 const skills: Record<Move, string> = {
   basic: '种子弹', fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴', pet: '宠物', offhand: '副手', ultimate: '必杀',
 };
@@ -534,7 +533,9 @@ export class BattleView {
       }
     }
     if (pos && (hit || heal || blocked || e.kind === 'miss' || e.kind === 'shield' || e.kind === 'skill' || e.kind === 'assist')) {
-      if (e.kind === 'miss' && (e.text === '已击败' || e.bullet !== undefined && e.bullet !== 0)) return;
+      const volley = e.bullet !== undefined && this.replay?.shot.turn === e.turn ? this.replay : undefined;
+      if (e.kind === 'miss' && (e.text === '已击败' || (e.bullet !== undefined &&
+        (e.bullet !== 0 || volley?.shot.damage || volley?.shot.bullets.some(b => b.hit))))) return;
       const n = e.amount ?? Math.abs((e.after ?? 0) - (e.before ?? 0));
       const text = hit ? (e.source==='poison'?'毒 −':'−') + n : heal ? (e.text==='吸血'?'吸血 +':'+') + n :
         blocked ? '抵挡' + (n || '') : e.kind === 'miss' ? '落空' : e.text || '护盾';
@@ -548,9 +549,10 @@ export class BattleView {
         }
       }
       const near = this.floats.filter(f => Math.abs(f.x - pos.x) < 60 && now - f.start < 440).length;
+      const clearance = volley ? projectileStyle(volley.player, !!volley.shot.combo?.fork).bloom + 16 : 35;
       this.floats.push({ id: e.target, start: now, text, color,
         x: clamp(pos.x + (near % 3 - 1) * 18, 70, 1190),
-        y: clamp(pos.y - 35 - (near % 3) * 38, 185, 466) });
+        y: clamp(pos.y - clearance - (near % 3) * 38, 185, 466) });
     }
   }
 
@@ -1801,22 +1803,16 @@ export class BattleView {
   private drawShot(replay: Replay, now: number) {
     const { shot, player, start, impact } = replay;
     if (now < start) return;
-    if (now >= impact + 650) { this.replay = undefined; return; }
+    if (now >= impact + impactMs) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
-    let finale = 0;
-    bullets.forEach((b, index) => { if (b.damage || b.hit) finale = index; });
-    for (const [index, b] of bullets.entries()) {
-      const elapsed = now - start - b.delay;
-      if (elapsed < 0 || elapsed > flight + 650) continue;
-      this.artboard.projectile(player, b.path, clamp(elapsed / flight), elapsed - flight,
-        !!b.hit || !!b.damage, this.reduced, index !== finale);
-    }
+    this.artboard.volley(player, bullets, now - start, flight, this.reduced);
     if (now < impact) return;
     if (!replay.sounded) {
       replay.sounded = true;
-      this.chime(shot.hit || shot.damage ? 420 : 180, shot.hit || shot.damage ? 970 : 82, .24);
-      if (!shot.hit && !shot.damage && shot.playerId === this.selfId && this.latest.message.includes('蓄')) this.notice(this.latest.message);
+      const landed = shot.damage > 0 || bullets.some(b => b.hit);
+      this.chime(landed ? 420 : 180, landed ? 970 : 82, .24);
+      if (!landed && shot.playerId === this.selfId && this.latest.message.includes('蓄')) this.notice(this.latest.message);
     }
     if (shot.critical && shot.damage) {
       const p = shot.path[shot.path.length - 1]!;
