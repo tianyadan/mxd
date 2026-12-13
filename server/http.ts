@@ -60,11 +60,12 @@ export function gameServer(database: string, dist = 'dist') {
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
   const peers = new Map<WebSocket, string>();
   // Only send invalidations. Each client fetches its own authorized, complete snapshot.
-  const push = (except?: string) => {
+  const push = (except?: string, recipients?: Set<string>) => {
     for (const [socket, session] of peers) {
       if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 2048) continue;
       try {
-        if (store.authenticate(session) !== except) socket.send('sync');
+        const user = store.authenticate(session);
+        if (user !== except && (!recipients || recipients.has(user))) socket.send('sync');
       } catch {
         socket.close(4001);
       }
@@ -82,6 +83,11 @@ export function gameServer(database: string, dist = 'dist') {
     try {
       if (url.startsWith('/api/')) {
         if (!allowed(req)) throw new AuthError('仅接受同源请求', 403);
+        if (req.method === 'GET' && url === '/api/ping') {
+          res.writeHead(204, { 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
         if (req.method === 'GET' && url === '/api/status') {
           let authenticated = false;
           try {
@@ -156,7 +162,10 @@ export function gameServer(database: string, dist = 'dist') {
         if (posted && url === '/api/command') {
           const state = camp.execute(id, input);
           json(state);
-          push(id);
+          // Walking and charge updates do not change the public room listing.
+          const local = input.command.type === 'play' && state.room?.phase === 'battle';
+          if (!local || state.room!.seats.length > 1)
+            push(id, local ? new Set(state.room!.seats.map(s => s.id)) : undefined);
           return;
         }
         throw new AuthError('接口不存在', 404);

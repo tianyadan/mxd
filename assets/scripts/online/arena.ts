@@ -1,7 +1,7 @@
-import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina, availableWalk, walkCost,
+import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
-import { aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
+import { previewWalk, screenWidth, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, spawn, strike, useRelic } from './arena-rules';
 import type { Look } from './look';
 
@@ -71,7 +71,7 @@ export interface Arena {
   dungeonId: string; stage: 1 | 2; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
   difficulty: Difficulty; practice: boolean; seq: number; events: BattleEvent[]; prevWind: number;
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
-  roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
+  width: number; origin: number; roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
   objective: string; hint: string; warning: string; message: string; lastShot: Shot | null;
   progress: number; phase: number; durability: number; sand: number; flags: number[];
   interrupt: string; waiting: boolean; recommended: string; threat: string;
@@ -160,10 +160,10 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     dungeonId, stage, players: seats, status: 'playing', round: 1, active: '', turn: 0,
     clock:0,enemyAt:enemyPeriod,difficulty, practice: false, seq: 0, events: [], prevWind: 0,
     intents: [], phaseRound: 0, restUntil: 0, relic: '', relicUsed: false,
-    roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
+    width: dungeon.screens[stage - 1]! * screenWidth, origin: 0, roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
     message: '', lastShot: null, progress: 0, phase: 1, durability: 0, sand: 0, flags: [0, 0, 0],
     interrupt: '', waiting: false, recommended: '', threat: '',
-    windSeed: Math.floor(Math.random() * 4294967296), critSeed: Math.floor(Math.random() * 4294967296),
+    windSeed: dungeon.level * 83 + stage * 17, critSeed: Math.floor(Math.random() * 4294967296),
   };
   spawn(a, partySize);
   beginRound(a);
@@ -502,20 +502,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
     }
     case 'move': {
       if (!Number.isSafeInteger(action.dx) || !action.dx || p.rooted) throw new Error('无法移动');
-      const available = availableWalk(p);
-      if (!available) throw new Error('移动体力不足');
-      const direction = action.dx < 0 ? -1 : 1;
-      const dx = direction * Math.min(Math.abs(action.dx), available);
-      let x = Math.min(1220, Math.max(60, p.x + dx));
-      for (const t of a.targets) {
-        if (t.hp <= 0) continue;
-        const gap = t.radius + 26;
-        if (dx > 0 && t.x > p.x) x = Math.min(x, Math.max(p.x, t.x - gap));
-        if (dx < 0 && t.x < p.x) x = Math.max(x, Math.min(p.x, t.x + gap));
-      }
-      // 来回、分段按累计实走距离计费。撞墙或被敌人拦下的路程不收费。
-      const distance = Math.abs(x - p.x);
-      const cost = walkCost(p.moved + distance) - walkCost(p.moved);
+      const { x, direction, distance, cost } = previewWalk(a, p, action.dx);
       if (cost > p.stamina) throw new Error('移动体力不足');
       p.stamina -= cost;
       p.moved += distance;

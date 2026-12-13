@@ -1,3 +1,5 @@
+import { rendered } from './metrics';
+import { FrameGate, prefs } from './preferences';
 // Coordinates belong to the 1280 × 720 town. The canvas is decorative and never owns input.
 export const townLife = '<canvas class="town-life" width="1280" height="720" aria-hidden="true"></canvas>';
 const falls = [
@@ -10,7 +12,8 @@ const { PI, sin, cos } = Math;
 export function animateTown(canvas: HTMLCanvasElement): () => void {
   const c = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let frame = 0, previous = -100;
+  let frame = 0;
+  const gate = new FrameGate();
   const tau = PI * 2;
   function glow(x: number, y: number, r: number, color: string) {
     const light = c.createRadialGradient(x,y,0,x,y,r);
@@ -92,11 +95,11 @@ export function animateTown(canvas: HTMLCanvasElement): () => void {
   function draw(ms:number) {
     if (!canvas.isConnected) return;
     frame=requestAnimationFrame(draw);
-    if(ms - previous < 33 || canvas.closest('#stage')?.querySelector('#panel:not([hidden])')) return;
-    previous=ms;
+    if(!gate.due(ms) || canvas.closest('#stage')?.querySelector('#panel:not([hidden])')) return;
+    rendered(ms);
     c.clearRect(0,0,1280,720);
     const t=ms/1000;
-    c.lineWidth=1; water(t);forge(t);sky(t);
+    c.lineWidth=1; water(t);forge(t);if (prefs.petals) sky(t);
   }
   function start() {
     cancelAnimationFrame(frame);

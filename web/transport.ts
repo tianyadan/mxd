@@ -1,3 +1,4 @@
+import { measured } from './metrics';
 import type { Gender } from '../assets/scripts/online/look';
 import {
   CONTENT_VERSION,
@@ -15,6 +16,7 @@ export class ServiceError extends Error {
   }
 }
 async function request<T>(path: string, data?: unknown): Promise<T> {
+  const started = performance.now();
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 8000);
   try {
@@ -41,6 +43,7 @@ async function request<T>(path: string, data?: unknown): Promise<T> {
     throw new ServiceError('无法连接到营地，正在重连…', 0);
   } finally {
     clearTimeout(deadline);
+    measured(path, performance.now() - started);
   }
 }
 
@@ -77,21 +80,35 @@ export class BrowserCamp implements CampTransport {
     let socket: WebSocket | undefined,
       retry = 0,
       closed = false;
+    let pending = 0;
+    const invalidate = () => {
+      if (closed || pending) return;
+      pending = window.setTimeout(() => { pending = 0; if (!closed) changed(); }, 32);
+    };
     const connect = () => {
       if (closed || !window.WebSocket) return;
       socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live');
-      socket.onmessage = changed;
+      socket.onmessage = invalidate;
+      socket.onopen = invalidate;
       socket.onclose = () => {
         if (!closed) retry = window.setTimeout(connect, 3000);
       };
     };
     connect();
     // A full refresh repairs missed updates and doubles as the room heartbeat.
-    const poll = setInterval(changed, 3000);
+    // Stay under the server's 10 second online threshold. Keep the faster
+    // fallback when the socket is not connected.
+    let last = 0;
+    const poll = setInterval(() => {
+      if (socket && socket.readyState === WebSocket.OPEN && performance.now() - last < 5500) return;
+      last = performance.now();
+      invalidate();
+    }, 3000);
     return () => {
       closed = true;
       clearInterval(poll);
       clearTimeout(retry);
+      clearTimeout(pending);
       socket?.close();
     };
   }

@@ -1,3 +1,5 @@
+import { availableWalk, walkCost } from './combat';
+import type { Player } from './arena';
 import { weaponTraits } from './arena-data';
 import { FIXED_STEP, GRAVITY, launchVelocity, segmentCircle } from '../terrain/Trajectory';
 import type { Aim, Arena, Direction, Flight, Point, Target } from './arena';
@@ -6,6 +8,67 @@ export const ground = 510;
 const launchHeight = ground - 42;
 export function angleRange(weapon: string): [number, number] {
   return [...weaponTraits(weapon).angles];
+}
+
+export const screenWidth = 1280;
+export const distanceUnit = screenWidth / 10;
+
+export function previewWalk(a: Arena, p: Player, delta: number, reserved = 0) {
+  const available = availableWalk(p, reserved);
+  if (!available) throw new Error('移动体力不足');
+  const direction: Direction = delta < 0 ? -1 : 1;
+  const dx = direction * Math.min(Math.abs(delta), available);
+  let x = Math.min(a.width - 60, Math.max(60, p.x + dx));
+  for (const t of a.targets) {
+    if (t.hp <= 0) continue;
+    const gap = t.radius + 26;
+    if (dx > 0 && t.x > p.x) x = Math.min(x, Math.max(p.x, t.x - gap));
+    if (dx < 0 && t.x < p.x) x = Math.max(x, Math.min(p.x, t.x + gap));
+  }
+  const distance = Math.abs(x - p.x);
+  return { x, direction, distance, cost: walkCost(p.moved + distance) - walkCost(p.moved) };
+}
+
+// Calibrate level shots in screen tenths. Both the solver and the replay use the
+// same launch parameters. Wind is signed in world space, in tenths of a unit.
+// The 30° chart is measured from the player's feet to the ground marker.
+// Convert each anchor to a game speed once, including the hand offset.
+const powers = [0,14,20,25,29,32,36,39,42,45,48,50,53,55,58,60,63,65,67,69,71];
+const speeds = powers.map((_,i) => {
+  const dx = i*distanceUnit - 26;
+  return i ? dx * Math.sqrt(GRAVITY/(1.5*(34+dx/Math.sqrt(3)))) : 0;
+});
+function chartSpeed(power:number) {
+  let i = 1;
+  while (i < powers.length-1 && powers[i]! < power) i++;
+  const t = (power - powers[i-1]!) / (powers[i]!-powers[i-1]!);
+  return speeds[i-1]! + t*(speeds[i]!-speeds[i-1]!);
+}
+function calibration(angle: number, wind: number, direction: Direction) {
+  const rad = angle * Math.PI / 180;
+  const bend = Math.min(1, Math.max(0, (angle - 50) / 20));
+  const flat = 10 / (48 ** 2 * Math.sin(Math.PI / 3));
+  const high = (90 - angle) / (95 ** 2 * Math.sin(2 * rad));
+  const speed = Math.sqrt(GRAVITY * distanceUnit * (flat + (high - flat) * bend));
+  const drift = (1 - bend) / (24 * Math.tan(Math.PI / 6)) + bend * 2 / ((90 - angle) * Math.tan(rad));
+  const weight = Math.max(0, 1 - Math.abs(30-angle)/12);
+  const acceleration = wind / 10 * GRAVITY * drift * (1-weight);
+  const launch = (power:number) => {
+    if (!weight) return power*speed;
+    const adjusted = power + direction * wind / 10 * Math.min(1,power/10);
+    return power*speed*(1-weight) + chartSpeed(adjusted)*weight;
+  };
+  const powerFor = (v:number) => {
+    if (!weight) return Math.round(v/speed);
+    // The chart is monotone. Choose the nearest representable integer power.
+    let lo = 0, hi = 101;
+    while (hi-lo > 1) {
+      const mid = Math.floor((lo+hi)/2);
+      if (launch(mid) < v) lo = mid; else hi = mid;
+    }
+    return v-launch(lo) < launch(hi)-v ? lo : hi;
+  };
+  return { launch, powerFor, acceleration };
 }
 
 // The head and torso share one id. An area effect overlapping both still hits once.
@@ -25,24 +88,25 @@ export function volumes(t: Target): { id: string; x: number; y: number; radius: 
 export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1): Flight {
   const player = a.players.find(p => p.id === a.active);
   if (!player) return { path: [], hit: '' };
-  const velocity = launchVelocity(angle, 280 + 5.6 * power, direction);
+  const { launch, acceleration } = calibration(angle, a.wind, direction);
+  const velocity = launchVelocity(angle, launch(power), direction);
   const start = { x: player.x + 26 * direction, y: launchHeight };
   const path: Point[] = [start];
   const radius = weaponTraits(player.weapon).radius;
   const floor = ground - radius;
   const circles = a.targets.filter(t => t.kind !== 'plate' && t.kind !== 'ground').flatMap(volumes);
   let prev = start;
-  for (let i = 1; i <= 4 / FIXED_STEP; i++) {
+  for (let i = 1; i <= 8 / FIXED_STEP; i++) {
     const t = i * FIXED_STEP;
-    const next = { x: start.x + velocity.x * t + a.wind * t * t / 2, y: start.y + velocity.y * t + GRAVITY * t * t / 2 };
+    const next = { x: start.x + velocity.x * t + acceleration * t * t / 2, y: start.y + velocity.y * t + GRAVITY * t * t / 2 };
     let first = Infinity, hit = '';
     if (next.y >= floor) {
       first = (floor - prev.y) / (next.y - prev.y);
       const x = prev.x + first * (next.x - prev.x);
       hit = a.targets.find(item => item.kind === 'ground' && Math.abs(item.x - x) <= item.radius)?.id || '';
     }
-    if (next.x < 0 || next.x > 1280) {
-      const edge = ((next.x < 0 ? 0 : 1280) - prev.x) / (next.x - prev.x);
+    if (next.x < 0 || next.x > a.width) {
+      const edge = ((next.x < 0 ? 0 : a.width) - prev.x) / (next.x - prev.x);
       if (edge < first) { first = edge; hit = ''; }
     }
     for (const target of circles) {
@@ -67,7 +131,7 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
   if (!target || !player || target.kind === 'plate' || a.status !== 'playing') return null;
   const direction = target.x < player.x ? -1 : 1;
   const [min, max] = angleRange(player.weapon);
-  // At melee range the minimum launch speed can overshoot a centre-point solve.
+  // Probe a shallow arc first when already inside the target volume.
   if (target.kind==='enemy' && Math.abs(target.x-player.x)<190 &&
       trajectory(a,min,25,direction).hit===target.id) return {angle:min,power:25,direction};
   // 邻近目标可能遮住中心点。先试中线，再尝试圆内的边缘点，所有解都要通过完整碰撞复验。
@@ -84,10 +148,11 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
       if (angle < min || angle > max) continue;
       const radians = angle * Math.PI / 180;
       const tangent = Math.tan(radians);
-      const time2 = 2 * (dy + dx * tangent) / (GRAVITY + direction * a.wind * tangent);
+      const {powerFor, acceleration} = calibration(angle, a.wind, direction);
+      const time2 = 2 * (dy + dx * tangent) / (GRAVITY + direction * acceleration * tangent);
       if (time2 <= 0) continue;
-      const speed = (dx - direction * a.wind * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
-      const power = Math.round((speed - 280) / 5.6);
+      const speed = (dx - direction * acceleration * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
+      const power = powerFor(speed);
       if (power < 0 || power > 100) continue;
       if (trajectory(a, angle, power, direction).hit === target.id) return { angle, power, direction };
     }
@@ -96,7 +161,7 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
 }
 
 // Flight uses world coordinates, independent of the phone's crop and zoom.
-export const wallX = [60, 1220] as const;
+export const walls = (a: Arena) => [60, a.width - 60] as const;
 export const wallTop = ground - 145;
 export interface PlaneRoute extends Flight {
   hit: '' | 'ground' | 'wall';
@@ -106,6 +171,7 @@ export interface PlaneRoute extends Flight {
 
 export function planeRoute(a: Arena, angle: number, power: number, direction: Direction): PlaneRoute {
   const player = a.players.find(p => p.id === a.active)!;
+  const wallX = walls(a);
   const v = launchVelocity(angle, 280 + 5.6 * power, direction);
   const start = { x: player.x, y: launchHeight };
   const path: Point[] = [start];
@@ -133,7 +199,7 @@ export function planeRoute(a: Arena, angle: number, power: number, direction: Di
       return land(x, wallIndex);
     }
     if (floor <= 1) return land(prev.x + dx*floor);
-    if (next.x < 0 || next.x > 1280 || next.y < 0) {
+    if (next.x < 0 || next.x > a.width || next.y < 0) {
       path.push(next);
       return miss('飞出画面');
     }

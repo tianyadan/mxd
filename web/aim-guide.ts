@@ -53,7 +53,7 @@ export function drawDial(c: Context, [min, max]: Range, angle: number, previous?
 }
 
 // World-space angle only. Power and wind change the flight, never the guide.
-export function drawAimFan(c: Context, origin: Point, dir: Direction, [min, max]: Range, angle: number) {
+export function drawAimFan(c: Context, origin: Point, dir: Direction, [min, max]: Range, angle: number, width = 1280) {
   c.save();
   c.translate(origin.x, origin.y);
   c.scale(dir, 1);
@@ -83,7 +83,7 @@ export function drawAimFan(c: Context, origin: Point, dir: Direction, [min, max]
   c.lineWidth = 2; c.strokeStyle = '#ff6042'; c.stroke();
 
   // Keep the tip visible even when the player turns outwards at either wall.
-  const edge = dir === 1 ? 1280 - origin.x : origin.x;
+  const edge = dir === 1 ? width - origin.x : origin.x;
   const tip = Math.min(radius + 12, (edge - 8) / Math.cos(angle * rad));
   c.rotate(-angle * rad);
   c.setLineDash([6, 5]);

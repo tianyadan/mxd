@@ -39,16 +39,16 @@ test('移动按累计实际路程扣体力，折返不免费，校验失败不�
   const a = createArena('twilight-warden', 2, [hero, ally]);
   const p = a.players[0]!;
   for (const dx of [1, -1, 1]) act(a, p.id, { type: 'move', dx });
-  assert.equal(p.stamina, 308);
+  assert.equal(p.stamina, 307);
   act(a, p.id, { type: 'move', dx: 27 });
-  assert.deepEqual([p.moved, p.stamina], [30, 299]);
+  assert.deepEqual([p.moved, p.stamina], [30, 294]);
   const before = JSON.stringify(a);
-  assert.throws(() => validateShot(p, 'basic', nine), /差 6/);
-  assert.throws(() => fire(a, 'boss', nine), /差 6/);
+  assert.throws(() => validateShot(p, 'basic', nine), /差 11/);
+  assert.throws(() => fire(a, 'boss', nine), /差 11/);
   assert.equal(JSON.stringify(a), before);
   const shot = fire(a, 'boss', { ...nine, fork: false });
   assert.equal(shot.damage, 97);
-  assert.equal(p.stamina, 104);
+  assert.equal(p.stamina, 99);
   act(a, ally.id, { type: 'skip' });
   for(let i=0;i<3 && a.active===ally.id;i++) act(a, ally.id, {type:'skip'});
   assert.equal(a.active,hero.id);
@@ -60,18 +60,18 @@ test('步行与道具共用体力，越过旧上限、折返和边缘截停按�
   const p = a.players[0]!;
   const walk = (dx: number) => act(a, p.id, { type: 'move', dx });
   walk(135);
-  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [261, 135, 195, 1]);
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [261, 135, 172, 1]);
   walk(-300);
   walk(-45);
-  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [60, 336, 128, -1]);
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [60, 336, 72, -1]);
   assert.equal(p.lastAim, null);
   act(a, p.id, { type: 'hide' });
-  assert.equal(p.stamina, 78);
+  assert.equal(p.stamina, 22);
   assert.throws(() => validateShot(p, 'basic', { ...nine, fork: false }), /体力/);
-  walk(232);
+  walk(43);
   assert.equal(p.stamina, 0);
-  walk(45); // 上一点体力已付过的余下两单位
-  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [294, 570, 0, 1]);
+  walk(45); // 上一点体力已付过的余下一单位
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [104, 380, 0, 1]);
   assert.throws(() => walk(1), /体力/);
   assert.throws(() => walk(NaN), /移动/);
 });
@@ -118,7 +118,7 @@ test('全部 36 种基础组合的伤害、次数与扣费一致', () => {
 
 test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与伤害', () => {
   const a = createArena('mushroom-crossing', 2, [hero, ally]);
-  act(a, hero.id, { type: 'shoot', power: 83, direction: 1, angle: 48, combo: nine });
+  act(a, hero.id, { type: 'shoot', power: 40, direction: 1, angle: 44, combo: nine });
   const shot = a.lastShot!;
   assert.equal(shot.bullets.filter(b => b.hit === 'bell').length, 3);
   assert.equal(shot.bullets.filter(b => b.hit === 'mob2').length, 6);

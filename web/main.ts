@@ -1,3 +1,5 @@
+import { installMeter } from './metrics';
+import { settingsMarkup, bindSettings } from './settings';
 import { studies, type Study } from '../assets/scripts/online/pack';
 import { isGender } from '../assets/scripts/online/look';
 import QRCode from 'qrcode';
@@ -16,7 +18,7 @@ import {
 } from '../assets/scripts/online/protocol';
 import { BrowserCamp, requestId, ServiceError } from './transport';
 import { BattleView } from './battle';
-import { preloadAvatar } from './avatar';
+import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
 import { entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
@@ -28,6 +30,8 @@ const panel = document.querySelector<HTMLElement>('#panel')!;
 const dialog = document.querySelector<HTMLElement>('#dialog')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
 const loading = document.querySelector<HTMLElement>('#loading')!;
+installMeter(host);
+let settingsListeners: AbortController | undefined;
 const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
@@ -64,6 +68,7 @@ function toast(message: string) {
   noticeTimer = window.setTimeout(() => (notice.hidden = true), 3100);
 }
 function dismiss() {
+  settingsListeners?.abort();
   dialog.hidden = true;
   dialog.innerHTML = '';
 }
@@ -89,6 +94,7 @@ function reset() {
   picking = false;
   loadToken = '';
   finalToken = '';
+  releaseParty();
   battle?.destroy();
   battle = undefined;
   closeBag();
@@ -119,12 +125,13 @@ function loadStage(r: Room) {
   show(arrival(r));
   if (r.token === loadToken || r.seats.find((s) => s.id === session!.self)?.loaded) return;
   loadToken = r.token;
+  releaseParty();
   const key = number(getDungeon(r.dungeon));
   const assets = [
     stageArt(r, r.phase === 'transition' ? 2 : r.stage),
-    'boss/' + key,
+    ...(r.phase === 'transition' || r.stage === 2 ? ['boss/' + key] : []),
     'mob/' + key,
-    ...(key === '02' ? ['boss/02-night'] : []),
+    ...(key === '02' && (r.phase === 'transition' || r.stage === 2) ? ['boss/02-night'] : []),
     ...(r.trial ? ['relic/' + r.trial] : []),
   ];
   const preload = assets.map(
@@ -191,6 +198,7 @@ function render() {
     return;
   }
   if (battle) {
+    releaseParty();
     battle.destroy();
     battle = undefined;
     view.innerHTML = '';
@@ -209,6 +217,8 @@ function render() {
 function receive(next: Snapshot) {
   const before = session?.room;
   const joined = before?.code !== next.room?.code;
+  if (before && (before.phase === 'loading' || before.phase === 'transition') && next.room?.phase !== 'battle'
+      && next.room?.phase !== before.phase) releaseParty();
   if (joined || before?.phase !== next.room?.phase || session?.self !== next.self) {
     picking = false;
     dismiss();
@@ -247,14 +257,17 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   );
   return work;
 }
+let dirty = false;
 function refresh() {
-  if (syncPending || !session) return;
+  if (!session) return;
+  if (syncPending) { dirty = true; return; }
   syncPending = true;
   void enqueue(async () => {
+    dirty = false;
     if (session) receive(await (disconnected ? client.resume() : client.state()));
   })
     .catch(failure)
-    .finally(() => (syncPending = false));
+    .finally(() => { syncPending = false; if (dirty) refresh(); });
 }
 function send(command: Command) {
   if (!session) return Promise.reject(Error('请先登录'));
@@ -392,10 +405,12 @@ async function choose(key: string) {
     case 'shop':
       return openInventory(cmd);
     case 'settings':
-      return popup(
-        '营地设置',
-        `<p>${safe(s.profile.name)}　Lv.${s.profile.level}</p><p>角色进度已保存在本服。换设备时登录同一账号即可继续。</p>${button('fullscreen', '切换全屏', 'teal')}${button('logout', '切换账号')}`,
-      );
+      dismiss();
+      settingsListeners = new AbortController();
+      dialog.innerHTML = settingsMarkup(s);
+      bindSettings(dialog.querySelector('.ms-box')!, true, settingsListeners.signal);
+      dialog.hidden = false;
+      return;
     case 'logout':
       await enqueue(() => client.logout());
       register = false;

@@ -33,7 +33,7 @@ function play(a: Arena): Arena {
     }
     // 躲开锁定原地的藤蔓和霜区，保留连发所需的体力。
     if (a.intents.some(i => i.source === 'boss' && i.radius > 0 && i.radius < 60 && Math.abs(i.x - p.x) <= i.radius)) {
-      act(a, a.active, { type: 'move', dx: p.x < 180 ? 60 : -60 });
+      act(a, a.active, { type: 'move', dx: p.x - a.origin < 180 ? 60 : -60 });
     }
     if (a.threat && a.dungeonId === 'star-tide-court' && a.stage === 2 && a.threat === 'left') {
       shot(a, 'right');

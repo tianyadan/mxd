@@ -484,7 +484,7 @@ test('邀请房必须整备后开局，消息与飞行动作同步，松手力�
   assert.throws(()=>h.play(a,{...release,x:862} as Input),/蓄力/);
   h.tick(320);
   const r=h.play(a,release).room!;
-  assert.equal(r.arena!.players[0]!.x,419);
+  assert.equal(r.arena!.players[0]!.x,418);
   assert.equal(r.arena!.players[0]!.stamina,90);
   assert.equal(r.remainingMs,10_000);
   assert.deepEqual(r.arena,h.room(b).arena);

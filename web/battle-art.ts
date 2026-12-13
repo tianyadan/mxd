@@ -1,6 +1,7 @@
+import { prefs, effectScale } from './preferences';
 import { ground } from '../assets/scripts/online/arena-aim';
 import { weaponTraits } from '../assets/scripts/online/arena-data';
-import { artKey, flightRibbon, impactMs, palette, projectileStyle, type ProjectileStyle } from './projectile';
+import { artKey, RibbonPool, flightRibbon, impactMs, palette, projectileStyle, type ProjectileStyle } from './projectile';
 import type { Arena, Bullet, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
 
 export type ArtCue = {
@@ -124,6 +125,18 @@ function pose(id: string, beat: number, flap: number, windup: number, swing: num
 }
 
 export class BattleArt {
+  worldWidth = 1280;
+  private readonly pool = new RibbonPool();
+  private readonly particles = new Map<number, {x:number;y:number}[]>();
+
+  private rays(count: number) {
+    let rays = this.particles.get(count);
+    if (!rays) {
+      rays = Array.from({length:count},(_,i) => ({x:cos(i*tau/count), y:sin(i*tau/count)}));
+      this.particles.set(count,rays);
+    }
+    return rays;
+  }
   constructor(private c: CanvasRenderingContext2D, private image: (name: string) => HTMLImageElement) {}
 
   private sprite(id: string, x: number, y: number, size: number, joints?: Joint[]) {
@@ -619,7 +632,7 @@ export class BattleArt {
       band(.088, 1.27, light, '#fff6bc');
     }
     // Evenly spaced motes irrespective of how many trajectory samples are visible.
-    const gap = .22 - tier * .017;
+    const gap = (.22 - tier * .017) / effectScale();
     let next = .93;
     for (const q of points) {
       if (q.weight > next) continue;
@@ -639,7 +652,7 @@ export class BattleArt {
 
   private flight(p: Player, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
-    const points = flightRibbon(path, progress, fx.length);
+    const points = flightRibbon(path, progress, prefs.trails && !reduced ? fx.length : 0, this.pool);
     const {x, y, nx, ny} = points[0]!;
     const spin = reduced ? 0 : progress * tau;
     if (points.length > 1 && !reduced) this.trail(p, points, fx, spin);
@@ -701,7 +714,7 @@ export class BattleArt {
     const spread = .21 + grow * .79;
     // Only the direction of the surface spray depends on the contact point.
     // A miss and a zero-damage mechanism trigger the same weapon bloom.
-    const edge = end.x <= 0 ? 1 : end.x >= 1280 ? -1 : 0;
+    const edge = end.x <= 0 ? 1 : end.x >= this.worldWidth ? -1 : 0;
     const floor = end.y >= ground - weaponTraits(id).radius - .01;
     c.translate(end.x, Math.max(0, end.y));
     c.globalAlpha *= 1 - rise(ms / impactMs, .68, 1);
@@ -712,7 +725,7 @@ export class BattleArt {
     this.oval(0, 0, ring, ring * squash, fx.accent + 'ad', 4);
     this.oval(0, 0, ring * .96, ring * squash, '#ffffdbda', 1.8);
     if (!reduced) {
-      const count = 7 + tier;
+      const count = Math.ceil((7 + tier) * effectScale());
       const arc = edge || floor ? PI : tau;
       const extent = radius * (.25 + rise(t, 0, .44));
       for (let i = 0; i < count; i++) {
@@ -794,11 +807,13 @@ export class BattleArt {
     this.sprite(fx.image, 0, 0, emblem);
     c.restore();
     if (!reduced) {
-      const n = 4 + tier * 2;
+      const n = Math.ceil((4 + tier * 2) * effectScale());
+      const rays = this.rays(n), a = cos(open*.75), b = sin(open*.75);
       for (let i = 0; i < n; i++) {
         const angle = i * tau / n + open * .75;
         const r = radius * (.66 + .22 * (i % 3)) * spread;
-        const x = cos(angle) * r, y = sin(angle) * r - radius * .25;
+        const ray = rays[i]!;
+        const x = (ray.x*a - ray.y*b)*r, y = (ray.x*b + ray.y*a)*r - radius * .25;
         const fade = rise(t, .55, 1);
         if (id === '05') this.leaf(x, y + fade * 66, 8 + i % 5, angle + fade * 4, '#ff6888');
         else if (id === '04' && finale && i % 2) this.bell(x, y + fade * 77, 10, sin(angle) * .55);

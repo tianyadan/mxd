@@ -1,3 +1,4 @@
+import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
 import { drawAvatar, type AvatarOptions } from './avatar';
 import { windows } from './avatar-art';
@@ -13,10 +14,10 @@ const offset = (proneAnchor - frameWidth / 2) * scale;
 
 // Distances from the player's world position. Neither facing nor equipment
 // changes the scale or the origin used by aiming and collision detection.
-export function playerLayout(x: number, dir: Direction) {
+export function playerLayout(x: number, dir: Direction, worldWidth = 1280) {
   return {
     center: -dir * offset,
-    equipment: Math.max(36, Math.min(1244, x - dir * 53)) - x,
+    equipment: Math.max(36, Math.min(worldWidth-36, x - dir * 53)) - x,
   };
 }
 
@@ -45,9 +46,23 @@ function contact(c: Ctx, active: boolean) {
   c.stroke();
 }
 
-// Reuse a supersampled surface across the team. Compositing the entire costume
+// One small surface per fighter. Compositing the entire costume
 // before fading prevents the back hair and equipment showing through the face.
 export class BattlePlayer {
+  private layers = new Map<string, PlayerLayer>();
+  constructor(private image: (name: string) => HTMLImageElement) {}
+  clear() { this.layers.clear(); }
+  draw(...args: Parameters<PlayerLayer['draw']>) {
+    const id = args[1].id;
+    let layer = this.layers.get(id);
+    if (!layer) this.layers.set(id, layer = new PlayerLayer(this.image));
+    layer.draw(...args);
+  }
+}
+
+class PlayerLayer {
+  private stamp = '';
+  private updated = -Infinity;
   private layer = document.createElement('canvas');
   private c: Ctx;
   private art: BattleArt;
@@ -57,24 +72,32 @@ export class BattlePlayer {
   }
 
   draw(scene: Ctx, p: Player, x: number, y: number, dir: Direction, active: boolean,
-    weapon: ArtCue, motion: Omit<AvatarOptions, 'x' | 'y' | 'height'>, now: number, reduced: boolean) {
-    const {center, equipment} = playerLayout(x, dir);
+    weapon: ArtCue, motion: Omit<AvatarOptions, 'x' | 'y' | 'height'>, now: number, reduced: boolean, worldWidth = 1280) {
+    const {center, equipment} = playerLayout(x, dir, worldWidth);
     const c = this.c;
     const pixels = scene.getTransform().d;
-    const density = Math.max(2, Math.min(4, Math.ceil(pixels)));
-    if (this.layer.width !== 300 * density) {
-      this.layer.width = 300 * density;
-      this.layer.height = 210 * density;
-      c.setTransform(density, 0, 0, density, 150 * density, 160 * density);
-      c.imageSmoothingQuality = 'medium';
-    } else {
-      c.clearRect(-150, -160, 300, 210);
+    const density = qualityScale();
+    // Idle breathing can reuse the previous composite. The position,
+    // contact shadow and all active poses still follow every drawn frame.
+    const stamp = [density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
+    const dynamic = weapon.kind !== 'idle' || motion.walk || motion.fire || motion.charge || motion.hurt;
+    if (dynamic || this.stamp !== stamp || now - this.updated >= 40) {
+      this.updated = now;
+      this.stamp = dynamic ? '' : stamp;
+      if (this.layer.width !== 300 * density) {
+        this.layer.width = 300 * density;
+        this.layer.height = 210 * density;
+        c.setTransform(density, 0, 0, density, 150 * density, 160 * density);
+        c.imageSmoothingQuality = 'medium';
+      } else {
+        c.clearRect(-150, -160, 300, 210);
+      }
+      const lift = (53 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
+      this.art.weapon(p, equipment, -49 - lift, -dir as Direction, 74, weapon, now, reduced);
+      drawAvatar(c, p.look ?? presetLook(p.outfit), {
+        ...motion, x: center, y: 1, width, height: frameHeight * scale, right: dir === 1, pose: 'prone',
+      });
     }
-    const lift = (53 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
-    this.art.weapon(p, equipment, -49 - lift, -dir as Direction, 74, weapon, now, reduced);
-    drawAvatar(c, p.look ?? presetLook(p.outfit), {
-      ...motion, x: center, y: 1, width, height: frameHeight * scale, right: dir === 1, pose: 'prone',
-    });
     scene.save();
     scene.translate(x + center, y);
     contact(scene, active);

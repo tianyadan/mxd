@@ -1282,3 +1282,71 @@ moss-avatar, moss-avatar canvas {
 .personal small {background:#0c826e}
 .unclaimed .loot-front {filter:brightness(.67) saturate(.62)}
 @media (prefers-reduced-motion:reduce) { .loot-shell {transition:none} }
+
+/* Settings shared by the camp and the in-game overlay. */
+.ms-box,.mb .ms-box {
+  position:relative; width:1020px; padding:42px 89px 22px 18px;
+  color:#784124; background:linear-gradient(#bd733f 0 42px,#ffdfac 42px);
+  border:5px solid #8e4925; border-radius:22px; text-align:left;
+  box-shadow:0 9px #552a19,0 18px 60px #33180273,inset 0 0 0 3px #ffc36d;
+  font-size:23px; line-height:1.35; text-shadow:none;
+}
+.ms-box.fight {width:770px;padding-bottom:17px}
+.ms-header {position:absolute;left:14px;top:-20px;padding:6px 39px 5px 14px;display:flex;align-items:center;gap:10px;
+  font-size:30px;border:3px solid #fff2ad;border-radius:16px 28px 0 0;background:linear-gradient(120deg,#ffda81,#ffad3b);box-shadow:0 -3px #984e21;text-shadow:0 2px #fff0bd}
+.ms-header img {width:42px;height:42px}
+.ms-box button.ms-close {position:absolute;right:11px;top:-10px;width:60px;height:65px;
+  border:3px solid #ffdd82;border-radius:8px 8px 25px 25px;background:linear-gradient(#ff9848,#ea461a);
+  box-shadow:0 3px #953619;color:#fff7bf;font:bold 54px/48px system-ui;text-shadow:0 3px #b74521;z-index:1}
+.ms-box nav {position:absolute;top:71px;right:14px;display:flex;flex-direction:column;gap:10px}
+.ms-box nav button {width:64px;height:119px;display:grid;place-items:center;writing-mode:vertical-rl;letter-spacing:6px;
+  border:2px solid #d99754;border-radius:13px;background:linear-gradient(90deg,#fac066,#ffeabd);color:#96501e;
+  box-shadow:inset 0 2px #fff4bf;text-shadow:0 2px #fff3c6;font-size:24px}
+.ms-box nav [aria-pressed=true] {background:linear-gradient(90deg,#fff6d3,#ffcf2e);color:#93350a;box-shadow:inset -4px 0 #ff991c}
+.ms-body {position:relative;padding:23px 34px;min-height:405px;background:linear-gradient(#fff7df,#ffedcb);
+  border:3px solid #dc9a58;border-radius:14px;box-shadow:inset 0 0 0 3px #fff9ea}
+.ms-columns {display:grid;grid-template-columns:45% 55%;align-items:center}
+.ms-columns>div:first-child {padding-right:32px;border-right:2px solid #eac894}
+.ms-columns .ms-display {padding-left:30px}
+.ms-profile,.ms-row,.ms-account,.ms-foot {display:flex;align-items:center;gap:14px}
+.ms-profile>div:last-child {flex:1;min-width:0}
+.ms-profile h3 {margin:0;font-size:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-profile strong {font-size:26px;color:#db5c19;text-shadow:0 2px #ffda69}
+.ms-portrait {background:radial-gradient(#fff9b4,#fca536);position:relative;width:123px;height:123px;border-radius:27px;
+  border:4px solid #ae5b23;box-shadow:inset 0 0 0 4px #fff6aa,0 4px #f1c27d}
+.ms-portrait moss-avatar {position:absolute;inset:0;width:100%;height:100%;overflow:hidden;border-radius:23px}
+.ms-portrait b {position:absolute;bottom:-11px;left:24px;background:#227e94;border-radius:18px;color:white;border:2px solid #fff8d0;padding:2px 12px;font-size:18px}
+.ms-xp {position:relative;height:24px;border-radius:13px;background:#b89767;overflow:hidden;text-align:center;color:white;font-size:17px;text-shadow:0 1px 3px #4d230f}
+.ms-xp i {position:absolute;inset:0;background:linear-gradient(#d6f653,#6cbb17)}
+.ms-xp span {position:relative}
+.ms-save {font-size:19px;background:#f5d9a7a8;padding:14px 17px;line-height:1.7;border-radius:13px;margin:32px 0 21px}
+.ms-save b {color:#a55419}
+.ms-box .ms-action {border:2px solid #12654f;border-radius:14px;color:white;flex:1;height:59px;font-size:24px;
+  background:linear-gradient(#62f4ce,#12b9a2 52%,#0a9a87);text-shadow:0 2px 2px #513312;box-shadow:0 4px #125c50,inset 0 0 0 2px #fff6}
+.ms-box .ms-action.amber {background:linear-gradient(#ffdb62,#ff8905);border-color:#a3590c;box-shadow:0 4px #96470b}
+.ms-box .ms-action.red {background:linear-gradient(#ffa763,#e5461d);border-color:#ae4913;box-shadow:0 4px #85310d}
+.ms-row {margin:0 auto;min-height:69px;max-width:620px}
+.ms-row span {min-width:100px}
+.ms-row input {appearance:none;flex:1;min-width:80px;height:20px;margin:0 6px;border-radius:16px;border:2px solid #cf8743;
+  background:linear-gradient(to right,#ffab08 var(--fill),#ecd2ab var(--fill));box-shadow:inset 0 3px 3px #a867284a}
+.ms-row input::-webkit-slider-thumb {appearance:none;width:31px;height:36px;border-radius:12px;border:3px solid #ba641c;background:linear-gradient(#fff6ac,#ff9511)}
+.ms-row b {width:43px;text-align:right;color:#be5913}
+.ms-options {display:flex;flex:1;padding:4px;background:#dabab0;border-radius:14px;box-shadow:inset 0 2px 5px #6f331d70}
+.ms-box .ms-options button {height:45px;flex:1;border-radius:11px;color:#723d26;background:none;box-shadow:none;text-shadow:none;font-size:21px}
+.ms-box .ms-options [aria-pressed=true] {background:linear-gradient(#ffed91,#ffad24);color:#773307;box-shadow:0 3px #b25b20,inset 0 0 0 2px #fff6bc}
+.ms-box .ms-check {display:flex;align-items:center;gap:14px;color:#83471c;text-shadow:none;
+  height:64px;font-size:22px;background:none;box-shadow:none;flex:none}
+.ms-check i {display:grid;place-content:center;width:33px;height:33px;border-radius:8px;
+  background:#e6c593;border:2px solid #b8824b;box-shadow:inset 0 3px #92511b38}
+.ms-check[aria-pressed=true] i {background:linear-gradient(#ffe45e,#ff8b10);border-color:#b86622}
+.ms-check[aria-pressed=true] i:after {content:'✓';font:bold 30px sans-serif;color:#fff;text-shadow:0 2px #ba4f0c}
+.ms-grid {display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;border-bottom:2px solid #ecc793;padding:10px 0 23px;margin:0 auto 14px;max-width:650px}
+.ms-foot {padding:16px 24px 0;gap:35px;justify-content:center}
+.ms-foot span,.ms-info {font-size:18px;color:#a64b1f}
+.ms-meter {position:absolute;z-index:32;right:16px;top:133px;background:#112323e8;border:1px solid #b9ffdf75;border-radius:11px;
+  display:grid;padding:8px 13px;line-height:1.5;font-size:16px;color:#ffefb1;pointer-events:none;font-variant-numeric:tabular-nums}
+.ms-meter b {font-size:20px;color:#89ffb7}
+.ms-meter small {font-size:14px;color:#ecfffd}
+#stage:has(.ms-box:not([hidden])):has(#dialog:not([hidden]) .ms-box, .mb-overlay:not([hidden])) .ms-meter {
+  top:6px;display:flex;align-items:center;gap:17px;padding:3px 16px;right:13px
+}

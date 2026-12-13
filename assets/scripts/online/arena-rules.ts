@@ -20,7 +20,7 @@ function mirrorName(a: Arena, i: number): string {
   return ['月牙·圆边', '月牙·方边', '六角星·圆边'][i]!;
 }
 function powered(a: Arena): boolean {
-  return a.players.some(p => p.hp > 0 && Math.abs(p.x - plates[a.progress]!) <= 24);
+  return a.players.some(p => p.hp > 0 && Math.abs(p.x - a.origin - plates[a.progress]!) <= 24);
 }
 function side(id: string): string { return id === 'left' ? '左' : '右'; }
 function opposite(id: string): string { return id === 'left' ? 'right' : 'left'; }
@@ -52,7 +52,7 @@ export function refresh(a: Arena): void {
   a.intents = a.intents.filter(i => i.radius || i.all || i.target === 'ship' || i.target === 'cart' ||
     a.players.some(p => p.id === i.target && p.hp));
   function add(id: string, name: string, x: number, y = 416, radius = 50, kind: Target['kind'] = 'mechanism'): void {
-    a.targets.push(target(id, name, x, y, kind, radius));
+    a.targets.push(target(id, name, a.origin + x, y, kind, radius));
   }
   function prompt(objective: string, hint: string, recommended = ''): void {
     a.objective = objective;
@@ -82,7 +82,7 @@ export function refresh(a: Arena): void {
       if (first) {
         if (!n) add('left', '近土床', 525, ground, 60, 'ground');
         const rooting = n === 1 && a.round === 1;
-        add('right', rooting ? '扎根中' : '远土床', 1010, ground, 60, 'ground');
+        add('right', rooting ? '扎根中' : '远土床', 1490, ground, 60, 'ground');
         prompt('播种 ' + n + '/2', rooting ? '新苗扎根中，压制芽灵或跳过' :
           n ? '加大力度，落进远土床' : '按住蓄力，松手落进近土床', rooting ? (mobs[0]?.stance ? 'mob0' : '') : n ? 'right' : 'left');
       } else if (counter) {
@@ -119,7 +119,7 @@ export function refresh(a: Arena): void {
     case 'twilight-warden':
       if (first) {
         add('left', '叶铃', 565, 350);
-        add('right', '月铃', 945, 310);
+        add('right', '月铃', 1460, 310);
         prompt('回声 ' + n + '/3', '叶 → 月 → 叶，敲' + (n === 1 ? '月' : '叶') + '铃震退哨鸟', bells[n]);
       } else if (counter) {
         if (!a.flags[0]) add('left', '叶铃', 530, 314);
@@ -199,7 +199,7 @@ export function refresh(a: Arena): void {
         }
         prompt('传光 ' + n + '/3', (powered(a) ? '光已接通' : '先移动到' + plateName[n] + '板') + '，再击' + ['右镜', '左镜', '顶镜'][n], 'mirror' + n);
       } else {
-        for (let i = 0; i < 3; i++) if (!a.flags[i]) add('mirror' + i, mirrorName(a, i), 540 + i * 261, 370);
+        for (let i = 0; i < 3; i++) if (!a.flags[i]) add('mirror' + i, mirrorName(a, i), 540 + i * 465, 370);
         prompt('封镜 ' + n + '/3', a.waiting ? '本轮已封镜，请跳过' : '兔耳' + mirrorName(a, mirrorIndex(a)) + '，击中同形镜面', a.waiting ? '' : 'mirror' + mirrorIndex(a));
       }
       break;
@@ -414,7 +414,7 @@ export function hitMechanism(a: Arena, t: Target): void {
           a.progress = n - n % 2;
           a.message = '错拍，本小节重来';
           if (a.intents.length && !a.intents.some(i => i.all)) {
-            a.intents.push({ source: 'mob0', target: 'all', x: 640, radius: 0, amount: 6, text: '声浪', all: true });
+            a.intents.push({ source: 'mob0', target: 'all', x: a.origin + 640, radius: 0, amount: 6, text: '声浪', all: true });
           }
         }
       } else if (a.phase === 2) {

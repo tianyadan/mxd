@@ -34,11 +34,27 @@ export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'>, 
 }
 export type ProjectileStyle = ReturnType<typeof projectileStyle>;
 
+interface RibbonPoint extends Point { nx:number; ny:number; weight:number }
+
+// Each ribbon is drawn synchronously. A full volley can share one point pool.
+export class RibbonPool {
+  private storage: RibbonPoint[] = [];
+  readonly points: RibbonPoint[] = [];
+  push(x:number,y:number,nx:number,ny:number,weight:number) {
+    const i = this.points.length;
+    const q = this.storage[i] ??= { x,y,nx,ny,weight };
+    q.x=x; q.y=y; q.nx=nx; q.ny=ny; q.weight=weight;
+    this.points.push(q);
+  }
+}
+
 // Walk the actual polyline backwards from the interpolated projectile. Using
 // pixels instead of a fixed number of simulation samples keeps the tail at
 // the same length near the apex, on short tosses and on fast descending arcs.
-export function flightRibbon(path: Point[], progress: number, length: number) {
-  if (!path.length) return [];
+export function flightRibbon(path: Point[], progress: number, length: number, pool = new RibbonPool()) {
+  const samples = pool.points;
+  samples.length = 0;
+  if (!path.length) return samples;
   const cursor = Math.min(1, Math.max(0, progress)) * (path.length - 1);
   const i = Math.floor(cursor);
   const a = path[i]!, b = path[i + 1] ?? a;
@@ -46,19 +62,19 @@ export function flightRibbon(path: Point[], progress: number, length: number) {
   let y = a.y + (b.y - a.y) * (cursor - i);
   let distance = 0;
   const firstSpan = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const samples = [{x, y, nx: (a.y - b.y) / firstSpan, ny: (b.x - a.x) / firstSpan, weight: 1}];
+  pool.push(x, y, (a.y - b.y) / firstSpan, (b.x - a.x) / firstSpan, 1);
   for (let j = i; j >= 0 && distance < length; j--) {
     const point = path[j]!;
     const dx = x - point.x, dy = y - point.y;
     const span = Math.hypot(dx, dy);
     if (span < .001) continue;
     const nx = -dy / span, ny = dx / span;
-    if (samples.length === 1) Object.assign(samples[0]!, {nx, ny});
+    if (samples.length === 1) { samples[0]!.nx = nx; samples[0]!.ny = ny; }
     const step = Math.min(span, length - distance);
     x -= step * ny;
     y += step * nx;
     distance += step;
-    samples.push({x, y, nx, ny, weight: 1 - distance / length});
+    pool.push(x, y, nx, ny, 1 - distance / length);
   }
   return samples;
 }

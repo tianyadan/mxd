@@ -1,0 +1,148 @@
+import { vista } from './battle-vista';
+import type { Arena, Point } from '../assets/scripts/online/arena';
+import { screenWidth as W } from '../assets/scripts/online/arena-aim';
+
+export const viewportX = (width: number, center: number) => Math.max(0, Math.min(width-W, center-W/2));
+export function atProgress(path: Point[], t: number) {
+  const u = Math.min(1,Math.max(0,t)) * (path.length-1);
+  const i = Math.floor(u), p = path[i]!, next = path[i+1] ?? p;
+  return p.x + (next.x-p.x) * (u-i);
+}
+
+// The same edge of the painted plate meets its reflection at each seam. Only
+// two adjacent plates exist in memory. The hanging lights and waymarkers are
+// separate world-space scenery so their lettering never gets mirrored.
+const palette = ['#93eb3b','#ffc95e','#ce86ff','#ff972c','#74dfff','#68edc6','#6faaff','#a28dff'];
+function scenery(region: number, screen: number, boss: boolean) {
+  const seed = (screen*137 + region*43 + (boss ? 201 : 0));
+  const color = palette[region]!;
+  const x = 48 + seed*7 % 195;
+  const y = 154 + seed % 46;
+  const radius = 26 + seed%10;
+  const pennant = boss ? '#ad3544' : '#147670';
+  const ornaments = Array.from({length: 3 + seed%3},(_,i) => {
+    const px = 390 + (i*159+seed*53)%865, py = 72 + (i*41+seed*3)%125;
+    const r = 6+(i+seed)%9;
+    return `<g transform="translate(${px} ${py})" opacity=".83">
+      <path d="M0 -220V0" stroke="#49301b" stroke-width="2"/>
+      <circle r="${r*3}" fill="url(#light)"/>
+      <path d="M0 ${-r} Q${2*r} 0 0 ${r*1.7} Q${-2*r} 0 0 ${-r}" fill="${color}" stroke="#fff6b0" stroke-width="2"/>
+      <path d="M${-r} ${-r} Q0 -2 ${r} ${-r}L0 ${-1.6*r}Z" fill="#ffcf5a" stroke="#945027" stroke-width="2"/>
+      <ellipse cx="-3" cy="0" rx="2.6" ry="4" fill="white"/></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 1280 510" aria-hidden="true">
+    <defs><radialGradient id="light"><stop stop-color="#fff5a0"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>
+    ${vista(region,screen,boss)}
+    ${ornaments}
+    <g transform="translate(${x} ${y})">
+      <path d="M-19 -250V0 M19 -250V0" fill="none" stroke="#684324" stroke-width="4"/>
+      <path d="M-28 -14H28V54L0 39L-28 54Z" stroke="#73401f" stroke-width="6" fill="${pennant}"/>
+      <path d="M-24 0V46L0 34L24 46V0" fill="none" stroke="#ffd775" stroke-width="3"/>
+      <circle r="${radius}" fill="#ffce56" stroke="#733d1c" stroke-width="4"/>
+      <circle r="${radius-5}" fill="${pennant}" stroke="#fff4ba" stroke-width="3"/>
+      <text y="8" font-size="25" text-anchor="middle" fill="#fffbd1">${screen+1}</text>
+    </g></svg>`;
+}
+
+export class BattleMap {
+  private plates = [document.createElement('div'),document.createElement('div')];
+  private previous = '';
+  private tileId = '';
+  private previousArena?: Arena;
+  private areaX = -1;
+  private lastTile = -1;
+  private location = '';
+  private x = -1;
+  private mini: HTMLCanvasElement;
+  private track: HTMLElement;
+  private readout: HTMLElement;
+  constructor(host: HTMLElement, pan: (x: number | null) => void, signal: AbortSignal) {
+    this.track = host.querySelector('.mb-track')!;
+    this.readout = host.querySelector('.mb-location')!;
+    this.track.append(...this.plates);
+    this.mini = host.querySelector('.mb-map canvas')!;
+    const opts = {signal};
+    const move = (e: PointerEvent) => {
+      const b = this.mini.getBoundingClientRect();
+      pan(Math.min(1, Math.max(0,(e.clientX-b.left)/b.width)));
+    };
+    this.mini.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      e.preventDefault();
+      this.mini.setPointerCapture(e.pointerId);
+      move(e);
+    },opts);
+    this.mini.addEventListener('pointermove', e => {
+      if (this.mini.hasPointerCapture(e.pointerId)) move(e);
+    },opts);
+    // Some mobile browsers suppress the synthetic click just after a drag.
+    this.readout.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) pan(null); }, opts);
+    this.readout.addEventListener('click', () => pan(null),opts);
+  }
+
+  prepare(scene: string, y: number, height: number) {
+    this.x = this.lastTile = -1;
+    this.previous = '';
+    this.areaX = -1;
+    this.tileId = scene;
+    this.track.style.setProperty('--plate', 'url("' + scene + '")');
+    this.track.style.setProperty('--placement', 'center ' + y + 'px / 1280px ' + height + 'px');
+  }
+
+  paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean) {
+    const tile = Math.floor(x/W), screens = a.width / W;
+    if (this.lastTile !== tile) {
+      this.lastTile = tile;
+      for (const n of [tile,tile+1]) {
+        const cell = this.plates[n%2]!;
+        if (cell.dataset.key === this.tileId + n) continue;
+        cell.dataset.key = this.tileId + n;
+        cell.hidden = n >= screens;
+        if (cell.hidden) continue;
+        cell.style.left = n*W+'px';
+        cell.style.setProperty('--sun', (n+region+a.stage)%2 ? '#ff995416' : '#5c62ff14');
+        cell.innerHTML = scenery(region,n,a.stage===2).replace(/light/g,'light'+n);
+      }
+    }
+    if (this.x !== x) {
+      this.x = x;
+      this.track.style.transform = 'translate3d(' + -x + 'px,0,0)';
+    }
+    const location = free ? '归位' : (Math.round(x/W)+1)+'/'+screens;
+    if (this.location !== location) {
+      this.readout.textContent = this.location = location;
+      this.readout.classList.toggle('free',free);
+    }
+    // Actors and markers are immutable between snapshots. The viewport rectangle
+    // is a separate element, so panning does not invalidate the overview.
+    const key = [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
+    const view = this.mini.nextElementSibling as HTMLElement;
+    if (x !== this.areaX) {
+      view.style.left = (x/a.width*100).toFixed(2)+'%';
+      this.areaX = x;
+    }
+    if (key === this.previous && this.previousArena === a) return;
+    this.previousArena = a;
+    this.previous = key;
+    view.style.width = 100/screens+'%';
+    const c = this.mini.getContext('2d')!;
+    c.setTransform(2,0,0,2,0,0);
+    c.clearRect(0,0,206,60);
+    if (bg.naturalWidth) {
+      c.globalAlpha = .45; c.drawImage(bg,0,-6,206,76); c.globalAlpha = 1;
+    }
+    c.fillStyle = '#ffda78'; c.fillRect(0,46,206,2);
+    for(let i=1;i<screens;i++) c.fillRect(i*206/screens,43,1,i%5 ? 8 : 14);
+    for(const t of [...a.targets,...a.players]) {
+      const friend = !('kind' in t);
+      c.save();
+      c.translate(Math.max(4,Math.min(202,t.x/a.width*206)),friend ? 41 : 12+t.y/510*15);
+      c.fillStyle = friend ? t.hp ? '#0ec5ff':'#87889b' : t.lit ? '#ffcf00':'#ed3742';
+      c.strokeStyle = '#fff'; c.lineWidth = friend || t.id === target ? 2 : 1;
+      c.beginPath();
+      if (friend) c.arc(0,0,3,0,7);
+      else { c.rotate(Math.PI/4); c.rect(-3,-3,6,6); }
+      c.fill(); c.stroke(); c.restore();
+    }
+  }
+}

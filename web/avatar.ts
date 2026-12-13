@@ -1,3 +1,4 @@
+import { qualityScale, FrameGate } from './preferences';
 import { lookParts, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, pronePose } from './prone';
@@ -24,12 +25,29 @@ export interface AvatarOptions {
 const textures = new Map<string, HTMLImageElement>();
 const requests = new Map<string, Promise<void>>();
 
+const pinned = new Map<string,number>();
+const party = new Set<string>();
+
+// Pin only live DOM previews and the active team. Drop both sides of the cache,
+// including resolved promises, so the next visit can actually decode again.
+function trim(keep = 24) {
+  for (const key of textures.keys()) {
+    if (textures.size <= keep) break;
+    if (pinned.has(key) || party.has(key)) continue;
+    requests.delete(key);
+    textures.delete(key);
+  }
+}
+export function releaseParty() {
+  party.clear();
+  trim(0);
+}
 function load(key: string) {
   let job = requests.get(key);
   if (!job) {
     const img = new Image();
     img.src = textureURL(key);
-    job = img.decode().then(() => { textures.set(key, img); }).catch(error => {
+    job = img.decode().then(() => { textures.set(key, img); trim(); }).catch(error => {
       requests.delete(key);
       throw error;
     });
@@ -39,12 +57,14 @@ function load(key: string) {
 }
 
 type Layers = ReturnType<typeof artwork>;
-function prepare(parts: Layers) {
-  const keys = new Set(Object.values(parts).flat().filter(Boolean));
-  return Promise.all(Array.from(keys, load));
+function keysFor(parts: Layers) { return new Set(Object.values(parts).filter(Boolean)); }
+function prepareParty(parts: Layers) {
+  const keys = keysFor(parts);
+  for (const key of keys) party.add(key);
+  return Promise.all(Array.from(keys,load));
 }
 export async function preloadAvatar(look: Look): Promise<void> {
-  await Promise.all([load('back-05'), ...(['prone','face','stand'] as const).map(pose => prepare(artwork(look, pose)))]);
+  await prepareParty(artwork(look,'prone'));
 }
 
 const unit = (n = 0) => Math.min(1, Math.max(0, n));
@@ -176,17 +196,22 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
 }
 
 const battleParts = new WeakMap<Look, Partial<Record<Pose, Layers>>>();
-export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): void {
+export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
   const pose = opts.pose ?? 'stand';
   let parts = battleParts.get(look);
   if (!parts) battleParts.set(look,parts={});
   if (!parts[pose]) {
     parts[pose] = artwork(look,pose);
-    void prepare(parts[pose]).catch(console.error);
+    void prepareParty(parts[pose]).catch(console.error);
+    if (opts.spirit) {
+      party.add('back-05');
+      void load('back-05').catch(console.error);
+    }
   }
   const layers = parts[pose];
-  if (!textures.has(layers.base)) return;
+  if (!textures.has(layers.base)) return false;
   paint(c,look,layers,opts);
+  return pose !== 'face' || Object.values(layers).every(k => !k || textures.has(k));
 }
 
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
@@ -199,7 +224,15 @@ export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: A
 if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
   customElements.define('moss-avatar', class extends HTMLElement {
     private frame = 0;
-    disconnectedCallback() { cancelAnimationFrame(this.frame); }
+    private keys = new Set<string>();
+    disconnectedCallback() {
+      cancelAnimationFrame(this.frame);
+      for (const k of this.keys) {
+        const n = pinned.get(k) ?? 0;
+        if (n <= 1) pinned.delete(k); else pinned.set(k,n-1);
+      }
+      trim();
+    }
     connectedCallback() {
       const values = this.dataset.look!.split('.');
       const look: Look = {
@@ -214,19 +247,18 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
-      const scale = small ? .5 : 1.5;
+      const scale = small ? .5 : Math.min(1.5, qualityScale());
       canvas.width = w*scale;
       canvas.height = h*scale;
       const c = canvas.getContext('2d')!;
       c.scale(scale,scale);
       this.replaceChildren(canvas);
-      let last = -100;
+      const gate = new FrameGate();
       const start = performance.now();
       const render = (now: number) => {
         if (!this.isConnected || canvas.parentNode!==this) return;
         if (!still) this.frame = requestAnimationFrame(render);
-        if (now-last < 32) return;
-        last = now;
+        if (!gate.due(now)) return;
         c.clearRect(0,0,w,h);
         const elapsed = now-start;
         const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
@@ -234,7 +266,9 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
           victory:action==='victory' ? 1 : 0 });
       };
-      prepare(layers).then(()=>render(performance.now())).catch(console.error);
+      this.keys = keysFor(layers);
+      for (const k of this.keys) pinned.set(k,(pinned.get(k) ?? 0)+1);
+      Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now())).catch(console.error);
     }
   });
 }

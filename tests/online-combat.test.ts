@@ -55,7 +55,7 @@ test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非�
   for (const angle of [-1, NaN, 320.1, 930, p.x]) assert.throws(() => act(a, 'a', { type:'fly',angle,direction:1,power:30 }));
   assert.equal(p.stamina, 190);
   act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
-  assert.deepEqual([p.x, p.stamina, p.readyAt], [419, 40, 2000]);
+  assert.deepEqual([p.x, p.stamina, p.readyAt], [413, 40, 2000]);
   assert.equal(a.events.find(e => e.flight)?.staminaAfter, 40);
   act(a, 'b', { type: 'skip' });
   assert.ok(p.hp < 160);
@@ -164,7 +164,7 @@ test('纸飞机低飞沿墙滑落，高飞越墙、飞出顶部和落点被占�
   const fly = (angle: number, power: number, direction: -1 | 1, barrier = false) => {
     const a = createArena('first-seed', 1, [hero, ally]);
     const p = a.players[0]!;
-    if (barrier) Object.assign(a.targets[0]!, { hp: 20, x: 419 });
+    if (barrier) Object.assign(a.targets[0]!, { hp: 20, x: 418 });
     act(a, 'a', {type:'fly', angle, power, direction});
     assert.equal(p.stamina, 90);
     assert.equal(a.active, 'b');
@@ -183,7 +183,7 @@ test('纸飞机低飞沿墙滑落，高飞越墙、飞出顶部和落点被占�
     assert.equal(failed.route.hit,'');
     assert.equal(failed.x,126);
   }
-  assert.equal(fly(45,20,1).x,419);
+  assert.equal(fly(45,20,1).x,418);
 });
 
 test('近战追击到位才伤人，远程在出生点两边巡逻并继续投射', () => {
@@ -230,11 +230,11 @@ test('移动保留道具费用，取消释放余量，单人下一回合回满�
   const a = createArena('first-seed', 1, [hero]);
   const p = a.players[0]!;
   const combo = { extra: 2, fork: true, boost: 0 } as const;
-  assert.equal(availableWalk(p, toolsCost.fly), 270);
-  assert.equal(availableWalk(p, comboCost(combo)), 60);
-  act(a, p.id, { type: 'move', dx: 45 });
+  assert.equal(availableWalk(p, toolsCost.fly), 180);
+  assert.equal(availableWalk(p, comboCost(combo)), 40);
+  act(a, p.id, { type: 'move', dx: 25 });
   assert.equal(availableWalk(p, comboCost(combo)), 15);
-  assert.equal(availableWalk(p), 675);
+  assert.equal(availableWalk(p), 455);
   act(a, p.id, { type: 'move', dx: -15 });
   assert.equal(availableWalk(p, comboCost(combo)), 0);
   assert.equal(availableWalk({ ...p, rooted: 1 }), 0);

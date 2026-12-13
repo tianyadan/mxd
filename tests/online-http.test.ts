@@ -175,10 +175,32 @@ test('双客户端持有独立档案，密码房通过实时通知同步，再�
   const resumed = await host.snapshot('resume', {});
   assert.equal(resumed.room?.match, battle.room.match);
   assert.deepEqual(resumed.room?.arena, battle.room.arena);
+
+  const observer = client();
+  await observer.snapshot('register',{name:'云朵',gender:'female',password:'cloud-789'});
+  const outside = await observer.live(), inside = await guest.live();
+  let notifications = 0;
+  outside.on('message',()=>notifications++);
+  const [[sync], moved] = await Promise.all([
+    once(inside, 'message', {signal:AbortSignal.timeout(3000)}),
+    host.snapshot('command',envelope(resumed,{type:'play',token:resumed.room!.token,input:{type:'move',dx:32}})),
+  ]);
+  assert.equal(sync.toString(),'sync');
+  assert.equal(moved.room!.arena!.players[0]!.x,158);
+  assert.deepEqual((await guest.snapshot()).room?.arena,moved.room?.arena);
+  // A ping/pong on the same socket is ordered after any earlier invalidation.
+  const pong = once(outside,'pong',{signal:AbortSignal.timeout(3000)});
+  outside.ping();
+  await pong;
+  assert.equal(notifications,0);
 });
 
 test('API 校验同源与请求类型，静态文件支持缓存并限制在站点目录', async t => {
   const { origin, dir, root } = await fixture(t);
+  const ping = await fetch(origin + '/api/ping');
+  assert.equal(ping.status,204);
+  assert.equal(ping.headers.get('cache-control'),'no-store');
+  assert.equal(ping.headers.get('set-cookie'),null);
   const status = await fetch(origin + '/api/status');
   assert.equal((await status.json()).version, CONTENT_VERSION);
   const denied = await fetch(origin + '/api/logout', {

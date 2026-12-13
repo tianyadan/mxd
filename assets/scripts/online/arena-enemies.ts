@@ -1,6 +1,6 @@
 import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
 import { emit } from './arena';
-import { ground } from './arena-aim';
+import { ground, screenWidth } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
 import { dungeonFor, petTraits } from './arena-data';
 import type { Dungeon } from './arena-data';
@@ -26,6 +26,7 @@ const pursuitStep = 135;
 const reach = 150;
 export function mob(a: Arena, index: number, name: string, x: number, hp: number,
   behavior: 'melee' | 'ranged' = 'ranged'): void {
+  x += a.origin;
   const t = target('mob' + index, name, x, ground - 52, 'enemy', 43, hp);
   t.behavior = behavior;
   t.spawnX = x;
@@ -37,17 +38,18 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
 export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
   if (a.stage === 1) {
-    a.targets.push({ ...target('mob0', scouts[rule], 1170, ground - 52, 'enemy', 43), stance: 1, behavior:'ranged', spawnX:1170 });
+    const scout = rule === 'twilight-warden' ? 1730 : 1140;
+    a.targets.push({ ...target('mob0', scouts[rule], scout, ground - 52, 'enemy', 43), stance: 1, behavior:'ranged', spawnX:scout });
     return;
   }
   const profile = bosses[rule];
   if (profile) {
     const difficulty = { easy: 1, normal: 1.25, hard: 1.5 }[a.difficulty];
     const hp = Math.round(profile.health * difficulty * [1, 1.65, 2.30, 2.95][count - 1]!);
-    a.targets.push(target('boss', boss, rule === 'first-seed' ? 1030 : 825, ground - 106, 'boss', 96, hp));
+    a.targets.push(target('boss', boss, rule === 'first-seed' ? 1480 : 825, ground - 106, 'boss', 96, hp));
   } else {
     // 架势敌人可以被压制或干扰，不参与血量、范围伤害或击杀胜负判定。
-    a.targets.push({ ...target('boss', boss, 1180, 422, 'boss', 65), stance: 1 });
+    a.targets.push({ ...target('boss', boss, rule === 'dew-gallery' ? 1750 : 1180, 422, 'boss', 65), stance: 1 });
   }
   Object.assign(a.targets[0]!, enemyRatings(rule,a.difficulty,true));
   if (rule === 'mushroom-crossing') {
@@ -77,10 +79,32 @@ export function cancel(a: Arena, source: string, text: string, bubble?: string):
   emit(a, { kind: 'block', source: a.active, target: source, text, bubble, duration: 220 });
 }
 
+// Advance only between rounds, after events for the old sector have been
+// recorded in world coordinates. A missed objective never pulls the team back.
+function advanceSector(a: Arena, rule: Dungeon['rule']) {
+  let fraction: number;
+  if (a.stage === 1) {
+    if (rule === 'snow-observatory') fraction = a.flags[0] || a.flags[1] ? 1 : 0;
+    else fraction = a.progress / (rule === 'first-seed' ? 1 : rule === 'star-tide-court' ? 3 : 2);
+  } else if (bosses[rule]) fraction = (a.phase - 1) / 2;
+  else if (rule === 'sky-harbor') fraction = Math.floor((a.round - 1) / 2) / 2;
+  else fraction = a.progress / (rule === 'sand-workshop' ? 1 : 2);
+  const next = Math.round((a.width / screenWidth - 2) * Math.min(1, fraction)) * screenWidth;
+  if (next <= a.origin) return;
+  const delta = next - a.origin;
+  a.origin = next;
+  for (const p of a.players) p.x = Math.min(a.width - 60, p.x + delta);
+  for (const t of a.targets) {
+    t.x = Math.min(a.width - 60, t.x + delta);
+    if (t.spawnX !== undefined) t.spawnX += delta;
+  }
+}
+
 export function beginRound(a: Arena): void {
   const { rule, wind: max } = dungeonFor(a.dungeonId);
+  advanceSector(a, rule);
   a.windSeed = (Math.imul(a.windSeed, 1664525) + 1013904223) >>> 0;
-  const wind = (a.windSeed % (2 * max + 1)) - max;
+  const wind = (a.windSeed & 0x10000 ? 1 : -1) * (1 + (a.windSeed >>> 8) % max);
   a.wind = rule === 'sand-workshop' && a.stage === 2 && a.round % 2 === 0 ?
     (a.wind > 0 ? -1 : 1) * Math.max(1, Math.abs(wind)) : wind;
   a.waiting = false;
@@ -107,7 +131,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
     a.intents.push({ source: id, target: who.id, x: who.x, radius, amount, text });
   };
   const all = (text: string, amount: number) => {
-    a.intents.push({ source, target: 'all', x: 640, radius: 0, amount, text, all: true });
+    a.intents.push({ source, target: 'all', x: a.origin + 640, radius: 0, amount, text, all: true });
   };
   const zone = (text: string, amount: number, x: number, radius: number) => {
     a.intents.push({ source, target: 'zone', x, radius, amount, text });
@@ -120,7 +144,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
       case 'sand-workshop': attack('抛沙', 9, 48); break;
       case 'snow-observatory': {
         a.threat = odd ? 'right' : 'left';
-        zone('扑' + (odd ? '右' : '左') + '灯', 10, odd ? 980 : 545, 100);
+        zone('扑' + (odd ? '右' : '左') + '灯', 10, a.origin + (odd ? 980 : 545), 100);
         break;
       }
       case 'sky-harbor':
@@ -128,7 +152,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
         attack('蟹钳弹跳', 10, 54);
         break;
       case 'dew-gallery': {
-        const plate = plates[a.progress]!;
+        const plate = a.origin + plates[a.progress]!;
         const onPlate = people.some(p => Math.abs(p.x - plate) <= 24);
         if (onPlate) zone('踏板回波', 9, plate, 42);
         else attack('镜面回波', 8, 46);
@@ -140,7 +164,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
   }
   const mobs = a.targets.filter(t => t.kind === 'enemy' && t.hp > 0);
   if (rule === 'mushroom-crossing') {
-    const x = 150 + 320 * a.progress;
+    const x = a.origin + 150 + 320 * a.progress;
     const nearest = mobs.filter(t => t.id !== 'mob2').sort((l, r) => Math.abs(l.x - x) - Math.abs(r.x - x))[0];
     if (nearest) a.intents.push({ source: nearest.id, target: 'cart', x, radius: 0, amount: 12, text: '啃车' });
     for (const t of mobs) if (t !== nearest) {
@@ -151,11 +175,11 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
     return;
   }
   if (rule === 'sky-harbor') {
-    if (mobs[0]) a.intents.push({ source: mobs[0].id, target: 'ship', x: 405, radius: 0, amount: 10, text: '啃船' });
+    if (mobs[0]) a.intents.push({ source: mobs[0].id, target: 'ship', x: a.origin + 405, radius: 0, amount: 10, text: '啃船' });
     for (const t of mobs.slice(1)) attack('横冲', 16, 0, victim(), t.id);
     if (!odd) {
       a.interrupt = a.round % 4 === 2 ? 'left' : 'right';
-      a.intents.push({ source, target: 'ship', x: 405, radius: 0, amount: 20, text: '卷浪' });
+      a.intents.push({ source, target: 'ship', x: a.origin + 405, radius: 0, amount: 20, text: '卷浪' });
     } else attack('掠过甲板', 12, 52);
     return;
   }
@@ -175,7 +199,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
       if (third) {
         a.interrupt = a.wind < 0 ? 'right' : 'left';
         a.threat = side;
-        zone('卷沙', 20, odd ? 320 : 960, 320);
+        zone('卷沙', 20, a.origin + (odd ? 320 : 960), 320);
       } else attack('踏沙', 10, 55);
       break;
     case 'snow-observatory':
@@ -183,7 +207,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
       else {
         const p = victim();
         attack('霜击', a.progress < 2 ? 10 : 16, 0, p);
-        a.threat = p.x < 640 ? 'left' : 'right';
+        a.threat = p.x < a.origin + 640 ? 'left' : 'right';
         zone('结霜', 5, p.x, 45);
       }
       break;
@@ -191,7 +215,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
     case 'star-tide-court':
       if (a.phase === 3) {
         a.threat = side;
-        zone('逆潮', 26, odd ? 320 : 960, 320);
+        zone('逆潮', 26, a.origin + (odd ? 320 : 960), 320);
       } else if (a.phase === 1) {
         if (third) { a.interrupt = side; all('钟波', 20); }
         else attack('钟袭', 16);
@@ -273,7 +297,7 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
 export function threatens(p:Player,i:Intent) {
   if(i.all) return true;
   if(!i.radius) return i.target===p.id;
-  return i.radius===320 ? (p.x<640)===(i.x<640) : Math.abs(p.x-i.x)<=i.radius;
+  return Math.abs(p.x-i.x)<=i.radius;
 }
 
 export function projectedLoss(a:Arena,p:Player,intents:Intent[]) {
@@ -316,7 +340,7 @@ function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
 
 function walk(a: Arena, t: Target, x: number, text: string): void {
   const from = pos(t);
-  t.x = Math.max(60, Math.min(1220, x));
+  t.x = Math.max(60, Math.min(a.width - 60, x));
   if (t.x === from.x) return;
   emit(a, {kind:'move',source:t.id,target:t.id,text,from,to:pos(t),
     duration: Math.min(460, 180 + Math.abs(t.x-from.x)*2)});

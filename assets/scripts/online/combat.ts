@@ -25,7 +25,7 @@ export const traits = Object.keys(traitNames) as Trait[];
 // 数值单位沿用苔光旧面板。敏捷成长点换成评级，其余四维中的攻、防、幸仍用原单位。
 export const agilityScale = 150;
 export const maxStamina = (agility = 0) => 240 + Math.floor(agility / 30);
-const unitsPerStamina = 3;
+const unitsPerStamina = 2;
 export const walkCost = (distance: number) => Math.ceil(distance / unitsPerStamina);
 
 // 分段或折返时保留已付费的余程。客户端还要为选中但未发射的道具预留体力。
