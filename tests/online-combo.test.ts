@@ -118,7 +118,7 @@ test('全部 36 种基础组合的伤害、次数与扣费一致', () => {
 
 test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与伤害', () => {
   const a = createArena('mushroom-crossing', 2, [hero, ally]);
-  act(a, hero.id, { type: 'shoot', power: 40, direction: 1, angle: 44, combo: nine });
+  act(a, hero.id, { type: 'shoot', power: 37, direction: 1, angle: 48, combo: nine });
   const shot = a.lastShot!;
   assert.equal(shot.bullets.filter(b => b.hit === 'bell').length, 3);
   assert.equal(shot.bullets.filter(b => b.hit === 'mob2').length, 6);

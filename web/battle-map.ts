@@ -3,6 +3,21 @@ import type { Arena, Point } from '../assets/scripts/online/arena';
 import { screenWidth as W } from '../assets/scripts/online/arena-aim';
 
 export const viewportX = (width: number, center: number) => Math.max(0, Math.min(width-W, center-W/2));
+
+// Keep a full encounter in view when switching seats. Once outside that
+// window leave space for the pet on the left and the skill strip on the right.
+export function followX(a: Pick<Arena, 'width' | 'origin'>, x: number, tracking = false) {
+  const left = tracking ? 310 : 126, right = tracking ? 310 : 220;
+  const start = Math.min(x-left, Math.max(a.origin, x+right-W));
+  return viewportX(a.width, start + W/2);
+}
+
+// The markers, viewfinder, ruler and pointer share one padded map projection.
+const miniWidth = 206, pad = 4, span = miniWidth - 2 * pad;
+export const miniX = (width: number, x: number) => pad + x / width * span;
+export const worldX = (width: number, fraction: number) =>
+  width * Math.max(0, Math.min(1, (fraction * miniWidth - pad) / span));
+
 export function atProgress(path: Point[], t: number) {
   const u = Math.min(1,Math.max(0,t)) * (path.length-1);
   const i = Math.floor(u), p = path[i]!, next = path[i+1] ?? p;
@@ -56,29 +71,44 @@ export class BattleMap {
   private mini: HTMLCanvasElement;
   private track: HTMLElement;
   private readout: HTMLElement;
-  constructor(host: HTMLElement, pan: (x: number | null) => void, signal: AbortSignal) {
+  constructor(host: HTMLElement, pan: (x: number | null, released?: boolean) => void, signal: AbortSignal) {
     this.track = host.querySelector('.mb-track')!;
     this.readout = host.querySelector('.mb-location')!;
     this.track.append(...this.plates);
     this.mini = host.querySelector('.mb-map canvas')!;
     const opts = {signal};
-    const move = (e: PointerEvent) => {
+    let grab = 0, turn = -1;
+    const pointer = (e: PointerEvent) => {
       const b = this.mini.getBoundingClientRect();
-      pan(Math.min(1, Math.max(0,(e.clientX-b.left)/b.width)));
+      return worldX(this.previousArena!.width, (e.clientX-b.left)/b.width);
+    };
+    const move = (e: PointerEvent) => {
+      if (!this.mini.hasPointerCapture(e.pointerId)) return;
+      if (this.previousArena!.turn !== turn) {
+        this.mini.releasePointerCapture(e.pointerId);
+        return;
+      }
+      pan(viewportX(this.previousArena!.width, pointer(e) - grab), e.type === 'pointerup');
     };
     this.mini.addEventListener('pointerdown', e => {
-      if (!e.isPrimary || e.button !== 0) return;
+      if (!this.previousArena || !e.isPrimary || e.button !== 0) return;
       e.preventDefault();
+      turn = this.previousArena.turn;
+      // Drag the window from the point that was grabbed. Taps elsewhere center it.
+      const offset = pointer(e) - this.x - W/2;
+      grab = Math.abs(offset) <= W/2 ? offset : 0;
       this.mini.setPointerCapture(e.pointerId);
       move(e);
     },opts);
-    this.mini.addEventListener('pointermove', e => {
-      if (this.mini.hasPointerCapture(e.pointerId)) move(e);
-    },opts);
+    this.mini.addEventListener('pointermove', move, opts);
+    this.mini.addEventListener('pointerup', move, opts);
+    this.mini.addEventListener('pointercancel', () => pan(null), opts);
     // Some mobile browsers suppress the synthetic click just after a drag.
     this.readout.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) pan(null); }, opts);
     this.readout.addEventListener('click', () => pan(null),opts);
   }
+
+  invalidateMarkers() { this.previous = ''; }
 
   prepare(scene: string, y: number, height: number) {
     this.x = this.lastTile = -1;
@@ -113,35 +143,39 @@ export class BattleMap {
       this.readout.textContent = this.location = location;
       this.readout.classList.toggle('free',free);
     }
-    // Actors and markers are immutable between snapshots. The viewport rectangle
-    // is a separate element, so panning does not invalidate the overview.
+    // Panning only moves the viewfinder. Redraw markers on snapshots and
+    // movement events applied to the replay scene between snapshots.
     const key = [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
     const view = this.mini.nextElementSibling as HTMLElement;
     if (x !== this.areaX) {
-      view.style.left = (x/a.width*100).toFixed(2)+'%';
+      view.style.left = miniX(a.width,x)+'px';
       this.areaX = x;
     }
     if (key === this.previous && this.previousArena === a) return;
     this.previousArena = a;
     this.previous = key;
-    view.style.width = 100/screens+'%';
+    view.style.width = span/screens+'px';
     const c = this.mini.getContext('2d')!;
     c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,206,60);
     if (bg.naturalWidth) {
       c.globalAlpha = .45; c.drawImage(bg,0,-6,206,76); c.globalAlpha = 1;
     }
-    c.fillStyle = '#ffda78'; c.fillRect(0,46,206,2);
-    for(let i=1;i<screens;i++) c.fillRect(i*206/screens,43,1,i%5 ? 8 : 14);
+    c.fillStyle = '#ffda78'; c.fillRect(pad,46,span,2);
+    for(let i=0;i<=screens;i++) c.fillRect(miniX(a.width,i*W),43,1,i%5 ? 8 : 14);
     for(const t of [...a.targets,...a.players]) {
       const friend = !('kind' in t);
+      const enemy = !friend && (t.kind === 'boss' || t.kind === 'enemy');
       c.save();
-      c.translate(Math.max(4,Math.min(202,t.x/a.width*206)),friend ? 41 : 12+t.y/510*15);
-      c.fillStyle = friend ? t.hp ? '#0ec5ff':'#87889b' : t.lit ? '#ffcf00':'#ed3742';
+      c.translate(miniX(a.width,t.x), friend ? 39 : enemy ? (t.kind === 'boss' ? 7 : 16) : 27);
+      c.fillStyle = friend ? t.hp ? '#0ec5ff':'#87889b' : enemy ? '#ed3742' : t.lit ? '#ffcf00':'#ff9435';
       c.strokeStyle = '#fff'; c.lineWidth = friend || t.id === target ? 2 : 1;
       c.beginPath();
       if (friend) c.arc(0,0,3,0,7);
-      else { c.rotate(Math.PI/4); c.rect(-3,-3,6,6); }
+      else if (t.kind === 'boss') {
+        c.moveTo(-4,3); c.lineTo(-5,-3); c.lineTo(-2,0); c.lineTo(0,-4);
+        c.lineTo(2,0); c.lineTo(5,-3); c.lineTo(4,3); c.closePath();
+      } else { c.rotate(Math.PI/4); c.rect(-2.5,-2.5,5,5); }
       c.fill(); c.stroke(); c.restore();
     }
   }

@@ -435,7 +435,7 @@
 .mb .mb-map canvas {pointer-events:auto;touch-action:none;cursor:grab}
 .mb .mb-map canvas:active {cursor:grabbing}
 .mb-map>div {width:206px;position:relative;margin:auto}
-.mb-map i {position:absolute;top:0;bottom:1px;border:2px solid #fff6b1;box-shadow:0 0 0 1px #513514;background:#ffdc5936}
+.mb-map i {position:absolute;top:0;bottom:1px;box-sizing:border-box;pointer-events:none;border:1px solid #fff6b1;box-shadow:0 0 0 1px #513514;background:#ffdc591a}
 .mb .mb-location {position:absolute;z-index:1;top:71px;left:231px;width:60px;height:34px;border:2px solid #ffe8a1;
   box-shadow:0 2px #36230d;border-radius:17px;background:#492f19de;color:#fff6bf;font-size:16px}
 .mb .mb-location.free {background:linear-gradient(#2fdac1,#16766c);color:white}

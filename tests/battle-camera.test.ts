@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createCanvas } from '@napi-rs/canvas';
+import { aim, createArena, dungeons, trajectory, type Fighter } from '../assets/scripts/online/arena';
+import { weapons } from '../assets/scripts/online/progression-data';
+import { screenWidth } from '../assets/scripts/online/arena-aim';
+import { BattleView } from '../web/battle';
+import { followX, miniX, worldX } from '../web/battle-map';
+import { beginRound, refresh } from '../assets/scripts/online/arena-rules';
+
+const party: Fighter[] = Array.from({length:4}, (_,i) => ({
+  id: String(i), name:'苔苔'+i, weapon:'01', pet:'', outfit:'01', form:0, hp:999, damage:36,
+}));
+
+test('小地图反复往返时，离屏角色不污染下帧画布，归位后各座位只绘制一次', () => {
+  // Run the real player renderer with a stand-in for the DOM-backed avatar textures.
+  const arena = createArena('first-seed', 2, party);
+  const ctx = createCanvas(1936, 1089).getContext('2d');
+  const scale = ctx.canvas.width / screenWidth;
+  ctx.scale(scale, scale);
+  const at: number[] = [];
+  const view = Object.assign(Object.create(BattleView.prototype), {
+    arena, ctx, active:arena.players[0], effects:new Map(), reduced:true,
+    playerArt: { draw(_: unknown, _player: unknown, x: number) { at.push(x); } },
+  });
+  for (const camera of [0, arena.width-screenWidth, screenWidth * 3, 0, 2300, 0]) {
+    at.length = 0;
+    ctx.save();
+    ctx.translate(-camera, 0);
+    view.camera = camera;
+    for (const p of arena.players) view.drawPlayer(p, false, 0);
+    ctx.restore();
+    assert.equal(ctx.getTransform().e, 0);
+    assert.ok(Math.abs(ctx.getTransform().a - scale) < 1e-6);
+    assert.deepEqual(at, camera === 0 ? arena.players.map(p => p.x) : []);
+  }
+});
+
+test('所有关卡开场站位分散，首领和斥候完整落在可见战场内', () => {
+  for (const d of dungeons) for (const stage of [1,2] as const) {
+    for (const size of [1,2,3,4]) {
+      const a = createArena(d.id,stage,party.slice(0,size));
+      const unit = a.targets.find(t => t.id === (stage === 2 ? 'boss' : 'mob0'))!;
+      const radius = stage === 1 ? 52 + 24 : unit.stance === undefined ? 146 : 94;
+      const label = [d.id,stage,size].join('/');
+      assert.ok(unit.x + radius <= screenWidth - 80, label);
+      for (const p of a.players) {
+        assert.ok(p.x >= 120 && p.x + 165 < unit.x, label);
+        assert.ok(a.players.every(other => p===other || Math.abs(p.x-other.x)>=90),label);
+      }
+    }
+  }
+});
+
+test('所有座位使用各款主手，在开场风和双向最大风下都能命中各个可选目标', () => {
+  for (const d of dungeons) for (const stage of [1,2] as const) {
+    for (const size of [1,2,3,4]) for (const {id:weapon} of weapons) {
+      const a = createArena(d.id,stage,party.slice(0,size).map(p => ({...p,weapon})));
+      const winds = [a.wind, d.wind, -d.wind];
+      for (const p of a.players) for (const wind of winds) {
+        a.active = p.id;
+        a.wind = wind;
+        for (const t of a.targets) {
+          if (t.kind === 'plate') continue;
+          const hint = aim(a,t.id);
+          const label = [d.id,stage,size,p.id,weapon,wind,t.id].join('/');
+          assert.ok(hint,label);
+          assert.equal(trajectory(a,hint.angle,hint.power,hint.direction).hit,t.id,label);
+        }
+      }
+    }
+  }
+});
+
+test('推进到末段时，走得过远的队友分散归队，巡逻中心与机关同步转场', () => {
+  const a = createArena('first-seed',1,party);
+  const scout = a.targets.find(t => t.id === 'mob0')!;
+  const patrol = scout.spawnX!;
+  const seats = a.players.map(p => p.x);
+  a.players[1]!.x = a.width - 240;
+  a.players[3]!.x = a.width - 70;
+  a.progress = 1;
+  beginRound(a);
+  refresh(a);
+  assert.equal(a.origin, a.width - 2*screenWidth);
+  assert.deepEqual(a.players.map(p => p.x - a.origin), seats);
+  assert.equal(scout.spawnX, patrol + a.origin);
+  assert.equal(scout.x, scout.spawnX);
+  assert.equal(a.targets.find(t => t.id === 'right')!.x, a.origin + 1490);
+  assert.equal(a.intents[0]!.x, a.players[0]!.x);
+});
+
+test('十至二十屏的首、中、末区域，拖动坐标可逆，归位视窗与出生区域对齐', () => {
+  for (let screens = 10; screens <= 20; screens++) {
+    const width = screens * screenWidth;
+    for (const section of [0, Math.floor(screens / 2), screens - 2]) {
+      const origin = section * screenWidth;
+      for (const local of [126,180,396,640,820]) {
+        const x = origin + local;
+        const mapped = worldX(width, miniX(width,x) / 206);
+        assert.ok(Math.abs(mapped-x) < 1e-6);
+        assert.equal(followX({width,origin},x),origin);
+      }
+      for (const x of [60, origin+1200, origin+1580, width-60]) {
+        const camera = followX({width,origin},x);
+        assert.ok(camera>=0 && camera+screenWidth<=width);
+        assert.ok(x>camera && x<camera+screenWidth);
+      }
+    }
+  }
+});

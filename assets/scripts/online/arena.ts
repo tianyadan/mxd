@@ -2,7 +2,7 @@ import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
 import { previewWalk, screenWidth, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
-import { beginRound, enemyPhase, finish, hitMechanism, refresh, spawn, strike, useRelic } from './arena-rules';
+import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import type { Look } from './look';
 
 export { aim, angleRange, trajectory };
@@ -148,7 +148,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     if (!p.id || !Number.isFinite(hp) || hp <= 0 || !Number.isFinite(p.damage) || p.damage <= 0) throw new Error('角色信息无效');
     return {
       ...p, ...(p.skills ? { skills: p.skills.slice() } : {}), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
-      x: dungeon.rule === 'dew-gallery' && stage === 1 ? [640, 550, 730, 820][i]! : 126 + i * 70,
+      x: seatX(dungeon.rule, stage, i, players.length),
       facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
       hidden:false, extraDelay:0, hideAt:0, flyAt:0, readyAt:0, turns:0, poison:undefined, protection: 0, energy: 3, rage: 0, petEnergy: 30, spirit: 0, assisted: false,
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,

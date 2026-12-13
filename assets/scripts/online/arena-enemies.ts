@@ -6,6 +6,28 @@ import { dungeonFor, petTraits } from './arena-data';
 import type { Dungeon } from './arena-data';
 
 export const plates = [505, 775, 640] as const;
+// Local to the encounter, in the same units as the mechanism positions.
+// Leave 80 units for the right-hand toolbar and enough space for the
+// largest sprite/guard ring. Keep the two flanking objectives accessible.
+const positions: Record<Dungeon['rule'], { scout: number; boss: number }> = {
+  'first-seed':        { scout: 1060, boss: 1040 },
+  'mushroom-crossing': { scout: 1110, boss: 1095 },
+  'twilight-warden':   { scout: 1050, boss: 825 },
+  'sand-workshop':     { scout: 1120, boss: 775 },
+  'snow-observatory':  { scout: 1120, boss: 815 },
+  'sky-harbor':        { scout: 1120, boss: 1040 },
+  'dew-gallery':       { scout: 1120, boss: 770 },
+  'star-tide-court':   { scout: 1120, boss: 825 },
+};
+
+export function seatX(rule: Dungeon['rule'], stage: 1 | 2, index: number, size: number) {
+  if (rule === 'dew-gallery' && stage === 1) return [640, 550, 730, 820][index]!;
+  // Preserve the tutorial's initial range. Spread the party within the space
+  // before the first objective, with more room in smaller groups.
+  if (size === 1) return rule === 'first-seed' && stage === 1 ? 126 : 180;
+  return 126 + index * [0, 0, 160, 130, 90][size]!;
+}
+
 const bosses: Partial<Record<Dungeon['rule'], { health: number; gate: number; counter: string }>> = {
   'first-seed': { health: 160, gate: .5, counter: '藤圈收紧' },
   'twilight-warden': { health: 288, gate: .5, counter: '树皮护盾' },
@@ -37,8 +59,9 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
 
 export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
+  const position = positions[rule];
   if (a.stage === 1) {
-    const scout = rule === 'twilight-warden' ? 1730 : 1140;
+    const scout = a.origin + position.scout;
     a.targets.push({ ...target('mob0', scouts[rule], scout, ground - 52, 'enemy', 43), stance: 1, behavior:'ranged', spawnX:scout });
     return;
   }
@@ -46,10 +69,10 @@ export function spawn(a: Arena, count: number): void {
   if (profile) {
     const difficulty = { easy: 1, normal: 1.25, hard: 1.5 }[a.difficulty];
     const hp = Math.round(profile.health * difficulty * [1, 1.65, 2.30, 2.95][count - 1]!);
-    a.targets.push(target('boss', boss, rule === 'first-seed' ? 1480 : 825, ground - 106, 'boss', 96, hp));
+    a.targets.push(target('boss', boss, a.origin + position.boss, ground - 106, 'boss', 96, hp));
   } else {
     // 架势敌人可以被压制或干扰，不参与血量、范围伤害或击杀胜负判定。
-    a.targets.push({ ...target('boss', boss, rule === 'dew-gallery' ? 1750 : 1180, 422, 'boss', 65), stance: 1 });
+    a.targets.push({ ...target('boss', boss, a.origin + position.boss, 422, 'boss', 65), stance: 1 });
   }
   Object.assign(a.targets[0]!, enemyRatings(rule,a.difficulty,true));
   if (rule === 'mushroom-crossing') {
@@ -57,7 +80,7 @@ export function spawn(a: Arena, count: number): void {
     a.relic = '缚藤夹';
     mob(a, 0, '芽灵甲', 520, 52);
     mob(a, 1, '芽灵乙', 770, 52);
-    mob(a, 2, '石壳菇', 1060, 68, 'melee');
+    mob(a, 2, '石壳菇', 930, 68, 'melee');
   }
   if (rule === 'sky-harbor') {
     a.durability = 100;
@@ -93,10 +116,24 @@ function advanceSector(a: Arena, rule: Dungeon['rule']) {
   if (next <= a.origin) return;
   const delta = next - a.origin;
   a.origin = next;
-  for (const p of a.players) p.x = Math.min(a.width - 60, p.x + delta);
   for (const t of a.targets) {
-    t.x = Math.min(a.width - 60, t.x + delta);
     if (t.spawnX !== undefined) t.spawnX += delta;
+    t.x += delta;
+    if (t.x > a.width - 60) t.x = t.spawnX ?? a.width - 60;
+  }
+  // A party can scout ahead before the checkpoint advances. Carry normal
+  // positions through, but never clamp multiple outliers onto the end wall.
+  for (const p of a.players) p.x += delta;
+  for (const [index, p] of a.players.entries()) {
+    if (p.x <= a.width - 60) continue;
+    const start = next + seatX(rule, a.stage, index, a.players.length);
+    p.x = a.width - 60;
+    for (let x = start; x <= a.width - 60; x += 90) {
+      if (a.players.some(other => other !== p && Math.abs(other.x-x) < 90)) continue;
+      if (a.targets.some(t => (t.kind === 'boss' || t.kind === 'enemy') && Math.abs(t.x-x) < t.radius+26)) continue;
+      p.x = x;
+      break;
+    }
   }
 }
 

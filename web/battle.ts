@@ -1,5 +1,5 @@
 import { stride, strideMs, WalkBuffer } from './walk';
-import { BattleMap, viewportX, atProgress } from './battle-map';
+import { BattleMap, viewportX, followX, atProgress } from './battle-map';
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
@@ -195,10 +195,13 @@ export class BattleView {
     this.ctx = this.board.getContext('2d')!;
     this.artboard = new BattleArt(this.ctx, name => this.image(name));
     this.fire = this.el<HTMLButtonElement>('.mb-shoot');
-    this.map = new BattleMap(this.root, fraction => {
+    this.map = new BattleMap(this.root, (x, released) => {
       if (!this.arena) return;
-      this.manual = fraction == null ? undefined : viewportX(this.arena.width, this.arena.width*fraction);
-      this.watch = '';
+      // A tap on 归位 follows your seat even during a teammate's turn.
+      // A drag back to the current encounter resumes ordinary turn tracking.
+      const home = followX(this.arena, this.active.x);
+      this.manual = x == null || (released && Math.abs(x - home) < 1.5 * distanceUnit) ? undefined : x;
+      this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
     }, this.listeners.signal);
     this.bind();
     this.frame = requestAnimationFrame(this.paint);
@@ -315,7 +318,8 @@ export class BattleView {
 
   private present(first = false) {
     const before = this.arena, arena = this.latest;
-    const next = first || before.turn !== arena.turn || before.active !== arena.active || before.status !== arena.status;
+    const next = first || before.turn !== arena.turn || before.active !== arena.active ||
+      before.origin !== arena.origin || before.status !== arena.status;
     this.arena = arena;
     this.self = arena.players.find(p => p.id === this.selfId)!;
     this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
@@ -326,7 +330,9 @@ export class BattleView {
     if (next) {
       this.move = this.predictedWalk = this.hold = undefined;
       this.manual = undefined;
+      if (this.watch === this.self.id) this.watch = '';
       if (!first && before.origin !== arena.origin) {
+        this.replay = undefined;
         this.floats.length = 0;
         this.bubble = undefined;
         this.effects.clear();
@@ -531,7 +537,10 @@ export class BattleView {
   private effect(e: BattleEvent, now: number) {
     const p = this.arena.players.find(p => p.id === e.target);
     const t = this.arena.targets.find(t => t.id === e.target);
-    if (t && e.kind === 'move' && e.to) t.x = e.to.x;
+    if (t && e.kind === 'move' && e.to) {
+      t.x = e.to.x;
+      this.map.invalidateMarkers();
+    }
     if (e.flight && e.text) this.notice(e.text);
     const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
     if (e.bubble) this.say(e.kind === 'block' ? e.target : e.source, e.bubble);
@@ -696,7 +705,6 @@ export class BattleView {
     if (this.board.width === width) return;
     this.board.width = width;
     this.board.height = width / 16 * 9;
-    this.ctx.setTransform(width / 1280, 0, 0, this.board.height / 720, 0, 0);
   };
 
   private bind() {
@@ -1461,9 +1469,11 @@ export class BattleView {
     this.refreshPower();
     const scene = this.arena;
     const c = this.ctx;
+    this.updateCamera(scene,now);
+    // Each frame starts in screen space, even after a resize or a long pan.
+    c.setTransform(this.board.width / 1280, 0, 0, this.board.height / 720, 0, 0);
     c.clearRect(0, 0, 1280, 720);
     c.save();
-    this.updateCamera(scene,now);
     c.translate(-this.camera,0);
     this.environment(scene, now);
     if (this.flying || this.playback?.actions.some(e=>e.action.flight)) {
@@ -1657,8 +1667,7 @@ export class BattleView {
       const cue = this.cue(t.id, now);
       if(t.poison && t.hp>0) this.label('毒 −'+t.poison.amount+' ×'+t.poison.left,t.x,this.tagY(t)+28,17,'#ffd4ff','#481061');
       if (!t.hp && t.maxHp > 0 && cue.kind !== 'dead' && cue.kind !== 'hit') { c.restore(); return; }
-      const artTarget = boss && t.stance !== undefined ? { ...t, x: t.x - 38 } : t;
-      this.artboard.enemy(this.arena, artTarget, this.art, cue, now, this.reduced);
+      this.artboard.enemy(this.arena, t, this.art, cue, now, this.reduced);
       const guarded = boss && (this.arena.phase === 2 ||
         this.art === '05' && this.arena.progress < 2 || this.art === '01' && this.arena.progress < 2);
       if (guarded) {
@@ -1749,6 +1758,12 @@ export class BattleView {
   }
 
   private drawPlayer(p: Player, actor: boolean, now: number) {
+    const crawling = this.move?.id === p.id ? this.move : undefined;
+    const step = crawling ? crawlProgress(crawling, now) : 1;
+    let x = crawling ? crawlX(crawling, step) : p.x;
+    // Cull before saving state. Otherwise the frame's restore pops the player
+    // state instead of undoing the camera translation. Flights own their path.
+    if (!this.playback && Math.abs(x - this.camera - 640) > 960) return;
     const c = this.ctx;
     const bob = this.reduced ? 0 : Math.sin(now / 390);
     const cue = this.cue(p.id, now);
@@ -1770,12 +1785,9 @@ export class BattleView {
       this.label(p.name, p.x, y + 50, 16, '#a7f6ff', '#09284e', 94);
       return;
     }
-    const crawling = this.move?.id === p.id ? this.move : undefined;
-    const step = crawling ? crawlProgress(crawling, now) : 1;
     const flight=this.playback?.actions.find(e=>e.action.source===p.id && e.action.flight);
     const route=flight?.action.flight;
     const u=flight ? clamp((now-flight.start)/(flight.end-flight.start)) : 0;
-    let x = crawling ? crawlX(crawling, step) : p.x;
     let lift=0;
     if (route && flight) {
       const path=route.path, pos=u*(path.length-1);
@@ -1799,7 +1811,6 @@ export class BattleView {
     }
     const shot = this.replay?.shot;
     const currentShot = this.replay && shot?.playerId === p.id && now >= this.replay.start && now < this.replay.impact;
-    if (Math.abs(x - this.camera - 640) > 960 && !this.playback) return;
     const dir = currentShot ? shot!.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 130;
@@ -1912,10 +1923,9 @@ export class BattleView {
       x = atProgress(flight.action.flight!.path,(now-flight.start)/(flight.end-flight.start));
       tracking = true;
     }
-    // Keep the actor near the left third of an encounter, with room to aim.
-    const margin = tracking ? 310 : 160;
-    const center = this.watch && !tracking ? x : clamp(a.origin+640,x-640+margin,x+640-margin);
-    const camera = Math.round(this.manual ?? viewportX(a.width,center));
+    const follow = this.watch && this.watch !== this.self.id && !tracking
+      ? viewportX(a.width,x) : followX(a,x,tracking);
+    const camera = Math.round(this.manual ?? follow);
     if (camera !== this.camera) {
       this.camera = camera;
       this.root.classList.toggle('mb-near-right',this.self.x-camera>1060);

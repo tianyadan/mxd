@@ -1347,6 +1347,14 @@ moss-avatar, moss-avatar canvas {
   display:grid;padding:8px 13px;line-height:1.5;font-size:16px;color:#ffefb1;pointer-events:none;font-variant-numeric:tabular-nums}
 .ms-meter b {font-size:20px;color:#89ffb7}
 .ms-meter small {font-size:14px;color:#ecfffd}
+#stage:has(.mb) .ms-meter {
+  top:154px;right:14px;min-width:306px;column-gap:8px;white-space:nowrap;padding:3px 8px;
+  grid-template-columns:auto auto;justify-content:space-between;line-height:1.25;font-size:13px
+}
+#stage:has(.mb) .ms-meter b {font-size:14px}
+#stage:has(.mb) .ms-meter small {grid-column:1/-1;font-size:13px}
+#stage:has(.ms-meter:not([hidden])) .mb-quest {padding-block:6px;line-height:1.15}
+#stage:has(.ms-meter:not([hidden])) .mb-quest :is(.mb-goal,.mb-task,.mb-alert) {padding-top:3px}
 #stage:has(.ms-box:not([hidden])):has(#dialog:not([hidden]) .ms-box, .mb-overlay:not([hidden])) .ms-meter {
   top:6px;display:flex;align-items:center;gap:17px;padding:3px 16px;right:13px
 }

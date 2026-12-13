@@ -3,7 +3,7 @@ import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { dungeonFor } from './arena-data';
 import { cancel, finish, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
-export { beginRound, enemyPhase, finish, spawn, strike } from './arena-enemies';
+export { beginRound, enemyPhase, finish, seatX, spawn, strike } from './arena-enemies';
 
 const sides = ['left', 'right'];
 const plateName = ['左', '右', '中'];
@@ -136,7 +136,7 @@ export function refresh(a: Arena): void {
       break;
     case 'sand-workshop':
       if (first) {
-        const x = 580 + 220 * n;
+        const x = 580 + 170 * n;
         const y = [430, 315, 365][n]!;
         add('left', '左叶', x - 80, y, 43);
         add('right', '右叶', x + 80, y, 43);
@@ -178,7 +178,7 @@ export function refresh(a: Arena): void {
         for (const [i, id] of ['left', 'middle', 'right'].entries()) {
           if (a.flags[i]) continue;
           const grabbed = a.interrupt === id;
-          add(id, ['左扣', '中扣', '右扣'][i] + (grabbed ? '·夹' : ''), 535 + i * 265, 410);
+          add(id, ['左扣', '中扣', '右扣'][i] + (grabbed ? '·夹' : ''), 535 + i * 235, 410);
           if (!wanted || !grabbed) wanted = id;
         }
         prompt('松缆 ' + n + '/3', n ? '避开夹扣，或先驱赶寄居蟹' : '先解中间锁扣', n ? wanted : 'middle');
@@ -195,7 +195,7 @@ export function refresh(a: Arena): void {
       if (first) {
         for (let i = 0; i < 3; i++) {
           add('plate' + i, plateName[i] + '板', plates[i]!, ground, 24, 'plate');
-          if (i >= n) add('mirror' + i, ['右镜', '左镜', '顶镜'][i]!, [1080, 205, 935][i]!, i === 2 ? 236 : 340);
+          if (i >= n) add('mirror' + i, ['右镜', '左镜', '顶镜'][i]!, [1000, 205, 900][i]!, i === 2 ? 236 : 340);
         }
         prompt('传光 ' + n + '/3', (powered(a) ? '光已接通' : '先移动到' + plateName[n] + '板') + '，再击' + ['右镜', '左镜', '顶镜'][n], 'mirror' + n);
       } else {
@@ -212,7 +212,7 @@ export function refresh(a: Arena): void {
         for (const [i, id] of sides.entries()) {
           if (counter && a.flags[i]) continue;
           const locked = counter && (a.waiting || mobs.some(t => t.id === 'mob' + i));
-          add(id, side(id) + '台' + (locked ? '·锁' : ''), i ? 1125 : 485, i ? 310 : 374);
+          add(id, side(id) + '台' + (locked ? '·锁' : ''), i ? 1125 : 545, i ? 310 : 374);
         }
         if (counter) {
           const ready = sides.find((id, i) => !a.flags[i] && !mobs.some(t => t.id === 'mob' + i));
@@ -308,7 +308,7 @@ export function hitMechanism(a: Arena, t: Target): void {
           text: '花苞保护 −1', bubble: '我的花苞……开了？' });
         if (a.progress === 2) {
           a.flags[2] = a.turn;
-          mob(a, 0, '花芽卫', 570, 18, 'melee');
+          mob(a, 0, '花芽卫', 630, 18, 'melee');
           mob(a, 1, '花芽卫', 770, 18);
         }
       }
