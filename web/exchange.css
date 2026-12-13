@@ -1,0 +1,36 @@
+.town-links {position:absolute;top:6px;right:101px;display:flex;gap:14px}
+.town-links button {position:relative;width:65px;height:68px;display:grid;justify-items:center}
+.town-links img {width:53px;height:51px;filter:drop-shadow(0 2px 2px #492007aa)}
+.town-links b {font-size:17px;margin-top:-6px;color:#fff8d4;paint-order:stroke fill;-webkit-text-stroke:4px #7b3614;text-shadow:0 2px 3px #632916}
+.town-links span {position:absolute;right:0;top:0;border-radius:16px;min-width:22px;padding:0 4px;background:#ea3923;color:white;border:2px solid #ffef85;font-size:14px}
+.town-links button:hover img {transform:translateY(-2px)}
+.inventory .pack-head .inv-purse {width:392px}
+.inventory .inv-r-stones {filter:none}
+.inventory .ex-shortcut {margin-left:25px;padding:0 16px 0 9px;border:2px solid #ffe7a4;border-radius:12px;background:linear-gradient(#ffba40,#df670a);box-shadow:0 2px 0 #92450b;color:#fff;text-shadow:0 2px #c05b18;font-size:19px;height:43px}
+.ex-shortcut img {width:33px;height:33px;margin-right:5px}
+.inventory .ex-dot {position:absolute;left:2px;bottom:2px;width:15px;height:15px;background:#1cbb46;border:2px solid #fffbd5;border-radius:50%;box-shadow:0 1px 3px #462214}
+.inventory .ex-dot.bound {background:#f73d28}
+.inventory .ex-dot.mixed {background:linear-gradient(135deg,#1cbb46 50%,#f73d28 50%)}
+.ex-bind {display:inline-block;vertical-align:middle;font-size:15px;font-style:normal;font-weight:900;background:#128144;color:#fff;line-height:23px;padding:0 7px;margin-right:8px;border-radius:5px;text-shadow:0 1px 1px #23130542}
+.ex-bind.bound {background:#ca3c20}
+.inventory .inv-dialog.inv-exchange {width:925px;height:536px;gap:13px;padding:18px 24px 24px}
+.ex-body {display:grid;min-height:0;flex:1;grid-template-columns:366px 1fr;gap:20px}
+.ex-list {overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:#cd90523b;padding:7px 9px;border-radius:12px;scrollbar-color:#c48445 #ecd2a1}
+.inventory .ex-line {display:flex;align-items:center;width:100%;gap:13px;background:#fffaea;padding:4px 9px;border-radius:8px;font-size:16px;text-align:left;margin-bottom:7px;color:#976130}
+.inventory .ex-line img {width:58px;height:60px}
+.ex-line span {min-width:0}
+.ex-line strong,.ex-item strong {display:block;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#77370b;margin-bottom:4px}
+.ex-focus {min-width:0;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff5c;gap:8px;border-radius:13px;box-shadow:inset 0 0 0 2px #e4bc80;padding:15px 20px}
+.ex-item {display:flex;align-items:center;justify-content:center;gap:18px;text-align:left}
+.ex-item>div {min-width:0}
+.ex-item strong {font-size:23px}
+.ex-item img {width:122px;height:122px;border-radius:16px;background:radial-gradient(#fff,#ffecb1 60%,#dfac60);border:2px solid #e4bc80}
+.inventory .ex-focus p {font-weight:700;font-size:17px;line-height:1.4;color:#864f24;overflow:auto}
+.ex-qty,.ex-total {display:flex;justify-content:center;align-items:center;gap:6px;font-size:17px}
+.inventory .ex-qty .inv-sub {min-width:44px;padding:0 8px;height:39px}
+.ex-qty input {width:78px;height:39px;border:2px solid #d4a56a;background:#fff;border-radius:6px;text-align:center}
+.ex-total {font-size:20px;color:#a95016;border-top:1px solid #dfbf8a;padding-top:8px}
+.ex-qty span {color:#287944}
+.wallet-links {display:flex;justify-content:center;gap:14px}
+.inventory .gear-paper[data-quality] header img {border:3px solid var(--inv-grade)}
+.market .mk-about .ex-bind {margin-top:9px}

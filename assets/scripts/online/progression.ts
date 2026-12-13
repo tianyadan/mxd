@@ -1,3 +1,4 @@
+import { newTrade, validTune, type Tune, type MarketAction, type TradeState } from './market';
 import { awardXp, xpNeeded, clearXp } from './experience';
 import { requiredLevel } from './arena-data';
 export { xpNeeded } from './experience';
@@ -18,8 +19,10 @@ export type { Currency, ItemKind, Wallet } from './progression-data';
 
 export interface GearState {
   // 唯一键由类别、模板和原纹/异纹构成。图鉴只激活一次。
+  bound?:boolean;
+  custom?:Tune;
   alternate?: boolean;
-  spare?: {level:number;tier:number};
+  spare?: {level:number;tier:number;bound?:boolean;custom?:Tune};
   level: number;
   active: boolean;
 }
@@ -41,6 +44,9 @@ type Clears = Record<string, Clear>;
 export interface Profile extends Wallet {
   version: number;
   pack: Pack;
+  trade: TradeState;
+  // Filled by the store from the current, versioned template catalog. Never persisted.
+  tuning?:Record<string,Tune>;
   gender: Gender | null;
   name: string;
   level: number;
@@ -62,7 +68,7 @@ export interface Profile extends Wallet {
   activeLook: LookSlot;
 }
 
-export type ProfileAction = PackAction
+export type ProfileAction = PackAction | MarketAction
   | { type: 'drinkXp' }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
@@ -98,13 +104,13 @@ export function weaponForm(weapon: Pick<WeaponState, 'level' | 'tier'>): number 
 }
 
 // Apply the same compound curve to every quality. Round once at the end.
-export function weaponDamage(id: string, level: number, tier = 0): number {
-  return Math.round(item(weapons, id).damage * 3.14 ** (level / limits.enhance) * (1 + .06 * tier));
+export function weaponDamage(id: string, level: number, tier = 0, tune?:Tune): number {
+  return Math.round((tune?.damage ?? item(weapons, id).damage) * 3.14 ** (level / limits.enhance) * (1 + .06 * tier));
 }
-export function weaponStats(id: string, level: number, tier = 0) {
-  const [attack, defense, agility, luck] = item(weapons,id).base.map(
+export function weaponStats(id: string, level: number, tier = 0, tune?:Tune) {
+  const [attack, defense, agility, luck] = (tune?.base ?? item(weapons,id).base).map(
     value => Math.round(value * (1 + level * .045 + tier * .12))) as [number,number,number,number];
-  return { attack, defense, agility, luck, damage:weaponDamage(id, level, tier) };
+  return { attack, defense, agility, luck, damage:weaponDamage(id, level, tier, tune) };
 }
 
 export function offhandUses(level: number): number {
@@ -134,7 +140,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 7;
+const profileVersion = 8;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -153,7 +159,7 @@ export function newProfile(name: string, gender: Gender | null = null): Profile 
   const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
   // 试玩初始物资足够体验一把主手从原形到进阶三。读档不会再发放。
   return {
-    version: profileVersion, pack: newPack(), gender, name: name.trim(), level: 1, xp: 0,
+    version: profileVersion, pack: newPack(), trade:newTrade(), gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
     weapons: Object.fromEntries(weapons.filter(entry => !entry.price && !entry.dropOnly).map(entry => [entry.id, starterWeapon()])),
@@ -174,6 +180,12 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
   validatePack(profile.pack);
+  const trade=profile.trade;
+  check(record(trade) && integer(trade.jewels) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
+    Array.isArray(trade.potions) && trade.potions.length===5 && trade.potions.every(n=>integer(n)) &&
+    Array.isArray(trade.reserve) && trade.reserve.every(a=>record(a)&&typeof a.key==='string'&&
+      a.count===1 && typeof a.bound==='boolean' && (a.custom===undefined||validTune(a.custom as Tune)) &&
+      (a.level===undefined||integer(a.level,0,12)) && (a.tier===undefined||integer(a.tier,0,3))),error);
   check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
   check(currencyIds.every(key => integer(profile[key])), error);
@@ -190,6 +202,8 @@ function validateProgress(profile: Profile): void {
   }
   for(const kind of ['weapon','offhand'] as const) {
     for(const gear of Object.values(kind==='weapon'?profile.weapons:profile.offhands)) {
+      for(const copy of [gear,gear.spare]) if(copy) check((copy.bound===undefined||typeof copy.bound==='boolean') &&
+        (copy.custom===undefined||(kind==='weapon' && validTune(copy.custom))),error);
       if(gear.spare===undefined) check(gear.alternate===undefined,error);
       else {
         const extra=gear.spare;
@@ -280,6 +294,7 @@ export function upgradeProfile(value: unknown): Profile {
   if (typeof value.version === 'number' && value.version >= 2) {
     const added = Object.keys(wardrobeState('01', ['01']));
     check(Object.keys(defaults).every(key => value[key] !== undefined ||
+      (Number(value.version)<8 && (key==='trade'||key==='diamonds')) ||
       (Number(value.version) < 5 && key === 'pack') ||
       ((value.version === 2 || value.version === 3) && key === 'gender') || (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
   }
@@ -311,11 +326,16 @@ export function upgradeProfile(value: unknown): Profile {
     check(b && Array.isArray(b.owned) && b.owned.every(id=>accessories.some(a=>a.id===id)), '旧背包数据无效');
     profile.pack={ ...b, instances:Object.fromEntries(b.owned.map(id=>[id,ornament(id)])) };
   }
-  if (value.version !== profileVersion) {
+  if (value.version===undefined || Number(value.version)<7) {
     // Preserve item instances (including duplicate rolls) and the fraction of the old XP bar.
     if (profile.pack) profile.pack = { ...profile.pack, xpPotions:0 };
     check(integer(profile.level,1,10) && integer(profile.xp,0,profile.level === 10 ? 0 : 99+20*(profile.level-1)), '旧角色经验无效');
     profile.xp = Math.floor(profile.xp * xpNeeded(profile.level) / (100 + 20*(profile.level-1)));
+  }
+  if (value.version===undefined || Number(value.version)<8) {
+    // v7 introduced the long level curve. Do not convert its XP a second time.
+    profile.trade=newTrade();
+    profile.diamonds=0;
   }
   validateProgress(profile);
   return profile;
@@ -343,7 +363,7 @@ export function stats(profile: Profile) {
     damage: 0,
   };
   const equipped = profile.weapons[profile.weapon]!;
-  addAttributes(attributes, weaponStats(profile.weapon,equipped.level,equipped.tier));
+  addAttributes(attributes, weaponStats(profile.weapon,equipped.level,equipped.tier,equipped.custom??profile.tuning?.[profile.weapon]));
   addAttributes(attributes, packBonus(profile.pack));
   for (const weapon of weapons) {
     if (profile.weapons[weapon.id]?.active) addAttributes(attributes, weapon.attributes);
@@ -379,6 +399,7 @@ export function fighter(profile: Profile, id: string): Fighter {
       worn: Object.fromEntries(Object.entries(profile.pack.worn).map(([slot,uid]) =>
         [slot,profile.pack.instances[uid]!.template])),
     },
+    effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
@@ -429,6 +450,8 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
+  if (action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='selectCopy')
+    throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');
     check(profile.level < limits.level,'已达到等级上限');
@@ -513,7 +536,10 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       }
       const spare=state.spare;
       check(spare,'尚未获得第二件装备');
-      state.spare={level:state.level,tier:kind==='weapon'?profile.weapons[id]!.tier:0};
+      state.spare={level:state.level,tier:kind==='weapon'?profile.weapons[id]!.tier:0,
+        ...(state.bound!==undefined?{bound:state.bound}:{}), ...(state.custom?{custom:state.custom}:{})};
+      if(spare.bound!==undefined) state.bound=spare.bound; else delete state.bound;
+      if(spare.custom) state.custom=spare.custom; else delete state.custom;
       state.alternate=!state.alternate;
       state.level=spare.level;
       if(kind==='weapon') profile.weapons[id]!.tier=spare.tier;

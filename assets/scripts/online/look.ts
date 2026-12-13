@@ -1,4 +1,5 @@
 import { outfits } from './progression-data';
+import { designs } from './fashion';
 
 export const lookLabels = {
   frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: '脸型',
@@ -56,13 +57,14 @@ export interface Piece {
 
 // 每个部件只登记一次。新手款和基础色免费，其余均分原套装价格，余数按槽位顺序分配。
 export const pieces: Piece[] = outfits.flatMap((set, index) => {
-  const available = lookParts.filter(part =>
+  const design = designs[set.id];
+  const available: LookPart[] = design ? ['hat', 'top', 'bottom', 'shoes'] : lookParts.filter(part =>
     (part !== 'dress' || dressSets.includes(set.id)) && (!labels[part] || labels[part]![index]));
   const paid = available.filter(part => !free.includes(part) && !(set.id === '02' && starters.includes(part)));
-  return available.map(part => {
+  return available.map((part, i) => {
     const rank = paid.indexOf(part);
     const price = rank < 0 ? 0 : Math.floor(set.price / paid.length) + Number(rank < set.price % paid.length);
-    const name = labels[part]?.[index] ?? set.name.slice(0, 2) + lookLabels[part];
+    const name = design?.names[i] ?? labels[part]?.[index] ?? set.name.slice(0, 2) + lookLabels[part];
     return { part, id: set.id, key: part + ':' + set.id, name, price };
   });
 });
@@ -77,7 +79,14 @@ export function setPrice(owned: string[], id: string): number {
 }
 
 export function presetLook(id: string): Look {
-  if (!outfits.some(set => set.id === id)) throw new Error('套装编号无效');
+  const set = outfits.find(set => set.id === id);
+  if (!set) throw new Error('套装编号无效');
+  const design = designs[id];
+  if (design) {
+    const [frontHair, backHair, hairColor] = design.hair;
+    return { ...starterLook('gender' in set && set.gender === 'male' ? 'male' : 'female'),
+      frontHair, backHair, hairColor, hat:id, top:id, bottom:id, shoes:id };
+  }
   const dress = dressSets.includes(id) ? id : '';
   return {
     frontHair: id, backHair: id, hairColor: id, faceType: id,

@@ -1,3 +1,4 @@
+import { designs } from '../assets/scripts/online/fashion';
 import { type Look, type LookPart } from '../assets/scripts/online/look';
 
 export type Pose = 'stand' | 'face' | 'prone';
@@ -18,7 +19,8 @@ export function pieceTexture(part: LookPart, o: Look): string {
     case 'skin': return 'portraits-' + o.faceType + '-' + id;
     case 'hat': return 'hats-' + id;
     case 'shoes': return 'boots-' + id;
-    case 'dress': case 'top': case 'bottom': return 'clothing-' + id;
+    case 'top': case 'bottom': return designs[id] ? part + '-' + id : 'clothing-' + id;
+    case 'dress': return 'clothing-' + id;
     default: return part + '-' + id;
   }
 }
@@ -32,13 +34,21 @@ export function pieceIcon(part: LookPart, look: Look): string {
       ${img(pieceTexture('faceType', look))}${img(key,'mark')}
     </span></span>`;
   }
-  return `<span class="doll-piece piece-${part}">${img(key)}</span>`;
+  // Separate garment icons already fit the square, without the legacy half-body crop.
+  const cls = designs[look[part]] ? 'tailored' : part;
+  return `<span class="doll-piece piece-${cls}">${img(key)}</span>`;
 }
 
 // Every visible layer has its own file. Intrinsic '00' parts don't need an item
 // in the player's inventory. Body selections never affect combat attributes.
 export function artwork(o: Look, pose: Pose) {
-  const body = (id: string) => (pose === 'prone' ? 'low-' : 'stand-') + id + '-' + o.skin;
+  const body = (part: 'top' | 'bottom' | 'shoes', id: string) => {
+    if (pose === 'face') return '';
+    const prefix = pose === 'prone' ? 'low-' : 'stand-';
+    return prefix + (designs[id] ? part + '-' + id : id + '-' + o.skin);
+  };
+  const top = o.dress || o.top, bottom = o.dress || o.bottom;
+  const tailoredSleeve = pose === 'stand' && designs[top];
   return {
     rear: pieceTexture('backHair', o), fringe: pieceTexture('frontHair', o),
     base: pieceTexture('faceType', o),
@@ -49,9 +59,10 @@ export function artwork(o: Look, pose: Pose) {
     hat: !o.hideHat && o.hat ? pieceTexture('hat', o) : '',
     coat: pose !== 'face' && o.coat ? pieceTexture('coat', o) : '',
     back: pose !== 'face' && !o.hideBack && o.back ? pieceTexture('back', o) : '',
-    top: pose === 'face' ? '' : body(o.dress || o.top),
-    bottom: pose === 'face' ? '' : body(o.dress || o.bottom),
-    feet: pose === 'face' ? '' : body(o.shoes),
+    top: body('top', top), bottom: body('bottom', bottom), feet: body('shoes', o.shoes),
+    sleeve: tailoredSleeve ? 'sleeve-' + top : pose === 'prone' && designs[top] ? 'cuff-' + top : '',
+    hand: tailoredSleeve ? 'hand-' + o.skin : '',
+    legs: pose === 'stand' && designs[bottom] ? 'legs-' + o.skin : '',
     wave: pose === 'stand' ? 'wave-' + o.skin : '',
   };
 }

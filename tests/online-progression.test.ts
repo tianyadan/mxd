@@ -70,7 +70,7 @@ test('购买与图鉴合并结算，余额不足、重复激活或伪造命令�
 test('商城按商品配置币种，独立激活与合购同价，流水快照不随余额变动', t => {
   const player = newProfile('商旅');
   const initial = walletSnapshot(player);
-  assert.deepEqual(initial, { gold: 12000, pollen: 360, sand: 120, stones: 60 });
+  assert.deepEqual(initial, { gold: 12000, pollen: 360, diamonds: 0, sand: 120, stones: 60 });
   assert.deepEqual(Object.keys(initial), Object.keys(currencies));
   const id = 'test-catalog-entry';
   weapons.push({ ...weapons[0]!, id, currency: 'stones', price: 50, activation: 10 });

@@ -1,5 +1,6 @@
+import { designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
-import { lookParts, type Look } from '../assets/scripts/online/look';
+import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, pronePose } from './prone';
 
@@ -78,14 +79,15 @@ function joint(c: Ctx, x: number, y: number, turn: number, draw: () => void) {
   draw();
   c.restore();
 }
-function sprite(c: Ctx, key: string, x: number, y: number, w: number, h?: number) {
+function cachedSprite(c: Ctx, key: string, x: number, y: number, w: number, h?: number) {
   const img = textures.get(key);
   if (img) c.drawImage(img,x,y,w,h ?? w*img.height/img.width);
 }
 
 // Cut an articulated region from a painting in its own pose coordinates.
 // Adjacent regions overlap a little at the wrist, belt and sock line.
-function cut(c: Ctx, key: string, width: number, height: number, points: number[]) {
+type Sprite = typeof cachedSprite;
+function cut(sprite: Sprite, c: Ctx, key: string, width: number, height: number, points: number[]) {
   c.save();
   c.beginPath();
   for (let i=0;i<points.length;i+=2) c.lineTo(points[i]!,points[i+1]!);
@@ -95,7 +97,10 @@ function cut(c: Ctx, key: string, width: number, height: number, points: number[
   c.restore();
 }
 
-function standing(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: number) {
+// The old body sheets include an ankle on the shoe side of the cut. Line up
+// its centre with each new stocking separately, including the mirrored pose 06.
+const ankles = [[86,127],[84,130],[86,125],[84,126],[88,126],[84,124],[65,114]] as const;
+function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion, breath: number, phase: number) {
   const {top,bottom,feet,coat} = layers;
   const win = unit(opts.victory);
   const greeting = opts.action === 'wave' && phase % 5500 > 3990;
@@ -104,25 +109,47 @@ function standing(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: n
   c.translate(122,298);
   c.scale(.78,.80);
   // Local coordinates are a 200 x 300 portrait. Pin the soles to the floor.
-  cut(c,feet,200,300,[0,218,200,218,200,300,0,300]);
+  const oldShoes = ankles[+o.shoes];
+  if (layers.legs && oldShoes) {
+    cut(sprite,c,layers.legs,200,300,[0,0,200,0,200,223,0,223]);
+    const split = (oldShoes[0]+oldShoes[1])/2;
+    c.save();
+    c.translate(75-oldShoes[0],0);
+    cut(sprite,c,feet,200,300,[0,222,split,222,split,300,0,300]);
+    c.translate(50+oldShoes[0]-oldShoes[1],0);
+    cut(sprite,c,feet,200,300,[split,222,200,222,200,300,split,300]);
+    c.restore();
+  } else {
+    if (layers.legs) sprite(c,layers.legs,0,0,200,300);
+    if (oldShoes) cut(sprite,c,feet,200,300,[0,218,200,218,200,300,0,300]);
+    else sprite(c,feet,(o.dress || o.bottom)==='06' ? -10 : 0,0,200,300);
+  }
   c.translate(0,-breath);
-  const split = 90;
-  cut(c,bottom,200,300,[65,split,135,split,183,166,200,166,200,224,0,224,0,166,17,166]);
-  cut(c,top,200,300,[0,0,200,0,200,60,146,62,128,94,67,94,54,62,0,60]);
-  const armL = [0,52,55,54,66,90,17,167,0,167];
-  const armR = [145,54,200,52,200,167,183,167,134,90];
-  joint(c,55,60,.026*swing,()=>cut(c,top,200,300,armL));
+  if (layers.legs) sprite(c,bottom,0,0,200,300);
+  else cut(sprite,c,bottom,200,300,[65,90,135,90,183,166,200,166,200,224,0,224,0,166,17,166]);
+  if (layers.sleeve) sprite(c,top,0,0,200,300);
+  else cut(sprite,c,top,200,300,[0,0,200,0,200,60,146,62,128,94,67,94,54,62,0,60]);
+  // New sleeves and hands pivot together. Existing suits retain the original painted limbs.
+  const arm = (right: boolean) => {
+    if (layers.sleeve) {
+      if (right) { c.translate(200,0); c.scale(-1,1); }
+      sprite(c,layers.hand,0,0,80,170);
+      sprite(c,layers.sleeve,0,0,80,170);
+    } else cut(sprite,c,top,200,300,right ? [145,54,200,52,200,167,183,167,134,90]
+                                         : [0,52,55,54,66,90,17,167,0,167]);
+  };
+  joint(c,55,60,.026*swing,()=>arm(false));
   if (greeting || win>.25) {
     joint(c,148,61,.14*Math.sin(phase/108),()=>sprite(c,layers.wave,132,10,91,98));
-  } else {
-    joint(c,146,60,-.03*swing,()=>cut(c,top,200,300,armR));
-  }
+  } else joint(c,146,60,-.03*swing,()=>arm(true));
   if (coat) sprite(c,coat,23,0,154,79);
   c.restore();
 }
 
-function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
+// Build the shop thumbnails with the same coordinates used by live previews.
+export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite) {
   const pose = opts.pose ?? 'stand';
+  const fullHat = !!designs[o.hat] && !o.hideHat;
   const [w,h] = windows[pose];
   const time = opts.time ?? 0;
   const phase = time ? time + Number(o.frontHair)*137 + Number(o.backHair)*79 : 0;
@@ -156,7 +183,10 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
       c.translate(w/2, (pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
       c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim));
     }
-    if (pose === 'face') c.scale(1.06,1.06);
+    if (pose === 'face') {
+      const scale = fullHat ? .94 : 1.06;
+      c.scale(scale,scale);
+    }
     c.translate(0,-126);
   };
   neck();
@@ -168,7 +198,7 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
     } else sprite(c,a.rear,-rearWidth/2,-148,rearWidth,tail ? 439 : 283);
   });
   c.restore();
-  if (pose === 'stand') standing(c,a,opts,breath,phase);
+  if (pose === 'stand') standing(sprite,c,o,a,opts,breath,phase);
   if (low) {
     drawProneBody(c,o,a,low,sprite);
     drawProneArm(c,o,low,false);
@@ -187,11 +217,11 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
   sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
   if (a.hat) {
     const [x,y,bw,bh]=[[],[-146,-183,292,159],[-171,-185,342,177],[-157,-178,314,198],
-      [-119,-182,238,128],[-159,-186,318,217],[-146,-182,292,162]][+o.hat]!;
+      [-119,-182,238,128],[-159,-186,318,217],[-146,-182,292,162]][+o.hat] ?? [-194,-178,388,236];
     sprite(c,a.hat,x!,y!-kick*5,bw!,bh!);
   }
   c.restore();
-  if (low) drawProneArm(c,o,low,true);
+  if (low) drawProneArm(c,o,low,true,a.sleeve ? () => sprite(c,a.sleeve,-124,-65,50,50) : undefined);
   c.restore();
 }
 
@@ -210,7 +240,7 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
   }
   const layers = parts[pose];
   if (!textures.has(layers.base)) return false;
-  paint(c,look,layers,opts);
+  paintAvatar(c,look,layers,opts);
   return pose !== 'face' || Object.values(layers).every(k => !k || textures.has(k));
 }
 
@@ -262,13 +292,24 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         c.clearRect(0,0,w,h);
         const elapsed = now-start;
         const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
-        paint(c,look,layers,{ x:w/2,y:h,height:h,pose,action,time:still ? 0 : elapsed+1,
+        paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,action,time:still ? 0 : elapsed+1,
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
           victory:action==='victory' ? 1 : 0 });
       };
-      this.keys = keysFor(layers);
-      for (const k of this.keys) pinned.set(k,(pinned.get(k) ?? 0)+1);
-      Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now())).catch(console.error);
+      const loadLayers = () => {
+        if (!this.isConnected || canvas.parentNode!==this) return;
+        this.keys = keysFor(layers);
+        for (const k of this.keys) pinned.set(k,(pinned.get(k) ?? 0)+1);
+        Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now())).catch(console.error);
+      };
+      // Avoid pinning hundreds of individual bitmaps just to show the suit grid.
+      // Edited outfits and the animated mirror still use the individual layers.
+      if (small && pose==='stand' && action==='idle' && designs[look.hat] && wearsPreset(look,look.hat)) {
+        this.keys.clear();
+        const sample = new Image();
+        sample.src = '/game-art/costume/'+look.hat+'.webp';
+        sample.decode().then(()=>c.drawImage(sample,0,0,w,h),loadLayers);
+      } else loadLayers();
     }
   });
 }

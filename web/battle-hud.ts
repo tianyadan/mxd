@@ -48,7 +48,7 @@ export const hudMarkup = `
     <span><b class="mb-round"></b><b class="mb-stage"></b><i>⌄</i></span><small class="mb-goal"></small>
   </button>
   <button class="mb-conditions" hidden aria-label="收起失败条件"><strong>失败条件</strong><span></span></button>
-  <div class="mb-dropdown" hidden><b></b><button class="bp-open">查看资料</button><button disabled>私聊 <small>暂未开放</small></button></div>
+  <div class="mb-dropdown" hidden><b></b><button class="bp-open">查看资料</button><button class="bp-whisper">私聊</button></div>
   <div class="bp-backdrop" hidden><article role="dialog" aria-modal="true" aria-label="只读战斗资料" class="bp-window"></article></div>`;
 
 export class BattleHud {
@@ -77,6 +77,10 @@ export class BattleHud {
     root.addEventListener('pointerdown', e => {
       if (!(e.target as Element).closest('.mb-team,.mb-dropdown')) this.dismissMenu();
     }, opts);
+    this.dropdown.querySelector('.bp-whisper')!.addEventListener('click',()=>{
+      this.dismissMenu();
+      window.dispatchEvent(new CustomEvent('moss-private',{detail:this.player}));
+    },opts);
     this.dropdown.querySelector('.bp-open')!.addEventListener('click', () => {
       this.dismissMenu();
       this.panel.hidden = false;
@@ -118,6 +122,7 @@ export class BattleHud {
     this.showConditions(false);
     this.anchor = anchor;
     this.player = p.id;
+    this.dropdown.querySelector<HTMLElement>('.bp-whisper')!.hidden=anchor.classList.contains('self');
     this.dropdown.querySelector('b')!.textContent = p.name;
     this.dropdown.style.left = (anchor.parentElement!.offsetLeft + anchor.offsetLeft + anchor.offsetWidth/2)+'px';
     this.dropdown.hidden = false;

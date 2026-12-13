@@ -21,7 +21,7 @@ body {
 }
 body:before {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: -45px;
   background:
     linear-gradient(#0e364c80, #0e364c80),

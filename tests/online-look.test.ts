@@ -22,7 +22,7 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
     cleared: { 'first-seed': { stars: 3, bestRounds: 8 } },
   };
   const p = upgradeProfile(saved);
-  assert.equal(p.version, 7);
+  assert.equal(p.version, 8);
   assert.deepEqual(p.look, presetLook('04'));
   assert.deepEqual(p.looks, [p.look, null, null]);
   assert.deepEqual(p.wardrobe, ownedPieces(saved.outfits));
@@ -44,15 +44,18 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
   assert.throws(() => upgradeProfile({ ...p, activeLook: 1 }));
 });
 
-test('前后发、脸型、衣装共 1296 种搭配均通过部位和归属校验，分装、锁定与显隐可逆', () => {
+test('所有前后发、脸型和衣装组合均通过部位和归属校验，分装、锁定与显隐可逆', () => {
   const owned = ownedPieces(outfits.map(set => set.id));
+  const styles = (part: string) => pieces.filter(piece => piece.part === part);
+  assert.deepEqual(['frontHair','backHair','faceType'].map(part => styles(part).length), [6,6,6]);
   let count = 0;
-  for (const { id } of outfits) for (const front of outfits) for (const back of outfits) for (const faceType of outfits) {
+  for (const { id } of outfits) for (const front of styles('frontHair'))
+    for (const back of styles('backHair')) for (const faceType of styles('faceType')) {
     const look = { ...presetLook(id), frontHair: front.id, backHair: back.id, faceType: faceType.id };
     assert.deepEqual(missingPieces(look, owned), []);
     count++;
   }
-  assert.equal(count, 1296);
+  assert.equal(count, 6 ** 3 * outfits.length);
   const base = changePart(presetLook('01'), 'top', '03');
   const dress = changePart(base, 'dress', '04');
   assert.deepEqual(changePart(dress, 'dress', ''), base);

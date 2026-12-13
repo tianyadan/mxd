@@ -280,6 +280,8 @@ export async function buildArt() {
     await exportSheet('growth/vfx/' + id(i), 'vfx', effects);
   }
   await buildRelics(output);
+  await (await import('./build-market-art.mjs')).buildMarketArt(output);
+  await (await import('./build-fashion.mjs')).buildFashion(output);
   await buildBeasts(output);
   await buildAtlas(output);
   const bottle = path.join(output,'pack/xp.webp');

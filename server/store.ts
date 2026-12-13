@@ -1,3 +1,4 @@
+import { catalogFor, until } from './catalog';
 import { migrations } from './schema';
 import { isGender } from '../assets/scripts/online/look';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -5,8 +6,11 @@ import { closeSync, constants, fchmodSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isAsyncFunction } from 'node:util/types';
+import { bindStarter } from './trade';
 import { newProfile, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
 import { snapshot } from './snapshot';
+
+export const recordHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export class AuthError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -104,6 +108,7 @@ export class Store {
   }
 
   private issue(id: string): string {
+    if(until(this,id,'login')) throw new AuthError('账号暂时被限制登录',403);
     const token = randomBytes(32).toString('base64url');
     this.db.prepare(`
       INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)
@@ -121,7 +126,7 @@ export class Store {
       const result = this.db.prepare(`
         INSERT INTO users (id, name, salt, password_hash, profile) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(name) DO NOTHING
-      `).run(id, account, salt, hash, JSON.stringify(newProfile(account, gender)));
+      `).run(id, account, salt, hash, JSON.stringify(bindStarter(newProfile(account, gender))));
       if (!result.changes) throw new AuthError('账号已存在，请登录或更换账号', 409);
       return this.issue(id);
     });
@@ -157,12 +162,15 @@ export class Store {
     const current = upgradeProfile(saved);
     // Persist a valid upgrade once. Invalid saves fail before the original bytes are touched.
     if (current.version !== saved.version) this.save(id, current);
+    const tunes=catalogFor(this).tuning;
+    if(Object.keys(tunes).length) current.tuning=tunes;
     return current;
   }
 
   save(id: string, profile: Profile): void {
+    const {tuning,...saved}=upgradeProfile(profile);
     const result = this.db.prepare('UPDATE users SET profile = ? WHERE id = ?')
-      .run(JSON.stringify(upgradeProfile(profile)), id);
+      .run(JSON.stringify(saved), id);
     if (!result.changes) throw new AuthError('账号不存在', 404);
   }
 

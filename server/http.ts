@@ -8,6 +8,9 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
+import { dashboard, manage, socialRequest, validate } from './post';
+import { catalogFor } from './catalog';
+import { touch } from './relations';
 import { Camp } from './camp';
 import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
 
@@ -61,12 +64,12 @@ export function gameServer(database: string, dist = 'dist') {
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
   const peers = new Map<WebSocket, string>();
   // Only send invalidations. Each client fetches its own authorized, complete snapshot.
-  const push = (except?: string, recipients?: Set<string>) => {
+  const push = (except?: string, recipients?: Set<string>, event='sync') => {
     for (const [socket, session] of peers) {
       if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 2048) continue;
       try {
         const user = store.authenticate(session);
-        if (user !== except && (!recipients || recipients.has(user))) socket.send('sync');
+        if (user !== except && (!recipients || recipients.has(user))) socket.send(event);
       } catch {
         socket.close(4001);
       }
@@ -106,13 +109,22 @@ export function gameServer(database: string, dist = 'dist') {
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
         const input = posted ? await body(req) : null;
-        if (url === '/api/admin/pools') {
+        if (url === '/api/admin/pools'||url==='/api/admin/manage') {
           const secret = process.env.MOSS_ADMIN_KEY;
           if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
           const header = Buffer.from(req.headers.authorization ?? '');
           const expected = Buffer.from('Bearer '+secret);
           if (header.length!==expected.length || !timingSafeEqual(header,expected))
             throw new AuthError('管理密钥无效',403);
+          if(url==='/api/admin/manage') {
+            if(posted) {
+              validate(()=>manage(store,camp,input));
+              if(input.type==='mail'||input.type==='restrict') push(undefined,new Set([input.id]),'social');
+              if(input.type!=='mail') push();
+            }
+            json(dashboard(store));
+            return;
+          }
           if (posted) savePool(store,input);
           json(adminData(store));
           return;
@@ -130,6 +142,7 @@ export function gameServer(database: string, dist = 'dist') {
             ? store.login(input.name, input.password)
             : store.register(input.name, input.password, input.gender));
           const id = store.authenticate(key);
+          touch(store,id);
           camp.reconnect(id);
           push(id);
           res.setHeader(
@@ -150,6 +163,17 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         const id = store.authenticate(session);
+        touch(store,id);
+        if(!posted && url==='/api/market') {
+          json(catalogFor(store).data);
+          return;
+        }
+        if(posted && url==='/api/social') {
+          const {response,targets}=validate(()=>socialRequest(store,id,input));
+          json(response);
+          if(targets==='all'||targets.length) push(id,targets==='all'?undefined:new Set(targets),'social');
+          return;
+        }
         if (req.method==='GET' && url.startsWith('/api/drops/')) {
           const dungeon = url.slice('/api/drops/'.length);
           if (!dungeons.some(d=>d.id===dungeon)) throw new AuthError('副本不存在',404);
@@ -161,6 +185,7 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         if (posted && url === '/api/resume') {
+          touch(store,id);
           camp.reconnect(id);
           push(id);
           json(camp.state(id));
@@ -169,6 +194,7 @@ export function gameServer(database: string, dist = 'dist') {
         if (posted && url === '/api/command') {
           const state = camp.execute(id, input);
           json(state);
+          if(input.command.type==='flip') pushAnnouncements();
           // Walking and charge updates do not change the public room listing.
           const local = input.command.type === 'play' && state.room?.phase === 'battle';
           if (!local || state.room!.seats.length > 1)
@@ -241,9 +267,21 @@ export function gameServer(database: string, dist = 'dist') {
       socket.destroy();
     }
   });
+  const newest=store.db.prepare("SELECT max(id) AS n FROM social_chat WHERE channel='world' AND recipient IS NULL AND prize IS NOT NULL");
+  let lastAnnouncement=Number(newest.get()?.n??0);
+  function pushAnnouncements() {
+    const latest=Number(newest.get()?.n??0);
+    if(latest!==lastAnnouncement) {
+      lastAnnouncement=latest;
+      push(undefined,undefined,'social');
+    }
+  }
   const ticker = setInterval(() => {
     try {
-      if (camp.tick()) push();
+      if (camp.tick()) {
+        push();
+        pushAnnouncements();
+      }
     } catch (error) {
       console.error('更新房间失败', error);
     }

@@ -559,6 +559,8 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.throws(()=>h.execute(a,pick),/中断/);
   assert.deepEqual(h.state(a).profile,old);
   assert.equal(h.room(b).board!.cards[3],null);
+  const broadcast=()=>h.db.prepare("SELECT sender,prize FROM social_chat WHERE channel='world' AND prize IS NOT NULL").all();
+  assert.deepEqual(broadcast(),[]);
   h.db.exec('DROP TRIGGER fault');
   const rival=flip(b,3);
   h.execute(a,pick);
@@ -567,6 +569,9 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.throws(()=>h.execute(b,flip(b,9)),/未翻开/);
   h.restart();
   assert.equal(h.execute(a,pick).profile.sand,old.sand+1);
+  assert.equal(broadcast().length,1);
+  assert.equal(broadcast()[0]!.sender,a);
+  assert.equal(JSON.parse(String(broadcast()[0]!.prize)).item.name,'强化石');
   assert.equal(h.room(b).board!.cards[3]!.owner,a);
   assert.equal(h.room(b).board!.cards.filter(Boolean).length,1);
   h.execute(b,flip(b,0));
@@ -580,6 +585,8 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.deepEqual(beforeFlip.weapons,old.weapons);
   assert.equal(beforeFlip.sand,old.sand+1); // The small-stage card is the only item credited yet.
   assert.equal(beforeFlip.gold,old.gold+120);
+  assert.equal(beforeFlip.pollen,old.pollen);
+  assert.equal(h.db.prepare('SELECT count(*) n FROM letters WHERE recipient=? AND claimed=0').get(a)?.n,1);
   assert.equal(beforeFlip.level,2);
   assert.throws(()=>h.execute(a,flip(a,3)),/尚未/);
   h.tick(boss.board!.introMs);

@@ -37,6 +37,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  effect?: string;
   display?: BattleProfile;
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;

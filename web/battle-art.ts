@@ -858,7 +858,7 @@ export class BattleArt {
   }
 
   private finish(p: Player, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
-    const c = this.c, id = p.weapon, {light: color, tier} = fx, finale = tier === 6;
+    const c = this.c, id = p.effect ?? p.weapon, {light: color, tier} = fx, finale = tier === 6;
     const t = reduced ? .53 : ms / impactMs;
     const radius = fx.bloom * (reduced ? .75 : 1);
     const grow = rise(t, id === '03' ? .17 : .04, .52);
@@ -867,7 +867,7 @@ export class BattleArt {
     // Only the direction of the surface spray depends on the contact point.
     // A miss and a zero-damage mechanism trigger the same weapon bloom.
     const edge = end.x <= 0 ? 1 : end.x >= this.worldWidth ? -1 : 0;
-    const floor = end.y >= ground - weaponTraits(id).radius - .01;
+    const floor = end.y >= ground - weaponTraits(p.weapon).radius - .01;
     c.translate(end.x, Math.max(0, end.y));
     c.globalAlpha *= 1 - rise(ms / impactMs, .68, 1);
     c.save();

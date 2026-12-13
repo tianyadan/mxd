@@ -28,7 +28,7 @@ test('卡池热更新只影响新牌局，版本保留且不覆盖其他副本�
   assert.equal(p.sand,sand+7);
 });
 
-test('全部后台可选物品及重复掉落可重新读档，宝珠上限与装备状态保留',t=>{
+test('全部后台可选物品及重复掉落可重新读档，未使用的宝珠与装备状态保留',t=>{
   const store=new Store(':memory:');
   t.after(()=>store.close());
   const p=newProfile('薄荷','female');
@@ -40,6 +40,7 @@ test('全部后台可选物品及重复掉落可重新读档，宝珠上限与�
     }
   }
   assert.equal(p.weapons['01']!.level,7);
-  assert.equal(p.pack.studies.jewel,5);
+  assert.equal(p.pack.studies.jewel,0);
+  assert.equal(p.trade.jewels,6);
   assert.ok(p.pack.owned.includes('ruby-2'));
 });

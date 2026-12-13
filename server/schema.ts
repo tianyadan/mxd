@@ -1,3 +1,4 @@
+import { relationSchema, relationMysql } from './relations-schema';
 // 迁移仅追加，索引 + 1 即 PRAGMA user_version。旧库先做一致性快照，再原子升级。
 export const migrations = [`
   CREATE TABLE users (
@@ -56,6 +57,35 @@ export const migrations = [`
 `, `
   -- V8 snapshots the old XP scale and loot configuration before profile v7.
   -- Store.profile converts the XP bar and keeps per-instance equipment rolls.
+`, relationSchema + `
+  CREATE TABLE IF NOT EXISTS market_edits (
+    revision INTEGER PRIMARY KEY,
+    code TEXT NOT NULL,
+    patch TEXT NOT NULL CHECK(json_type(patch)='object'),
+    created INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS sanctions (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mode TEXT NOT NULL CHECK(mode IN ('login','mute','pvp','pve')),
+    expires INTEGER NOT NULL,
+    PRIMARY KEY(user_id,mode)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS letters (
+    id TEXT PRIMARY KEY,
+    recipient TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sender TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    attachments TEXT NOT NULL CHECK(json_type(attachments)='array'),
+    created INTEGER NOT NULL,
+    opened INTEGER NOT NULL DEFAULT 0,
+    claimed INTEGER NOT NULL DEFAULT 0,
+    removed INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(sender,nonce)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS inbox ON letters(recipient,removed,created DESC);
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -138,5 +168,36 @@ CREATE TABLE loot_pools (
   seconds BIGINT NOT NULL DEFAULT 20,
   \`duplicate\` BIGINT NOT NULL DEFAULT 5,
   PRIMARY KEY (dungeon, stage, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+${relationMysql}
+CREATE TABLE market_edits (
+  revision BIGINT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(64) NOT NULL,
+  patch LONGTEXT NOT NULL CHECK(JSON_VALID(patch)),
+  created BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE sanctions (
+  user_id VARCHAR(36) NOT NULL,
+  mode VARCHAR(16) NOT NULL,
+  expires BIGINT NOT NULL,
+  PRIMARY KEY(user_id,mode),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE letters (
+  id VARCHAR(36) PRIMARY KEY,
+  recipient VARCHAR(36) NOT NULL,
+  sender VARCHAR(36) NOT NULL,
+  nonce CHAR(32) NOT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  subject VARCHAR(192) NOT NULL,
+  body LONGTEXT NOT NULL,
+  attachments LONGTEXT NOT NULL CHECK(JSON_VALID(attachments)),
+  created BIGINT NOT NULL,
+  opened BIGINT NOT NULL DEFAULT 0,
+  claimed BIGINT NOT NULL DEFAULT 0,
+  removed BIGINT NOT NULL DEFAULT 0,
+  UNIQUE(sender,nonce),
+  INDEX inbox(recipient,removed,created),
+  FOREIGN KEY(recipient) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;

@@ -1,0 +1,673 @@
+import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } from '../assets/scripts/online/market';
+import { weapons } from '../assets/scripts/online/progression-data';
+import { type Profile } from '../assets/scripts/online/progression';
+import {
+  type LookPart, type Look, applyPreset, changePart, lookLabels, pieces, sameLook,
+} from '../assets/scripts/online/look';
+import { avatarHtml } from './avatar';
+import { pieceIcon } from './avatar-art';
+
+const wallets = { gold: '金币', pollen: '点券', diamonds: '钻石' } as const;
+const money = Object.keys(wallets) as (keyof typeof wallets)[];
+const departmentArt = new Map([
+  ['服饰', 'dock/outfit'], ['道具', 'market/gift'], ['装备', 'pack/rank'], ['宠物蛋', 'market/egg01'],
+]);
+const parts: Record<LookPart, string> = {
+  hat: '帽饰', glasses:'眼镜', top:'衣服', bottom:'衣服', dress:'衣服', coat:'衣服', shoes:'鞋子',
+  frontHair:'发型', backHair:'发型', hairColor:'发型', face:'脸饰', faceType:'脸型', skin:'脸型', back:'背饰',
+};
+const clothing = ['套装','衣服','帽饰','鞋子','发型','眼镜','脸饰','脸型','背饰','泡泡'];
+const groups = new Map([['outfit','套装'],['bubble','泡泡'],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
+  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['potion','经验药水'],['orb','宝珠']]);
+const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const img = (path: string, alt = '') =>
+  `<img alt="${escapeHTML(alt)}" src="/game-art/${escapeHTML(path)}.webp" draggable="false">`;
+const number = (n: number) => n.toLocaleString('zh-CN');
+function price(p: Profile, g: Goods, count = 1) {
+  const total = quote(p,g) * count;
+  return `<span class="mk-price" data-large="${total>=10000}">${img('market/'+g.currency,wallets[g.currency])}${number(total)}</span>`;
+}
+
+// Pair the two clothing collections across the two shelves. Either character can wear both.
+function shelfOrder(items: Goods[]) {
+  const sets = items.filter(g=>g.kind==='outfit');
+  const male = sets.filter(g=>g.gender==='male');
+  const female = sets.filter(g=>g.gender==='female');
+  const pairs: Goods[] = [];
+  for (let i=0; i<Math.max(male.length,female.length); i++) {
+    if (male[i]) pairs.push(male[i]!);
+    if (female[i]) pairs.push(female[i]!);
+  }
+  return [...pairs,...sets.filter(g=>!g.gender),...items.filter(g=>g.kind!=='outfit')];
+}
+function group(key: string, fallback = '') {
+  const [type, part] = key.split(':');
+  return type === 'piece' ? parts[part as LookPart] : groups.get(type!) || fallback;
+}
+const fashion = (key: string) => key.startsWith('piece:') || key.startsWith('outfit:');
+const has = (p: Profile, g: Goods) => !g.stack && !g.key.startsWith('weapon:') && owned(p,g.key) > 0;
+const countOf = (raw: string) => Math.max(1, Math.min(9999, Math.trunc(Number(raw)) || 1));
+
+const glyphs = {
+  search: '<circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/>',
+  cart: '<path d="M1 3h3l3.2 12.3q.2 1.2 1.5 1.2H19M6 6h16l-2.4 7H7M11 6l.6 7M17 6l-.6 7"/><circle cx="9" cy="20.5" r="1"/><circle cx="18" cy="20.5" r="1"/>',
+  hanger: '<path d="M9 6a3 3 0 1 1 3 3v2l-9.5 6a1.6 1.6 0 0 0 1 3h17a1.6 1.6 0 0 0 1-3L12 11"/>',
+  undo: '<path d="M3 4v6h6M3.6 9a9 9 0 1 1 1.5 9"/>',
+  eye: '<path d="M1 12Q12 -3 23 12 12 27 1 12Z"/><circle cx="12" cy="12" r="3"/>',
+  hide: '<path d="M2 3l20 18M7 7a24 24 0 0 0-6 5q6 9 15 6m-5-13q6-1 12 7l-3 4"/>',
+  bin: '<path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 7v.5M12 11v6"/>',
+};
+const icon = (name: keyof typeof glyphs) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[name]}</svg>`;
+const jewel = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 22 9 18 19 12 23 3 17 2 8Z"
+  stroke="var(--ink)" stroke-width="1.5" fill="var(--gem)"/><path d="m2 8 10-7 10 8-6 1-4-5-5 6Z" fill="#fffc"/>
+  <path d="m3 17 4-6 4 6 5-7 6-1-4 10-6 4Z" fill="var(--ink)" opacity=".55"/></svg>`;
+
+// One continuous shopfront. The stitched scallops project under the wallet bar.
+function awning() {
+  return `<svg class="mk-awning" viewBox="0 0 1280 102" aria-hidden="true">
+    <defs>
+    ${[['#fa9162','#fa594d','#dd3a3e','#b52b32'],['#fff3bc','#ffdc9b','#ffb675','#e99961']].map((colors,i)=>
+      `<linearGradient id="mk-fabric${i}" x2="0" y2="1">
+      ${colors.map((c,n)=>`<stop offset="${[0,.61,.77,1][n]}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('')}
+    <linearGradient id="mk-fold"><stop stop-color="#763408" stop-opacity=".23"/>
+      <stop offset=".09" stop-color="#fff" stop-opacity=".12"/><stop offset=".58" stop-color="#fff" stop-opacity=".04"/>
+      <stop offset=".9" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#6a210e" stop-opacity=".22"/></linearGradient>
+    <path id="mk-flap" d="M0 -5H80V69C80 106 0 106 0 69Z"/>
+    </defs>
+    ${Array.from({length:16},(_,i)=>`<g transform="translate(${80*i} 0)">
+      <use href="#mk-flap" fill="url(#mk-fabric${i%2})" stroke="#8e341d" stroke-width="3"/>
+      <use href="#mk-flap" fill="url(#mk-fold)"/>
+      <path d="M2 70C2 101 78 101 78 70" stroke="#fff1b9" stroke-width="2" stroke-dasharray="4 4" fill="none" opacity=".7"/>
+      <path d="M0 70H80" stroke="#832b1b" stroke-width="5" opacity=".24"/>
+      <path d="M0 67H80M4 73H76" stroke="#fff3c7" opacity=".5" stroke-width="2"/>
+      </g>`).join('')}
+  </svg>`;
+}
+
+// Curved gilt mirror and an oval, bevelled wooden display stand.
+const stage = `<svg class="mk-mirror" viewBox="0 0 404 458" aria-hidden="true">
+  <defs>
+    <radialGradient id="mk-glass" cy=".68" r=".73"><stop stop-color="#fffde9"/><stop offset=".48" stop-color="#fff8cf"/>
+      <stop offset=".75" stop-color="#b1e8db"/><stop offset="1" stop-color="#6cc8c8"/></radialGradient>
+    <linearGradient id="mk-brass" x2="0" y2="1"><stop stop-color="#ffdc73"/><stop offset=".28" stop-color="#fff3a5"/>
+      <stop offset=".63" stop-color="#e59239"/><stop offset=".8" stop-color="#ffc85c"/><stop offset="1" stop-color="#fff8b3"/></linearGradient>
+    <linearGradient id="mk-podium"><stop stop-color="#a0492d"/><stop offset=".14" stop-color="#ef923b"/>
+      <stop offset=".26" stop-color="#b95532"/><stop offset=".57" stop-color="#ffb551"/><stop offset="1" stop-color="#993727"/></linearGradient>
+    <path id="mk-frame" d="M44 413V184C44 -26 360 -26 360 184V413Z"/>
+    <clipPath id="mk-glass-clip"><use href="#mk-frame"/></clipPath>
+    <g id="mk-star"><path d="M0 -16Q2 -2 11 0Q1 1 0 16Q-2 2 -11 0Q-1 -1 0 -16Z" fill="#fffdf0"/></g>
+  </defs>
+  <use href="#mk-frame" fill="url(#mk-glass)" stroke="#864126" stroke-width="24"/>
+  <use href="#mk-frame" fill="none" stroke="url(#mk-brass)" stroke-width="18"/>
+  <g clip-path="url(#mk-glass-clip)" fill="#fff">
+    <path d="M292 0h35L0 310V275ZM350 0h88L0 421v-87Z" opacity=".2"/>
+    <path d="M430 152v52L160 458H103Z" opacity=".16"/>
+    <use href="#mk-frame" fill="none" stroke="#7e553e" stroke-width="6"/>
+    <use href="#mk-frame" transform="translate(12 12) scale(.94)" fill="none" stroke="#ffffd6" stroke-width="2"/>
+    ${[[121,99,1],[302,140,.7],[89,209,.62],[283,264,.6],[102,304,1.25],[315,336,1.1],[116,329,.5],[284,116,.37],[312,235,.43]].map(([x,y,s])=>
+      `<use href="#mk-star" transform="translate(${x} ${y}) scale(${s})"/>`).join('')}
+  </g>
+  <ellipse cx="202" cy="429" rx="149" ry="27" fill="#6f2c0c" opacity=".29"/>
+  <path d="M69 400V418a133 32 0 0 0 266 0v-18Z" stroke="#85380f" stroke-width="4" fill="url(#mk-podium)"/>
+  <path d="M69 412a133 32 0 0 0 266 0" fill="none" stroke="#ffcf52" stroke-width="4"/>
+  <ellipse cx="202" cy="400" rx="135" ry="32" fill="url(#mk-brass)" stroke="#9f4f24" stroke-width="3"/>
+  <ellipse cx="202" cy="398" rx="120" ry="24" fill="#f99767" stroke="#b34225" stroke-width="3"/>
+  <ellipse cx="202" cy="398" rx="110" ry="19" fill="#ec6d59" stroke="#ffe69a" stroke-dasharray="5 4" stroke-width="2"/>
+  <ellipse cx="202" cy="397" rx="64" ry="9" fill="#93271f" opacity=".38"/>
+</svg>`;
+
+export class MarketView {
+  private readonly root = document.createElement('section');
+  private readonly opener = document.activeElement;
+  private player!: Profile;
+  private revision = -1;
+  private products = new Map<string, Goods>();
+  private inventory = '';
+  private wallet = '';
+  private draft!: Look;
+  private category = '';
+  private filter = '';
+  private grade = '';
+  private query = '';
+  private gender = '';
+  private selected = '';
+  private amounts = new Map<string, number>();
+  private cart = new Map<string, number>();
+  private dialog = '';
+  private pending = false;
+  private disposed = false;
+  private restoreFocus?: HTMLElement;
+  private find<T extends HTMLElement = HTMLElement>(selector: string) { return this.root.querySelector<T>(selector)!; }
+
+  constructor(host: HTMLElement, private buy: (lines: LineItem[], revision: number) => Promise<void>,
+    private close: () => void, private toast: (message: string) => void) {
+    this.root.className = 'market';
+    this.root.tabIndex = -1;
+    this.root.setAttribute('role','dialog');
+    this.root.setAttribute('aria-modal','true');
+    this.root.setAttribute('aria-label','商城');
+    this.root.innerHTML = `<div class="mk-shop">
+      ${awning()}
+      <header>
+        <button class="mk-back" data-act="back" aria-label="返回">${img('ui/back')}</button>
+        <h1 data-title="商城">商城</h1>
+        <label class="mk-search">${icon('search')}<input type="search" aria-label="搜索商品" placeholder="搜索商品名称"
+          maxlength="40" autocomplete="off" enterkeyhint="search"></label>
+        <div class="mk-wallet"></div>
+        <button data-act="cart" class="mk-cart mk-orange">${icon('cart')}购物车<b hidden></b></button>
+      </header>
+      <div class="mk-board">
+        <aside><nav aria-label="商品分类"></nav>${img('market/shopkeeper')}</aside>
+        <section class="mk-showcase" aria-label="试衣间和商品预览">${stage}<div class="mk-stage"></div></section>
+        <section class="mk-goods">
+          <div class="mk-quality" role="group" aria-label="品质筛选">
+            ${['',...qualities].map(q=>`<button data-act="quality" data-val="${q}" data-grade="${q}">${q ? jewel+q : '全部品质'}</button>`).join('')}
+          </div>
+          <div class="mk-filters"></div>
+          <div class="mk-shelf">
+            <div class="mk-list" aria-label="商品列表"></div>
+            <input type="range" class="mk-scroll" aria-label="滚动商品列表" min="0" value="0" hidden>
+          </div>
+        </section>
+      </div>
+    </div><div class="mk-overlay" hidden></div>`;
+    host.append(this.root);
+    const list = this.find('.mk-list');
+    const scroll = this.find<HTMLInputElement>('.mk-scroll');
+    list.addEventListener('scroll',()=>scroll.valueAsNumber = list.scrollTop,{passive:true});
+    this.root.addEventListener('click',this.onClick);
+    this.root.addEventListener('input',this.onInput);
+    this.root.addEventListener('focusout',this.onBlur);
+    document.addEventListener('keydown',this.onKey,true);
+    this.root.focus({ preventScroll:true });
+  }
+
+  destroy() {
+    this.disposed = true;
+    document.removeEventListener('keydown',this.onKey,true);
+    this.root.remove();
+    if (this.opener instanceof HTMLElement && this.opener.isConnected) this.opener.focus({preventScroll:true});
+  }
+
+  update(p: Profile, catalog: CatalogData) {
+    if (this.disposed) return;
+    const first = !this.player;
+    const changed = first || this.revision !== catalog.revision;
+    const reset = first || !sameLook(this.player.look,p.look);
+    const wallet = money.map(k=>p[k]).join(',');
+    const balance = this.wallet!==wallet;
+    this.player = p;
+    if (balance) {
+      this.wallet = wallet;
+      this.find('.mk-wallet').innerHTML = money.map(k=>
+        `<span data-large="${p[k]>=1000000}">${img('market/'+k)}<small>${wallets[k]}</small><b>${number(p[k])}</b></span>`).join('');
+    }
+    if (reset) {
+      this.draft = { ...p.look };
+      this.selected = '';
+    }
+    if (changed) {
+      this.revision = catalog.revision;
+      this.products = new Map(shelfOrder(catalog.items.filter(g=>g.shop && g.listed)).map(g=>[g.key,g]));
+      const cats = new Set([...this.products.values()].map(g=>g.category));
+      if (!cats.has(this.category)) this.category = cats.has('服饰') ? '服饰' : [...cats][0] || '';
+      if (this.selected && !this.products.has(this.selected)) {
+        this.draft = { ...p.look };
+        this.selected = '';
+      }
+      if (!first && !this.pending) {
+        this.closeDialog();
+        if (this.cart.size) this.toast('商品已更新，请重新核对购物车');
+      }
+    }
+    // Most network snapshots only change the room. Leave focused controls and the canvas alone.
+    const inventory = [p.wardrobe, p.trade.reserve.map(a=>a.key),
+      [...this.products.keys()].map(k=>owned(p,k))].join('|');
+    const revised = this.inventory !== inventory;
+    this.inventory = inventory;
+    if (changed || revised) {
+      for (const k of this.cart.keys()) {
+        const g = this.products.get(k);
+        if (!g || (!this.pending && has(p,g))) this.cart.delete(k);
+      }
+      this.badge();
+      this.render(false);
+    } else if (reset) this.highlight();
+    if (this.dialog && !this.pending && (balance || revised)) this.showDialog(this.dialog);
+  }
+
+  private render(resetScroll = true) {
+    const all = [...this.products.values()];
+    const categories = new Set(all.map(g=>g.category));
+    const sorted = [...new Set([...departmentArt.keys(),...categories])].filter(c=>categories.has(c));
+    const nav = this.find('nav');
+    nav.innerHTML = sorted.map(c=>`<button data-act="category" data-val="${escapeHTML(c)}"
+      aria-pressed="${!this.query && this.category===c}">${img(departmentArt.get(c) || 'market/shop')}
+      <span>${escapeHTML(c)}</span></button>`).join('');
+    const results = all.filter(g=>this.query ? g.name.toLowerCase().includes(this.query) : g.category === this.category);
+    const sections = new Set(results.map(g=>this.query ? g.category : group(g.key,g.kind)).filter(Boolean));
+    const choices = [...new Set([...clothing,...sections])].filter(v=>sections.has(v));
+    const hasGender = results.some(g=>g.gender);
+    if (!hasGender) this.gender = '';
+    if (!sections.has(this.filter)) this.filter = '';
+    this.root.querySelectorAll<HTMLElement>('.mk-quality button').forEach(btn=>
+      btn.setAttribute('aria-pressed',String(btn.dataset.val===this.grade)));
+    this.find('.mk-filters').innerHTML = `<div role="group" aria-label="商品子类">
+      ${['',...choices].map(f=>`<button data-act="filter" data-val="${escapeHTML(f)}"
+        aria-pressed="${this.filter===f}">${escapeHTML(f || '全部')}</button>`).join('')}
+      </div>${hasGender ? `<select aria-label="款式筛选"><option value="">全部款式</option>
+        <option value="male">男款</option><option value="female">女款</option></select>` : ''}`;
+    const filters = this.find('.mk-filters div');
+    const active = this.find('.mk-filters [aria-pressed=true]');
+    filters.scrollLeft = active.offsetLeft + active.offsetWidth / 2 - filters.clientWidth / 2;
+    if (hasGender) this.find<HTMLSelectElement>('select').value = this.gender;
+    const shown = results.filter(g=>
+      (!this.grade || g.quality===this.grade) && (!this.gender || g.gender===this.gender) &&
+      (!this.filter || this.filter===(this.query ? g.category : group(g.key,g.kind))));
+    const list = this.find('.mk-list');
+    if (!shown.some(g=>g.key===this.selected)) {
+      const item = shown[0];
+      this.selected = item && !fashion(item.key) && !shown.some(g=>fashion(g.key)) ? item.key : '';
+    }
+    const top = list.scrollTop;
+    list.innerHTML = shown.map(g=>this.card(g)).join('') || `<div class="mk-empty">
+      ${img('market/shop')}${all.length ? '没有找到符合条件的商品' : '暂无在售商品'}
+      ${all.length ? '<button data-act="clear" class="mk-orange">清除筛选</button>' : ''}</div>`;
+    list.scrollTop = resetScroll ? 0 : top;
+    const rail = this.find<HTMLInputElement>('.mk-scroll');
+    const max = list.scrollHeight - list.clientHeight;
+    rail.hidden = max<=0;
+    rail.max = String(max);
+    rail.valueAsNumber = list.scrollTop;
+    this.preview();
+  }
+
+  private quantity(g: Goods, count: number, cart = false) {
+    return `<div class="mk-qty" data-for="${cart ? 'cart':'goods'}">
+      <button data-act="less" aria-label="减少${escapeHTML(g.name)}数量" ${count===1?'disabled':''}>−</button>
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="${escapeHTML(g.name)}数量" value="${count}">
+      <button data-act="more" aria-label="增加${escapeHTML(g.name)}数量" ${count===9999?'disabled':''}>+</button></div>`;
+  }
+
+  private art(g: Goods) {
+    if (g.key.startsWith('piece:')) {
+      const [,part,id] = g.key.split(':');
+      return pieceIcon(part as LookPart,changePart(this.draft,part as LookPart,id!));
+    }
+    return img(g.art);
+  }
+
+  private tag(g: Goods) {
+    return [group(g.key,g.kind),g.gender==='male' ? '男款' : g.gender==='female' ? '女款' : ''].filter(Boolean).join(' · ');
+  }
+
+  private action(g: Goods, full = false) {
+    const purchased = has(this.player,g);
+    const inCart = this.cart.has(g.key) && !g.stack;
+    const label = purchased ? '已拥有' : inCart ? '已加入' : '加入购物车';
+    return `<button class="mk-add ${purchased || inCart ? 'mk-done':'mk-orange'}"
+      data-act="${inCart?'cart':'add'}" aria-label="${label} · ${escapeHTML(g.name)}" ${purchased?'disabled':''}>
+      ${purchased || inCart ? label : icon('cart')+(full ? label : '')}</button>`;
+  }
+
+  private subtotal(g: Goods) {
+    const count = this.amounts.get(g.key)||1;
+    return `<span class="mk-subtotal">${price(this.player,g,count)}${count>1?`<small>共 ${count} 件</small>`:''}</span>`;
+  }
+
+  private card(g: Goods) {
+    return `<article data-key="${escapeHTML(g.key)}" data-grade="${g.quality}" class="mk-card" data-current="${g.key===this.selected}">
+      <button class="mk-select" data-act="select" aria-label="${fashion(g.key)?'试穿':'查看'}${escapeHTML(g.name)}">
+        <span class="mk-thumb">${this.art(g)}<small>${g.quality}</small></span>
+        <span class="mk-name">${escapeHTML(g.name)}</span>
+        ${!g.stack ? `<span class="mk-tag">${escapeHTML(this.tag(g))}</span>` : ''}
+      </button>
+      <button class="mk-info" data-act="info" aria-label="${escapeHTML(g.name)}详情">${icon('info')}</button>
+      ${g.stack ? this.quantity(g,this.amounts.get(g.key)||1) : ''}
+      ${price(this.player,g)}${this.action(g)}
+    </article>`;
+  }
+
+  private preview() {
+    const area = this.find('.mk-stage');
+    const g = this.products.get(this.selected);
+    const display = g && !fashion(g.key);
+    const caption = `<h2>${display ? '商品展示' : icon('hanger')+'试衣间'}</h2>`;
+    if (display) {
+      area.innerHTML = `${caption}<div class="mk-display" data-grade="${g.quality}" data-key="${escapeHTML(g.key)}">
+        <div class="mk-sample">${this.art(g)}</div>
+        <div class="mk-record">${this.description(g)}</div>
+        <div class="mk-offer">${this.subtotal(g)}${this.action(g,true)}</div></div>`;
+      return;
+    }
+    const o = this.draft;
+    const column = (list: LookPart[])=>`<div class="mk-slots">${list.map(part=>{
+      const name = lookLabels[part];
+      const piece = pieces.find(p=>p.id===o[part] && p.part===part);
+      const hidden = part==='hat' && o.hideHat || part==='back' && o.hideBack;
+      return `<button data-act="slot" data-val="${part}" title="${escapeHTML(piece?.name || name)}"
+        aria-label="选择${name}" data-filled="${!!o[part]}" data-changed="${o[part]!==this.player.look[part]}">
+        ${o[part]?pieceIcon(part,o):''}<span>${name}</span>${hidden?icon('hide'):''}</button>`;
+    }).join('')}</div>`;
+    const toggle = (part:'hat'|'back',hidden:boolean)=>
+      `<button class="mk-light" data-act="${part==='back'?'backpiece':part}" aria-pressed="${hidden}" ${!o[part]?'disabled':''}>
+      ${icon(hidden?'hide':'eye')}${hidden?'显示':'隐藏'}${lookLabels[part]}</button>`;
+    if (!area.querySelector('.mk-avatar')) {
+      area.innerHTML = `${caption}<div class="mk-avatar"></div><div class="mk-rails"></div><div class="mk-caption"></div><div class="mk-tools"></div>`;
+    }
+    const avatar = this.find('.mk-avatar');
+    const code = JSON.stringify(o);
+    if (avatar.dataset.code!==code) {
+      avatar.dataset.code = code;
+      avatar.innerHTML = avatarHtml(o,'stand','','wave');
+    }
+    this.find('.mk-rails').innerHTML = column(['hat','frontHair','faceType','glasses','face'])+
+      column(['coat',o.dress?'dress':'top',o.dress?'backHair':'bottom','shoes','back']);
+    this.find('.mk-caption').innerHTML = g ?
+      `<button data-key="${escapeHTML(g.key)}" data-act="info"><small>试穿中</small><b>${escapeHTML(g.name)}</b>${icon('info')}</button>` :
+      sameLook(o,this.player.look) ? '点击右侧服饰试穿' : '试穿中 · 自由搭配';
+    this.find('.mk-tools').innerHTML = toggle('hat',o.hideHat) + toggle('back',o.hideBack) +
+      `<button class="mk-light" data-act="restore">${icon('undo')}还原</button>`;
+  }
+
+  private select(g: Goods) {
+    this.selected = g.key;
+    const [type,part,id] = g.key.split(':');
+    if (type==='outfit') this.draft = applyPreset(this.draft,part!,new Set());
+    if (type==='piece') this.draft = changePart(this.draft,part as LookPart,id!);
+    this.highlight();
+  }
+
+  private highlight() {
+    this.root.querySelectorAll<HTMLElement>('.mk-card').forEach(card=>
+      card.dataset.current = String(card.dataset.key===this.selected));
+    this.preview();
+  }
+
+  private description(g: Goods) {
+    const stats = g.weapon;
+    const reserve = this.player.trade.reserve.reduce((sum,a)=>sum+(a.key===g.key?a.count:0),0);
+    return `<h3><small>${g.quality}</small>${escapeHTML(g.name)}</h3>
+      <p class="mk-sub">${escapeHTML(this.tag(g))}　拥有 ${number(owned(this.player,g.key)+reserve)}</p>
+      <p>${escapeHTML(g.description)}</p>
+      ${stats?`<div class="mk-stats">${['伤害','攻击','防御','敏捷','幸运'].map((s,i)=>
+        `<span>${s}<b>${[stats.damage,...stats.base][i]}</b></span>`).join('')}</div>
+        <p>特效 · ${escapeHTML(weapons.find(w=>w.id===stats.effect)?.ultimate || stats.effect)}</p>`:''}`;
+  }
+
+  private overlap(g: Goods) {
+    if (!g.key.startsWith('outfit:')) return '';
+    const id = g.key.split(':')[1];
+    const shared = pieces.filter(piece=>piece.id===id && piece.price && this.player.wardrobe.includes(piece.key));
+    return shared.length && !has(this.player,g) ? `已拥有 ${shared.length} 件，仅需补齐剩余部件` : '';
+  }
+
+  private add(g: Goods) {
+    if (has(this.player,g)) return;
+    if (!this.cart.has(g.key) && this.cart.size>=20) return this.toast('购物车最多可放 20 种商品');
+    if (fashion(g.key)) {
+      const set = g.key.startsWith('outfit:');
+      for (const key of this.cart.keys()) {
+        if (fashion(key) && set!==key.startsWith('outfit:') && key.split(':').pop()===g.key.split(':').pop()) {
+          return this.toast('购物车已有相同套装或部件，请先移除重复商品');
+        }
+      }
+    }
+    const count = g.stack ? (this.amounts.get(g.key)||1)+(this.cart.get(g.key)||0) : 1;
+    if (count>9999) return this.toast('每种商品最多购买 9999 件');
+    this.cart.set(g.key,count);
+    this.badge();
+    const label = g.stack ? g.name+' × '+(this.amounts.get(g.key)||1) : g.name;
+    this.toast(this.overlap(g) || (label+' 已加入购物车'));
+    if (this.dialog) this.closeDialog();
+    this.refreshCard(g);
+  }
+
+  private badge() {
+    const badge = this.find('.mk-cart b');
+    badge.hidden = !this.cart.size;
+    badge.textContent = String([...this.cart.values()].reduce((n,v)=>n+v,0));
+  }
+
+  private refreshCard(g: Goods) {
+    if (g.stack) return;
+    this.root.querySelectorAll<HTMLElement>(`.mk-shop [data-key="${CSS.escape(g.key)}"] .mk-add`).forEach(button=>{
+      button.outerHTML = this.action(g,!!button.closest('.mk-display'));
+    });
+  }
+
+  private showDialog(id: string) {
+    const overlay = this.find('.mk-overlay');
+    const top = this.root.querySelector('.mk-basket')?.scrollTop ?? 0;
+    const product = this.products.get(id);
+    if (!this.dialog && document.activeElement instanceof HTMLElement) this.restoreFocus = document.activeElement;
+    this.dialog = id;
+    this.find('.mk-shop').inert = true;
+    overlay.hidden = false;
+    overlay.innerHTML = `<section class="mk-box" role="dialog" aria-modal="true" aria-label="${product?'商品详情':'购物车'}" tabindex="-1">
+      <h2>${product?'商品详情':icon('cart')+'购物车'}</h2>
+      <button data-act="dismiss" class="mk-close" aria-label="关闭">${img('ui/close')}</button>
+      ${product ? this.details(product) : this.basket()}
+      </section>`;
+    if (!product && this.cart.size) {
+      this.find('.mk-basket').scrollTop = top;
+      this.totals();
+    }
+    this.find('.mk-box').focus({preventScroll:true});
+  }
+
+  private details(g: Goods) {
+    const warning = this.overlap(g);
+    return `<div data-key="${escapeHTML(g.key)}" class="mk-details" data-grade="${g.quality}">
+      <div class="mk-thumb">${this.art(g)}</div>
+      <div class="mk-about">${this.description(g)}<em class="ex-bind">购入后未绑定</em>${warning?`<p class="mk-warning">${warning}</p>`:''}</div>
+      <footer>${this.subtotal(g)}${g.stack ? this.quantity(g,this.amounts.get(g.key)||1) : ''}
+        ${fashion(g.key)?'<button class="mk-light" data-act="select">试穿</button>':''}
+        ${this.action(g,true)}</footer></div>`;
+  }
+
+  private basket() {
+    if (!this.cart.size) return `<div class="mk-empty">${img('market/shopkeeper')}购物车还是空的
+      <button class="mk-orange" data-act="dismiss">去逛逛</button></div>`;
+    return `<div class="mk-basket">${[...this.cart.entries()].map(([key,count])=>{
+      const g = this.products.get(key)!;
+      const warning = this.overlap(g);
+      return `<div class="mk-row" data-key="${escapeHTML(key)}" data-grade="${g.quality}">
+        <span class="mk-thumb">${this.art(g)}</span>
+        <div><strong>${escapeHTML(g.name)}</strong><small>${warning||escapeHTML(this.tag(g))}</small></div>
+        ${g.stack ? this.quantity(g,count,true) : '<span>× 1</span>'}${price(this.player,g,count)}
+        <button class="mk-remove" data-act="remove" aria-label="移除${escapeHTML(g.name)}">${icon('bin')}</button>
+        </div>`;
+    }).join('')}</div>
+    <div class="mk-total"></div>
+    <footer><button class="mk-light" data-act="dismiss">继续选购</button>
+      <button class="mk-orange" data-act="checkout">确认购买</button></footer>`;
+  }
+
+  private totals() {
+    const sums = { gold:0, pollen:0, diamonds:0 };
+    for (const [key,count] of this.cart) {
+      const g = this.products.get(key)!;
+      sums[g.currency] += quote(this.player,g)*count;
+    }
+    const short = money.filter(k=>sums[k]>this.player[k]);
+    this.find('.mk-total').innerHTML = `<b>合计</b>`+money.map(k=>
+      `<div class="${short.includes(k)?'mk-warning':''}">${img('market/'+k)}${wallets[k]} ${number(sums[k])}
+      <small>${short.includes(k)?'还差 '+number(sums[k]-this.player[k]):'余额 '+number(this.player[k])}</small></div>`).join('');
+    const pay = this.find<HTMLButtonElement>('[data-act="checkout"]');
+    pay.disabled = !!short.length || this.pending;
+    pay.textContent = this.pending ? '购买中…' : short.length ? '余额不足' : '确认购买';
+  }
+
+  private closeDialog() {
+    if (!this.dialog) return;
+    this.dialog = '';
+    this.find('.mk-overlay').hidden = true;
+    this.find('.mk-overlay').replaceChildren();
+    this.find('.mk-shop').inert = false;
+    (this.restoreFocus?.isConnected ? this.restoreFocus : this.root).focus({preventScroll:true});
+  }
+
+  private async checkout() {
+    if (this.pending || !this.cart.size) return;
+    this.pending = true;
+    this.totals();
+    this.find('.mk-box').inert = true;
+    try {
+      await this.buy([...this.cart].map(([key,count])=>({key,count})),this.revision);
+      if (this.disposed) return;
+      this.cart.clear();
+      this.amounts.clear();
+      this.closeDialog();
+      this.badge();
+      this.render(false);
+      this.toast('购买成功，商品已放入背包');
+    } catch (error) {
+      if (!this.disposed) this.toast(error instanceof Error ? error.message : '购买失败，请稍后重试');
+    } finally {
+      this.pending = false;
+      if (!this.disposed && this.dialog) this.showDialog(this.dialog);
+    }
+  }
+
+  private adjust(qty: HTMLElement, count: number) {
+    const key = qty.closest<HTMLElement>('[data-key]')!.dataset.key!;
+    const g = this.products.get(key)!;
+    const updateButtons = (node: HTMLElement) => node.querySelectorAll('button').forEach(b=>
+      b.disabled = b.dataset.act==='less' ? count<=1 : count>=9999);
+    updateButtons(qty);
+    if (qty.dataset.for==='cart') {
+      this.cart.set(key,count);
+      qty.parentElement!.querySelector('.mk-price')!.outerHTML = price(this.player,g,count);
+      this.badge();
+      this.totals();
+    } else {
+      this.amounts.set(key,count);
+      if (!this.dialog && this.selected!==key) this.select(g);
+      this.root.querySelectorAll(`[data-key="${CSS.escape(key)}"] .mk-subtotal`).forEach(node=>
+        node.outerHTML = this.subtotal(g));
+      const field = this.root.querySelector<HTMLInputElement>(`.mk-card[data-key="${CSS.escape(key)}"] input`);
+      if (field && !qty.contains(field)) {
+        field.value = String(count);
+        updateButtons(field.parentElement!);
+      }
+    }
+  }
+
+  private onInput = (event: Event) => {
+    const input = event.target;
+    if (input instanceof HTMLSelectElement) {
+      this.gender = input.value;
+      this.render();
+    } else if (input instanceof HTMLInputElement) {
+      if (input.type==='range') {
+        this.find('.mk-list').scrollTop = input.valueAsNumber;
+      } else if (input.type==='search') {
+        this.query = input.value.trim().toLowerCase();
+        this.filter = this.grade = this.gender = '';
+        this.render();
+      } else {
+        input.value = input.value.replace(/\D/g,'');
+        this.adjust(input.parentElement!,countOf(input.value));
+      }
+    }
+  };
+
+  private onBlur = (event: FocusEvent) => {
+    if (event.target instanceof HTMLInputElement && event.target.type==='text') {
+      event.target.value = String(countOf(event.target.value));
+    }
+  };
+
+  private clearFilters() {
+    this.filter = this.grade = this.gender = this.query = '';
+    this.find<HTMLInputElement>('.mk-search input').value = '';
+  }
+
+  private slot(part: LookPart) {
+    const item = [...this.products.values()].find(g=>g.key.startsWith('piece:') && group(g.key)===parts[part]);
+    if (!item) return this.toast('暂无在售'+parts[part]);
+    this.clearFilters();
+    this.category = item.category;
+    this.filter = parts[part];
+    this.render();
+  }
+
+  private onClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof Element) || this.pending) return;
+    if (target===this.find('.mk-overlay')) return this.closeDialog();
+    const button = target.closest<HTMLButtonElement>('button[data-act]');
+    if (!button || button.disabled) return;
+    const key = button.closest<HTMLElement>('[data-key]')?.dataset.key || '';
+    const product = this.products.get(key);
+    const value = button.dataset.val || '';
+    switch (button.dataset.act) {
+      case 'back': return this.close();
+      case 'dismiss': return this.closeDialog();
+      case 'category':
+        this.category = value;
+        this.clearFilters();
+        return this.render();
+      case 'clear': this.clearFilters(); return this.render();
+      case 'quality': this.grade = value; return this.render();
+      case 'filter': this.filter = value; return this.render();
+      case 'slot': return this.slot(value as LookPart);
+      case 'restore':
+        this.selected = '';
+        this.draft = {...this.player.look};
+        return this.highlight();
+      case 'hat':
+      case 'backpiece':
+        if (button.dataset.act==='hat') this.draft.hideHat = !this.draft.hideHat;
+        else this.draft.hideBack = !this.draft.hideBack;
+        return this.preview();
+      case 'select':
+        this.closeDialog();
+        if (product) this.select(product);
+        return;
+      case 'more':
+      case 'less': {
+        const input = button.parentElement!.querySelector('input')!;
+        const count = countOf(String(countOf(input.value)+(button.dataset.act==='more'?1:-1)));
+        input.value = String(count);
+        return this.adjust(button.parentElement!,count);
+      }
+      case 'info': if (product) this.showDialog(key); return;
+      case 'cart': return this.showDialog('cart');
+      case 'add': if (product) this.add(product); return;
+      case 'remove':
+        this.cart.delete(key);
+        this.badge();
+        if (product) this.refreshCard(product);
+        return this.showDialog('cart');
+      case 'checkout': return void this.checkout();
+    }
+  };
+
+  private onKey = (event: KeyboardEvent) => {
+    if (this.disposed || event.isComposing) return;
+    if (event.key==='Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.pending) return;
+      if (this.dialog) this.closeDialog();
+      else if (this.query) { this.clearFilters(); this.render(); }
+      else this.close();
+    }
+    if (event.key==='Enter' && event.target instanceof HTMLInputElement) event.target.blur();
+    if (event.key==='Tab') {
+      const area = this.dialog ? this.find('.mk-box') : this.find('.mk-shop');
+      const nodes = area.querySelectorAll<HTMLElement>('button:enabled,input:not([hidden]),select');
+      const first = nodes[0], last = nodes[nodes.length-1];
+      if (first && last && (!area.contains(document.activeElement) || document.activeElement===area ||
+        document.activeElement===(event.shiftKey?first:last))) {
+        event.preventDefault();
+        (event.shiftKey ? last:first).focus();
+      }
+    }
+  };
+}

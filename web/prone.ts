@@ -1,3 +1,4 @@
+import { designs } from '../assets/scripts/online/fashion';
 import type { Look } from '../assets/scripts/online/look';
 import type { artwork } from './avatar-art';
 
@@ -47,12 +48,12 @@ function shape(d: string) {
 }
 
 export function drawProneBody(c: Ctx, o: Look, a: Layers, pose: Pose, sprite: Sprite) {
-  const shoes = patterns[+o.shoes]!;
+  const shoes = patterns[+o.shoes];
   const bottom = +(o.dress || o.bottom);
-  const skirt = patterns[bottom]!;
-  function part(key: string, d: string) {
+  const skirt = patterns[bottom];
+  function part(key: string, d?: string) {
     c.save();
-    c.clip(shape(d));
+    if (d) c.clip(shape(d));
     sprite(c, key, 0, 0, 400, 150);
     c.restore();
   }
@@ -61,21 +62,21 @@ export function drawProneBody(c: Ctx, o: Look, a: Layers, pose: Pose, sprite: Sp
   // The midnight set has straight, overlapping boots, unlike the bent pair.
   c.rotate(pose.heel + (o.shoes === '06' ? .51 : 0));
   c.translate(-119, -101);
-  part(a.feet, shoes.leg);
+  part(a.feet, shoes?.leg);
   c.restore();
 
   c.save();
   c.translate(185 + pose.hip, 372);
   c.scale(1.04, 1.16);
-  c.translate(-120, -skirt.floor);
-  part(a.bottom, skirt.hem);
+  c.translate(-120, -(skirt?.floor ?? 140));
+  part(a.bottom, skirt?.hem);
   c.restore();
 
   c.save();
   c.translate(263 + pose.hip * .5, 363 - pose.shoulder);
   c.rotate(-.08);
   c.translate(-205, -129);
-  part(a.top, 'M213 38L259 19L293 52L326 118L292 131H215L199 79Z');
+  part(a.top, designs[o.dress || o.top] ? undefined : 'M213 38L259 19L293 52L326 118L292 131H215L199 79Z');
   if (a.coat) {
     c.translate(196, 70);
     c.rotate(-.25);
@@ -85,7 +86,7 @@ export function drawProneBody(c: Ctx, o: Look, a: Layers, pose: Pose, sprite: Sp
 }
 
 // Highlight, midtone, reflected light and contour for the six skin washes.
-const skin = [
+export const skin = [
   ['#fff8e9','#ffdbc6','#e69a83','#723e37'], ['#fff1d9','#ffd0af','#da8970','#733b30'],
   ['#ffe8cb','#f7ba96','#cd765d','#6b372d'], ['#ffdab8','#e8a67d','#ae624f','#5c302a'],
   ['#f3b38d','#c78364','#944b3d','#512824'], ['#d8967b','#9c5f50','#72392f','#401f24'],
@@ -99,9 +100,10 @@ const sleeves = [
 
 // Hands are separate from the flat, extended fingers on the original torso.
 // The rear palm goes under the face, the near cuff and curled fist overlap it.
-export function drawProneArm(c: Ctx, o: Look, pose: Pose, front: boolean) {
+export function drawProneArm(c: Ctx, o: Look, pose: Pose, front: boolean, cuff?: () => void) {
   const [light, mid, shade, ink] = skin[+o.skin - 1]!;
-  const [rim, cloth, seam] = sleeves[+(o.dress || o.top)]!;
+  const top = o.dress || o.top;
+  const [rim, cloth, seam] = designs[top]?.dyes ?? sleeves[+top]!;
   function fill(d: string, color: string | CanvasGradient, stroke?: string, width = 3) {
     const path = shape(d);
     c.fillStyle = color;
@@ -147,9 +149,12 @@ export function drawProneArm(c: Ctx, o: Look, pose: Pose, front: boolean) {
     wash(-62, 64, '#fffde5','#ffca58','#bd642a'), '#753b21', 2);
   fill('M-56 -48Q-39 -52 -34 -38L-38 -18Q-31 -3 -47 -2L-57 -4Q-66 -15 -58 -23Q-68 -36 -56 -48Z',
     wash(-47, 48, '#fffeed','#fff2db',rim), seam, 2);
-  fill('M-99 -59L-93 -45L-79 -40L-92 -34L-96 -20L-104 -34L-115 -37L-104 -44Z',
-    wash(-59, 39, '#fffde9','#ffe783','#e58a30'), '#843e26', 2);
-  fill('M-102 -39L-98 -47L-94 -39L-97 -33Z', rim);
+  if (cuff) cuff();
+  else {
+    fill('M-99 -59L-93 -45L-79 -40L-92 -34L-96 -20L-104 -34L-115 -37L-104 -44Z',
+      wash(-59, 39, '#fffde9','#ffe783','#e58a30'), '#843e26', 2);
+    fill('M-102 -39L-98 -47L-94 -39L-97 -33Z', rim);
+  }
   c.scale(.95,.91);
   const palm = c.createRadialGradient(6, -54, 4, 0, -37, 46);
   palm.addColorStop(0, light);

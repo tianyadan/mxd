@@ -1,44 +1,218 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>苔光 · 副本奖励管理</title>
-<link rel="stylesheet" href="/admin/admin.css">
-<script type="module" src="/admin/admin.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>苔光投手 · 运营管理台</title>
+  <link rel="icon" href="/game-art/pet/01.webp">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
 </head>
 <body>
-<header><div><img src="/game-art/pack/phoenix.webp" alt="">苔光 <span>运营管理</span></div>
-<button id="exit" hidden>退出管理</button></header>
-<main>
-<form id="login">
-<img src="/game-art/pack/gift.webp" alt="">
-<h1>副本奖励管理</h1>
-<label>管理密钥<input name="secret" placeholder="输入服务端配置的密钥" type="password" required autocomplete="off"></label>
-<button class="primary">进入管理台</button>
-</form>
-<section id="editor" hidden>
-<div class="bar"><div><small>远征管理　/　掉落配置</small><h1>副本卡池</h1></div>
-<button class="primary" id="save">保存并生效</button></div>
-<div class="bar filters">
-<select id="map" aria-label="副本"></select>
-<div id="tabs"><button data-stage="1">小关 · 9 张</button><button data-stage="2">首领 · 24 张</button></div>
-<small id="version"></small>
-</div>
-<div class="sheet">
-<div class="bar"><div><h2 id="title"></h2><small id="summary"></small></div>
-<button id="add">＋ 添加奖励</button></div>
-<div class="rules">
-<label>选牌时间 <input type="number" min="5" max="45" required id="seconds"> 秒</label>
-<label>重复物品补偿 <input type="number" min="1" max="999" required id="duplicate"> 强化石</label>
-</div>
-<p id="special" hidden></p>
-<div class="scroll"><table>
-<thead><tr><th>物品</th><th>每张数量</th><th>权重</th><th>单格概率</th><th>操作</th></tr></thead>
-<tbody></tbody></table></div>
-<p>每格独立抽取。扣除限定卡概率后，剩余概率按各行权重分配。相同物品可以设置多档数量。保存后仅影响新生成的牌局。</p>
-</div>
-</section>
-<output role="status"></output>
-</main>
-</body></html>
+  <div id="gate">
+    <form id="login" class="sheet" autocomplete="off">
+      <div class="scene"><img src="/game-art/logo.webp" alt="苔光投手"></div>
+      <div class="login-fields">
+        <img src="/game-art/pet/01.webp" alt="">
+        <h1>运营管理台</h1>
+        <label>管理密钥
+          <input name="secret" placeholder="请输入服务端配置的密钥" type="password" required autocomplete="off" autofocus>
+        </label>
+        <p role="alert"></p>
+        <button class="primary">进入管理台</button>
+        <small>密钥仅用于当前页面，刷新后需重新登录。</small>
+        <noscript>请启用 JavaScript 后再登录。</noscript>
+      </div>
+    </form>
+  </div>
+
+  <div id="workspace" hidden>
+    <aside>
+      <div class="brand"><img src="/game-art/pet/01.webp" alt="">
+        <div>苔光投手<small>运营管理台</small></div>
+      </div>
+      <nav aria-label="运营管理">
+        <small>商品与奖励</small>
+        <button data-page="shop"><svg viewBox="0 0 24 24"><path d="M4 11v10h16V11M3 9l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 21v-6h6v6"/></svg>商城管理</button>
+        <button data-page="items"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5M7.5 4.5l9 5"/></svg>物品管理</button>
+        <button data-page="weapons"><svg viewBox="0 0 24 24"><path d="M7 13 17 3l4-1-1 5-10 9M4 11l9 9M4 20l4-4M2 18l4 4"/></svg>武器管理</button>
+        <button data-page="pools"><svg viewBox="0 0 24 24"><path d="M11 2 22 6 16 22 5 18ZM7 3H2v14M14 8l1 4-3 2-1-4Z"/></svg>副本卡池</button>
+        <small>玩家服务</small>
+        <button data-page="players"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>玩家管理</button>
+        <button data-page="mail"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 8L22 6"/></svg>邮件发放</button>
+      </nav>
+      <button id="exit"><svg viewBox="0 0 24 24"><path d="M10 4H3v16h7m-1-8h13m-5-5 5 5-5 5"/></svg>退出管理</button>
+    </aside>
+    <main>
+      <header class="bar">
+        <div><h1 id="page-title"></h1><p id="overview"></p></div>
+        <button id="refresh"><svg viewBox="0 0 24 24"><path d="M21 3v6h-6M3 21v-6h6M21 9A9 9 0 0 0 4 8m-1 7a9 9 0 0 0 17 1"/></svg>刷新</button>
+      </header>
+      <section id="catalog" class="sheet" hidden>
+        <div class="filters">
+          <input type="search" id="goods-query" aria-label="搜索物品" placeholder="搜索名称或编号">
+          <select id="goods-kind" aria-label="物品类型"></select>
+          <select id="goods-quality" aria-label="物品品质"></select>
+          <select id="goods-category" aria-label="商城分类"></select>
+          <div id="shelf" class="segments" aria-label="上架状态">
+            <button data-value="">全部</button><button data-value="listed">已上架</button><button data-value="unlisted">未上架</button>
+          </div>
+        </div>
+        <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+        <div class="pager"></div>
+      </section>
+
+      <section id="players" class="sheet" hidden>
+        <div class="filters">
+          <input type="search" id="player-query" aria-label="搜索玩家" placeholder="搜索玩家名称或 ID">
+          <div id="presence" class="segments" aria-label="玩家状态">
+            <button data-value="">全部</button><button data-value="online">在线</button><button data-value="offline">离线</button><button data-value="restricted">受限</button>
+          </div>
+          <small id="player-sync"></small>
+        </div>
+        <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+        <div class="pager"></div>
+      </section>
+
+      <form id="mail" hidden autocomplete="off">
+        <section class="sheet padded stack">
+          <h2>邮件内容</h2>
+          <label>收件人
+            <input id="recipient-query" type="search" placeholder="输入玩家名称或 ID 筛选">
+            <select id="recipient" required aria-label="指定收件人"></select>
+          </label>
+          <div id="recipient-card" hidden></div>
+          <label>邮件标题<input name="subject" required maxlength="48" placeholder="最多 48 个字符"></label>
+          <label>邮件正文<textarea name="body" rows="6" maxlength="500" placeholder="最多 500 个字符"></textarea></label>
+          <label id="payment" hidden>已核验充值订单号（可选）
+            <input name="order" maxlength="64" placeholder="仅在已核实到账后填写，普通赠送请留空">
+            <small>同一订单只发放一次。订单号请使用 6–64 位字母、数字、短横线或下划线。</small>
+          </label>
+          <small>请填写正文或添加附件。发送前会再次核对玩家名称和 ID。</small>
+        </section>
+        <section class="sheet padded stack">
+          <div class="bar"><h2>附件 <small id="attachment-count"></small></h2>
+            <button type="button" id="add-attachment">＋ 添加附件</button>
+          </div>
+          <div id="mail-empty"><img src="/game-art/pack/gift.webp" alt=""><p>可添加物品、装备、时装、宠物蛋和货币</p></div>
+          <div id="attachments" class="stack"></div>
+          <small>相同物品每封限一栏。可叠加物品每栏最多 9,999 个。货币始终为未绑定。</small>
+        </section>
+        <footer class="actions"><button type="button" id="clear-mail">清空草稿</button><button class="primary">核对并发送</button></footer>
+      </form>
+
+      <section id="editor" hidden>
+        <div class="bar filters">
+          <select id="map" aria-label="副本"></select>
+          <div id="tabs" class="segments">
+            <button data-stage="1">小关 · 9 张</button><button data-stage="2">首领 · 24 张</button>
+          </div>
+          <small id="version"></small><button class="primary" id="save">保存并生效</button>
+        </div>
+        <div class="sheet">
+          <div class="bar padded"><div><h2 id="title"></h2><small id="summary"></small></div>
+            <button id="add">＋ 添加奖励</button></div>
+          <div class="rules">
+            <label>选牌时间 <input type="number" min="5" max="45" required id="seconds"> 秒</label>
+            <label>重复物品补偿 <input type="number" min="1" max="999" required id="duplicate"> 强化石</label>
+          </div>
+          <p id="special" hidden></p>
+          <div class="scroll"><table>
+            <thead><tr><th>物品</th><th>每张数量</th><th>权重</th><th>单格概率</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <p class="padded">每格独立抽取。扣除限定卡概率后，剩余概率按各行权重分配。相同物品可以设置多档数量。保存后仅影响新生成的牌局。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-title">
+    <form id="edit" autocomplete="off">
+      <header class="bar"><h2 id="edit-title"></h2><button type="button" data-close aria-label="关闭">×</button></header>
+      <div class="stack padded">
+        <div id="edit-item" class="identity"></div>
+        <fieldset id="item-fields" class="fields">
+          <label class="wide">物品名称<input name="itemName" maxlength="24" required></label>
+          <label>品质<select name="quality"></select></label>
+          <label>出售所得金币<input name="sell" type="number" required min="0" max="1000000"></label>
+        </fieldset>
+        <fieldset id="shop-fields" class="fields">
+          <label>商城分类<input name="category" maxlength="12" required list="categories"></label>
+          <datalist id="categories"></datalist>
+          <label>上架状态<select name="listed"><option value="true">上架</option><option value="false">下架</option></select></label>
+          <label>售价<input name="price" required type="number" min="0" max="1000000"></label>
+          <label>支付货币<select name="currency"></select></label>
+        </fieldset>
+        <div id="weapon-fields"></div>
+        <small id="edit-hint"></small>
+      </div>
+      <footer class="actions"><button type="button" data-close>取消</button><button class="primary">保存并生效</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="restrict-dialog" aria-labelledby="restrict-title">
+    <form id="restrict">
+      <header class="bar"><h2 id="restrict-title">玩家限制</h2><button type="button" data-close aria-label="关闭">×</button></header>
+      <div class="stack padded">
+        <div id="restrict-player"></div>
+        <div id="active-restrictions"></div>
+        <label>限制类型<select name="mode"></select></label>
+        <div class="fields">
+          <label>持续时长<input name="duration" type="number" min="1" required value="1"></label>
+          <label>时间单位<select name="unit"><option value="1">分钟</option><option value="60" selected>小时</option><option value="1440">天</option></select></label>
+        </div>
+        <small id="until"></small>
+      </div>
+      <footer class="actions"><button type="button" data-close>取消</button><button class="primary">设置限制</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="confirmation" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <header><h2 id="confirm-title"></h2></header>
+      <div id="review" class="padded stack"></div>
+      <footer class="actions"><button value="cancel" autofocus>取消</button><button class="primary" value="ok"></button></footer>
+    </form>
+  </dialog>
+  <output role="status"></output>
+
+  <template id="weapon-template">
+    <fieldset class="weapon stack">
+      <div class="stats">
+        <label>基础伤害<input type="number" min="1" max="9999" required></label>
+        <label>攻击<input type="number" min="0" max="9999" required></label>
+        <label>防御<input type="number" min="0" max="9999" required></label>
+        <label>敏捷<input type="number" min="0" max="9999" required></label>
+        <label>幸运<input type="number" min="0" max="9999" required></label>
+      </div>
+      <div class="effect"><label>打击特效<select required></select></label><img alt="打击特效预览"></div>
+    </fieldset>
+  </template>
+  <template id="attachment-template">
+    <article class="attachment">
+      <input type="search" aria-label="筛选附件物品" placeholder="按名称、编号或类型筛选附件">
+      <div class="attachment-head">
+        <div class="thumb"></div><select aria-label="附件物品" required></select>
+        <button type="button" class="danger text" aria-label="移除附件">移除</button>
+      </div>
+      <div class="attachment-options">
+        <label>数量<input type="number" min="1" max="9999" value="1" required></label>
+        <label class="check"><input type="checkbox" class="bound" checked>绑定</label>
+        <label class="enhance" hidden>强化<select></select></label>
+        <label class="check customize" hidden><input type="checkbox">定制武器</label>
+      </div>
+    </article>
+  </template>
+  <template id="pool-template">
+    <tr>
+      <td><div class="identity"><img alt=""><select aria-label="奖励物品"></select></div></td>
+      <td data-label="每张数量"><input type="number" required min="1" aria-label="数量"></td>
+      <td data-label="权重"><input type="number" required min="1" max="1000000" aria-label="权重"></td>
+      <td data-label="单格概率"><span></span><meter max="100"></meter></td>
+      <td><button class="danger text">移除</button></td>
+    </tr>
+  </template>
+</body>
+</html>

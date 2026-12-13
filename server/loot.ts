@@ -1,3 +1,5 @@
+import { catalogFor } from './catalog';
+import { doses } from '../assets/scripts/online/market';
 import { randomInt } from 'node:crypto';
 import { dungeons, dungeonFor } from '../assets/scripts/online/arena';
 import { rewards, limits, rareDenominator } from '../assets/scripts/online/progression-data';
@@ -17,10 +19,11 @@ export interface Deck {
   seconds: number; duplicate: number; opens: number; picks: number; revealed: boolean;
 }
 const items: Item[] = [
-  ...Object.entries(currencies).map(([key,c])=>({key,name:c.name,art:key==='stones'?'pack/stone':'ui/'+c.icon,group:'资源',stack:true})),
+  ...Object.entries(currencies).filter(([key])=>key!=='diamonds').map(([key,c])=>({key,name:c.name,art:'market/'+key,group:'资源',stack:true})),
+  ...doses.map((_,i)=>({key:'potion/'+(i+1),name:(i+1)+'级经验药水',art:'market/xp'+(i+1),group:'经验',stack:true})),
   ...Object.entries(fragments).map(([id,name])=>({key:'fragment/'+id,name,art:'pack/shard',group:'碎片',stack:true})),
   {key:'jewel',name:'赤焰宝珠',art:'pack/ruby',group:'宝珠',stack:false},
-  {key:'potion',name:'星露经验剂',art:'pack/xp',group:'经验',stack:true},
+  {key:'potion',name:'星露经验剂（旧版）',art:'pack/xp',group:'经验',stack:true},
   ...pets.map(p=>({key:'shard/'+p.id,name:p.name+'碎片',art:'pet/'+p.id,group:'宠物碎片',stack:true})),
   ...accessories.map(({id,name})=>({key:'gear/'+id,name,art:'pack/'+id,group:'饰品',stack:false})),
   ...offhands.map(({id,name})=>({key:'offhand/'+id,name,art:'offhand/'+id,group:'副手',stack:false})),
@@ -28,6 +31,17 @@ const items: Item[] = [
   ...outfits.map(({id,name})=>({key:'outfit/'+id,name,art:'hero/'+id,group:'时装',stack:false})),
   ...pets.map(({id,name})=>({key:'egg/'+id,name:name+'蛋',art:'pack/egg'+id,group:'宠物蛋',stack:false})),
 ];
+export function marketKey(code:string) {
+  if(code==='jewel') return 'orb';
+  if(code==='potion') return 'legacy';
+  if(code==='gold'||code==='pollen') return 'currency:'+code;
+  if(code==='sand'||code==='stones') return 'material:'+code;
+  return code.replace(/^gear\//,'accessory/').replace('/',':');
+}
+function display(store:Store,item:Item) {
+  const current=catalogFor(store).keyed.get(marketKey(item.key));
+  return current?{...item,name:current.name,art:current.art}:item;
+}
 const byKey = new Map(items.map(item=>[item.key,item]));
 const maps = dungeons.map(({id,name,rare})=>({id,name,
   special:rare?{name:byKey.get('weapon/'+rare)!.name,chance:1/rareDenominator}:undefined,
@@ -53,15 +67,18 @@ export function seedPools(store: Store) {
     const pet = i%2 ? '01' : '02';
     const shards = rewards[id]?.shards ?? { [pet]: 1 };
     const small = [drop('sand',2,28),drop('fragment/metal',2,19), drop('fragment/gem',1,14),
-      drop('fragment/dust',2,15),drop('fragment/spirit',1,14),drop('pollen',10,10)];
+      drop('fragment/dust',2,15),drop('fragment/spirit',1,14),drop('potion/2',1,10)];
     const boss = [drop('sand',5,20),drop('stones',2,16),drop('jewel',1,8),gear,offhand,weapon,outfit,
-      drop('pollen',25,13),drop('egg/'+pet,1,3),drop('potion',1,2),
+      drop('potion/3',1,13),drop('egg/'+pet,1,3),drop('potion/4',1,2),
       ...Object.entries(shards).map(([key,n])=>drop('shard/'+key,n,8))];
+    const previous=[small.map(d=>d.key==='potion/2'?drop('pollen',10,10):d),
+      boss.map(d=>d.key==='potion/3'?drop('pollen',25,13):d.key==='potion/4'?drop('potion',1,2):d)];
     for (const [iStage, entries] of [small,boss].entries()) {
       const stage=iStage+1;
       const old=read.get(id,stage);
       if (!old) insert.run(id,stage,1,JSON.stringify(entries),Date.now());
-      else if(old.revision===1 && old.entries===JSON.stringify(legacy[iStage]))
+      else if((old.revision===1 && old.entries===JSON.stringify(legacy[iStage])) ||
+        (old.revision===1 && old.entries===JSON.stringify(previous[iStage])))
         insert.run(id,stage,2,JSON.stringify(entries),Date.now());
     }
   });
@@ -71,7 +88,10 @@ export function adminData(store: Store) {
   const pools=store.db.prepare(`SELECT dungeon,stage,revision,entries,updated,seconds,duplicate FROM loot_pools l
     WHERE revision=(SELECT max(revision) FROM loot_pools WHERE dungeon=l.dungeon AND stage=l.stage)`)
     .all().map(row=>({...row,entries:JSON.parse(String(row.entries))}));
-  return {maps,items:ordinaryItems,pools};
+  return {maps:maps.map(m=>{
+    const id=dungeonFor(m.id).rare;
+    return id?{...m,special:{...m.special,name:catalogFor(store).keyed.get('weapon:'+id)!.name}}:m;
+  }),items:ordinaryItems.map(i=>display(store,i)),pools};
 }
 export function savePool(store: Store, pool: Pool) {
   const {dungeon,stage,entries,revision,seconds=20,duplicate=5}=pool;
@@ -125,12 +145,13 @@ export function preview(store: Store, dungeon:string): DropPreview[][] {
       if (item) item.weight+=d.weight;
       else drops.set(key,{...d});
     }
-    const ordinary = [...drops.values()].map(d=>({...face(d),chance:(1-chance)*d.weight/total}));
-    return rare ? [{...face(rare),chance,rare:true},...ordinary] : ordinary;
+    const ordinary = [...drops.values()].map(d=>({...face(d,store),chance:(1-chance)*d.weight/total}));
+    return rare ? [{...face(rare,store),chance,rare:true},...ordinary] : ordinary;
   });
 }
-export function face(card: Deck['cards'][number]): Prize {
-  const {name,art}=byKey.get(card.key)!;
+export function face(card: Deck['cards'][number],store?:Store): Prize {
+  const template=byKey.get(card.key)!;
+  const {name,art}=store?display(store,template):template;
   const {count,owner,ownerName,converted}=card;
   return {name,art,count,owner,ownerName,converted};
 }
@@ -140,6 +161,7 @@ export function grantCard(p: Profile, card: Drop, duplicate=5): number {
   const {key,count}=card, [kind,id='']=key.split('/');
   const bag=p.pack;
   if (Object.prototype.hasOwnProperty.call(currencies,key)) p[key as Currency]+=count;
+  else if(kind==='potion' && id) p.trade.potions[+id-1]!+=count;
   else if (kind==='potion') bag.xpPotions+=count;
   else if (kind==='shard') {
     p.shards[id]=(p.shards[id]??0)+count;
@@ -151,11 +173,11 @@ export function grantCard(p: Profile, card: Drop, duplicate=5): number {
     }
   }
   else if(kind==='fragment') bag.fragments[id as keyof typeof fragments]+=count;
-  else if(kind==='jewel' && bag.studies.jewel<5) bag.studies.jewel++;
+  else if(kind==='jewel') p.trade.jewels+=count;
   else if(kind==='gear' && (!bag.owned.includes(id) || (['ruby','jade'].includes(id) && !bag.owned.includes(id+'-2')))) addOrnament(bag,id);
   else if(kind==='weapon' && !p.weapons[id]) p.weapons[id]={level:0,tier:0,active:false};
   else if(kind==='offhand' && !p.offhands[id]) p.offhands[id]={level:0,active:false};
-  else if(kind==='egg' && !bag.eggs[id] && !p.pets[id]) bag.eggs[id]=1;
+  else if(kind==='egg') bag.eggs[id]=(bag.eggs[id]??0)+count;
   else if(kind==='outfit' && !p.outfits.includes(id)) {
     p.outfits.push(id);
     p.wardrobe=[...new Set([...p.wardrobe,...ownedPieces([id])])];

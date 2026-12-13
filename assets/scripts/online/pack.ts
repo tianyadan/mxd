@@ -21,6 +21,7 @@ export const accessories: Accessory[] = [
 ];
 export interface Ornament {
   template:string;
+  bound?:boolean;
   level:number;
   lines:Line[];
 }
@@ -96,7 +97,7 @@ export type Study = typeof studies[number]['id'];
 export const fragments = {
   metal:'武器碎片', gem:'项链碎片', dust:'强化石碎片', spirit:'星辉碎片',
 } as const;
-type Fragment = keyof typeof fragments;
+export type Fragment = keyof typeof fragments;
 type Ingredient = Fragment | '01' | '02';
 export const bubbles = { pink: '桃心泡泡', blue: '星语泡泡' } as const;
 export type Bubble = keyof typeof bubbles | '';
@@ -114,7 +115,8 @@ export interface Pack {
 export type PackAction =
   | { type:'wear'; slot:Slot; id:string }
   | { type:'bubble'; id:Bubble }
-  | { type:'temper' | 'craft' | 'use' | 'study'; id:string };
+  | { type:'temper' | 'craft' | 'study'; id:string }
+  | { type:'use'; id:string; bound?:boolean };
 export function newPack(): Pack {
   return { owned:[], instances:{}, worn:{}, xpPotions:0, gift:1, bubble:'', eggs:{},
     fragments:{ metal:0, gem:0, dust:0, spirit:0 },
@@ -184,7 +186,7 @@ export function validatePack(b:Pack) {
   check(Object.keys(b.studies).length===studies.length && studies.every(s=>validCount(b.studies[s.id]) && b.studies[s.id]<=5));
   check(Object.keys(b.fragments).length===Object.keys(fragments).length &&
     Object.keys(fragments).every(key=>validCount(b.fragments[key as Fragment])));
-  check(Object.entries(b.eggs).every(([id,n])=>pets.some(p=>p.id===id) && n===1));
+  check(Object.entries(b.eggs).every(([id,n])=>pets.some(p=>p.id===id) && validCount(n) && n>=1));
 }
 export function packBonus(pack:Pack): Attributes {
   const total:Attributes = { hp:0, attack:0, defense:0, damage:0, luck:0, agility:0 };
@@ -258,7 +260,7 @@ export function editPack(p:Profile, action:PackAction) {
       }
       const pet=pets.find(entry=>'egg'+entry.id===id);
       check(pet && b.eggs[pet.id],'未持有宠物蛋');
-      delete b.eggs[pet.id];
+      if (--b.eggs[pet.id]! === 0) delete b.eggs[pet.id];
       if(p.pets[pet.id]) p.shards[pet.id]=(p.shards[pet.id]??0)+10;
       else p.pets[pet.id]={ level:1,xp:0,stars:1,active:0 };
       return;

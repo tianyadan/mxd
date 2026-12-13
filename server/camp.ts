@@ -1,11 +1,10 @@
-import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   act, abandon, validatePlane, dungeonRounds, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
   canEnter,
-  editProfile,
   fighter,
   weaponForm,
   walletSnapshot as wallet,
@@ -24,8 +23,12 @@ import {
   type Snapshot,
   type Tactic,
 } from '../assets/scripts/online/protocol';
-import { seedPools, deal, face, grantCard, type Deck } from './loot';
-import { Store, AuthError } from './store';
+import { catalogFor, until } from './catalog';
+import { deliverDaily } from './post';
+import { announce } from './relations';
+import { tradeAction } from './trade';
+import { seedPools, deal, face, grantCard, marketKey, type Deck } from './loot';
+import { Store, AuthError, recordHash as digest } from './store';
 
 interface Member {
   id: string;
@@ -65,7 +68,6 @@ interface RecordRoom extends Selection {
 const fail = (message: string, status = 409): never => {
   throw new AuthError(message, status);
 };
-const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const makeSeat = (id: string, name: string): Member => ({
   id,
   name,
@@ -208,6 +210,7 @@ export class Camp {
     r.deadline = Math.max(r.opensAt, this.clock()) + 30_000;
   }
   private begin(r: RecordRoom) {
+    if (r.seats.some(s=>until(this.store,s.id,'pve'))) fail('队伍中有成员被限制参加 PVE',403);
     if (r.seats.some((s) => !this.online(s.id) || !eligible(this.store.profile(s.id), r)))
       fail('有人离线或未解锁副本');
     if (r.seats.some((s) => s.id !== r.owner && !s.ready)) fail('请等待所有队员准备');
@@ -277,6 +280,7 @@ export class Camp {
           before = wallet(p);
         const ticket = r.difficulty === 'hard' && r.dungeon === 'mushroom-crossing' && a.durability >= 70;
         reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
+        deliverDaily(this.store,s.id,this.clock());
         this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket }, before, p);
       }
       if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
@@ -298,7 +302,11 @@ export class Camp {
     const stage = r.arena!.stage;
     this.audit(seat.id, `flip:${r.match}:${stage}:${index}`,
       {dungeon:r.dungeon,stage,revision:deck.revision,index,...card},before,p);
-    const reward = face(card);
+    const reward = face(card,this.store);
+    const code=card.converted?'material:sand':marketKey(card.key);
+    const item=catalogFor(this.store).keyed.get(code);
+    announce(this.store,seat.id,code,card.converted||card.count,dungeonFor(r.dungeon).name,
+      item?.name??reward.name,item?.art??reward.art);
     const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
     if (stage===2) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
       .run(' · 翻卡 '+line,seat.id,r.match);
@@ -397,6 +405,14 @@ export class Camp {
       }
     } else if (r.phase === 'transition' && r.seats.every((s) => s.loaded)) this.launch(r);
   }
+  evict(id:string) {
+    const current=this.mine(id);
+    if(current) {
+      this.remove(current,id);
+      this.persist(current);
+    }
+    this.seen.delete(id);
+  }
   // Called when a new document takes control, including a browser refresh mid-hold.
   reconnect(id: string) {
     this.seen.set(id, this.clock());
@@ -467,7 +483,7 @@ export class Camp {
       const p = this.store.profile(id),
         before = wallet(p);
       if (digest(p) !== c.profileKey) fail('资料已变更，请刷新后确认');
-      rule(() => editProfile(p, c.action));
+      rule(() => tradeAction(this.store, p, c.action));
       this.audit(id, e.nonce, c.action, before, p);
       if (current) {
         current.seats.find((s) => s.id === id)!.ready = false;
@@ -475,6 +491,8 @@ export class Camp {
       }
       return;
     }
+    if(c.type==='signal' && until(this.store,id,'mute')) fail('禁言期间不能发送消息',403);
+    if(c.type!=='leave' && until(this.store,id,'pve')) fail('当前账号暂时无法参加 PVE',403);
     if (c.type === 'create' || c.type === 'join') {
       if (current) fail('请先离开原房间');
       const p = this.store.profile(id);
@@ -636,7 +654,7 @@ export class Camp {
         board: r.deck && {
           introMs: Math.max(0,r.deck.opens-now),
           picks: r.deck.picks, revealed: r.deck.revealed,
-          cards: r.deck.cards.map(card=>r.deck!.revealed || card.owner ? face(card) : null),
+          cards: r.deck.cards.map(card=>r.deck!.revealed || card.owner ? face(card,this.store) : null),
         },
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);
@@ -678,6 +696,6 @@ export class Camp {
           });
       }
     }
-    return { version: CONTENT_VERSION, self: id, profile, profileKey: digest(profile), room, rooms };
+    return { version: CONTENT_VERSION, marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
   }
 }

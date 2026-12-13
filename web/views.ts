@@ -88,7 +88,7 @@ export function town(state: Snapshot) {
   const marker = (go: string, name: string, x: number, y: number, active = false) =>
     `<button data-go="${go}" class="place ${active ? 'featured' : ''}" style="left:${x}px;top:${y}px">${active ? pic('ui/pointer') : ''}<b>${name}</b></button>`;
   const counter = (icon: string, n: number, label: string, go: string) =>
-    `<button class="currency" data-go="${go}" title="${label}">${pic('ui/' + icon)}<span>${n.toLocaleString('en-US')}</span><i>+</i></button>`;
+    `<button class="currency" data-go="${go}" title="${label}">${pic('market/' + icon)}<span>${n.toLocaleString('en-US')}</span><i>+</i></button>`;
   const dock = [
     ['shop', '商城'],
     ['bag', '背包'],
@@ -105,13 +105,17 @@ export function town(state: Snapshot) {
       <b>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
       <strong>战力 ${stats(p).power}</strong></button>
     <button class="vip" data-go="vip">VIP</button>
-    <div class="balances">${counter('coin', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '花粉', 'shop')}${counter('crystal', p.sand, '强化石', 'forge')}</div>
+    <div class="balances">${counter('gold', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '点券', 'wallet:pollen')}${counter('diamonds', p.diamonds, '钻石', 'wallet:diamonds')}</div>
+    <nav class="town-links">
+      <button data-go="friends" aria-label="好友">${pic('market/friends')}<b>好友</b><span data-friend-requests hidden></span></button>
+      <button data-go="mail" aria-label="邮箱">${pic('market/mail')}<b>邮箱</b><span data-unread hidden></span></button>
+    </nav>
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
     ${marker('shop', '商城', 280, 164)}${marker('forge', '铁匠铺', 219, 327)}${marker('adventure', '冒险大厅', 617, 229, true)}
     ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
     <button class="your-hero" data-go="outfit" aria-label="试穿时装">${avatarHtml(p.look,'stand','','wave')}${p.pet ? pic('pet/' + p.pet, 'my-pet pet-' + p.pet) : ''}</button>
     <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : done===dungeons.length ? '星树重生，重温冒险' : '提升等级，解锁下一站'}　›</span></button>
-    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${pic('dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
+    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${pic(go==='shop'?'market/shop':'dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
   </div>`;
 }
 export function prizeIcon(path:string, cls='') {

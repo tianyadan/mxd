@@ -1,3 +1,4 @@
+import { fashion } from './fashion';
 // 同类物品的编号与美术图板一致。不同类别允许使用相同编号。
 export const limits = {
   level: 70, petLevel: 10, petXp: 50, stars: 5, enhance: 12, offhand: 10, tier: 3,
@@ -11,7 +12,8 @@ export const extensions = {
 // 新币种在这里登记，并提升存档版本以便旧档补齐余额。商品价格与图鉴费使用同一币种。
 export const currencies = {
   gold: { name: '金币', icon: 'coin', initial: 12000, description: '通关副本获得，可购买装备、激活图鉴、强化装备或给宠物升星。' },
-  pollen: { name: '花粉', icon: 'pollen', initial: 360, description: '副本翻卡获得，可在商城兑换永久时装。' },
+  pollen: { name: '点券', icon: 'pollen', initial: 360, description: '任务、活动奖励，可用于兑换时装和道具。' },
+  diamonds: { name: '钻石', icon: 'diamonds', initial: 0, description: '充值货币，可在商城购买精选商品。' },
   sand: { name: '强化石', icon: 'crystal', initial: 120, description: '副本翻卡获得，和金币一起用于主手、副手强化。' },
   stones: { name: '进阶石', icon: 'crystal', initial: 60, description: '首领翻卡可得。主手强化至 +12 后可进阶。' },
 } as const;
@@ -119,6 +121,7 @@ export const outfits: Item[] = [
   { id: '04', name: '樱糖礼裙', description: '银白双马尾与蓝蝴蝶结', currency: 'pollen', price: 120 },
   { id: '05', name: '雪夜星使', description: '冰蓝斗篷与雪花耳罩', currency: 'pollen', price: 150 },
   { id: '06', name: '星潮乐师', description: '星冠与金线层裙', currency: 'pollen', price: 180 },
+  ...fashion.map(set => ({ ...set, currency: 'pollen' as const })),
 ];
 
 export const catalog = { weapon: weapons, offhand: offhands, pet: pets, outfit: outfits };

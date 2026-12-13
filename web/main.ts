@@ -1,5 +1,9 @@
 import { requiredLevel } from '../assets/scripts/online/arena-data';
-import { fetchDrops } from './transport';
+import { MarketView } from './market-view';
+import { SocialView } from './social';
+import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market';
+import { listings, installCatalog } from './catalog';
+import { fetchDrops, request } from './transport';
 import { installMeter } from './metrics';
 import { settingsMarkup, bindSettings } from './settings';
 import { studies, type Study } from '../assets/scripts/online/pack';
@@ -38,6 +42,22 @@ const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
+let market:MarketView | undefined, social:SocialView | undefined;
+let catalogRequest=false;
+const socialHost = document.querySelector<HTMLElement>('#social')!;
+window.addEventListener('moss-social',()=>social?.notify());
+window.addEventListener('moss-private',e=>social?.open('chat',(e as CustomEvent<string>).detail));
+function syncCatalog() {
+  if(catalogRequest || !session || listings.revision===session.marketRevision) return;
+  catalogRequest=true;
+  void request<CatalogData>('market').then(data=>{
+    if(!session) return;
+    installCatalog(data);
+    market?.update(session.profile,data);
+    inventory?.update(session.profile);
+    render();
+  }).catch(failure).finally(()=>{catalogRequest=false;});
+}
 let stopTown: (() => void) | undefined;
 let register = false,
   picking = false,
@@ -81,6 +101,8 @@ function popup(title: string, html: string, form = '') {
   dialog.hidden = false;
 }
 function closeBag() {
+  market?.destroy();
+  market=undefined;
   inventory?.destroy();
   inventory = undefined;
   panel.hidden = true;
@@ -91,6 +113,8 @@ function reset() {
   unsubscribe?.();
   unsubscribe = undefined;
   session = undefined;
+  social?.destroy();
+  social=undefined;
   lastKey = '';
   lastView = '';
   picking = false;
@@ -186,6 +210,13 @@ function loadStage(r: Room) {
     });
 }
 function render() {
+  renderScene();
+  if(!session) return;
+  const r=session.room;
+  social??=new SocialView(socialHost,toast,refresh);
+  social.update(session,listings,picking?'other':!r?'town':r.phase==='battle'?'battle':r.phase==='lobby'?'room':'other');
+}
+function renderScene() {
   if (!session) return;
   const s = session,
     r = s.room;
@@ -268,10 +299,12 @@ function receive(next: Snapshot) {
   }
   receivedAt = performance.now();
   session = next;
+  syncCatalog();
   loading.hidden = true;
   if (lastKey !== next.profileKey) {
     lastKey = next.profileKey;
     inventory?.update(next.profile);
+    market?.update(next.profile,listings);
   }
   render();
   if (!unsubscribe) unsubscribe = client.subscribe(refresh);
@@ -362,12 +395,19 @@ function pick(id?: string) {
 }
 function openInventory(tab: Tab, study: Study | '' = '') {
   closeBag();
+  notice.hidden=true;
   panel.hidden = false;
+  if(tab==='shop') {
+    market=new MarketView(panel,(lines,revision)=>send({type:'edit',profileKey:session!.profileKey,
+      action:{type:'checkout',lines,revision}}),closeBag,toast);
+    market.update(session!.profile,listings);
+    return;
+  }
   inventory = new Inventory(
     panel,
     tab,
     (action) => send({ type: 'edit', profileKey: session!.profileKey, action }),
-    closeBag, study,
+    closeBag, study, ()=>openInventory('shop'),
   );
   inventory.update(session!.profile);
 }
@@ -430,6 +470,16 @@ async function choose(key: string) {
   if (!s) return;
   const r = s.room;
   switch (cmd) {
+    case 'wallet': {
+      const points=arg==='pollen';
+      return popup(points?'点券':'钻石',
+        `<p>${points?'每天首次通关正式副本可获 '+dailyVouchers+' 点券。奖励发至邮箱，每天北京时间零点刷新。':
+          '充值订单由管理员核对，钻石通过邮箱发放。当前未开放在线支付。'}</p>
+        <div class="wallet-links">${button('wallet-mail','查看邮箱')}${button('wallet-shop','前往商城')}</div>`);
+    }
+    case 'wallet-shop': dismiss();return openInventory('shop');
+    case 'wallet-mail': dismiss();return social?.open('mail');
+    case 'mail': case 'friends': case 'chat': return social?.open(cmd);
     case 'bag':
     case 'pet':
     case 'forge':
@@ -449,6 +499,7 @@ async function choose(key: string) {
       register = false;
       return reset();
     case 'pvp':
+      if(s.pvpUntil && s.pvpUntil>Date.now()) return toast('竞技场限制至 '+new Date(s.pvpUntil).toLocaleString('zh-CN'));
       return popup(
         '竞技场',
         `<p>${extensions.pvp.description}。现在可以邀请朋友一起挑战副本。</p>${button('dismiss', '知道了')}`,

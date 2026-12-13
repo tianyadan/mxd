@@ -29,13 +29,14 @@ export const relicMotifs: Partial<Record<string, RelicMotif>> = {
 
 // Sizes are only used by the renderer. The collision radius, flight path and
 // damage come from the battle snapshot, even when a high-tier effect is large.
-export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'>, split: boolean) {
-  const [light, shade, accent] = palette(p.weapon);
+export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'|'effect'>, split: boolean) {
+  const weapon = p.effect ?? p.weapon;
+  const [light, shade, accent] = palette(weapon);
   const tier = p.form;
   const level = p.weaponLevel ?? [0, 5, 9][tier] ?? limits.enhance;
   const size = split ? .78 : 1;
   return {
-    light, shade, accent, tier, image: 'vfx/' + artKey(p), motif: relicMotifs[p.weapon],
+    light, shade, accent, tier, image: 'vfx/' + artKey({weapon,form:tier}), motif: relicMotifs[weapon],
     radius: (15 + level * .38 + tier * 1.25) * size,
     length: (94 + level * 5 + tier * 15) * size,
     bloom: (67 + level * 1.35 + tier * 10) * size,

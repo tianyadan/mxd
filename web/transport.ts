@@ -15,7 +15,7 @@ export class ServiceError extends Error {
     super(message);
   }
 }
-async function request<T>(path: string, data?: unknown): Promise<T> {
+export async function request<T>(path: string, data?: unknown): Promise<T> {
   const started = performance.now();
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 8000);
@@ -88,9 +88,13 @@ export class BrowserCamp implements CampTransport {
     const connect = () => {
       if (closed || !window.WebSocket) return;
       socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live');
-      socket.onmessage = invalidate;
+      socket.onmessage = event => {
+        if(event.data==='social') window.dispatchEvent(new Event('moss-social'));
+        else invalidate();
+      };
       socket.onopen = invalidate;
-      socket.onclose = () => {
+      socket.onclose = (event) => {
+        if(event.code===4001) invalidate();
         if (!closed) retry = window.setTimeout(connect, 3000);
       };
     };

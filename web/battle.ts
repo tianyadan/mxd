@@ -813,6 +813,7 @@ export class BattleView {
   }
 
   private key(e: KeyboardEvent) {
+    if(e.code==='Enter'&&!e.shiftKey) return;
     if (!this.arena || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !keys.includes(e.code)) return;
     if (document.querySelector('#dialog:not([hidden])')) return;
     if (e.code !== 'Escape' && e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;

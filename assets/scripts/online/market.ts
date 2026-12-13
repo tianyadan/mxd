@@ -1,0 +1,168 @@
+import { fashion } from './fashion';
+import { pieces, type Gender } from './look';
+import { accessories, fragments, type Fragment } from './pack';
+import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
+import type { Profile } from './progression';
+
+export type Money = 'gold' | 'pollen' | 'diamonds';
+export type Tune = { damage:number; base:[number,number,number,number]; effect:string };
+export type Goods = {
+  key:string; name:string; description:string; art:string; kind:string; quality:Quality;
+  category:string; currency:Money; price:number; listed:boolean; sell:number;
+  stack:boolean; shop:boolean; weapon?:Tune; gender?:Gender;
+};
+export interface CatalogData { revision:number; items:Goods[] }
+export interface Attachment {
+  key:string; count:number; bound:boolean;
+  level?:number; tier?:number; custom?:Tune;
+}
+export interface Letter {
+  id:string; sender:string; senderId:string; subject:string; body:string;
+  time:number; read:boolean; claimed:boolean; attachments:Attachment[];
+}
+export interface TradeState {
+  /** Only the bound part of each stack is tracked. The original count remains authoritative. */
+  bound:Record<string,number>;
+  potions:number[];
+  jewels:number;
+  reserve:Attachment[];
+}
+export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,reserve:[]});
+export type LineItem = {key:string;count:number};
+export type MarketAction =
+  | {type:'checkout';lines:LineItem[];revision:number}
+  | {type:'sell';key:string;count:number;bound:boolean;slot?:number;revision:number}
+  | {type:'potion';id:number;count:number;bound?:boolean}
+  | {type:'orb';bound:boolean;count:number}
+  | {type:'selectCopy';slot:number};
+export const dailyVouchers=20;
+export const doses = [100,500,1000,10000,100000] as const;
+export const qualities = Object.keys(qualityColors) as Quality[];
+const pieceImage:Record<string,string> = {frontHair:'bangs',backHair:'rear',faceType:'portraits',
+  hat:'hats',top:'clothing',bottom:'clothing',dress:'clothing',shoes:'boots'};
+
+export function defaultCatalog():CatalogData {
+  const items:Goods[]=[];
+  function add(key:string,name:string,art:string,description:string,quality:Quality,
+    category:string,price:number,currency:Money,sell:number,extra:Partial<Goods>={}) {
+    items.push({key,kind:key.split(':')[0]!,name,art,description,quality,category,price,currency,
+      sell,listed:price>0,shop:price>0,stack:false,...extra});
+  }
+  for (const set of [...outfits.slice(6),...outfits.slice(0,6)]) {
+    const {id,name,description,price}=set;
+    const style=fashion.find(f=>f.id===id);
+    const q=style?.quality ?? qualities[Math.min(5,+id-1)]!;
+    const currency=style?.quality==='传说' ? 'diamonds' : 'pollen';
+    const gender=style?.gender;
+    add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,price*2,{gender});
+    for (const piece of pieces.filter(x=>x.id===id && x.price>0)) {
+      const part=piece.part;
+      const art='doll/'+(style && (part==='top'||part==='bottom')?part:pieceImage[part]??part)+'-'+id+(['frontHair','backHair','faceType'].includes(part)?'-01':'');
+      add('piece:'+piece.key,piece.name,art,name+' · 单件，可自由搭配',q,'服饰',piece.price,currency,piece.price*2,{gender});
+    }
+  }
+  doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
+    '使用后增加 '+xp.toLocaleString('en-US')+' 点角色经验。',qualities[i]!,'道具',
+    [50,200,350,18,12][i]!,i<3?'gold':i===3?'pollen':'diamonds',[5,20,35,90,250][i]!,{stack:true}));
+  add('orb','赤焰宝珠','pack/ruby','每颗可将宝珠提升 1 级。最高 5 级。','史诗','道具',0,'gold',50,{stack:true,shop:true});
+  add('legacy','星露经验剂','pack/xp','旧版药剂，每瓶增加本级升级门槛的 20%。','史诗','道具',0,'gold',50,{stack:true});
+  add('material:sand','强化石','market/sand',currencies.sand.description,'卓越','道具',60,'gold',6,{stack:true});
+  add('material:stones','进阶石','market/stones',currencies.stones.description,'史诗','道具',20,'pollen',15,{stack:true});
+  for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
+    '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
+  for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,'精良','装备',o.price,'gold',30);
+  for(const p of pets) {
+    const q=p.id==='01'?'精良':'史诗';
+    add('egg:'+p.id,p.name+'宠物蛋','market/egg'+p.id,'可在背包中孵化'+p.name+'，重复孵化可得 10 枚专属碎片。',q,
+      '宠物蛋',p.price,'gold',50,{stack:true});
+    add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'用于合成宠物蛋或伙伴升星。','优秀','道具',0,'gold',3,{stack:true,shop:true});
+  }
+  for(const [key,name] of Object.entries(fragments)) add('fragment:'+key,name,'pack/shard','用于合成和培养。','优秀',
+    '道具',0,'gold',2,{stack:true,shop:true});
+  for(const a of accessories) add('accessory:'+a.id,a.name,'pack/'+a.id,'可在背包中穿戴。','精良','装备',0,'gold',20,{shop:true});
+  for(const key of ['gold','pollen','diamonds'] as const) add('currency:'+key,currencies[key].name,'market/'+key,
+    currencies[key].description,key==='gold'?'普通':key==='pollen'?'优秀':'卓越','货币',0,'gold',0,{stack:true});
+  return {revision:0,items};
+}
+
+export function owned(p:Profile,key:string):number {
+  const [kind,id='']=key.split(':');
+  switch(kind) {
+    case 'outfit': return Number(p.outfits.includes(id));
+    case 'piece': return Number(p.wardrobe.includes(key.slice(6)));
+    case 'weapon': return Number(!!p.weapons[id]);
+    case 'offhand': return Number(!!p.offhands[id]);
+    case 'accessory': return Number(p.pack.owned.includes(id));
+    case 'material': return id==='sand'?p.sand:p.stones;
+    case 'fragment': return p.pack.fragments[id as Fragment]??0;
+    case 'shard': return p.shards[id]??0;
+    case 'egg': return p.pack.eggs[id]??0;
+    case 'orb': return p.trade.jewels;
+    case 'legacy': return p.pack.xpPotions;
+    case 'potion': return p.trade.potions[+id-1]??0;
+    case 'currency': return p[id as Money];
+    default: return 0;
+  }
+}
+
+export function boundCount(p:Profile,key:string):number {
+  const [kind,id='']=key.split(':');
+  if(kind==='weapon'||kind==='offhand') return Number(!!(kind==='weapon'?p.weapons:p.offhands)[id]?.bound);
+  if(kind==='accessory') return Number(!!p.pack.instances[id]?.bound);
+  if(kind==='outfit') return Number(pieces.some(x=>x.id===id && x.price && p.trade.bound['piece:'+x.key]));
+  return Math.min(p.trade.bound[key]??0,owned(p,key));
+}
+
+export type StockRow = Attachment & {slot?:number;lock?:string};
+/** Equipped or saved looks are kept intact. Only owned, independently transferable pieces count. */
+export function stock(p:Profile,items:Goods[]):StockRow[] {
+  const rows:StockRow[]=[];
+  for(const it of items) {
+    const key=it.key, [,id='']=key.split(':');
+    const count=owned(p,key);
+    if(!count || it.kind==='currency') continue;
+    const bound=boundCount(p,key);
+    let lock='';
+    const extra:Partial<StockRow>={};
+    if(it.kind==='piece'||it.kind==='outfit') {
+      const parts=pieces.filter(x=>x.price && (it.kind==='piece'?x.key===key.slice(6):x.id===id));
+      if(!parts.length) continue;
+      if(p.looks.some(look=>look && parts.some(x=>look[x.part]===x.id))) lock='搭配方案使用中';
+    } else if(it.kind==='weapon'||it.kind==='offhand') {
+      const state=it.kind==='weapon'?p.weapons[id]!:p.offhands[id]!;
+      if(p[it.kind]===id) lock='已装备';
+      if(state.spare) lock='已解锁异纹';
+      if(state.active) lock='图鉴已激活';
+      extra.level=state.level;
+      extra.tier=it.kind==='weapon'?p.weapons[id]!.tier:0;
+      extra.custom=state.custom;
+      if(state.spare) rows.push({key,count:1,bound:!!state.spare.bound,level:state.spare.level,tier:state.spare.tier,
+        custom:state.spare.custom,slot:-1,lock:'异纹不可转移'});
+    } else if(it.kind==='accessory') {
+      if(Object.values(p.pack.worn).includes(id)||p.pack.owned.includes(id+'-2')) lock='已穿戴或有异纹';
+      extra.level=p.pack.instances[id]!.level;
+    }
+    if(count>bound) rows.push({key,count:count-bound,bound:false,lock,...extra});
+    if(bound) rows.push({key,count:bound,bound:true,lock,...extra});
+  }
+  p.trade.reserve.forEach((a,slot)=>rows.push({...a,slot}));
+  return rows;
+}
+
+export function giftable(p:Profile,items:Goods[]):StockRow[] {
+  return stock(p,items).filter(row=>!row.lock&&!row.bound);
+}
+
+export function validTune(x:Tune) {
+  return !!x && Number.isSafeInteger(x.damage) && x.damage>0 && x.damage<=9999 &&
+    Array.isArray(x.base) && x.base.length===4 && x.base.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=9999) &&
+    weapons.some(w=>w.id===x.effect);
+}
+
+/** Complete a suit for the missing pieces' share of its current listing. */
+export function quote(p:Profile,it:Goods):number {
+  if(it.kind!=='outfit') return it.price;
+  const id=it.key.slice(7), set=outfits.find(o=>o.id===id)!;
+  const need=pieces.reduce((n,x)=>n+(x.id===id&&!p.wardrobe.includes(x.key)?x.price:0),0);
+  return need?Math.ceil(it.price*need/set.price):0;
+}
