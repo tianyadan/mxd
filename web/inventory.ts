@@ -1,3 +1,7 @@
+import {
+  type Recipe, type Slot, type Study, accessories, aura, bubbles, craftBlock, ingredientCount, ingredientName,
+  fragments, recipes, slots, studies,
+} from '../assets/scripts/online/pack';
 import { petTraits, petSkill, dungeons } from '../assets/scripts/online/arena-data';
 import { rewards } from '../assets/scripts/online/progression-data';
 import {
@@ -17,10 +21,26 @@ import { avatarHtml } from './avatar';
 
 export type Tab = 'bag' | 'outfit' | 'forge' | 'pet' | 'shop' | 'vip';
 type Gear = 'weapon' | 'offhand';
-type BagPage = 'all' | Gear | 'stats' | 'materials' | 'medals';
+const categories = {
+  gear: { label:'装备', icon:'rank' }, items:{ label:'道具', icon:'gift' },
+  style:{ label:'时装', icon:'wedding' }, materials:{ label:'材料', icon:'shard' },
+};
+type BagPage = keyof typeof categories;
+const fashion = {
+  all:'全部', hat:'帽子', glasses:'眼镜', hair:'头发', face:'脸饰', clothes:'衣服',
+  faceType:'脸型', set:'套装', back:'翅膀', bubble:'泡泡',
+};
+type Filter = keyof typeof fashion;
+const fashionGroups:Partial<Record<LookPart,Filter>> = {
+  hat:'hat', glasses:'glasses', frontHair:'hair', backHair:'hair', face:'face', faceType:'faceType',
+  top:'clothes', bottom:'clothes', dress:'clothes', coat:'clothes', shoes:'clothes', back:'back',
+};
+type AddCell = (label:string, art:string, click:()=>void, used?:boolean, count?:string)=>void;
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
   | { kind: 'gender' }
+  | { kind:'filter' }
+  | { kind:'pack'; id:string }
   | { kind: 'material'; key: Currency }
   | { kind: 'gallery'; id: string; step: number }
   | { kind: 'skills'; id: string; stars: number }
@@ -54,6 +74,7 @@ const escapeText = (value: unknown) => String(value).replace(/&/g, '&amp;').repl
 const keys = <K extends string>(table: Record<K, unknown>) => Object.keys(table) as K[];
 const img = (path: string, cls = '') =>
   `<img draggable="false" class="${cls}" alt="" src="/game-art/${escapeText(path)}.webp">`;
+const packArt = (key:string, cls='') => img('pack/'+key,cls);
 const ui = (key: string, cls = '') => img(`ui/${key}`, cls);
 const artIndex = (step: number) => step >= 5 ? step : step + 1;
 const mainArt = (id: string, step: number, vfx = false) =>
@@ -69,10 +90,15 @@ const stars = (n: number) => `<span class="inv-stars">${Array.from({ length: lim
 export class Inventory {
   private readonly root = document.createElement('section');
   private player!: Profile;
-  private bag: BagPage = 'all';
+  private bag: BagPage = 'gear';
+  private section: Study | '' = '';
+  private details: '' | 'stats' | 'medals' = '';
+  private filter: Filter = 'all';
+  private genderFilter: Profile['gender'] | '' = '';
+  private recipe = 'pendant';
   private pageIndex = 0;
   private shop: ItemKind = 'weapon';
-  private gear: Gear = 'weapon';
+  private gear: Gear | 'craft' = 'weapon';
   private selected: Record<ItemKind, string> = { weapon: '01', offhand: '01', pet: '01', outfit: '01' };
   private previewStars = 0;
   private draft!: Look;
@@ -199,6 +225,7 @@ export class Inventory {
       return;
     }
     this.leaveWardrobe(() => {
+      if (tab === 'bag') { this.section = ''; this.details = ''; }
       this.tab = tab;
       this.popup = null;
       this.previewStars = 0;
@@ -228,6 +255,10 @@ export class Inventory {
       this.previewStars = 0;
       if (action.type === 'saveLook' || (action.type === 'equip' && action.kind === 'outfit')) this.resetDraft();
       this.notify({
+        wear: action.type==='wear' && !action.id ? '已卸下' : '已穿戴',
+        bubble: '泡泡已更新', study:'培养成功',
+        craft: action.type==='craft' ? '合成成功 · '+recipes.find(r=>r.id===action.id)?.name : '',
+        use: action.type==='use' && action.id==='gift' ? '已获得 7 件装备和 4 种碎片' : '已孵化，请查看宠物和碎片',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
         buy: '购买成功，已收入背包', equip: 'id' in action && action.id ? '已保存搭配' : '已卸下',
         buyPart: '单件已解锁，可保存搭配', saveLook: '已穿戴并保存至方案 ' + (this.slot + 1),
@@ -251,11 +282,12 @@ export class Inventory {
       ? (document.activeElement as HTMLElement).dataset.inv : null;
     const navButtons = keys(nav).map(key => this.button(nav[key], () => this.go(key),
       'inv-nav', '', false, key === this.tab)).join('');
-    const wallet = keys(currencies).map(key => this.button(this.icon(key) + this.player[key],
+    const wallet = keys(currencies).filter(key=>this.tab!=='bag'||key==='gold'||key==='pollen').map(key => this.button(this.icon(key) + this.player[key],
       () => this.showMaterial(key), 'inv-wallet', currencies[key].name + this.player[key])).join('');
     this.root.innerHTML = `
-      <div class="inv-shell" ${this.popup ? 'inert' : ''}>
-        <div class="inv-top">${navButtons}<div class="inv-purse">${wallet}</div>${this.closeButton()}</div>
+      <div class="inv-shell ${this.tab==='bag'?'pack-shell':''}" ${this.popup ? 'inert' : ''}>
+        ${this.tab === 'bag' ? this.header(wallet) :
+          `<div class="inv-top">${navButtons}<div class="inv-purse">${wallet}</div>${this.closeButton()}</div>`}
         <div class="inv-body">${pages[this.tab]()}</div>
       </div>
       ${this.popup ? this.modal(this.popup) : ''}
@@ -344,8 +376,9 @@ export class Inventory {
   private route(kind: ItemKind, id: string): void {
     this.selected[kind] = id;
     if (kind === 'outfit' || kind === 'pet') return this.go(kind);
-    this.bag = kind;
-    this.go('bag');
+    this.tab = 'bag';
+    this.switchBag('gear');
+    this.gearPopup(kind,id);
   }
 
   private step(id: string): number {
@@ -382,85 +415,268 @@ export class Inventory {
     }, 'inv-sub', '', false, key === selected)).join('')}</div>`;
   }
 
-  private hero(): string {
+  private switchBag(page: BagPage): void {
+    this.flash = '';
+    this.bag = page;
+    this.pageIndex = 0;
+    this.section = '';
+    this.details = '';
+    this.popup = null;
+    this.render();
+  }
+
+  private header(wallet: string): string {
+    const tabs = [{ id: '', name: '个人资料' }, ...studies] as const;
+    return `<div class="pack-head"><strong>背包</strong>
+      <div class="inv-purse">${wallet}</div>${this.closeButton()}</div>
+      <div class="pack-nav">${tabs.map(t => this.button(t.name, () => {
+        this.flash = ''; this.section = t.id; this.details = ''; this.render();
+      }, 'inv-nav', '', false, this.section === t.id)).join('')}</div>`;
+  }
+
+  private halo(): string {
     const p = this.player;
-    const slot = (kind: Exclude<ItemKind, 'outfit'>, n: number) => this.button(img(this.picture(kind, p[kind])),
-      () => this.route(kind, p[kind]), `inv-rail-slot inv-slot-${n}`, '当前' + names[kind]);
-    const wear = (part: LookPart, n: number) => this.button(pieceIcon(part, p.look), () => {
-      this.selectPart(part);
-      this.go('outfit');
-    }, `inv-rail-slot inv-slot-${n}`, lookLabels[part]);
+    const color = aura(p.weapons[p.weapon]!);
+    return color ? `<div aria-hidden="true" class="inv-halo aura-${color}">${'<i></i>'.repeat(
+      color === 'gold' ? 12 : color === 'red' ? 8 : color === 'purple' ? 6 : 0)}</div>` : '';
+  }
+
+  private gearPopup(slot: Gear, id: string) {
+    this.selected[slot] = id;
+    this.popup = { kind:'gear', slot, id };
+    this.render();
+  }
+
+  private accessoryPopup(id: string) {
+    this.popup = { kind:'pack', id };
+    this.render();
+  }
+
+  private hero(): string {
+    const p = this.player, style = this.bag === 'style' && !this.section;
     const gender = p.gender ? tag(starterSets[p.gender].label) :
       this.button('选性别', () => { this.popup = { kind:'gender' }; this.render(); }, 'inv-sub');
-    const head = !p.look.hideHat && p.look.hat ? 'hat' : 'frontHair';
-    const empty = (kind: 'offhand' | 'pet') => this.button(`＋<small>${names[kind]}</small>`,
-      () => this.route(kind, '01'), 'inv-empty-slot', `选择${names[kind]}`);
-    return `<div class="inv-lead">
-      <div class="inv-id">${tag('Lv.' + p.level, 'inv-lv')}<b>${escapeText(p.name)}</b>${gender}${meter(p.xp, xpNeeded(p.level))}</div>
-      <div class="inv-stage">
-        <div class="inv-rail">${slot('weapon', 1)}
-          ${wear(head, 2)}${wear(p.look.dress ? 'dress' : 'top', 3)}</div>
-        <div class="inv-halo"></div>${avatarHtml(p.look, 'stand', 'inv-hero')}
-        <div class="inv-rail">${p.offhand ? slot('offhand', 4) : empty('offhand')}
-          ${p.pet ? slot('pet', 5) : empty('pet')}
-          ${wear('shoes', 6)}</div>
+    const tile = (label: string, art: string, click: () => void) =>
+      this.button(art || label, click, 'pack-slot', label);
+    const slot = (key: Slot) => {
+      const id = p.pack.worn[key];
+      const item = accessories.find(a => a.id === id);
+      const name = slots[key];
+      return tile(name, id ? packArt(id) : '', () => {
+        if (item) return this.accessoryPopup(item.id);
+        const available = accessories.find(a => a.fits.includes(key) && p.pack.owned.includes(a.id)
+          && !Object.values(p.pack.worn).includes(a.id));
+        if (available) return this.accessoryPopup(available.id);
+        if (key === 'necklace') return this.openCraft('pendant');
+        this.switchBag('items');
+        this.accessoryPopup('gift');
+      });
+    };
+    const gear = (kind: Gear) => {
+      const id = p[kind], state = kind === 'weapon' ? p.weapons[id] : p.offhands[id];
+      return tile(names[kind], state ? img(this.picture(kind,id)) + `<b>+${state.level}</b>` : '', () => {
+        if (id) return this.gearPopup(kind,id);
+        const available = offhands.find(entry => p.offhands[entry.id]);
+        if (available) return this.gearPopup('offhand',available.id);
+        this.shop = kind; this.go('shop');
+      });
+    };
+    const filter = (key: Filter, art = '') => tile(fashion[key], art, () => {
+      this.filter = key; this.switchBag('style');
+    });
+    const wear = (key: Filter, part: LookPart) => filter(key, p.look[part] ? pieceIcon(part,p.look) : '');
+    const set = p.outfits.find(id => wearsPreset(p.look,id));
+    const left = style ? wear('hat','hat') + wear('hair','frontHair') + wear('clothes',p.look.dress ? 'dress' : 'top') +
+      filter('set',set ? avatarHtml(p.look) : '') :
+      slot('bracelet1') + slot('bracelet2') + slot('necklace') + slot('flight');
+    const right = style ? wear('glasses','glasses') + wear('face','face') + wear('faceType','faceType') +
+      this.action('衣橱', () => this.go('outfit')) :
+      slot('ring1') + slot('ring2') + slot('wedding') + slot('rank');
+    const bottom = style ? wear('back','back') + filter('bubble',p.pack.bubble ? packArt(p.pack.bubble) : '') :
+      gear('weapon') + gear('offhand');
+    const badge = style ? '收藏 ' + p.wardrobe.length : '战力 ' + stats(p).power;
+    return `<div class="inv-lead pack-lead">
+      <div class="inv-id">${tag('Lv.' + p.level, 'inv-lv')}<b>${escapeText(p.name)}</b>${gender}
+        ${this.button('方案 ' + (p.activeLook + 1) + ' ▾', () => this.go('outfit'), 'inv-sub')}</div>
+      <div class="pack-stage">
+        <div class="pack-rail">${left}</div>
+        <div class="pack-center">
+          <div class="inv-stage">${this.halo()}${p.pack.worn.flight ? packArt('phoenix','pack-flight') : ''}
+            ${avatarHtml(p.look,'stand','inv-hero')}</div>
+          <div class="inv-power">${badge}</div><div class="pack-feet">${bottom}</div>
+        </div>
+        <div class="pack-rail">${right}</div>
       </div>
-      <div class="inv-power">战力 ${stats(p).power}</div>
       <div class="inv-actions">
-        ${this.action(this.bag === 'stats' ? '装备' : '角色属性', () => { this.bag = this.bag === 'stats' ? 'weapon' : 'stats'; this.render(); })}
-        ${this.action('时装', () => this.go('outfit'), 'teal')}
-        ${this.action('形态图鉴', () => this.showGallery(this.selected.weapon), 'red')}
+        ${this.action(this.details ? '返回背包' : '属性', () => {
+          this.section = ''; this.details = this.details ? '' : 'stats'; this.render();
+        })}
+        ${this.action(style ? '装备' : '时装', () => this.switchBag(style ? 'gear' : 'style'), 'teal')}
+        ${this.action('铁匠铺', () => { this.selected.weapon = p.weapon; this.gear = 'weapon'; this.go('forge'); }, 'red')}
       </div></div>`;
   }
 
-  private bagGrid(): string {
+  private fashionCells(add: AddCell): void {
     const p = this.player;
-    const cells: (() => string)[] = [];
-    const add = (label: string, art: () => string, click: () => void, used = false, count = '') => {
-      cells.push(() => this.button(art() + (used ? ui('check', 'inv-tick') : '') + (count ? `<b>${count}</b>` : ''),
-        click, 'inv-square', label));
-    };
-    for (const kind of ['weapon', 'offhand', 'pet'] as const) {
-      for (const { id, name } of catalog[kind]) {
-        if (!this.owned(kind, id)) continue;
-        const level = kind === 'pet' ? p.pets[id]!.stars + '★' :
-          '+' + (kind === 'weapon' ? p.weapons[id] : p.offhands[id])!.level;
-        add(name, () => img(this.picture(kind, id)), () => this.route(kind, id), p[kind] === id, level);
+    const show = (key: Filter) => this.filter === 'all' || this.filter === key;
+    // Only filter gendered cuts. Accessories and faces can be worn with either style.
+    const matches = (id: string) => !this.genderFilter ||
+      (this.genderFilter === 'male') === ['01','03'].includes(id);
+    for (const piece of [...baseParts.map(part => ({ part, id:'00', name:'橘花款', key:'' })), ...pieces]) {
+      const { part, id, key, name } = piece;
+      const group = fashionGroups[part];
+      if (!group || !show(group) || (key && !p.wardrobe.includes(key))) continue;
+      if ((group === 'clothes' || group === 'hair' || group === 'hat') && !matches(id)) continue;
+      const look = changePart(p.look, part, id);
+      const wearing = p.look[part] === id && !(p.look.dress && (part === 'top' || part === 'bottom')) &&
+        !(part === 'hat' && p.look.hideHat || part === 'back' && p.look.hideBack);
+      add(lookLabels[part] + ' · ' + name, pieceIcon(part,look), () => {
+        this.selectPart(part); this.tab = 'outfit'; this.tryLook(look);
+      }, wearing);
+    }
+    if (show('set')) {
+      for (const gender of keys(starterSets)) {
+        if (this.genderFilter && gender !== this.genderFilter) continue;
+        const look = starterLook(gender);
+        add(starterSets[gender].name, avatarHtml(look), () => {
+          this.selectPart('set'); this.tab = 'outfit'; this.tryLook(look);
+        }, sameLook(p.look, look));
+      }
+      for (const set of outfits) {
+        if (!p.outfits.includes(set.id) || !matches(set.id)) continue;
+        add(set.name, avatarHtml(presetLook(set.id)), () => this.trySet(set.id), wearsPreset(p.look,set.id));
       }
     }
-    for (const key of keys(currencies)) {
-      if (p[key]) add(currencies[key].name, () => this.icon(key), () => this.showMaterial(key), false, String(p[key]));
+    if (show('bubble')) for (const id of keys(bubbles)) {
+      add(bubbles[id], packArt(id), () => this.accessoryPopup(id), p.pack.bubble === id);
     }
-    for (const { key, part, id, name } of pieces) {
-      if (!p.wardrobe.includes(key)) continue;
-      const look = changePart(p.look, part, id);
-      add(lookLabels[part] + ' · ' + name, () => pieceIcon(part, look), () => {
-        this.selectPart(part);
-        this.tab = 'outfit';
-        this.tryLook(look);
-      }, p.look[part] === id && !(p.look.dress && (part === 'top' || part === 'bottom')) &&
-        !(part === 'hat' && p.look.hideHat || part === 'back' && p.look.hideBack));
+  }
+
+  private bagGrid(): string {
+    const p = this.player, b = p.pack, cells: { used:boolean; draw:()=>string }[] = [];
+    const add: AddCell = (label, art, click, used = false, count = '') => {
+      cells.push({ used, draw: () => this.button(art + (used ? ui('check','inv-tick') : '') +
+        (count ? `<b>${count}</b>` : ''), click, 'inv-square', label) });
+    };
+    if (this.bag === 'gear') {
+      for (const kind of ['weapon','offhand'] as const) for (const { id,name } of catalog[kind]) {
+        const gear = kind === 'weapon' ? p.weapons[id] : p.offhands[id];
+        if (gear) add(name,img(this.picture(kind,id)),() => this.gearPopup(kind,id),p[kind] === id,'+' + gear.level);
+      }
+      for (const a of accessories) if (b.owned.includes(a.id)) {
+        add(a.name,packArt(a.id),() => this.accessoryPopup(a.id),Object.values(b.worn).includes(a.id));
+      }
+    } else if (this.bag === 'items') {
+      if (b.gift) add('冒险补给礼盒',packArt('gift'),() => this.accessoryPopup('gift'),false,String(b.gift));
+      for (const key of ['sand','stones'] as const) if (p[key]) {
+        add(currencies[key].name,packArt(key==='sand'?'crystal':'stone'),() => this.showMaterial(key),false,String(p[key]));
+      }
+      for (const pet of pets) if (b.eggs[pet.id]) {
+        const id = 'egg' + pet.id;
+        add(pet.name + '宠物蛋',packArt(id),() => this.accessoryPopup(id),false,'1');
+      }
+    } else if (this.bag === 'style') this.fashionCells(add);
+    else {
+      for (const key of [...keys(fragments),'01','02'] as const) {
+        const n = ingredientCount(p,key);
+        if (n) add(ingredientName(key),this.fragmentArt(key),() => this.accessoryPopup('frag-'+key),false,String(n));
+      }
     }
-    const size = 25;
-    const pages = Math.max(1, Math.ceil(cells.length / size));
-    this.pageIndex = Math.min(this.pageIndex, pages - 1);
+    const size = 25, pages = Math.max(1,Math.ceil(cells.length / size));
+    this.pageIndex = Math.min(this.pageIndex,pages-1);
     const start = this.pageIndex * size;
-    const page = cells.slice(start, start + size).map(draw => draw());
-    const flip = (delta: number) => { this.pageIndex += delta; this.render(); };
-    return `<div class="inv-contents">${page.join('')}${'<i aria-hidden="true"></i>'.repeat(size - page.length)}</div>
-      <div class="inv-pages"><span>持有 ${cells.length} 件</span>
-        ${this.button('◀', () => flip(-1), 'inv-turn', '上一页', !start)}
-        <b>${this.pageIndex + 1} / ${pages}</b>
-        ${this.button('▶', () => flip(1), 'inv-turn', '下一页', this.pageIndex + 1 === pages)}
-        <span>${ui('check')} 已穿戴</span></div>`;
+    const page = cells.sort((a,b) => Number(b.used)-Number(a.used)).slice(start,start+size).map(c => c.draw());
+    const flip = (delta:number) => { this.pageIndex += delta; this.render(); };
+    const fashionBar = this.bag === 'style';
+    const filters = this.button(fashion[this.filter]+' ▾',() => {
+      this.popup = { kind:'filter' }; this.render();
+    },'inv-sub','时装分类');
+    const gender = keys(starterSets).map(g => this.button(g==='female'?'♀':'♂',() => {
+      this.genderFilter = this.genderFilter === g ? '' : g; this.switchBag('style');
+    },'pack-gender '+g,starterSets[g].label+'款',false,this.genderFilter === g)).join('');
+    const link = this.bag === 'materials' ? '合成' : '商城';
+    return `<div class="inv-contents">${page.join('')}${'<i aria-hidden="true"></i>'.repeat(size-page.length)}
+      ${!cells.length ? '<em>暂无物品</em>' : ''}</div>
+      <div class="inv-pages">${fashionBar ? filters : '<span>共 '+cells.length+' 种</span>'}
+        ${this.button('◀',() => flip(-1),'inv-turn','上一页',!start)}
+        <b>${this.pageIndex+1} / ${pages}</b>
+        ${this.button('▶',() => flip(1),'inv-turn','下一页',this.pageIndex+1===pages)}
+        ${fashionBar ? gender : this.action(link,() => {
+          if (this.bag === 'materials') this.openCraft('pendant');
+          else { this.shop='weapon'; this.go('shop'); }
+        },'cream')}</div>`;
+  }
+
+  private fragmentArt(key: Recipe['ingredient']): string {
+    const icon = key === 'metal' ? img(mainArt('04',0)) : key === 'dust' ? packArt('crystal') :
+      key === 'gem' ? packArt('pendant') : key === 'spirit' ? '' : img('pet/'+key);
+    return `<span class="pack-frag">${packArt('shard')}${icon}</span>`;
+  }
+
+  private packDetails(id: string): string {
+    const p = this.player, b = p.pack;
+    const detail = (title:string, art:string, note:string, actions:string) =>
+      `<div class="inv-title">${title}</div><div class="pack-detail">${art}<p>${note}</p></div>
+        <div class="inv-actions">${actions}</div>`;
+    if (id === 'gift') return detail('冒险补给礼盒',packArt(id),
+      '戒指 × 2、手镯 × 2、婚戒、军衔、飞饰各一件。另含武器碎片 × 10、项链碎片 × 6、强化石碎片 × 4、星辉碎片 × 5。',
+      this.action('打开礼盒',() => this.perform({ type:'use',id }),'orange',!b.gift));
+    if (id.startsWith('egg')) {
+      const pet = pets.find(entry=>'egg'+entry.id===id)!;
+      return detail(pet.name+'宠物蛋',packArt(id),p.pets[pet.id]?'已拥有该宠物，孵化可返还 10 枚专属碎片。':'孵化后可在宠物页安排出战。',
+        this.action('孵化',() => this.perform({ type:'use',id })));
+    }
+    if (id.startsWith('frag-')) {
+      const key = id.slice(5) as Recipe['ingredient'];
+      const recipe = recipes.find(r=>r.ingredient===key);
+      const pet = pets.find(entry=>entry.id===key);
+      const sources = pet ? dungeons.filter(d=>rewards[d.id]?.shards?.[key]).map(d=>d.name).join('、')+'掉落。也可用于升星。' :
+        '通关副本或开启冒险补给礼盒获得。';
+      return detail(ingredientName(key)+' × '+ingredientCount(p,key),this.fragmentArt(key),
+        sources + (recipe ? '在铁匠铺合成'+(key==='metal'?'三款武器之一':recipe.name)+'。' : '用于宝珠、修炼、卡牌、圣核和刻印。'),
+        (pet ? this.action('宠物升星',()=>this.route('pet',key),'teal') : '') +
+        (recipe ? this.action('前往合成',()=>this.openCraft(recipe.id)) : this.action('前往培养',()=>{
+          this.section='jewel'; this.popup=null; this.render();
+        })));
+    }
+    if (id==='pink'||id==='blue') {
+      const worn = b.bubble===id;
+      return detail(bubbles[id],packArt(id),'改变组队房间和战斗中的角色发言气泡。',this.action(worn?'卸下':'穿戴',
+        ()=>this.perform({type:'bubble',id:worn?'':id})));
+    }
+    const a = accessories.find(entry=>entry.id===id)!;
+    const worn = a.fits.find(key=>b.worn[key]===id);
+    const bonus = (Object.keys(a.bonus) as (keyof Attributes)[]).map(key=>statNames[key]+' +'+a.bonus[key]).join('　');
+    return detail(a.name,packArt(id),bonus+'<br>'+(worn?'已装备 · '+slots[worn]:'穿戴后生效，替换的装备保留在背包。'),
+      (worn ? [worn] : a.fits).map(slot => this.action(worn?'卸下':(b.worn[slot]?'替换':'穿戴')+slots[slot],
+        ()=>this.perform({type:'wear',slot,id:worn?'':id}),worn?'cream':'teal')).join(''));
+  }
+
+  private studyPage(): string {
+    const s = studies.find(t=>t.id===this.section)!;
+    const b = this.player.pack, lv = b.studies[s.id], need = lv+1;
+    const stat = statNames[s.attribute];
+    return `<div class="inv-title">${s.title}</div>
+      <div class="pack-study">${packArt(s.art)}${stars(lv)}<strong>${s.name} Lv.${lv}</strong></div>
+      <div class="inv-info">当前加成　${stat} +${lv*s.value}　${lv<5?'→　'+stat+' +'+need*s.value:'已满级'}<br>
+        星辉碎片由副本通关和冒险补给礼盒获得，五类培养共用。</div>
+      <div class="inv-actions">${this.action(lv<5?'提升 · 星辉碎片 '+b.fragments.spirit+' / '+need:'已满级',
+        ()=>this.order('提升'+s.name,s.title+'　'+stat+' +'+s.value,{type:'study',id:s.id},
+          [['星辉碎片',b.fragments.spirit,need]]),'orange',lv>=5||b.fragments.spirit<need)}</div>`;
   }
 
   private bagPage(): string {
-    const tabs: Record<BagPage, string> = { all: '全部', weapon: '主手', offhand: '副手', stats: '属性', materials: '材料', medals: '纪念章' };
-    return `${this.hero()}<div class="inv-panel">
-      ${this.strip(tabs, this.bag, key => { this.bag = key; })}
-      ${this.bag === 'all' ? this.bagGrid() : this.bag === 'stats' ? this.attributes() : this.bag === 'materials' ? this.materialList() :
-        this.bag === 'medals' ? this.medals() : this.gearList(this.bag)}</div>`;
+    const right = this.section ? this.studyPage() : this.details ?
+      (this.details === 'stats' ? this.attributes()+meter(this.player.xp,xpNeeded(this.player.level)) : this.medals()) +
+      this.action(this.details==='stats'?'纪念章':'角色属性',()=>{
+        this.details=this.details==='stats'?'medals':'stats';this.render();
+      },'teal') : '';
+    if (right) return this.hero() + '<div class="inv-panel">'+right+'</div>';
+    const tabs = keys(categories).map(k=>this.button(
+      `${packArt(categories[k].icon)}<span>${categories[k].label}</span>`,()=>this.switchBag(k),
+      'pack-category' + (k==='items' && this.player.pack.gift ? ' pack-unopened' : ''),categories[k].label,false,this.bag===k)).join('');
+    return `${this.hero()}<div class="pack-right"><div class="inv-panel">${this.bagGrid()}</div>
+      <div class="pack-categories">${tabs}</div></div>`;
   }
 
   private medals(): string {
@@ -471,23 +687,6 @@ export class Inventory {
     }).join('')}</div><div class="inv-info">普通首通点亮银章，困难首通点亮金章。
       <br>${hard['mushroom-crossing']?.ticket ? '<strong>★ 已获得夜班车票章</strong>' :
         '夜班车票章 · 困难铃桥矿谷通关时，保留至少 70 点车体耐久。'}</div>`;
-  }
-
-  private gearList(kind: Gear): string {
-    const id = this.selected[kind];
-    const item = catalog[kind].find(it => it.id === id)!;
-    const p = this.player;
-    const value = kind === 'weapon' ? '伤害 ' + weaponDamage(id, p.weapons[id]?.level ?? 0) :
-      '每关 ' + offhandUses(p.offhands[id]?.level ?? 0) + ' 次';
-    return `${this.cards(kind)}
-      ${this.button(`<span class="inv-row"><strong>${item.name}　${value}</strong><span>图鉴　${item.bonus}</span></span>
-        ${item.description}<b class="inv-more">详情 ›</b>`, () => {
-          this.popup = { kind: 'gear', slot: kind, id }; this.render();
-        }, 'inv-info inv-detail', item.name + '详情')}
-      <div class="inv-actions">${this.equipButton(kind, id)}
-        ${this.owned(kind, id) ? this.activateButton(kind, id) : this.bundle(kind, id)}
-        ${this.action('前往强化', () => { this.gear = kind; this.go('forge'); }, 'red')}
-      </div>`;
   }
 
   private gearDetail(slot: Gear, id: string): string {
@@ -505,8 +704,9 @@ export class Inventory {
       <div class="inv-info">图鉴　${item.bonus}　·　${state?.active ? '已激活' :
         item.activation ? '激活需 ' + item.activation + ' ' + currencies[item.currency].name : '可免费激活'}</div>
       <div class="inv-actions">${this.equipButton(slot, id)}
-        ${slot === 'weapon' ? this.action('形态预览', () => this.showGallery(id)) :
-          this.action('前往强化', () => { this.gear = slot; this.go('forge'); })}</div>`;
+        ${this.activateButton(slot,id)}
+        ${slot === 'weapon' ? this.action('形态预览', () => this.showGallery(id)) : ''}
+        ${this.action('强化', () => { this.gear = slot; this.go('forge'); },'red')}</div>`;
   }
 
   private attributes(): string {
@@ -519,15 +719,6 @@ export class Inventory {
       <div class="inv-info"><div class="inv-row"><b>装备图鉴　${activated} / ${weapons.length + offhands.length}</b>
         <b>宠物图鉴　${Object.values(p.pets).reduce((n, v) => n + v.active, 0)} / ${pets.length * limits.stars} 星</b></div>
         <span>图鉴加成永久生效，出战宠物另有属性加成。</span></div>`;
-  }
-
-  private materialList(): string {
-    const p = this.player;
-    return `<div class="inv-materials">${keys(currencies).map(k => this.button(
-      `${this.icon(k)}<span>${currencies[k].name}</span><b>× ${p[k]}</b>`, () => this.showMaterial(k), 'inv-material')).join('')}
-      ${pets.map(item => this.button(`${img('pet/' + item.id)}<span>${item.name}碎片</span><b>× ${p.shards[item.id] ?? 0}</b>`,
-        () => this.route('pet', item.id), 'inv-material')).join('')}</div>
-      <div class="inv-info">点击资源查看用途与来源，点击宠物碎片前往升星。</div>`;
   }
 
   private tryLook(look: Look, slot: LookSlot = this.slot): void {
@@ -569,7 +760,7 @@ export class Inventory {
     return `<div class="inv-lead inv-fitting">
       ${poses}
       <div class="inv-stage">
-        <div class="inv-halo"></div>
+        ${this.halo()}
         ${avatarHtml(this.draft, this.pose, 'inv-hero', this.expression)}
         ${this.button('新手装', () => { this.pose = 'stand'; this.tryLook(starterLook(p.gender)); }, 'inv-starter')}
         ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
@@ -689,7 +880,51 @@ export class Inventory {
     </div>`;
   }
 
+  private openCraft(id:string) {
+    this.recipe = id;
+    this.gear = 'craft';
+    this.go('forge');
+  }
+
+  private forgeTabs() {
+    return this.strip({ weapon:'主手强化', offhand:'副手强化', craft:'合成' },this.gear,k=>{ this.gear=k; });
+  }
+
+  private workshop(): string {
+    const p = this.player;
+    const r = recipes.find(entry=>entry.id===this.recipe)!;
+    const icon = (entry:Recipe) => entry.kind==='weapon' ? img(mainArt(entry.output,0)) :
+      packArt(entry.kind==='sand'?'crystal':entry.id);
+    const count = ingredientCount(p,r.ingredient);
+    const material = ingredientName(r.ingredient);
+    const reason = craftBlock(p,r);
+    const pet = r.kind==='egg';
+    const source = pet ? dungeons.filter(d=>rewards[d.id]?.shards?.[r.output]).map(d=>d.name).join('、')+'掉落，升星也会消耗此碎片。' :
+      '冒险补给礼盒和副本通关可得。';
+    const target = pet || r.kind==='sand' ? 'items' : 'gear';
+    const confirm = () => this.order('确认合成',r.name+'　·　合成后收入'+categories[target].label+'栏',
+      {type:'craft',id:r.id},[[material,count,r.cost]]);
+    const cards = recipes.map(entry => {
+      const status = craftBlock(p,entry);
+      return this.button(`${icon(entry)}<b>${entry.name}</b>
+        <small class="${!status?'inv-green':''}">${status==='已拥有'?status:ingredientCount(p,entry.ingredient)+' / '+entry.cost}</small>`,
+        () => this.openCraft(entry.id),'pack-recipe',entry.name,false,entry===r);
+    }).join('');
+    return `<div class="inv-lead inv-forge">
+      <div class="inv-title">${r.name}</div>
+      <div class="inv-comparison">
+        <div class="inv-model">${this.fragmentArt(r.ingredient)}<strong>${material}</strong>${tag(count+' / '+r.cost)}</div>
+        <b>➜</b><div class="inv-model">${icon(r)}<strong>${r.name}</strong>${tag(categories[target].label)}</div>
+      </div>
+      <div class="inv-info">${source}<br>${pet?'合成后，请在道具栏孵化宠物蛋。':'合成成功率 100%，不消耗金币。'}</div>
+      <div class="inv-actions">${this.action('查看'+categories[target].label,()=>{ this.tab='bag'; this.switchBag(target); },'teal')}
+        ${this.action(reason||'立即合成',confirm,'orange',!!reason)}</div></div>
+      <div class="inv-panel">${this.forgeTabs()}<div class="pack-recipes">${cards}</div>
+      <div class="inv-info">选择配方查看用量。已拥有的武器、项链和宠物不会重复合成。</div></div>`;
+  }
+
   private forgePage(): string {
+    if (this.gear === 'craft') return this.workshop();
     const kind = this.gear;
     const id = this.selected[kind];
     const p = this.player;
@@ -717,12 +952,12 @@ export class Inventory {
         ${tag(step > 3 ? `+12　${steps[step]}` : '+' + lv)}<strong>${stat}</strong></div>`;
     };
     const reason = canAdvance ? '进阶只改变外观与特效，保留伤害' :
-      main ? '强化至 +5、+9、+12 换形，+12 后可进阶' : '强化至 +5、+10 各增加 1 次使用机会';
+      main ? '换形 +5 / 9 / 12　光圈 +5 / 8 / 12 / 进阶三' : '强化至 +5、+10 各增加 1 次使用机会';
     const info = !gear ? '未持有，可在下方购买' : capped ? (main ? '进阶三 · 已满阶' : '已满级') :
       canAdvance ? this.cost('stones', due) : this.cost('sand', cost.sand) + this.cost('gold', cost.gold);
     const shortage = canAdvance ? p.stones < due : p.sand < cost.sand || p.gold < cost.gold;
     const missing = canAdvance ? `进阶石还差 ${due - p.stones} 颗` :
-      [cost.sand > p.sand ? `晶砂还差 ${cost.sand - p.sand} 份` : '',
+      [cost.sand > p.sand ? `强化石还差 ${cost.sand - p.sand} 份` : '',
         cost.gold > p.gold ? `金币还差 ${cost.gold - p.gold} 枚` : ''].filter(Boolean).join('，');
     return `<div class="inv-lead inv-forge">
       <div class="inv-title">${item.name}${gear && tier ? ' · ' + steps[tier + 3] : ''}</div>
@@ -736,7 +971,7 @@ export class Inventory {
       </div>
       </div>
       <div class="inv-panel">
-        ${this.strip({ weapon: '主手强化', offhand: '副手强化' }, kind, k => { this.gear = k; })}
+        ${this.forgeTabs()}
         ${this.cards(kind)}
         <div class="inv-info"><strong>装备图鉴　${item.bonus}</strong><br>${item.description}</div>
         <div class="inv-actions">${gear ? this.equipButton(kind, id) + this.activateButton(kind, id) : ''}
@@ -865,7 +1100,7 @@ export class Inventory {
         this.action('查看详情', () => this.route(kind, id), 'cream'));
     return `<div class="inv-lead inv-product">
         <div class="inv-title">${item.name}　${tag(owned ? '已拥有' : '预览')}</div>
-        <div class="inv-stage"><div class="inv-halo"></div>${kind === 'outfit'
+        <div class="inv-stage">${kind==='outfit'?this.halo():'<div class="inv-halo"></div>'}${kind === 'outfit'
           ? avatarHtml(presetLook(id), 'stand', 'inv-product-art') : img(this.picture(kind, id), 'inv-product-art')}</div>
         <div class="inv-info"><strong>${item.description}</strong><br>${more}</div>
         <div class="inv-actions">${actions}</div>
@@ -897,6 +1132,11 @@ export class Inventory {
         <p>选择后可在衣橱试穿对应的新手装，原有方案保持不变。</p>
         <div class="inv-actions">${cards.join('')}</div>`;
     }
+    else if (view.kind === 'pack') body = this.packDetails(view.id);
+    else if (view.kind === 'filter') {
+      body = '<div class="inv-title">时装分类</div><div class="pack-filters">'+ keys(fashion).map(k =>
+        this.button(fashion[k],()=>{ this.filter=k; this.switchBag('style'); },'inv-sub','',false,this.filter===k)).join('')+'</div>';
+    }
     else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
     else if (view.kind === 'skills') body = this.skillDetail(view.id, view.stars);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);
@@ -913,7 +1153,9 @@ export class Inventory {
     } else {
       const { name, description } = currencies[view.key];
       body = `<div class="inv-title">${this.icon(view.key)} ${name} × ${this.player[view.key]}</div>
-        <p>${description}</p><div class="inv-actions">${this.action('知道了', () => this.back())}</div>`;
+        <p>${description}</p><div class="inv-actions">${view.key==='sand'||view.key==='stones'?this.action('铁匠铺',()=>{
+          this.gear='weapon'; this.selected.weapon=this.player.weapon; this.popup=null; this.go('forge');
+        }):this.action('知道了', () => this.back())}</div>`;
     }
     return `<div class="inv-overlay"><div role="dialog" aria-modal="true" class="inv-dialog inv-${view.kind}">
       ${this.closeButton()}${body}</div></div>`;

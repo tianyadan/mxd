@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
+import { editProfile } from '../assets/scripts/online/progression';
 import { snapshot } from '../server/backup';
 import { AuthError, Store } from '../server/store';
 
@@ -178,12 +179,12 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   first.close();
   const migrated = open();
   const p = migrated.profile(id);
-  assert.equal(p.version,4);
+  assert.equal(p.version,5);
   assert.equal(p.gold,1087);
   assert.equal(p.outfit,'04');
   assert.deepEqual(p.cleared,old.cleared);
   assert.equal(migrated.db.prepare('SELECT difficulty FROM results').get()!.difficulty,'easy');
-  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,4);
+  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,5);
   const backups = readdirSync(join(dir,'backups'));
   assert.equal(backups.length,1);
   const saved = new DatabaseSync(join(dir,'backups',backups[0]!),{readOnly:true});
@@ -196,7 +197,7 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   assert.equal(again.db.prepare('SELECT count(*) AS n FROM ledger').get()!.n,0);
 });
 
-test('v3 角色升级前备份原库，v4 读取后保留已购脸型和原有属性，重启不重复迁移', async t => {
+test('v3 角色升级前备份原库，新版读取后保留已购脸型和原有属性，重启不重复迁移', async t => {
   const { open, dir } = fixture(t);
   const first = open();
   const id = first.authenticate(await first.register('飞羽', 'abc123', 'female'));
@@ -223,4 +224,31 @@ test('v3 角色升级前备份原库，v4 读取后保留已购脸型和原有�
     assert.equal(backup.prepare('PRAGMA user_version').get()?.user_version,3);
     assert.deepEqual(JSON.parse(backup.prepare('SELECT profile FROM users WHERE id=?').get(id)?.profile as string),old);
   } finally { backup.close(); }
+});
+
+test('v4 背包升级保留搭配和强化，重启后不再补礼盒，缺失 v5 背包时拒绝重置', async t => {
+  const {open,dir}=fixture(t);
+  const store=open();
+  const id=store.authenticate(await store.register('紫云','abc123','male'));
+  const { pack, ...old }=store.profile(id);
+  old.version=4;
+  old.sand=18;
+  old.weapons['01']!.level=8;
+  old.looks[1]={...old.look,faceType:'01'};
+  store.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(old),id);
+  store.db.exec('PRAGMA user_version=4');
+  store.close();
+  const next=open();
+  const migrated=next.profile(id);
+  assert.deepEqual(migrated,{...old,version:5,pack});
+  editProfile(migrated,{type:'use',id:'gift'});
+  editProfile(migrated,{type:'craft',id:'pendant'});
+  editProfile(migrated,{type:'wear',slot:'necklace',id:'pendant'});
+  next.save(id,migrated);
+  next.close();
+  const restart=open();
+  assert.deepEqual(restart.profile(id),migrated);
+  assert.equal(readdirSync(join(dir,'backups')).length,1);
+  restart.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify({...old,version:5}),id);
+  assert.throws(()=>restart.profile(id),/不完整/);
 });

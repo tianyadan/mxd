@@ -1171,3 +1171,5 @@ moss-avatar, moss-avatar canvas {
   color: #966223; font-size: 17px; margin: 7px 0 0;
 }
 .choose-character p img { width: 32px; height: 32px; }
+.space.occupied span[data-skin="pink"] { background:linear-gradient(#fff5fb,#ff9ecd);color:#a62a68;text-shadow:0 1px white;border:2px solid #d44481; }
+.space.occupied span[data-skin="blue"] { background:linear-gradient(#ecffff,#7ae2ff);color:#165591;text-shadow:0 1px white;border:2px solid #2b84c4; }

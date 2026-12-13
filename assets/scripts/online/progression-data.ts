@@ -12,7 +12,7 @@ export const extensions = {
 export const currencies = {
   gold: { name: '金币', icon: 'coin', initial: 12000, description: '通关副本获得，可购买装备、激活图鉴、强化装备或给宠物升星。' },
   pollen: { name: '花粉', icon: 'pollen', initial: 360, description: '首次通关副本获得，可在商城兑换永久时装。' },
-  sand: { name: '晶砂', icon: 'crystal', initial: 120, description: '通关副本获得，和金币一起用于主手、副手强化。' },
+  sand: { name: '强化石', icon: 'crystal', initial: 120, description: '通关副本获得，和金币一起用于主手、副手强化。' },
   stones: { name: '进阶石', icon: 'crystal', initial: 60, description: '通关露镜回廊、星潮钟庭可得。主手强化至 +12 后可进阶。' },
 } as const;
 export type Currency = keyof typeof currencies;

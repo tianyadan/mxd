@@ -574,6 +574,7 @@ export class Camp {
             online: this.online(s.id),
             eligible: eligible(p, r),
             gender: p.gender,
+            bubble: p.pack.bubble,
             outfit: p.outfit,
             look: p.look,
             weapon: p.weapon,

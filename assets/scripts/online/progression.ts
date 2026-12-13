@@ -1,3 +1,4 @@
+import { type Pack, type PackAction, newPack, packBonus, validatePack, editPack, awardFragments, victoryDrop } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
   type Gender, isGender, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
@@ -32,6 +33,7 @@ type Clears = Record<string, Clear>;
 
 export interface Profile extends Wallet {
   version: number;
+  pack: Pack;
   gender: Gender | null;
   name: string;
   level: number;
@@ -53,7 +55,7 @@ export interface Profile extends Wallet {
   activeLook: LookSlot;
 }
 
-export type ProfileAction =
+export type ProfileAction = PackAction
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
@@ -121,7 +123,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 4;
+const profileVersion = 5;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -140,7 +142,7 @@ export function newProfile(name: string, gender: Gender | null = null): Profile 
   const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
   // 试玩初始物资足够体验一把主手从原形到进阶三。读档不会再发放。
   return {
-    version: profileVersion, gender, name: name.trim(), level: 1, xp: 0,
+    version: profileVersion, pack: newPack(), gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
     weapons: Object.fromEntries(weapons.filter(entry => !entry.price).map(entry => [entry.id, starterWeapon()])),
@@ -160,6 +162,7 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
 
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
+  validatePack(profile.pack);
   check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
   check(currencyIds.every(key => integer(profile[key])), error);
@@ -252,10 +255,11 @@ export function upgradeProfile(value: unknown): Profile {
   const name = legacy ? '苔苔' : value.name;
   check(typeof name === 'string', '玩家存档缺少昵称');
   const defaults = newProfile(name);
-  if (value.version === profileVersion || value.version === 3 || value.version === 2) {
+  if (typeof value.version === 'number' && value.version >= 2) {
     const added = Object.keys(wardrobeState('01', ['01']));
     check(Object.keys(defaults).every(key => value[key] !== undefined ||
-      (value.version !== profileVersion && key === 'gender') || (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
+      (value.version !== profileVersion && key === 'pack') ||
+      ((value.version === 2 || value.version === 3) && key === 'gender') || (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
   }
   const profile = { ...defaults, ...value, name: defaults.name, version: profileVersion } as Profile;
   if (value.version === undefined || value.version === 1) {
@@ -276,7 +280,7 @@ export function upgradeProfile(value: unknown): Profile {
     profile.wardrobe = upgradeWardrobe(value.wardrobe);
     profile.look = mergeFace(value.look);
     profile.looks = value.looks.map(look => look === null ? null : mergeFace(look)) as Profile['looks'];
-  } else if (value.version !== profileVersion) {
+  } else if (value.version !== profileVersion && value.version !== 4) {
     check(Array.isArray(profile.outfits), '玩家衣橱存档损坏，请恢复备份');
     Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
   }
@@ -305,6 +309,7 @@ export function stats(profile: Profile) {
     hp: 160 + levels * 8, attack: 2 * levels, defense: levels, agility: 0, luck: 0,
     damage: weaponDamage(profile.weapon, profile.weapons[profile.weapon]!.level),
   };
+  addAttributes(attributes, packBonus(profile.pack));
   for (const weapon of weapons) {
     if (profile.weapons[weapon.id]?.active) addAttributes(attributes, weapon.attributes);
   }
@@ -398,6 +403,8 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
     return;
   }
   check(typeof action.id === 'string', '物品操作无效');
+  if (action.type === 'wear' || action.type === 'bubble' || action.type === 'study' ||
+    action.type === 'craft' || action.type === 'use') return editPack(profile, action);
   if (action.type === 'buyPart') {
     check(Object.keys(action).every(key => ['type', 'part', 'id'].includes(key)), '单件购买参数无效');
     const piece = pieces.find(entry => entry.part === action.part && entry.id === action.id);
@@ -446,7 +453,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       const cost = enhanceCost(gear.level, kind);
       check(cost.gold > 0, '强化已满级');
       check(profile.gold >= cost.gold, '金币不足');
-      check(profile.sand >= cost.sand, '晶砂不足');
+      check(profile.sand >= cost.sand, '强化石不足');
       profile.gold -= cost.gold;
       profile.sand -= cost.sand;
       gear.level++;
@@ -515,14 +522,15 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
   };
   if (difficulty === 'hard' && dungeonId === 'mushroom-crossing' && (previous?.ticket || ticket)) score.ticket = true;
   const next: Profile = {
-    ...profile,
+    ...profile, pack: { ...profile.pack, fragments: { ...profile.pack.fragments } },
     gold: profile.gold + gold, sand: profile.sand + sand, xp: profile.xp + xp,
     pollen: profile.pollen + pollen, stones: profile.stones + (extra?.stones ?? 0),
     shards: { ...profile.shards }, pets: { ...profile.pets }, offhands: { ...profile.offhands },
   };
   if (difficulty === 'easy') next.cleared = { ...profile.cleared, [dungeonId]: score };
   else next.records = { ...profile.records, [difficulty]: { ...profile.records[difficulty], [dungeonId]: score } };
-  const summary = [first ? '首通' : '再胜', '金币 +' + gold, '晶砂 +' + sand];
+  awardFragments(next.pack, victoryDrop);
+  const summary = [first ? '首通' : '再胜', '金币 +' + gold, '强化石 +' + sand, '武器碎片 +2、项链碎片 +1、强化石碎片 +2、星辉碎片 +1'];
   if (first && difficulty !== 'easy') summary.push(dungeon.name + (difficulty === 'normal' ? '银章' : '金章'));
   if (score.ticket && !previous?.ticket) summary.push('夜班车票章');
   if (pollen) summary.push('花粉 +' + pollen);

@@ -98,7 +98,7 @@ export function town(state: Snapshot) {
       <b>${safe(p.name)}</b><div class="exp"><i style="width:${(100 * p.xp) / (xpNeeded(p.level) || 1)}%"></i></div>
       <strong>战力 ${stats(p).power}</strong></button>
     <button class="vip" data-go="vip">VIP</button>
-    <div class="balances">${counter('coin', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '花粉', 'shop')}${counter('crystal', p.sand, '晶砂', 'forge')}</div>
+    <div class="balances">${counter('coin', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '花粉', 'shop')}${counter('crystal', p.sand, '强化石', 'forge')}</div>
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
     ${marker('shop', '商城', 280, 164)}${marker('forge', '铁匠铺', 219, 327)}${marker('adventure', '冒险大厅', 617, 229, true)}
     ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
@@ -136,7 +136,7 @@ export function atlas(state: Snapshot, s: Selection) {
     .join('、');
   const requirements = difficulty === 'easy' ? '先通过 ' + missing : '先通过本副本' + (difficulty === 'hard' ? '普通' : '简单') + '档';
   const medal = difficulty === 'normal' ? '银章' : '金章';
-  const reward = difficulty === 'easy' ? '首通　金币 ×120　晶砂 ×2　花粉 ×' + d.pollen :
+  const reward = difficulty === 'easy' ? '首通　金币 ×120　强化石 ×2　花粉 ×' + d.pollen :
     '首通 · ' + medal + (difficulty === 'hard' && d.art === '02' ? '　耐久 ≥70 另获夜班车票章' : '');
   const trial = trials.find(t => t.id === s.trial);
   return `<section class="map-view">
@@ -190,7 +190,7 @@ export function team(s: Snapshot) {
           : m.ready
             ? '已准备'
             : '整备中';
-    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}${m.gender ? ' · ' + starterSets[m.gender].label : ''}</small><span class="${m.ready ? 'ready' : ''}">${status}</span>
+    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}${m.gender ? ' · ' + starterSets[m.gender].label : ''}</small><span data-skin="${m.bubble ?? ''}" class="${m.ready ? 'ready' : ''}">${status}</span>
       ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic('pet/' + m.pet, 'sidekick pet-' + m.pet) : ''}${pic(trial ? 'relic/'+trial.id : 'weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };

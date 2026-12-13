@@ -219,6 +219,13 @@ export async function buildArt() {
     ...rows(['shop', 'bag', 'outfit'], [0, 512, 1024, 1536], 0, 512),
     ...rows(['pet', 'forge', 'team'], [0, 512, 995, 1536], 512, 1024)
   ]);
+  const cuts = [0, 312, 624, 939, 1254];
+  await exportSheet('components/07-pack', 'pack', [
+    ...rows(['ruby','sapphire','violet','jade'], cuts, 0, 312),
+    ...rows(['pendant','wedding','rank','phoenix'], cuts, 312, 625),
+    ...rows(['gift','egg01','egg02','crystal'], cuts, 625, 942),
+    ...rows(['stone','shard','pink','blue'], cuts, 942, 1254),
+  ]);
   await exportSheet('components/01-menu', 'ui', menu);
   await exportSheet('components/02-battle', 'ui', battle);
   await exportSheet('components/03-costumes', 'hero', costumes);

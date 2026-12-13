@@ -58,6 +58,8 @@ const migrations = [`
   -- V4 changes the JSON contract inside users.profile. Advance user_version to
   -- snapshot the v3 database first and prevent older servers from opening v4.
   -- Store.profile upgrades each record only after validating it.
+`, `
+  -- V5 adds equipment, stacked items, fragments and study progress to profile JSON.
 `];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 

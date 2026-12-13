@@ -403,6 +403,8 @@
   transform:skewX(28deg) rotate(45deg); background:inherit;
 }
 .mb-bubble.friend { background:#d1ffe9 }
+.mb-bubble[data-skin="pink"] { background:linear-gradient(#fff,#ffb4da); border-color:#bb437e }
+.mb-bubble[data-skin="blue"] { background:linear-gradient(#fff,#92e8ff); border-color:#188ac2 }
 .mb-value { flex:1 1 0; min-width:0 }
 .mb-value:first-child { flex:1.3 }
 .mb-v1 span::before { content:'ϟ'; color:#3a8500 }

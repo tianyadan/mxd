@@ -474,6 +474,12 @@ export class BattleView {
     const t = this.arena.targets.find(t => t.id === e.target);
     const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
     if (e.bubble) this.say(e.kind === 'block' ? e.target : e.source, e.bubble);
+    else if (this.room?.seats.some(s => s.id === e.source && s.bubble)) {
+      if (e.kind === 'assist') this.say(e.source, '加油，我来帮你！');
+      if (e.kind === 'shield') this.say(e.source, '交给我守护！');
+      if (e.kind === 'heal') this.say(e.source, '恢复一下！');
+      if (e.kind === 'shoot') this.say(e.source, '看我的！');
+    }
     const interrupt = e.kind === 'block' && !!e.duration && !!t;
     if (interrupt) {
       this.effects.set(e.target, { start: now, end: now + 380, cue: { kind: 'interrupt', t: 0 } });
@@ -1329,6 +1335,7 @@ export class BattleView {
     box.hidden = !speech || !anchor || now >= speech.until || !!this.watch || this.gesture?.role === 'charge' && !speech.warning;
     if (!box.hidden && anchor && speech) {
       this.write('.mb-bubble', speech.text);
+      box.dataset.skin = this.room?.seats.find(s => s.id === speech.id)?.bubble ?? '';
       box.classList.toggle('friend', speech.id === 'cart');
       const boss = speech.id === 'boss';
       const nearRight = anchor.x > 955;

@@ -504,3 +504,109 @@
 }
 .inventory .inv-newcomer moss-avatar { width: 136px; height: 185px; }
 .inventory .inv-newcomer:hover { background: #ffdc8e; }
+
+/* Backpack: ten independent equipment positions around a clear portrait. */
+.inventory .pack-shell {
+  inset: 22px 91px; grid-template-rows: 43px 62px minmax(0,1fr);
+  background: linear-gradient(#b46b3f 45px,#d5bc99 45px);
+}
+.pack-head,.pack-nav,.pack-stage,.pack-rail,.pack-center,.pack-feet,.pack-right,.pack-categories,.pack-study,.pack-detail {
+  display:flex; align-items:center;
+}
+.pack-head { justify-content:space-between; padding:0 4px 2px 10px; }
+.inventory .pack-head strong {
+  min-width:168px; text-align:center; font-size:26px; letter-spacing:.16em; color:#864718;
+  border-radius:12px 9px 0 0; border:2px solid #ffdda1; border-bottom:none;
+  background:linear-gradient(110deg,#f8db92,#edac58); transform: rotate(-1deg);
+}
+.inventory .pack-head strong::before { content:"◆"; font-size:18px; margin-right:14px; color:#b76b25; }
+.inventory .pack-head .inv-purse { margin-left:auto; flex:none; width:255px; }
+.inventory .pack-nav { padding:6px 26px 9px; gap:6px; box-shadow:inset 0 1px #fae9c7,0 1px #b68d61; }
+.inventory .pack-nav button { flex:1; height:46px; }
+.inventory .pack-shell .inv-body { grid-template-columns: 485px minmax(0,1fr); padding:11px 14px 12px 24px; gap:20px; }
+.inventory .pack-lead { gap:8px; padding:4px 0; }
+.inventory .pack-lead .inv-id .inv-sub { flex:0 0 114px; }
+.inventory .pack-lead .inv-id b { color:#c76b19; text-align:center; }
+.pack-stage { flex:1; min-height:0; align-items:stretch; }
+.pack-rail,.pack-center,.pack-categories { flex-direction:column; justify-content:space-between; }
+.pack-rail { padding:4px 0; z-index:2; }
+.inventory .pack-rail .inv-action { flex:none; width:85px; }
+.inventory .pack-slot { height:85px; width:85px; border-radius:6px; color:#997552; background:#e2caa5;
+ box-shadow:inset 0 2px 5px #9a612048,0 1px #fff9ef; }
+.inventory .pack-slot:hover { background:#ffe09c; }
+.inventory .pack-slot > :first-child { position:absolute; inset:6%; width:88%; height:88%; }
+.inventory .pack-slot b { position:absolute; right:1px; top:-5px; font-size:17px; color:#4dff53; -webkit-text-stroke:3px #124d13; paint-order:stroke; text-shadow:none; }
+.pack-center { min-width:0; flex:1; }
+.pack-center .inv-stage { width:100%; isolation:isolate; }
+.inventory .pack-center .inv-hero { width:100%; z-index:1; pointer-events:none; }
+.inventory .pack-center .inv-power { font-size:24px; line-height:1.15; margin-bottom:6px; padding:0 32px 2px; }
+.pack-feet { gap:32px; padding-bottom:4px; }
+.pack-right { align-items:stretch; min-height:0; }
+.inventory .pack-right .inv-panel { flex:1; min-width:0; padding:10px 12px; }
+.pack-categories { align-items:stretch; padding:6px 0 6px 6px; width:66px; gap:8px; }
+.inventory .pack-category { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+ border-radius:5px 9px 9px 5px; color:#ae5925; background:linear-gradient(#ffe9ad,#f2cf8d); border:1px solid #d8ad6d;
+ box-shadow:inset 0 1px 2px #fffef2,0 2px 2px #aa734333; }
+.pack-category span { writing-mode:vertical-rl; font-size:21px; letter-spacing:3px; }
+.pack-category img { width:32px; height:32px; margin-bottom:7px; opacity:.67; filter:sepia(.5); }
+.inventory .pack-category[aria-pressed=true] { color:#ba4205; background:linear-gradient(116deg,#fffde2 15%,#ffe94e 90%); box-shadow:0 1px 4px #ad620899,inset 0 1px 2px #fff; }
+.pack-category[aria-pressed=true] img { opacity:1; filter:none; }
+.pack-right .inv-contents { position:relative; }
+.pack-right .inv-contents em { position:absolute; top:44%; left:33%; padding:7px 24px; font-style:normal; font-size:18px; }
+.inventory .pack-right .inv-square > img:first-child { inset:9%; width:82%; height:82%; filter:drop-shadow(0 3px 2px #75442355); }
+.inventory .pack-right .inv-square b { font-size:17px; background:none; padding:0; color:#a64c00; -webkit-text-stroke:3px #fffbdc; paint-order:stroke; }
+.inventory .pack-right .inv-pages { gap:9px; justify-content:space-between; height:42px; flex:none; }
+.pack-right .inv-pages b { min-width:65px; text-align:center; }
+.inventory .pack-right .inv-pages .inv-action,.inventory .pack-right .inv-pages .inv-sub { flex:0 0 102px; font-size:18px; height:38px; }
+.inventory .pack-gender { height:42px; width:42px; border-radius:50%; background:#e7d3b6; font:900 33px/40px sans-serif; color:#8c7053; }
+.inventory .pack-gender[aria-pressed=true] { color:white; background:#3b9fe6; box-shadow:0 0 6px #dd8c16; }
+.inventory .pack-gender.female[aria-pressed=true] { background:#f37d54; }
+.pack-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.pack-study { flex-direction:column; gap:14px; }
+.pack-study > img { height:142px; filter:drop-shadow(0 0 12px #ffb936); }
+.pack-detail { gap:15px; text-align:left; }
+.pack-detail > img,.pack-detail .pack-frag,.inventory .inv-model > img:not(.inv-model-img),.inv-model .pack-frag { width:125px; height:125px; flex:none; }
+.pack-frag { position:relative; display:block; }
+.pack-frag img { position:absolute; width:100%; height:100%; inset:0; }
+.pack-frag img + img { inset:21%; width:58%; height:58%; filter:drop-shadow(0 0 3px white); }
+.inventory .inv-gear { width:720px; }
+.pack-recipes { flex:1; display:grid; min-height:0; grid-template:repeat(3,minmax(0,1fr)) / repeat(3,1fr); gap:8px; }
+.inventory .pack-recipe { display:grid; justify-items:center; grid-template-rows:minmax(0,1fr) auto auto;
+ background:linear-gradient(#fff7e1,#f3dbb3); border:2px solid #dabe96; padding:5px; font-size:17px; border-radius:8px; }
+.pack-recipe img { height:100%; max-width:100%; }
+.inventory .pack-recipe[aria-pressed=true] { border-color:#ef891c; background:linear-gradient(#fffef3,#ffdf85); box-shadow:inset 0 0 8px #fda30d; }
+
+/* The entire particle stack stays behind the avatar, including the flying accessory. */
+.inventory .inv-stage .inv-halo[class*="aura-"] {
+  z-index:0; --glow:#ffac10; --light:#fff69a; opacity:.95; top:47%;
+}
+.inventory .inv-stage .inv-halo.aura-purple { --glow:#ac32ff; --light:#f7bdff; }
+.inventory .inv-stage .inv-halo.aura-red { --glow:#ff202d; --light:#ffae66; }
+.inventory .inv-stage .inv-halo.aura-gold { --glow:#ffa000; --light:#fff536; filter:drop-shadow(0 0 6px #ffdb00); animation-duration:16s; }
+.inventory .inv-stage .inv-halo:is(.aura-purple,.aura-red,.aura-gold) {
+  border:6px double var(--glow);
+  background:radial-gradient(circle,#fffaf1 29%,var(--light) 54%,var(--glow) 56%,transparent 57% 65%,var(--light) 66%),
+    repeating-conic-gradient(var(--glow) 0deg 3deg,var(--light) 3deg 6deg,var(--glow) 6deg 15deg);
+  box-shadow:0 0 0 3px #fff9c9,0 0 17px 6px var(--glow),inset 0 0 6px white;
+}
+.inv-halo i { position:absolute; inset:-5%; transform:rotate(calc(var(--i,0) * 30deg)); }
+.inv-halo i:nth-child(2){--i:6}.inv-halo i:nth-child(3){--i:2}.inv-halo i:nth-child(4){--i:8}
+.inv-halo i:nth-child(5){--i:4}.inv-halo i:nth-child(6){--i:10}.inv-halo i:nth-child(7){--i:3}
+.inv-halo i:nth-child(8){--i:9}.inv-halo i:nth-child(9){--i:1}.inv-halo i:nth-child(10){--i:7}
+.inv-halo i:nth-child(11){--i:5}.inv-halo i:nth-child(12){--i:11}
+.inv-halo i::before { content:"✦"; position:absolute; top:-2%; left:48%; color:white; font-size:27px;
+  text-shadow:0 0 3px var(--light),0 0 7px var(--glow),0 0 15px var(--glow); animation:pack-shine 1.45s calc(-.29s * var(--i,0)) infinite alternate; }
+.inventory .inv-stage .pack-flight { position:absolute; right:0; top:2%; width:29%; z-index:0; filter:drop-shadow(0 0 6px gold); animation:pack-fly 4s ease-in-out infinite alternate; }
+@keyframes pack-shine { from { opacity:.35; transform:scale(.5); } to { opacity:1; transform:scale(1.35) translateY(-6px); } }
+@keyframes pack-fly { to { transform:translate(-8px,24px) rotate(9deg); } }
+.inventory .pack-unopened::after {
+  content:""; position:absolute; top:-4px; right:-4px; width:18px; height:18px; border-radius:50%;
+  background:radial-gradient(circle at 35% 20%,#ff9e71,#f32111 46%,#c51200); box-shadow:0 1px 3px #ab3319;
+}
+.inventory .inv-dialog.inv-gear .inv-actions button { font-size:18px; }
+.inventory .inv-stage .inv-halo.aura-gold::after {
+  content:""; position:absolute; inset:-12px; border-radius:50%;
+  border:2px dashed #fffab2; box-shadow:0 0 9px gold, inset 0 0 5px white;
+  transform:none; animation:pack-orbit 15s linear infinite reverse;
+}
+@keyframes pack-orbit { to { transform:rotate(360deg); } }

@@ -4,7 +4,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-1';
 export const tactics = { fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴' };
 export type Tactic = keyof typeof tactics;
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
@@ -28,6 +28,7 @@ export interface Listing extends Selection {
 }
 export interface Seat {
   gender: Gender | null;
+  bubble?: Profile['pack']['bubble'];
   id: string;
   name: string;
   outfit: string;

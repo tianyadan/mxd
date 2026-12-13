@@ -213,7 +213,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const pose = this.dataset.pose as Pose;
       const action = this.dataset.action as AvatarExpression;
       const layers = artwork(look,pose);
-      const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview');
+      const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
