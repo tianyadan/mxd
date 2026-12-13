@@ -1175,3 +1175,47 @@ moss-avatar, moss-avatar canvas {
 .space.occupied span[data-skin="blue"] { background:linear-gradient(#ecffff,#7ae2ff);color:#165591;text-shadow:0 1px white;border:2px solid #2b84c4; }
 .map-view .chapter-info .cover {padding-top:10px}
 .match-info {font-size:16px;line-height:1.45;margin-top:10px;color:#ffefba;text-shadow:0 1px 3px #341711,0 1px 4px #271000}
+
+/* 远征整备台 */
+.expedition .room-mode {position:absolute;left:110px;top:34px;font-size:20px;color:#87431c;text-shadow:0 1px #fff}
+.expedition .lock-room {display:flex;gap:10px;top:16px}
+.expedition .lock-room .wood {height:54px;min-width:135px}
+.expedition .seats {padding:7px;background:#bc7648;gap:10px;top:93px;height:506px}
+.expedition .space {background:radial-gradient(ellipse at top,#fff7df,#f8ddb0);border:3px solid #ffecc9;color:#bb8957;box-shadow:0 2px 5px #592b19a8,inset 0 0 0 2px #dcac74}
+.expedition .space.occupied {background:radial-gradient(ellipse at 50% 80%,#ffdf87 2%,#fff8db 46%,#ffe1a9);color:#813718}
+.expedition .prep {top:93px;height:506px;padding:12px 14px;background:linear-gradient(#fff3d6,#ffda99)}
+.expedition .cover {height:171px;border:2px solid #8b471b;border-radius:9px}
+.expedition .prep p {font-size:18px;margin:8px 0;line-height:24px}
+.expedition .equipped {display:flex;align-items:center;justify-content:center;width:100%;height:54px;background:#fff1d0;color:#8d431e;border:1px solid #dfab66;font-size:18px}
+.expedition .equipped img {height:50px;width:55px;object-fit:contain}
+.expedition .skill-row {margin:9px 0;font-size:17px;color:#8e461b;height:88px}
+.expedition .skill-row img {width:56px;height:56px}
+.prep-tools {display:flex;justify-content:space-around;border-top:2px solid #eab16b;padding-top:6px}
+.prep-tools button {font-size:17px;color:#713512;text-shadow:0 1px white;min-width:68px}
+.prep-tools img {display:block;margin:auto;width:62px;height:58px;object-fit:contain;filter:drop-shadow(0 2px 2px #73340855)}
+.prep-tools button:hover img {transform:translateY(-3px)}
+.expedition .team-footer {bottom:24px;gap:13px}
+.room-news {flex:1;min-width:0;border-radius:10px;background:#472819e0;color:#fff2c3;padding:10px 20px;line-height:1.4;font-size:18px}
+.room-news strong,.room-news small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.room-news button {color:#ffdc64;font-size:18px;text-decoration:underline}
+.triumph {z-index:12;display:grid;place-content:center;justify-items:center;isolation:isolate}
+.triumph::before {content:'';position:absolute;inset:0;background:radial-gradient(ellipse,#fffadba8,#ffd74a22 45%,#34110888);z-index:-1}
+.triumph-title {position:relative;display:grid;justify-items:center;animation:laurel .48s cubic-bezier(.2,.9,.35,1.4) both}
+.triumph-title b {font:italic 1000 140px/1.25 system-ui;letter-spacing:18px;color:#ff6016;paint-order:stroke fill;-webkit-text-stroke:12px #fffab7;filter:drop-shadow(0 7px 0 #a03210) drop-shadow(0 0 24px gold)}
+.triumph-title small,.triumph .prizes {background:#592405dc;padding:7px 25px;color:#fff9c6;font-size:22px;border-radius:40px;text-align:center;max-width:990px;margin:6px}
+.triumph .curtain {position:absolute;inset:0;z-index:10;background:black;animation:curtain .7s 3s both}
+@keyframes laurel {from {opacity:0;transform:scale(1.55) rotate(-8deg)} to {opacity:1;transform:scale(1)}}
+@keyframes curtain {from {opacity:0} to {opacity:1}}
+
+.triumph-title::before {content:'';position:absolute;z-index:-1;inset:-80px;background:repeating-conic-gradient(#fff3a17d 0 5deg,transparent 6deg 18deg);mask-image:radial-gradient(black,transparent 70%);animation:rays 19s linear infinite}
+@keyframes rays {to {transform:rotate(1turn)}}
+.expedition {animation:back-to-room .35s ease-out}
+@keyframes back-to-room {from {filter:brightness(.4)} to {filter:brightness(1)}}
+
+.room-tools {display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.room-tools button,.room-tasks button {border:2px solid #c88d52;border-radius:9px;color:#753315;background:linear-gradient(#fff8df,#ffd48b);font-size:18px;padding:8px}
+.room-tools img {display:block;margin:0 auto 4px;width:69px;height:64px;object-fit:contain;filter:drop-shadow(0 2px 2px #84410666)}
+.room-tasks {display:grid;gap:6px}
+.room-tasks button {display:flex;justify-content:space-between}
+.room-tasks b {color:#8b5216}
+.expedition .team-footer .wood {min-width:116px;padding:0 23px}

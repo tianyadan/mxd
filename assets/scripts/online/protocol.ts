@@ -5,6 +5,9 @@ import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
 export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-2+combat-1';
+export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
+export const turnMs = 10_000;
+export const victoryMs = 3700;
 export const tactics = { fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴' };
 export type Tactic = keyof typeof tactics;
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
@@ -66,6 +69,7 @@ export interface Room extends Selection {
   partySize: number;
   paused: boolean;
   playbackMs: number;
+  chargingPlane?: boolean;
   chargingCombo?: Combo;
   chargingSkill?: ShotSkill;
   notice: string;
@@ -78,13 +82,14 @@ export interface Snapshot {
   room: Room | null;
   rooms: Listing[];
 }
-export type Input = ArenaAction | { type: 'charge'; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
+export type Input = ArenaAction | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
   | ({ type: 'create'; password: string; solo: boolean } & Selection)
   | ({ type: 'map' } & Selection)
   | { type: 'join'; code: string; password: string }
   | { type: 'password'; password: string }
   | { type: 'kick' | 'transfer'; id: string }
+  | { type: 'signal'; index: number }
   | { type: 'ready'; ready: boolean }
   | { type: 'skills'; skills: Tactic[] }
   | { type: 'start' | 'leave' | 'return' }

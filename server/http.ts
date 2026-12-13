@@ -218,7 +218,7 @@ export function gameServer(database: string, dist = 'dist') {
       console.error('更新房间失败', error);
     }
     for (const [ip, value] of attempts) if (value.until < Date.now()) attempts.delete(ip);
-  }, 500);
+  }, 100);
   ticker.unref();
   function stop() {
     clearInterval(ticker);

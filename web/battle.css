@@ -126,15 +126,14 @@
 .mb-gauge b,.mb-value b { position:absolute; display:grid; align-items:center; inset:0; color:white }
 .mb-gauge b { font-size:20px }
 .mb-turn { position:absolute; top:84px; width:100%; display:flex; justify-content:center; align-items:center; gap:9px }
-.mb-wind,.mb-next,.mb-clock {
+.mb-wind,.mb-next {
   display:inline-block; padding:5px 17px; border-radius:24px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   border:2px solid #ffdf93;
 }
 .mb-wind { color:#5e2b11; background:linear-gradient(#fffbef,#ffe2ad) }
 .mb-next { max-width:250px; color:white; text-shadow:1px 1px #3c2517; background:linear-gradient(#82ce1e,#307607) }
 .mb-wait .mb-next { background:linear-gradient(#53bbf3,#075aaf) }
-.mb-clock { color:#fff692; background:#44220ccc }
-.mb-clock.urgent { background:#be2b0c; color:white }
+
 .mb-quest { width:306px; top:13px; right:14px; padding:10px 15px; text-align:left }
 .mb-quest>div:first-child { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ecd5999e; padding-bottom:6px }
 .mb-round { font-size:22px }
@@ -438,3 +437,26 @@
 .mb-live .mb-fly {top:-291px}
 .mb-live .mb-hide {top:-246px;background:linear-gradient(#9262b6,#4a3873)}
 .mb-live .mb-fly:disabled,.mb-live .mb-hide:disabled {filter:grayscale(.85);opacity:.75}
+
+/* 操作时钟与技能轨道 */
+.mb .mb-clock {position:absolute;top:152px;left:567px;width:146px;text-align:center;z-index:1;background:none;pointer-events:none;color:#ffda35;overflow:visible;
+  font:italic 1000 63px/1 system-ui;letter-spacing:-3px;padding:0;paint-order:stroke fill;-webkit-text-stroke:7px #8b3405;text-shadow:0 5px 0 #823508;filter:drop-shadow(0 0 3px #fff7b0)}
+.mb .mb-clock.urgent {color:#ff2813;-webkit-text-stroke-color:#fff391;text-shadow:0 5px 0 #990e03;animation:mb-beat 1s ease-out infinite}
+.mb.mb-simple .mb-clock {animation:none}
+@keyframes mb-beat {0%{transform:scale(1.22)} 40%,100%{transform:scale(1)}}
+.mb-used {position:absolute;z-index:2;pointer-events:none;display:flex;gap:5px;left:222px;top:517px}
+.mb-used b {display:grid;place-items:center;min-width:40px;height:36px;padding:0 4px;font-size:16px;line-height:1;border:2px solid #ffeca0;border-radius:8px;box-shadow:0 2px 3px #381203aa,inset 0 2px 2px white;text-shadow:0 2px 2px #391200;color:white}
+.mb-used .aqua {background:linear-gradient(#7deaff,#116ad9 60%,#272775)}
+.mb-used .red {background:linear-gradient(#ffa532,#e93312 60%,#980a16);font:italic 1000 22px system-ui}
+.mb-used .violet {background:linear-gradient(#f4a2ff,#b02ace 60%,#571990)}
+.mb-load {left:420px;width:396px;font-size:15px}
+.mb-prompt.with-combo {left:963px;max-width:276px}
+.mb .mb-actions {left:391px;width:588px;justify-content:flex-start;gap:24px}
+.mb-live .mb-fly,.mb-live .mb-hide {left:220px;top:47px;height:64px;width:64px;padding-top:39px;font-size:14px;line-height:18px;
+ background:radial-gradient(ellipse at 50% 40%,#55d9ff,#0e70c6 53%,#062e67 75%);box-shadow:0 2px 4px #341907,inset 0 2px 3px #fff9;overflow:visible}
+.mb-live .mb-hide {left:306px;background:radial-gradient(ellipse at 50% 40%,#dd85ec,#76419f 53%,#431873 75%)}
+.mb-hide::before,.mb-fly::before {content:'';position:absolute;left:8px;top:5px;width:45px;height:36px;filter:drop-shadow(0 2px 2px #125678)}
+.mb-fly::before {background:linear-gradient(155deg,#fff 49%,#65b2ff 50%,#b4f6ff 62%,#fff 63%);clip-path:polygon(0 32%,100% 0,74% 97%,45% 68%,25% 92%,30% 54%)}
+.mb-hide::before {background:url('/game-art/skill/04.webp') center/contain no-repeat;opacity:.82;filter:hue-rotate(125deg)}
+.mb-live .selected {box-shadow:0 0 0 3px #fff766,0 0 14px #ffb00c}
+.mb-fly::after,.mb-hide::after {content:attr(data-cost);position:absolute;top:-6px;right:-7px;border-radius:5px;padding:1px 3px;background:#413119;color:#caff71;font-size:14px}

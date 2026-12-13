@@ -122,8 +122,9 @@ export class Inventory {
 
   constructor(
     host: HTMLElement, private tab: Tab, private submit: (action: ProfileAction) => Promise<void>,
-    private close: () => void,
+    private close: () => void, initialSection: Study | '' = '',
   ) {
+    this.section = initialSection;
     this.root.className = 'inventory';
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');

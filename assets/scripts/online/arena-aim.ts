@@ -67,6 +67,9 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
   if (!target || !player || target.kind === 'plate' || a.status !== 'playing') return null;
   const direction = target.x < player.x ? -1 : 1;
   const [min, max] = angleRange(player.weapon);
+  // At melee range the minimum launch speed can overshoot a centre-point solve.
+  if (target.kind==='enemy' && Math.abs(target.x-player.x)<190 &&
+      trajectory(a,min,25,direction).hit===target.id) return {angle:min,power:25,direction};
   // 邻近目标可能遮住中心点。先试中线，再尝试圆内的边缘点，所有解都要通过完整碰撞复验。
   const edge = target.radius * .86;
   const offsets = target.kind === 'ground' ? [[0, 0], [edge, 0], [-edge, 0]] as const :
@@ -90,4 +93,52 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
     }
   }
   return null;
+}
+
+// Flight uses world coordinates, independent of the phone's crop and zoom.
+export const wallX = [60, 1220] as const;
+export const wallTop = ground - 145;
+export interface PlaneRoute extends Flight {
+  hit: '' | 'ground' | 'wall';
+  wallIndex?: number;
+  reason?: string;
+}
+
+export function planeRoute(a: Arena, angle: number, power: number, direction: Direction): PlaneRoute {
+  const player = a.players.find(p => p.id === a.active)!;
+  const v = launchVelocity(angle, 280 + 5.6 * power, direction);
+  const start = { x: player.x, y: launchHeight };
+  const path: Point[] = [start];
+  const miss = (reason: string): PlaneRoute => ({ path, hit: '', reason });
+  const land = (x: number, wallIndex?: number): PlaneRoute => {
+    const foot = Math.round(x);
+    path.push({x: foot, y: ground});
+    if (x < wallX[0] || x > wallX[1]) return miss('越过挡墙');
+    if (a.targets.some(t => t.hp > 0 && Math.abs(t.x - foot) < t.radius + 26)) return miss('落点被占');
+    return { path, hit: wallIndex === undefined ? 'ground' : 'wall', wallIndex };
+  };
+  let prev = start;
+  for (let i = 1; i <= 4 / FIXED_STEP; i++) {
+    const t = i * FIXED_STEP;
+    const next = { x: start.x + v.x*t + a.wind*t*t/2, y: start.y + v.y*t + GRAVITY*t*t/2 };
+    const dx = next.x - prev.x, dy = next.y - prev.y;
+    // Compare fractions within the same step, including a ground/wall corner.
+    const floor = next.y >= ground ? (ground - prev.y) / dy : Infinity;
+    for (const x of wallX) {
+      if (!dx || (x === wallX[0] ? dx > 0 : dx < 0)) continue;
+      const u = (x-prev.x)/dx, y = prev.y + dy*u;
+      if (u < 0 || u > 1 || u > floor || y < wallTop) continue;
+      const wallIndex = path.push({x,y}) - 1;
+      for (let j = 1; j < 12; j++) path.push({ x, y: y + (ground-y)*(j/12)**2 });
+      return land(x, wallIndex);
+    }
+    if (floor <= 1) return land(prev.x + dx*floor);
+    if (next.x < 0 || next.x > 1280 || next.y < 0) {
+      path.push(next);
+      return miss('飞出画面');
+    }
+    if (i % 4 === 0) path.push(next);
+    prev = next;
+  }
+  return miss('未落地');
 }

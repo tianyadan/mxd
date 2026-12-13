@@ -1,3 +1,4 @@
+export const dungeonRounds = 200;
 // 存档使用 id，关卡插画使用 art。rule 对应玩法，可把已有玩法用于后续内容包。
 const rules = [
   'first-seed', 'mushroom-crossing', 'twilight-warden', 'sand-workshop',
@@ -6,7 +7,7 @@ const rules = [
 
 export interface Dungeon {
   id: string; name: string; requires: string[]; stages: [string, string]; pollen: number;
-  limits: [number, number]; wind: number; boss: string; level: number;
+  wind: number; boss: string; level: number;
   rule: typeof rules[number]; art: string; deck: [number, number];
 }
 export interface ArenaPack {
@@ -19,24 +20,24 @@ export interface ArenaPack {
 // deck 为两幅横屏原画缩放到 1280×720 后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 2,
+  version: 3,
   dungeons: [
     { id: 'first-seed', rule: 'first-seed', art: '01', deck: [548, 532], name: '第一颗种子',
-      requires: [], stages: ['晨露苗圃', '金叶温室'], pollen: 60, limits: [20, 12], wind: 0, boss: '花冠鹿王', level: 1 },
+      requires: [], stages: ['晨露苗圃', '金叶温室'], pollen: 60, wind: 0, boss: '花冠鹿王', level: 1 },
     { id: 'mushroom-crossing', rule: 'mushroom-crossing', art: '02', deck: [464, 482], name: '蘑菇岔路',
-      requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], pollen: 100, limits: [8, 24], wind: 0, boss: '拦路菇王', level: 2 },
+      requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], pollen: 100, wind: 0, boss: '拦路菇王', level: 2 },
     { id: 'twilight-warden', rule: 'twilight-warden', art: '03', deck: [468, 470], name: '暮光守林者',
-      requires: ['mushroom-crossing'], stages: ['暮林哨径', '树心王庭'], pollen: 180, limits: [8, 30], wind: 0, boss: '暮光守林者', level: 3 },
+      requires: ['mushroom-crossing'], stages: ['暮林哨径', '树心王庭'], pollen: 180, wind: 0, boss: '暮光守林者', level: 3 },
     { id: 'sand-workshop', rule: 'sand-workshop', art: '04', deck: [488, 458], name: '流沙工坊',
-      requires: [], stages: ['风帆驿站', '沙漏机城'], pollen: 120, limits: [26, 10], wind: 20, boss: '黄铜风驼王', level: 3 },
+      requires: [], stages: ['风帆驿站', '沙漏机城'], pollen: 120, wind: 20, boss: '黄铜风驼王', level: 3 },
     { id: 'snow-observatory', rule: 'snow-observatory', art: '05', deck: [552, 568], name: '雪夜观星台',
-      requires: ['sand-workshop'], stages: ['冰灯雪径', '霜羽天穹'], pollen: 180, limits: [8, 30], wind: 12, boss: '霜羽领主', level: 4 },
+      requires: ['sand-workshop'], stages: ['冰灯雪径', '霜羽天穹'], pollen: 180, wind: 12, boss: '霜羽领主', level: 4 },
     { id: 'sky-harbor', rule: 'sky-harbor', art: '06', deck: [552, 548], name: '云海浮港',
-      requires: ['snow-observatory'], stages: ['晴空船坞', '风暴锚地'], pollen: 220, limits: [8, 6], wind: 25, boss: '风暴鳐王', level: 5 },
+      requires: ['snow-observatory'], stages: ['晴空船坞', '风暴锚地'], pollen: 220, wind: 25, boss: '风暴鳐王', level: 5 },
     { id: 'dew-gallery', rule: 'dew-gallery', art: '07', deck: [592, 592], name: '露镜回廊',
-      requires: ['twilight-warden', 'sky-harbor'], stages: ['碧潭镜桥', '月棱长廊'], pollen: 240, limits: [16, 10], wind: 0, boss: '琉璃镜狐', level: 6 },
+      requires: ['twilight-warden', 'sky-harbor'], stages: ['碧潭镜桥', '月棱长廊'], pollen: 240, wind: 0, boss: '琉璃镜狐', level: 6 },
     { id: 'star-tide-court', rule: 'star-tide-court', art: '08', deck: [570, 548], name: '星潮钟庭',
-      requires: ['dew-gallery'], stages: ['星轨前厅', '终夜钟庭'], pollen: 300, limits: [10, 24], wind: 15, boss: '潮汐司钟', level: 7 },
+      requires: ['dew-gallery'], stages: ['星轨前厅', '终夜钟庭'], pollen: 300, wind: 15, boss: '潮汐司钟', level: 7 },
   ],
 }];
 
@@ -52,13 +53,13 @@ export function registerDungeons(packs: readonly ArenaPack[]): Dungeon[] {
     if (packIds.has(pack.id)) throw new Error('内容包重复 ' + pack.id);
     packIds.add(pack.id);
     for (const dungeon of pack.dungeons) {
-      const { id, art, deck, rule, limits, stages } = dungeon;
+      const { id, art, deck, rule, stages } = dungeon;
       if (entries.has(id)) throw new Error('副本 ID 重复 ' + id);
       if (!validKey(id) || !validKey(art) || !rules.includes(rule)) throw new Error('副本 ID、美术 ID 或玩法无效 ' + id);
-      if (deck.length !== 2 || stages.length !== 2 || limits.length !== 2 ||
+      if (deck.length !== 2 || stages.length !== 2 ||
           deck.some(y => !Number.isInteger(y) || y < 0 || y > 720) ||
-          limits.some(n => !Number.isInteger(n) || n <= 0) || stages.some(name => !name.trim())) {
-        throw new Error('关卡名称、地面坐标或轮数无效 ' + id);
+          stages.some(name => !name.trim())) {
+        throw new Error('关卡名称、地面坐标无效 ' + id);
       }
       entries.set(id, dungeon);
     }

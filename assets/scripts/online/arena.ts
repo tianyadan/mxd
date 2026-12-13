@@ -1,7 +1,7 @@
 import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina, moveRange,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
-import { dungeonFor, petTraits, weaponTraits } from './arena-data';
-import { aim, angleRange, ground, trajectory, volumes } from './arena-aim';
+import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
+import { aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, spawn, strike, useRelic } from './arena-rules';
 import type { Look } from './look';
 
@@ -19,7 +19,7 @@ export interface Bullet extends Flight { angle: number; delay: number; damage: n
 export type ShotSkill = 'basic' | 'fire' | 'ultimate';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
-  bullets: Bullet[]; critical: boolean;
+  bullets: Bullet[]; critical: boolean; combo?: Combo;
 }
 export interface BattleEvent {
   seq: number; round: number; turn: number; stage: 1 | 2;
@@ -27,7 +27,7 @@ export interface BattleEvent {
     | 'attack' | 'summon' | 'phase' | 'death' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
-  text?: string; bubble?: string; bullet?: number;
+  text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
 export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
 export interface Fighter extends Ratings {
@@ -46,6 +46,8 @@ export interface Player extends Fighter {
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
+  behavior?: 'melee' | 'ranged';
+  spawnX?: number;
   poison?:Poison;
   id: string; name: string; kind: 'enemy' | 'boss' | 'mechanism' | 'ground' | 'plate';
   radius: number; hp: number; maxHp: number; lit: boolean; burn: number;
@@ -57,7 +59,7 @@ export interface Intent {
 export type ArenaAction =
   | { type: 'shoot'; power: number; angle: number; direction?: Direction; skill?: ShotSkill; combo?: Combo }
   | { type: 'move'; dx: number }
-  | { type:'fly'; x:number }
+  | ({ type:'fly' } & Aim)
   | { type:'hide' }
   | { type: 'item'; target?: string }
   | { type: 'rage' }
@@ -69,7 +71,7 @@ export interface Arena {
   dungeonId: string; stage: 1 | 2; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
   difficulty: Difficulty; practice: boolean; seq: number; events: BattleEvent[]; prevWind: number;
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
-  limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
+  roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
   objective: string; hint: string; warning: string; message: string; lastShot: Shot | null;
   progress: number; phase: number; durability: number; sand: number; flags: number[];
   interrupt: string; waiting: boolean; recommended: string; threat: string;
@@ -151,7 +153,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     dungeonId, stage, players: seats, status: 'playing', round: 1, active: '', turn: 0,
     clock:0,enemyAt:enemyPeriod,difficulty, practice: false, seq: 0, events: [], prevWind: 0,
     intents: [], phaseRound: 0, restUntil: 0, relic: '', relicUsed: false,
-    limit: dungeon.limits[stage - 1]!, wind: 0, targets: [], objective: '', hint: '', warning: '',
+    roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
     message: '', lastShot: null, progress: 0, phase: 1, durability: 0, sand: 0, flags: [0, 0, 0],
     interrupt: '', waiting: false, recommended: '', threat: '',
     windSeed: Math.floor(Math.random() * 4294967296), critSeed: Math.floor(Math.random() * 4294967296),
@@ -187,7 +189,7 @@ function advanceTurn(a: Arena): void {
     }
   }
   if (a.status !== 'playing') return;
-  if (a.round >= a.limit) { finish(a, false, '已达轮数上限'); return; }
+  if (a.round >= a.limit) { finish(a, false, '已达副本 200 回合上限'); return; }
   for (const p of a.players) {
     p.hidden=false;
     p.shield = Math.max(0, p.shield - 1);
@@ -436,7 +438,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const canCrit = bullets.length > 1 || !target || target.hp > 0;
   if (canCrit) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
 
-  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, bullets, critical:false };
+  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, from: shot.path[0], to: end,
@@ -448,6 +450,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
       p.petEnergy = Math.min(60, p.petEnergy + (stars >= 4 ? 6 : 3));
     }
   }
+}
+
+export function validatePlane(p: Player): void {
+  if (p.rooted || p.turns < p.flyAt || p.stamina < toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
 }
 
 export function act(a: Arena, playerId: string, action: ArenaAction): void {
@@ -470,15 +476,20 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       return;
     }
     case 'fly': {
-      const x=action.x;
-      if(p.rooted || p.turns<p.flyAt || p.stamina<toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
-      if(!Number.isInteger(x) || x===p.x || x<60 || x>1220 || Math.abs(x-p.x)>toolsCost.range ||
-        a.targets.some(t=>t.hp>0 && Math.abs(t.x-x)<t.radius+26)) throw new Error('请在范围内选择空地');
-      p.stamina-=toolsCost.fly;
-      p.extraDelay+=toolsCost.delay;
-      p.flyAt=p.turns+2;
-      emit(a,{kind:'move',source:p.id,target:p.id,text:'纸飞机',from:{x:p.x,y:ground},to:{x,y:ground},duration:540});
-      p.x=x;
+      validatePlane(p);
+      const {angle,power,direction} = action;
+      const [min,max] = angleRange(p.weapon);
+      if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) ||
+          power < 0 || power > 100 || (direction !== -1 && direction !== 1)) throw new Error('飞行参数无效');
+      const flight = planeRoute(a,angle,power,direction);
+      const x = flight.hit ? flight.path[flight.path.length-1]!.x : p.x;
+      p.stamina -= toolsCost.fly;
+      p.extraDelay += toolsCost.delay;
+      p.flyAt = p.turns + 2;
+      const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
+      emit(a,{kind:'move',source:p.id,target:p.id,flight,text,from:{x:p.x,y:ground},to:{x,y:ground},
+        duration:Math.min(1400,Math.max(600,flight.path.length*18))});
+      p.x = x;
       break;
     }
     case 'move': {
@@ -504,7 +515,12 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       return;
     }
     case 'shoot': shoot(a, p, action); break;
-    case 'skill': useSkill(a, p, action); break;
+    case 'skill': {
+      useSkill(a,p,action);
+      const cast = a.events[a.events.length-1]!;
+      cast.cast = cast.text;
+      break;
+    }
     case 'item': useRelic(a, action.target); return;
     case 'rage':
       if (!a.practice) throw new Error('仅可在练习场补充怒气');

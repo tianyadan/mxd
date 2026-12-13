@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
-  act, abandon, chargePower, createArena, dungeons, playbackDuration, validateShot,
+  act, abandon, validatePlane, dungeonRounds, chargePower, createArena, dungeons, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
@@ -13,7 +13,7 @@ import {
   type Profile,
 } from '../assets/scripts/online/progression';
 import {
-  CONTENT_VERSION,
+  CONTENT_VERSION, signals, turnMs, victoryMs,
   tactics,
   trials,
   type Envelope,
@@ -45,10 +45,11 @@ interface RecordRoom extends Selection {
   match: string;
   token: string;
   charge: number;
+  chargingPlane?: boolean;
+  lastMatch?: string;
   chargingCombo?: Combo;
   chargingSkill?: ShotSkill;
   opensAt: number;
-  pausedMs?: number;
   deadline: number;
   partySize: number;
   initialHp: number;
@@ -96,10 +97,6 @@ function password(value: string, salt: string = randomUUID()): string {
 }
 function eligible(p: Profile, r: Selection) {
   return r.practice || canEnter(p, r.dungeon, r.difficulty);
-}
-
-function turnBudget(r: RecordRoom) {
-  return r.partySize > 1 ? 15_000 : r.difficulty === 'hard' ? 20_000 : 0;
 }
 
 // An omitted default combo and an explicitly empty combo describe the same shot.
@@ -176,7 +173,6 @@ export class Camp {
     r.charge = 0;
     r.deadline = 0;
     r.opensAt = 0;
-    delete r.pausedMs;
     r.notice = notice;
     delete r.arena;
     for (const s of r.seats) {
@@ -194,8 +190,7 @@ export class Camp {
     r.token = randomUUID();
     r.charge = 0;
     r.opensAt = this.clock() + playback;
-    const budget = turnBudget(r);
-    r.deadline = budget ? r.opensAt + budget : 0;
+    r.deadline = r.opensAt + turnMs;
   }
   private loading(r: RecordRoom, phase: 'loading' | 'transition') {
     for (const s of r.seats) s.loaded = false;
@@ -232,6 +227,8 @@ export class Camp {
       r.initialHp = players.reduce((sum, p) => sum + p.hp, 0);
       r.arena = createArena(r.dungeon, r.stage, players, r.partySize, r.difficulty);
     }
+    r.arena.roundOffset = r.firstRounds;
+    r.arena.limit = dungeonRounds - r.firstRounds;
     r.arena.practice = r.practice;
     r.phase = 'battle';
     this.nextTurn(r);
@@ -243,6 +240,10 @@ export class Camp {
       return;
     }
     r.opensAt = this.clock() + playbackDuration(a, seq);
+    if (a.status === 'won' && a.stage === 1 && a.round >= dungeonRounds) {
+      a.status = 'lost';
+      a.message = '已达副本 200 回合上限';
+    }
     const won = a.status === 'won';
     if (won && a.stage === 1) {
       r.firstRounds = a.round;
@@ -251,7 +252,8 @@ export class Camp {
     }
     r.phase = 'result';
     r.charge = 0;
-    r.deadline = 0;
+    r.deadline = won ? r.opensAt + victoryMs : 0;
+    r.lastMatch = r.match;
     const rounds = r.firstRounds + a.round;
     const hp = a.players.reduce((sum, p) => sum + (r.seats.some((s) => s.id === p.id) ? p.hp : 0), 0);
     const stars = won ? (hp >= r.initialHp * 0.65 ? 3 : hp >= r.initialHp * 0.3 ? 2 : 1) : 0;
@@ -273,7 +275,6 @@ export class Camp {
     const a = r.arena;
     if (!a || r.phase !== 'battle' || !token || r.token !== token) return fail('行动已过期，请等待同步');
     const now = this.clock();
-    if (r.pausedMs !== undefined) fail('战斗已暂停');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
     if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item', 'rage'].includes(input.type))
@@ -286,15 +287,25 @@ export class Camp {
     }
     if (input.type === 'charge') {
       if (r.charge) fail('已经开始蓄力');
-      rule(() => validateShot(a.players.find(p => p.id === id)!, input.skill, input.combo));
+      const actor = a.players.find(p => p.id === id)!;
+      r.chargingPlane = input.plane === true;
+      if (r.chargingPlane) {
+        if (input.combo !== undefined || input.skill !== undefined) fail('飞行不能组合技能');
+        rule(() => validatePlane(actor));
+      } else rule(() => validateShot(actor, input.skill, input.combo));
       r.chargingSkill = input.skill ?? 'basic';
       r.chargingCombo = input.combo;
       r.charge = Math.max(now, 1);
       return;
     }
-    if (r.charge && input.type !== 'shoot') fail('请先取消蓄力');
+    if (r.charge && input.type !== 'shoot' && input.type !== 'fly') fail('请先取消蓄力');
     const { turn, seq } = a;
-    if (input.type === 'shoot') {
+    if (input.type === 'fly') {
+      if (!r.charge || !r.chargingPlane || 'x' in input || 'combo' in input || 'skill' in input) fail('请先选择纸飞机并蓄力');
+      rule(() => act(a,id,{type:'fly',angle:input.angle,direction:input.direction,power:chargePower(now-r.charge)}));
+      r.charge = 0;
+    } else if (input.type === 'shoot') {
+      if (r.chargingPlane) fail('已锁定飞行');
       if (!r.charge) fail('请先按住蓄力');
       // Never accept client power, damage, target state or time.
       const { angle, direction } = input;
@@ -341,9 +352,9 @@ export class Camp {
     });
   }
   private resume(r: RecordRoom) {
-    if (r.deadline || r.pausedMs !== undefined) return;
+    if (r.deadline) return;
     if (r.phase === 'transition') r.deadline = this.clock() + 30_000;
-    if (r.phase === 'battle' && turnBudget(r)) this.nextTurn(r);
+    if (r.phase === 'battle') this.nextTurn(r);
   }
   tick(): boolean {
     let changed = false;
@@ -363,7 +374,8 @@ export class Camp {
             const a = r.arena!, { turn, seq } = a;
             act(a, a.active, { type: 'skip' });
             this.check(r, turn, seq);
-          } else if (r.phase === 'transition') this.launch(r);
+          } else if (r.phase === 'result') this.reset(r, '远征胜利 · 已返回整备');
+          else if (r.phase === 'transition') this.launch(r);
           else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
         }
         this.persist(r);
@@ -439,12 +451,11 @@ export class Camp {
           notice: '房间已创建',
         };
         if (!eligible(p, r)) fail('请先通关前置副本，或切换到练习模式');
-        if (r.solo) this.begin(r);
         this.persist(r);
       } else {
         if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
         const r = this.find(c.code);
-        if (!r || r.solo || r.phase !== 'lobby') return fail('房间不存在或已开战');
+        if (!r || r.phase !== 'lobby') return fail('房间不存在或已开战');
         if (r.seats.length >= 4) fail('房间已满');
         if (r.secret) {
           const check = password(c.password, r.secret.split('.')[0]);
@@ -462,20 +473,7 @@ export class Camp {
     const me = r.seats.find((s) => s.id === id)!;
     if (c.type === 'leave') this.remove(r, id);
     else if (c.type === 'play') this.play(r, id, c.token, c.input);
-    else if (c.type === 'pause') {
-      if (r.phase !== 'battle' || r.partySize !== 1 || typeof c.paused !== 'boolean') fail('仅单人战斗可暂停');
-      const now = this.clock();
-      if (e.revision !== r.revision || (r.deadline && r.deadline <= now)) fail('战斗已经更新');
-      if (c.paused && r.pausedMs === undefined) {
-        r.pausedMs = r.deadline ? r.deadline - Math.max(r.opensAt, now) : 0;
-        r.deadline = 0;
-      } else if (!c.paused && r.pausedMs !== undefined) {
-        r.deadline = r.pausedMs ? Math.max(r.opensAt, now) + r.pausedMs : 0;
-        delete r.pausedMs;
-      }
-      r.charge = 0;
-      r.token = randomUUID();
-    }
+    else if (c.type === 'pause') fail('限时战斗不能暂停');
     else if (c.type === 'loaded') {
       if ((r.phase !== 'loading' && r.phase !== 'transition') || c.token !== r.token) fail('加载已结束');
       me.loaded = true;
@@ -484,13 +482,14 @@ export class Camp {
       if (e.revision !== r.revision) fail('房间已更新，请重新确认');
       if (c.type === 'return') {
         if (r.phase !== 'result' || r.owner !== id) fail('请等待房主返回整备');
-        if (r.solo) {
-          this.reset(r, '');
-          this.begin(r);
-        } else this.reset(r, '已返回整备');
+        if (r.deadline) fail('胜利演出结束后自动返回');
+        this.reset(r, '已返回整备');
       } else {
         if (r.phase !== 'lobby') fail('房间已经开战');
-        if (c.type === 'ready') {
+        if (c.type === 'signal') {
+          if (!Number.isInteger(c.index) || !signals[c.index]) fail('队伍消息无效');
+          r.notice = me.name + '　' + signals[c.index];
+        } else if (c.type === 'ready') {
           if (typeof c.ready !== 'boolean' || r.owner === id) fail('准备状态无效');
           if (!eligible(this.store.profile(id), r)) fail('尚未解锁这个副本');
           me.ready = c.ready;
@@ -541,7 +540,7 @@ export class Camp {
     let room: Room | null = null;
     const rooms: Listing[] = [];
     if (r) {
-      if (!r.deadline && r.pausedMs === undefined && (r.phase === 'transition' || (r.phase === 'battle' && turnBudget(r)))) {
+      if (!r.deadline && (r.phase === 'transition' || (r.phase === 'battle'))) {
         this.store.transaction(() => {
           this.resume(r);
           this.persist(r);
@@ -561,12 +560,13 @@ export class Camp {
         arena: r.arena,
         notice: r.notice,
         partySize: r.partySize,
-        paused: r.pausedMs !== undefined,
+        paused: false,
         playbackMs: Math.max(0, r.opensAt - now),
+        chargingPlane: !!r.charge && r.chargingPlane,
         chargingId: r.charge ? r.arena!.active : '',
         chargingCombo: r.charge ? r.chargingCombo : undefined,
         chargingSkill: r.charge ? r.chargingSkill : undefined,
-        remainingMs: r.pausedMs ?? Math.max(0, r.deadline - Math.max(now, r.opensAt)),
+        remainingMs: Math.max(0, r.deadline - Math.max(now, r.opensAt)),
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);
           return {
@@ -584,11 +584,11 @@ export class Camp {
           };
         }),
       };
-      if (r.phase === 'result') {
+      if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {
         const row = this.db
           .prepare('SELECT won,stars,rounds,reward FROM results WHERE user=? AND match=?')
-          .get(id, r.match)!;
-        room.result = {
+          .get(id, r.lastMatch);
+        if (row) room.result = {
           won: Boolean(row.won),
           stars: Number(row.stars),
           rounds: Number(row.rounds),

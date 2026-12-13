@@ -26,7 +26,7 @@ export const traits = Object.keys(traitNames) as Trait[];
 export const agilityScale = 150;
 export const maxStamina = (agility = 0) => 240 + Math.floor(agility / 30);
 export const moveRange = (agility = 0) => 90 + Math.min(30, Math.floor(agility / agilityScale));
-export const toolsCost = { hide: 50, fly: 150, delay: 200, range: 320 };
+export const toolsCost = { hide: 50, fly: 150, delay: 200 };
 export const comboPrices = { extra: [0, 110, 110], fork: 110, boost: [0, 50, 55, 70, 80, 85] };
 const delays = { extra: [0, 500, 600], fork: 600, boost: [0, 70, 150, 200, 340, 400] };
 export function tally(c: Combo, table = comboPrices) {

@@ -44,22 +44,22 @@ test('体力门槛和行动延迟分开计算，快手可连动，爆发会把�
   assert.equal(b.players[0]!.stamina, 309);
 });
 
-test('隐身躲点名，范围照常命中，飞行消耗行动且无效落点不会扣费', () => {
+test('隐身躲点名，范围照常命中，飞行消耗行动且非法参数不扣费', () => {
   const a = createArena('twilight-warden', 2, [hero, ally]);
   const p = a.players[0]!;
   act(a, 'a', { type: 'hide' });
   assert.equal(p.stamina, 190);
   assert.throws(() => act(a, 'a', { type: 'hide' }));
-  for (const x of [-1, NaN, 320.1, 930, p.x]) assert.throws(() => act(a, 'a', { type: 'fly', x }));
+  for (const angle of [-1, NaN, 320.1, 930, p.x]) assert.throws(() => act(a, 'a', { type:'fly',angle,direction:1,power:30 }));
   assert.equal(p.stamina, 190);
-  act(a, 'a', { type: 'fly', x: 400 });
-  assert.deepEqual([p.x, p.stamina, p.readyAt], [400, 40, 2000]);
+  act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
+  assert.deepEqual([p.x, p.stamina, p.readyAt], [419, 40, 2000]);
   act(a, 'b', { type: 'skip' });
   assert.equal(p.hp, 160);
   assert.ok(a.events.some((e) => e.text?.includes('隐身躲避')));
   act(a, 'b', { type: 'skip' });
   assert.equal(p.hidden, false);
-  assert.throws(() => act(a, 'a', { type: 'fly', x: 360 }), /冷却/);
+  assert.throws(() => act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 }), /冷却/);
   const b = createArena('first-seed', 1, [hero]);
   act(b, 'a', { type: 'hide' });
   act(b, 'a', { type: 'skip' });
@@ -155,4 +155,70 @@ test('同名装备单独强化，主手换回时恢复进阶，图鉴不重复�
   const broken = structuredClone(p);
   broken.weapons['01']!.spare!.tier = 3;
   assert.throws(() => upgradeProfile(broken));
+});
+
+test('纸飞机低飞沿墙滑落，高飞越墙、飞出顶部和落点被占均不传送', () => {
+  const fly = (angle: number, power: number, direction: -1 | 1, barrier = false) => {
+    const a = createArena('first-seed', 1, [hero, ally]);
+    const p = a.players[0]!;
+    if (barrier) Object.assign(a.targets[0]!, { hp: 20, x: 419 });
+    act(a, 'a', {type:'fly', angle, power, direction});
+    assert.equal(p.stamina, 90);
+    assert.equal(a.active, 'b');
+    assert.equal(a.progress, 0);
+    assert.equal(a.lastShot, null);
+    const route = a.events.find(e=>e.flight)!.flight!;
+    return {x:p.x, route};
+  };
+  const low = fly(15, 35, -1);
+  assert.equal(low.route.hit, 'wall');
+  assert.equal(low.x, 60);
+  const slide = low.route.path.slice(low.route.wallIndex!);
+  assert.ok(slide.length > 2 && slide.every((v,i)=>v.x===60 && (!i || v.y>slide[i-1]!.y)));
+  assert.equal(slide.at(-1)!.y,510);
+  for (const failed of [fly(70, 75, -1),fly(80,100,1),fly(45,20,1,true)]) {
+    assert.equal(failed.route.hit,'');
+    assert.equal(failed.x,126);
+  }
+  assert.equal(fly(45,20,1).x,419);
+});
+
+test('近战追击到位才伤人，远程在出生点两边巡逻并继续投射', () => {
+  const a = createArena('mushroom-crossing', 2, [{...hero,hp:1000}]);
+  const near = a.targets.find(t=>t.behavior==='melee')!;
+  const far = a.targets.find(t=>t.id==='mob1')!;
+  const visited = new Set<number>();
+  let touched = false;
+  for (let i=1;i<=7;i++) {
+    const before = near.x;
+    act(a,'a',{type:'skip'});
+    visited.add(far.x);
+    assert.ok(Math.abs(far.x-far.spawnX!)<=24);
+    assert.ok(near.x<=before && near.x>=a.players[0]!.x+100);
+    const events=a.events.filter(e=>e.round===i);
+    assert.ok(events.some(e=>e.source===far.id && e.kind==='attack'));
+    const hit=events.some(e=>e.source===near.id && e.kind==='hit');
+    assert.equal(hit,near.x-a.players[0]!.x<=150);
+    touched ||= hit;
+  }
+  assert.ok(touched);
+  assert.deepEqual([...visited].sort(),[746,770,794]);
+});
+
+test('第 200 回合仍可获胜，超出回合后不可继续行动', () => {
+  const a = createArena('first-seed', 1, [{...hero,hp:10000}]);
+  for(let i=1;i<200;i++) act(a,'a',{type:'skip'});
+  assert.equal(a.status,'playing');
+  assert.equal(a.round,200);
+  act(a,'a',{type:'skip'});
+  assert.equal(a.status,'lost');
+  assert.match(a.message,/200/);
+  assert.throws(()=>act(a,'a',{type:'skip'}),/结束/);
+  const last = createArena('sky-harbor', 2, [hero]);
+  last.roundOffset = 194;
+  last.limit = 6;
+  last.durability=1000;
+  for(let i=0;i<6;i++) act(last,'a',{type:'skip'});
+  assert.equal(last.status,'won');
+  assert.equal(last.round+last.roundOffset,200);
 });

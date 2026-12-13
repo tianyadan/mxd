@@ -179,7 +179,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   assert.deepEqual(h.execute(a, first.release).room, turn);
   assert.throws(() => h.execute(a, { ...first.release, nonce: randomUUID() }), /过期/);
   assert.ok(turn.playbackMs > 0);
-  assert.equal(turn.remainingMs,15_000);
+  assert.equal(turn.remainingMs,10_000);
   assert.throws(() => h.send(b, { type:'play', token:turn.token, input:{type:'charge'} }), /演出中/);
   h.play(b, { type: 'charge' });
   h.restart();
@@ -235,6 +235,8 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   const c = await h.player('橘子'), d = await h.player('柚子');
   const team = [a, b, c, d];
   h.send(a, { type: 'create', ...seed, solo: true, password: '' });
+  assert.equal(h.room(a).phase,'lobby');
+  h.send(a,{ type:'start' });
   assert.equal(h.state(b).rooms.length, 0);
   for (let stage = 1; stage <= 2; stage++) {
     h.load(a);
@@ -267,7 +269,16 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
     assert.equal(h.state(guest).profile.pollen, novice.pollen + 60);
   }
   const before = team.map(id => h.state(id).profile);
-  h.send(a, { type: 'return' });
+  assert.throws(()=>h.send(a,{ type:'return' }), /自动返回/);
+  h.tick(h.room(a).playbackMs + 3699);
+  assert.equal(h.room(b).phase,'result');
+  h.tick(1);
+  for(const id of team) {
+    assert.equal(h.room(id).phase,'lobby');
+    assert.equal(h.room(id).code,code);
+    assert.ok(h.room(id).result?.won);
+    assert.equal(h.room(id).seats.some(s=>s.ready),false);
+  }
   h.send(a, { type: 'map', ...seed, practice: true });
   runTeam();
   assert.deepEqual(team.map(id => h.state(id).profile), before);
@@ -283,10 +294,10 @@ test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励�
   h.tick(10_001);
   assert.equal(h.room(b).chargingId, '');
   assert.notEqual(h.room(b).token, charged.token);
-  assert.equal(h.room(b).arena?.active, a);
+  assert.throws(()=>h.send(a,{type:'play',token:charged.token,input:{type:'skip'}}),/过期/);
   h.tick(5_000);
   assert.equal(h.room(b).arena?.active, b);
-  for (let i = 0; i < 5; i++) { h.tick(9_000); h.state(b); }
+  for (let i = 0; i < 7; i++) { h.tick(9_000); h.state(b); }
   assert.equal(h.room(b).owner, b);
   assert.deepEqual(h.room(b).arena?.players.map(p => p.id), [b]);
   assert.equal(h.state(a).room, null);
@@ -332,6 +343,8 @@ test('内容包换版保留上个版本的快照，只释放旧席位，不改�
   const h = fixture(t);
   const a = await h.player('叶芽');
   h.send(a, { type: 'create', ...seed, solo: true, password: '' });
+  assert.equal(h.room(a).phase,'lobby');
+  h.send(a,{ type:'start' });
   h.load(a);
   h.shoot(a);
   const before = h.state(a).profile;
@@ -341,18 +354,21 @@ test('内容包换版保留上个版本的快照，只释放旧席位，不改�
   assert.deepEqual(h.state(a).profile, before);
   assert.equal(h.db.prepare("SELECT json_extract(body,'$.arena.progress') AS n FROM retired_rooms").get()?.n, 1);
   h.send(a, { type: 'create', ...seed, solo: true, password: '' });
+  assert.equal(h.room(a).phase,'lobby');
+  h.send(a,{ type:'start' });
   assert.equal(h.room(a).phase, 'loading');
 });
 
-test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时间和资产不变', async t => {
+test('困难练习试装、单人计时、蓄力锁定与取消、重登后时间和资产不变', async t => {
   const h = fixture(t), id = await h.player('雨点'), before = h.state(id).profile;
   const base = { type:'create', ...seed, solo:true, password:'', difficulty:'hard' } as const;
   assert.throws(() => h.send(id, base), /前置/);
   assert.throws(() => h.send(id, { ...base, trial:'01' }), /试装/);
   h.send(id,{ ...base, trial:'03', practice:true, stage:2 });
+  h.send(id,{type:'start'});
   h.load(id);
   const snapshot = h.room(id);
-  assert.equal(snapshot.remainingMs,20_000);
+  assert.equal(snapshot.remainingMs,10_000);
   assert.equal(snapshot.arena!.players[0]!.weapon,'06');
   assert.equal(snapshot.arena!.players[0]!.trial,'03');
   assert.equal(snapshot.arena!.targets.find(x=>x.id==='boss')!.hp,240);
@@ -362,14 +378,10 @@ test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时�
   const combo = { extra:2, fork:true, boost:0 } as const;
   h.play(id,{type:'charge',combo});
   h.tick(1500);
-  const paused = h.send(id,{type:'pause',paused:true}).room!;
-  assert.equal(paused.chargingId,'');
-  assert.equal(paused.remainingMs,18_500);
-  h.tick(25_000);
+  assert.throws(()=>h.send(id,{type:'pause',paused:true}),/不能暂停/);
   h.reconnect(id);
-  assert.throws(()=>h.play(id,{type:'skip'}),/暂停/);
-  assert.equal(h.room(id).remainingMs,18_500);
-  h.send(id,{type:'pause',paused:false});
+  assert.equal(h.room(id).chargingId,'');
+  assert.equal(h.room(id).remainingMs,8_500);
   h.play(id,{type:'charge',combo});
   h.tick(800);
   const release = {type:'shoot', power:100, angle:45} as const;
@@ -377,10 +389,10 @@ test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时�
   const result = h.play(id,{...release,combo}).room!;
   assert.equal(result.arena!.lastShot!.bullets.length,9);
   assert.equal(result.arena!.lastShot!.power,50);
-  assert.equal(result.remainingMs,20_000);
+  assert.equal(result.remainingMs,10_000);
   h.tick(result.playbackMs+501);
-  assert.equal(h.room(id).remainingMs,19_499);
-  h.tick(19_500);
+  assert.equal(h.room(id).remainingMs,9_499);
+  h.tick(9_500);
   assert.equal(h.room(id).arena!.round,3);
   h.send(id,{type:'leave'});
   assert.deepEqual(h.state(id).profile,before);
@@ -396,7 +408,7 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   assert.equal(h.room(a).seats[1]!.ready,false);
   h.start(a,b);
   assert.deepEqual(h.room(a).arena!.players[1]!.look,look);
-  assert.throws(()=>h.send(a,{type:'pause',paused:true}),/单人/);
+  assert.throws(()=>h.send(a,{type:'pause',paused:true}),/不能暂停/);
   const combo = { extra:1, fork:true, boost:0 } as const;
   h.play(a,{type:'charge',combo});
   assert.deepEqual(h.room(b).chargingCombo,combo);
@@ -415,6 +427,7 @@ test('正式挑战逐档解锁，两关结算按难度保存且重启后不重�
   assert.throws(() => h.send(id, { ...create, difficulty: 'normal' }), /前置/);
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     h.send(id, { ...create, difficulty });
+    h.send(id,{type:'start'});
     for (let stage = 1; stage <= 2; stage++) {
       h.load(id);
       assert.equal(h.room(id).arena?.difficulty, difficulty);
@@ -432,4 +445,54 @@ test('正式挑战逐档解锁，两关结算按难度保存且重启后不重�
   assert(saved.cleared[seed.dungeon] && saved.records.normal[seed.dungeon] && saved.records.hard[seed.dungeon]);
   const runs = h.db.prepare('SELECT difficulty FROM results ORDER BY difficulty').all();
   assert.deepEqual(runs.map(row => row.difficulty), ['easy', 'hard', 'normal']);
+});
+
+test('邀请房必须整备后开局，消息与飞行动作同步，松手力度由服务端确定', async t => {
+  const h=fixture(t), a=await h.player('清风'), b=await h.player('云朵');
+  const {code,phase}=h.send(a,{type:'create',...seed,solo:true,password:'123'}).room!;
+  assert.equal(phase,'lobby');
+  assert.throws(()=>h.load(a),/加载/);
+  assert.equal(h.state(b).rooms.length,0);
+  assert.throws(()=>h.send(b,{type:'join',code,password:''}),/密码/);
+  h.send(b,{type:'join',code,password:'123'});
+  h.send(b,{type:'signal',index:2});
+  assert.match(h.room(a).notice,/云朵.*换装/);
+  h.start(a,b);
+  const release={type:'fly',angle:45,direction:1,power:100} as const;
+  assert.throws(()=>h.play(a,release),/蓄力/);
+  h.play(a,{type:'charge',plane:true});
+  assert.ok(h.room(b).chargingPlane);
+  assert.throws(()=>h.play(a,{type:'shoot',power:100,angle:45}),/锁定飞行/);
+  assert.throws(()=>h.play(a,{...release,x:862} as Input),/蓄力/);
+  h.tick(320);
+  const r=h.play(a,release).room!;
+  assert.equal(r.arena!.players[0]!.x,419);
+  assert.equal(r.arena!.players[0]!.stamina,90);
+  assert.equal(r.remainingMs,10_000);
+  assert.deepEqual(r.arena,h.room(b).arena);
+  h.tick(r.playbackMs+9999);
+  assert.equal(h.room(b).remainingMs,1);
+  h.tick(1);
+  assert.notEqual(h.room(a).token,r.token);
+});
+
+test('两关共享 200 回合，首关耗尽预算时不再加载下一关', async t => {
+  const h=fixture(t), id=await h.player('晨钟');
+  h.send(id,{type:'create',...seed,solo:true,password:''});
+  h.send(id,{type:'start'});
+  h.load(id);
+  h.shoot(id);
+  h.db.exec("UPDATE rooms SET body=json_set(body,'$.arena.round',200)");
+  assert.equal(h.shoot(id).phase,'result');
+  assert.equal(h.room(id).result!.rounds,200);
+  assert.equal(h.room(id).result!.won,false);
+  h.send(id,{type:'return'});
+  h.send(id,{type:'start'});
+  h.load(id);
+  h.finishStage(id);
+  const used=h.room(id).arena!.round;
+  h.load(id);
+  const stage2=h.room(id).arena!;
+  assert.equal(stage2.roundOffset,used);
+  assert.equal(stage2.limit,200-used);
 });

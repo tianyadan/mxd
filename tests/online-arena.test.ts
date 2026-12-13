@@ -289,7 +289,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 2);
+  assert.equal(grove.version, 3);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -382,7 +382,7 @@ test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别�
 test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
   const a = createArena('first-seed', 2, team().map(p => ({ ...p, damage: 180 })));
   const p = a.players[0]!;
-  assert.equal(a.limit, 12);
+  assert.equal(a.limit, 200);
   shot(a, 'boss');
   assert.equal(a.lastShot!.damage, 0);
   assert.equal(p.hp, 146);
@@ -394,11 +394,11 @@ test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () =>
   shot(a, 'boss');
   assert.equal(a.phase, 2);
   assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 80);
-  assert.equal(p.hp, 120); // 只承受两只花芽卫的攻击，不消耗下一轮的保护。
+  assert.equal(p.hp, 126); // 远程卫命中，近战卫仍在追击。
   assert.equal(p.protection, 9);
   assert.equal(a.intents[0]!.amount, 16);
   shot(a);
-  assert.equal(p.hp, 117);
+  assert.equal(p.hp, 126);
   assert.equal(p.protection, 0);
   assert.equal(a.phase, 3);
   shot(a, 'boss');
@@ -409,11 +409,11 @@ test('车长首轮完整回放、三档伤害缩放与离场不改点名', () =>
   const a = createArena('mushroom-crossing', 2, team());
   skip(a);
   assert.deepEqual(a.events.filter(e => e.kind === 'hit').map(e => [e.source, e.target, e.before, e.after]), [
-    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 148], ['mob2', '1', 148, 132],
+    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 148],
   ]);
   assert.equal(a.intents.find(i => i.source === 'boss')!.amount, 22);
   shot(a, 'boss');
-  assert.equal(a.players[0]!.hp, 104);
+  assert.equal(a.players[0]!.hp, 136);
   assert.equal(a.progress, 0);
   assert.equal(a.durability, 66);
   const teamArena = createArena('twilight-warden', 2, team(2));
@@ -425,7 +425,7 @@ test('车长首轮完整回放、三档伤害缩放与离场不改点名', () =>
     const b = createArena('mushroom-crossing', 2, team(), 1, difficulty);
     skip(b);
     assert.equal(b.durability, 78);
-    assert.equal(b.players[0]!.hp, { easy: 132, normal: 129, hard: 127 }[difficulty]);
+    assert.equal(b.players[0]!.hp, { easy: 148, normal: 147, hard: 146 }[difficulty]);
   }
 });
 

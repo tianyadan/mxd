@@ -328,7 +328,15 @@ export class BattleArt {
     }
     c.restore();
     if (attack && cue.to && !cart) {
-      this.hostile(family, { x: x + sign * sourceX * size, y: y - height * sourceY }, cue.to, time, color, boss, reduced);
+      if (t.behavior === 'melee') {
+        const v = pulse(time,.28,.58,.94);
+        c.save();
+        c.globalAlpha=v;
+        c.strokeStyle='#ffe789'; c.lineWidth=8;
+        c.beginPath(); c.arc(cue.to.x,cue.to.y,24+v*18,-2.5,.6); c.stroke();
+        this.spark(cue.to.x,cue.to.y,v*36,'#fff4cd');
+        c.restore();
+      } else this.hostile(family, { x: x + sign * sourceX * size, y: y - height * sourceY }, cue.to, time, color, boss, reduced);
     }
     c.restore();
   }

@@ -1,9 +1,10 @@
+import { studies, type Study } from '../assets/scripts/online/pack';
 import { isGender } from '../assets/scripts/online/look';
 import QRCode from 'qrcode';
 import { dungeons } from '../assets/scripts/online/arena';
-import { canEnter, extensions } from '../assets/scripts/online/progression';
+import { canEnter, extensions, clearRecord } from '../assets/scripts/online/progression';
 import {
-  CONTENT_VERSION,
+  CONTENT_VERSION, signals,
   difficultyNames,
   tactics,
   type Command,
@@ -18,7 +19,7 @@ import { BattleView } from './battle';
 import { preloadAvatar } from './avatar';
 import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
-import { entrance, town, arrival, team, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
+import { entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
 
 const host = document.querySelector<HTMLElement>('#stage')!;
 const view = document.querySelector<HTMLElement>('#view')!;
@@ -156,7 +157,7 @@ function render() {
     phaseTimer = window.setTimeout(() => {
       phaseTimer = 0;
       render();
-    }, r.playbackMs + 200);
+    }, r.playbackMs);
     return;
   }
   if (phaseTimer) return;
@@ -171,10 +172,16 @@ function render() {
         view,
         (input) => send({ type: 'play', token: session!.room!.token, input }),
         () => go('askleave'),
-        (paused) => send({ type: 'pause', paused }),
       );
     }
     battle.update(r.arena, s.self, r.remainingMs, r.chargingId, r);
+    return;
+  }
+  if (battle && r?.phase==='result' && r.result?.won) {
+    if (!view.querySelector('.triumph')) {
+      view.insertAdjacentHTML('beforeend',result(r,r.owner===s.self));
+      view.querySelector<HTMLElement>('.triumph')!.style.backgroundImage='none';
+    }
     return;
   }
   if (battle) {
@@ -250,11 +257,6 @@ function send(command: Command) {
   const user = session.self;
   return enqueue(async () => {
     if (session?.self !== user) throw Error('会话已经切换');
-    // A blur can queue a charge cancellation immediately before visibilitychange.
-    // Pause the resulting single-player state, never a room entered in the meantime.
-    if (command.type === 'pause' && session.room?.code === envelope.room && session.room.phase === 'battle') {
-      envelope.revision = session.room.revision;
-    }
     try {
       receive(await client.command(envelope));
     } catch (error) {
@@ -301,14 +303,14 @@ function pick(id?: string) {
   picking = true;
   render();
 }
-function openInventory(tab: Tab) {
+function openInventory(tab: Tab, study: Study | '' = '') {
   closeBag();
   panel.hidden = false;
   inventory = new Inventory(
     panel,
     tab,
     (action) => send({ type: 'edit', profileKey: session!.profileKey, action }),
-    closeBag,
+    closeBag, study,
   );
   inventory.update(session!.profile);
 }
@@ -466,6 +468,46 @@ async function choose(key: string) {
     case 'return':
     case 'leave':
       return send({ type: cmd });
+    case 'room-tools':
+      return popup('远征功能',`<div class="room-tools">
+        ${studies.map(t=>`<button data-go="study:${t.id}">${pic('pack/'+t.art)}${t.name} Lv.${s.profile.pack.studies[t.id]}</button>`).join('')}
+        <button data-go="tasks">${pic('ui/star')}副本任务</button>
+        <button data-go="invite">${pic('dock/team')}邀请好友</button>
+        <button data-go="skills">${pic('skill/02')}战术技能</button>
+        <button data-go="signals">${pic('ui/bell')}队伍消息</button></div>`);
+    case 'study': {
+      const study = studies.find(t=>t.id===arg);
+      dismiss();
+      if (study) openInventory('bag',study.id);
+      return;
+    }
+    case 'tasks':
+      return popup('副本任务 · ' + difficultyNames[r!.difficulty ?? 'easy'],
+        `<div class="room-tasks">${dungeons.map(d=>{
+          const record = clearRecord(s.profile,d.id,r!.difficulty);
+          const open = canEnter(s.profile,d.id,r!.difficulty);
+          const label = record ? record.stars+' 星 · '+record.bestRounds+' 回合' : open ? '待挑战' : '待解锁';
+          return `<button data-go="task:${d.id}" ${r!.owner===s.self?'':'disabled'}>${d.name}<b>${label}</b></button>`;
+        }).join('')}</div>`);
+    case 'task':
+      dismiss();
+      if (r?.owner===s.self) return pick(arg);
+      return;
+    case 'guide': {
+      const d = getDungeon(r!.dungeon);
+      return popup(d.name + ' · 攻略', ([1,2] as const).map(n=>
+        `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
+        `<p>${r!.practice ? '练习不发放奖励' : '通关掉落 · 武器、项链、强化石、星辉碎片'}</p>${button('dismiss','知道了')}`);
+    }
+    case 'receipt': {
+      const last = r!.result!;
+      return popup('上局战果',`<p>${last.won?'胜利':'挑战失败'} · ${last.stars} 星 · ${last.rounds} 回合</p><p>${safe(last.reward)}</p>${button('dismiss','关闭')}`);
+    }
+    case 'signals':
+      return popup('队伍消息', signals.map((text,index)=>button('signal:'+index,text,'cream')).join(' '));
+    case 'signal':
+      dismiss();
+      return send({type:'signal', index:Number(arg)});
     case 'skills':
       return controls();
     case 'manage':
@@ -549,10 +591,6 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refresh();
-  const room = session?.room;
-  if (document.hidden && room?.phase === 'battle' && room.partySize === 1 && !room.paused) {
-    void send({ type: 'pause', paused: true }).catch(failure);
-  }
 });
 client
   .status()

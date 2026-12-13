@@ -22,8 +22,13 @@ export function target(id: string, name: string, x: number, y: number, kind: Tar
   return { id, name, x, y, kind, radius, hp, maxHp: hp, lit: false, burn: 0 };
 }
 
-export function mob(a: Arena, index: number, name: string, x: number, hp: number): void {
+const pursuitStep = 135;
+const reach = 150;
+export function mob(a: Arena, index: number, name: string, x: number, hp: number,
+  behavior: 'melee' | 'ranged' = 'ranged'): void {
   const t = target('mob' + index, name, x, ground - 52, 'enemy', 43, hp);
+  t.behavior = behavior;
+  t.spawnX = x;
   Object.assign(t,enemyRatings(dungeonFor(a.dungeonId).rule,a.difficulty,false));
   a.targets.push(t);
   if (a.turn) emit(a, { kind: 'summon', source: 'boss', target: t.id, text: name + '加入，下轮行动', to: pos(t), duration: 240 });
@@ -32,7 +37,7 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
 export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
   if (a.stage === 1) {
-    a.targets.push({ ...target('mob0', scouts[rule], 1170, ground - 52, 'enemy', 43), stance: 1 });
+    a.targets.push({ ...target('mob0', scouts[rule], 1170, ground - 52, 'enemy', 43), stance: 1, behavior:'ranged', spawnX:1170 });
     return;
   }
   const profile = bosses[rule];
@@ -50,7 +55,7 @@ export function spawn(a: Arena, count: number): void {
     a.relic = '缚藤夹';
     mob(a, 0, '芽灵甲', 520, 52);
     mob(a, 1, '芽灵乙', 770, 52);
-    mob(a, 2, '石壳菇', 1060, 68);
+    mob(a, 2, '石壳菇', 1060, 68, 'melee');
   }
   if (rule === 'sky-harbor') {
     a.durability = 100;
@@ -193,7 +198,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
       }
       break;
   }
-  for (const t of mobs) attack(rule === 'first-seed' ? '飞花' : '灵音', 6, 0, victim(), t.id);
+  for (const t of mobs) attack(t.behavior === 'melee' ? '突袭' : rule === 'first-seed' ? '飞花' : '灵音', 6, 0, victim(), t.id);
 }
 
 export function finish(a: Arena, won: boolean, message: string): void {
@@ -257,6 +262,7 @@ export function scaledDamage(a: Arena, amount: number): number {
 export function incoming(a:Arena,player:Player,intent:Intent) {
   const t=a.targets.find(x=>x.id===intent.source);
   if(!t) return 0;
+  if (t.behavior === 'melee' && Math.abs(player.x-t.x) > reach + pursuitStep) return 0;
   const critical=((a.round*37+11)%100)/100 < critRate(t,player);
   const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*multiplier(t,player)*(critical?1+critBonus(t):1)
     - (player.absorb??0) - (player.ward?4:0));
@@ -308,6 +314,14 @@ function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   }
 }
 
+function walk(a: Arena, t: Target, x: number, text: string): void {
+  const from = pos(t);
+  t.x = Math.max(60, Math.min(1220, x));
+  if (t.x === from.x) return;
+  emit(a, {kind:'move',source:t.id,target:t.id,text,from,to:pos(t),
+    duration: Math.min(460, 180 + Math.abs(t.x-from.x)*2)});
+}
+
 function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   const { source, target, radius, amount, text, x } = intent;
   const vehicle = target === 'cart' || target === 'ship';
@@ -319,6 +333,12 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
       emit(a,{kind:'miss',source,target,to,text:'隐身躲避 '+text,bubble:'咦？跑哪去了？',duration:250});
     }
     return;
+  }
+  if (t.behavior === 'melee') {
+    const dx = to.x - t.x;
+    const step = Math.min(pursuitStep,Math.max(0,Math.abs(dx)-135));
+    walk(a,t,t.x+Math.sign(dx)*step,'追击');
+    if (Math.abs(t.x-to.x)>reach) return;
   }
   emit(a, { kind: 'attack', source, target, from: pos(t), to, text, duration: source === 'boss' ? 1000 : 620 });
   if (vehicle) {
@@ -347,6 +367,10 @@ function resolveEnemies(a: Arena): void {
       if (a.status !== 'playing') return;
     }
     if (!t.hp && !t.stance) continue;
+    if (t.behavior === 'ranged' && t.spawnX !== undefined) {
+      const x = t.spawnX + [-24,0,24,0][(a.round-1)%4]!;
+      if (!living(a).some(p=>Math.abs(p.x-x)<t.radius+26)) walk(a,t,x,'巡逻');
+    }
     for (const intent of a.intents.filter(i => i.source === t.id)) {
       resolveIntent(a, t, intent);
       if (a.status !== 'playing') return;
@@ -392,12 +416,12 @@ export function enemyPhase(a: Arena): void {
   if (rule === 'snow-observatory' && a.progress < 2 && a.round >= 7) finish(a, false, '冰笼已冻结');
   if (rule === 'sky-harbor' && a.round % 2 === 0) {
     if (a.round === 6) finish(a, true, '成功起飞 6/6');
-    else mob(a, a.round / 2, '寄居蟹', a.round === 2 ? 920 : 1120, 68);
+    else mob(a, a.round / 2, '寄居蟹', a.round === 2 ? 920 : 1120, 68, 'melee');
   }
   if (a.phase !== 2 || a.status !== 'playing') return;
   if (a.round === a.phaseRound) {
     if (rule === 'star-tide-court') {
-      mob(a, 0, '回声灵', 570, 28);
+      mob(a, 0, '回声灵', 570, 28, 'melee');
       mob(a, 1, '回声灵', 1070, 28);
     }
     return;

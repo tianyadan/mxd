@@ -1,4 +1,4 @@
-import { ground } from './arena-aim';
+import { ground, aim } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { dungeonFor } from './arena-data';
@@ -37,6 +37,8 @@ function warning(a: Arena): string {
   if(victim?.hidden && !intent.radius && !intent.all) return name+' · '+intent.text+' 已被隐身躲避';
   const amount = vehicle ? intent.amount : victim && !intent.radius ? projectedLoss(a,victim,[intent])
     : Math.round(scaledDamage(a, intent.amount));
+  if (victim && !amount && a.targets.find(t=>t.id===intent.source)?.behavior === 'melee')
+    return name + ' · 正在追击 ' + victim.name;
   const who = intent.all ? '全队' : intent.radius ? (intent.radius === 320 ? side(a.threat) + '半场' : '躲开标记') :
     a.players.find(p => p.id === intent.target)?.name ?? '';
   return name + '·' + intent.text + ' −' + amount + ' ' + who;
@@ -58,6 +60,13 @@ export function refresh(a: Arena): void {
     a.hint = hint;
     a.recommended = recommended;
     a.warning = warning(a);
+    if (recommended && mobs.some(t=>t.behavior==='melee') && !aim(a,recommended)) {
+      const blocker = mobs.find(t=>t.behavior==='melee' && aim(a,t.id));
+      if (blocker) {
+        a.recommended = blocker.id;
+        a.hint = '先击退挡路的' + blocker.name;
+      }
+    }
   }
   function weakPoints(trueLabel: string, falseLabel: string, y = 262): void {
     for (const id of sides) {
@@ -300,7 +309,7 @@ export function hitMechanism(a: Arena, t: Target): void {
           text: '花苞保护 −1', bubble: '我的花苞……开了？' });
         if (a.progress === 2) {
           a.flags[2] = a.turn;
-          mob(a, 0, '花芽卫', 570, 18);
+          mob(a, 0, '花芽卫', 570, 18, 'melee');
           mob(a, 1, '花芽卫', 770, 18);
         }
       }
