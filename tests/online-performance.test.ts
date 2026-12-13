@@ -9,27 +9,28 @@ import { flightRibbon, RibbonPool } from '../web/projectile';
 
 const hero: Fighter = { id:'a',name:'苔苔',weapon:'01',pet:'',outfit:'01',form:0,hp:999,damage:36 };
 
-test('关卡屏宽由内容包确定，十距等于一屏，越界配置拒绝载入', () => {
+test('关卡距离由内容包确定，十距等于一屏，越界配置拒绝载入', () => {
   assert.equal(distanceUnit*10,screenWidth);
   for (const d of dungeons) for (const stage of [1,2] as const) {
     const a = createArena(d.id,stage,[hero]);
     const b = createArena(d.id,stage,[hero]);
-    assert.equal(a.width,d.screens[stage-1]! * screenWidth);
-    assert.ok(a.width >= 10*screenWidth && a.width <= 20*screenWidth);
+    assert.equal(a.width,d.distances[stage-1]! * distanceUnit);
+    assert.ok(a.width >= screenWidth && a.width <= 2*screenWidth);
     assert.equal(a.width,b.width);
     assert.equal(a.wind,b.wind);
     assert.ok(a.wind && Math.abs(a.wind) <= d.wind);
     assert.equal(viewportX(a.width,-50),0);
     assert.equal(viewportX(a.width,a.width+500),a.width-screenWidth);
-    assert.equal(viewportX(a.width,6400),5760);
+    assert.equal(viewportX(a.width,a.width/2),(a.width-screenWidth)/2);
   }
-  for (const screens of [[9,12],[10,21],[12.5,16]] as [number,number][]) {
-    assert.throws(()=>registerDungeons([{id:'test',version:1,dungeons:[{...dungeons[0]!,screens}]}]),/屏数/);
+  for (const distances of [[9,12],[10,21],[12.5,16]] as [number,number][]) {
+    assert.throws(()=>registerDungeons([{id:'test',version:1,dungeons:[{...dungeons[0]!,distances}]}]),/距离/);
   }
 });
 
 test('95 力高抛按顺风加角，逆风减角，左右镜像，30 度 48 力约 10 距', () => {
   const a = createArena('first-seed',1,[hero]);
+  a.width = screenWidth * 6; // Give the 20-distance calibration shot room on either side.
   a.players[0]!.x = a.width/2;
   a.targets.length = 0;
   function range(wind:number, angle:number, power:number, dir:1|-1=1) {
@@ -55,13 +56,13 @@ test('95 力高抛按顺风加角，逆风减角，左右镜像，30 度 48 力�
   assert.ok(range(0,48,42)>range(-10,48,42));
 });
 
-test('跨屏推进保留相对站位，屏外机关可被实际命中，旧路径保持原坐标', () => {
+test('同一区域保留相对站位，屏外机关可被实际命中，旧路径保持原坐标', () => {
   const a = createArena('first-seed',1,[hero]);
   const before = a.players[0]!.x;
   const target = aim(a)!;
   const flight = trajectory(a,target.angle,target.power,target.direction);
   act(a,hero.id,{type:'shoot',...target});
-  assert.equal(a.origin,screenWidth*8);
+  assert.equal(a.origin,0);
   assert.equal(a.players[0]!.x,a.origin+before);
   assert.equal(a.players[0]!.moved,0);
   assert.equal(a.players[0]!.stamina,a.players[0]!.maxStamina);

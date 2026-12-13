@@ -1,9 +1,10 @@
 import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
-import { previewWalk, screenWidth, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
+import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import type { Look } from './look';
+import type { Slot, Study } from './pack';
 
 export { aim, angleRange, trajectory };
 export { ground } from './arena-aim';
@@ -30,7 +31,13 @@ export interface BattleEvent {
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
 export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
+// Public, equipped-only snapshot at entry. No account or inventory records.
+export interface BattleProfile {
+  level: number; xp: number; power: number; petLevel: number;
+  studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
+}
 export interface Fighter extends Ratings {
+  display?: BattleProfile;
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
   hp: number; damage: number; form: number; weaponLevel?: number;
@@ -160,7 +167,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     dungeonId, stage, players: seats, status: 'playing', round: 1, active: '', turn: 0,
     clock:0,enemyAt:enemyPeriod,difficulty, practice: false, seq: 0, events: [], prevWind: 0,
     intents: [], phaseRound: 0, restUntil: 0, relic: '', relicUsed: false,
-    width: dungeon.screens[stage - 1]! * screenWidth, origin: 0, roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
+    width: dungeon.distances[stage - 1]! * distanceUnit, origin: 0, roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
     message: '', lastShot: null, progress: 0, phase: 1, durability: 0, sand: 0, flags: [0, 0, 0],
     interrupt: '', waiting: false, recommended: '', threat: '',
     windSeed: dungeon.level * 83 + stage * 17, critSeed: Math.floor(Math.random() * 4294967296),

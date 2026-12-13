@@ -290,7 +290,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 3);
+  assert.equal(grove.version, 4);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([

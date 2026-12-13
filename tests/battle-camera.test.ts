@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { aim, createArena, dungeons, trajectory, type Fighter } from '../assets/scripts/online/arena';
 import { weapons } from '../assets/scripts/online/progression-data';
-import { screenWidth } from '../assets/scripts/online/arena-aim';
+import { screenWidth, distanceUnit } from '../assets/scripts/online/arena-aim';
 import { BattleView } from '../web/battle';
 import { followX, miniX, worldX } from '../web/battle-map';
 import { beginRound, refresh } from '../assets/scripts/online/arena-rules';
@@ -15,6 +15,7 @@ const party: Fighter[] = Array.from({length:4}, (_,i) => ({
 test('小地图反复往返时，离屏角色不污染下帧画布，归位后各座位只绘制一次', () => {
   // Run the real player renderer with a stand-in for the DOM-backed avatar textures.
   const arena = createArena('first-seed', 2, party);
+  arena.width = screenWidth * 12; // Stress culling on an oversized synthetic map too.
   const ctx = createCanvas(1936, 1089).getContext('2d');
   const scale = ctx.canvas.width / screenWidth;
   ctx.scale(scale, scale);
@@ -73,35 +74,34 @@ test('所有座位使用各款主手，在开场风和双向最大风下都能�
 });
 
 test('推进到末段时，走得过远的队友分散归队，巡逻中心与机关同步转场', () => {
-  const a = createArena('first-seed',1,party);
+  const a = createArena('mushroom-crossing',1,party);
   const scout = a.targets.find(t => t.id === 'mob0')!;
   const patrol = scout.spawnX!;
   const seats = a.players.map(p => p.x);
-  a.players[1]!.x = a.width - 240;
+  a.players[1]!.x = a.width - 175;
   a.players[3]!.x = a.width - 70;
-  a.progress = 1;
+  a.progress = 2;
   beginRound(a);
   refresh(a);
-  assert.equal(a.origin, a.width - 2*screenWidth);
+  assert.equal(a.origin, a.width - screenWidth);
   assert.deepEqual(a.players.map(p => p.x - a.origin), seats);
   assert.equal(scout.spawnX, patrol + a.origin);
   assert.equal(scout.x, scout.spawnX);
-  assert.equal(a.targets.find(t => t.id === 'right')!.x, a.origin + 1490);
+  assert.equal(a.targets.find(t => t.id === 'right')!.x, a.origin + 960);
   assert.equal(a.intents[0]!.x, a.players[0]!.x);
 });
 
-test('十至二十屏的首、中、末区域，拖动坐标可逆，归位视窗与出生区域对齐', () => {
-  for (let screens = 10; screens <= 20; screens++) {
-    const width = screens * screenWidth;
-    for (const section of [0, Math.floor(screens / 2), screens - 2]) {
-      const origin = section * screenWidth;
+test('十至二十距的首、中、末区域，拖动坐标可逆，归位视窗与出生区域对齐', () => {
+  for (let units = 10; units <= 20; units++) {
+    const width = units * distanceUnit;
+    for (const origin of [0, (width-screenWidth)/2, width-screenWidth]) {
       for (const local of [126,180,396,640,820]) {
         const x = origin + local;
         const mapped = worldX(width, miniX(width,x) / 206);
         assert.ok(Math.abs(mapped-x) < 1e-6);
         assert.equal(followX({width,origin},x),origin);
       }
-      for (const x of [60, origin+1200, origin+1580, width-60]) {
+      for (const x of [60, origin+1200, width-130, width-60]) {
         const camera = followX({width,origin},x);
         assert.ok(camera>=0 && camera+screenWidth<=width);
         assert.ok(x>camera && x<camera+screenWidth);

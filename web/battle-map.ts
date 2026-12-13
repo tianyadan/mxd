@@ -1,6 +1,6 @@
 import { vista } from './battle-vista';
 import type { Arena, Point } from '../assets/scripts/online/arena';
-import { screenWidth as W } from '../assets/scripts/online/arena-aim';
+import { distanceUnit, screenWidth as W } from '../assets/scripts/online/arena-aim';
 
 export const viewportX = (width: number, center: number) => Math.max(0, Math.min(width-W, center-W/2));
 
@@ -12,11 +12,13 @@ export function followX(a: Pick<Arena, 'width' | 'origin'>, x: number, tracking 
   return viewportX(a.width, start + W/2);
 }
 
-// The markers, viewfinder, ruler and pointer share one padded map projection.
-const miniWidth = 206, pad = 4, span = miniWidth - 2 * pad;
-export const miniX = (width: number, x: number) => pad + x / width * span;
-export const worldX = (width: number, fraction: number) =>
-  width * Math.max(0, Math.min(1, (fraction * miniWidth - pad) / span));
+// One projection for the terrain, markers, pointer and draggable frame.
+const miniWidth = 206;
+export const miniX = (width: number, x: number) => x / width * miniWidth;
+export const worldX = (width: number, fraction: number) => width * Math.max(0, Math.min(1, fraction));
+export const frameRatio = (width: number) => Math.min(1, W / width);
+export const nearHome = (width: number, x: number, home: number) =>
+  Math.abs(x - home) <= Math.min((width - W) * .08, width * 2 / miniWidth);
 
 export function atProgress(path: Point[], t: number) {
   const u = Math.min(1,Math.max(0,t)) * (path.length-1);
@@ -138,7 +140,7 @@ export class BattleMap {
       this.x = x;
       this.track.style.transform = 'translate3d(' + -x + 'px,0,0)';
     }
-    const location = free ? '归位' : (Math.round(x/W)+1)+'/'+screens;
+    const location = free ? '归位' : (a.width / distanceUnit)+' 距';
     if (this.location !== location) {
       this.readout.textContent = this.location = location;
       this.readout.classList.toggle('free',free);
@@ -148,21 +150,30 @@ export class BattleMap {
     const key = [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
     const view = this.mini.nextElementSibling as HTMLElement;
     if (x !== this.areaX) {
-      view.style.left = miniX(a.width,x)+'px';
+      view.style.left = (100*x/a.width)+'%';
       this.areaX = x;
     }
     if (key === this.previous && this.previousArena === a) return;
     this.previousArena = a;
     this.previous = key;
-    view.style.width = span/screens+'px';
+    view.style.width = 100*frameRatio(a.width)+'%';
     const c = this.mini.getContext('2d')!;
     c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,206,60);
     if (bg.naturalWidth) {
-      c.globalAlpha = .45; c.drawImage(bg,0,-6,206,76); c.globalAlpha = 1;
+      const w = miniX(a.width, W);
+      c.save();
+      c.globalAlpha = .65;
+      c.drawImage(bg,0,0,w,65);
+      if (w < miniWidth) {
+        c.translate(w*2,0);
+        c.scale(-1,1);
+        c.drawImage(bg,0,0,w,65);
+      }
+      c.restore();
     }
-    c.fillStyle = '#ffda78'; c.fillRect(pad,46,span,2);
-    for(let i=0;i<=screens;i++) c.fillRect(miniX(a.width,i*W),43,1,i%5 ? 8 : 14);
+    c.fillStyle = '#ffda78'; c.fillRect(0,46,miniWidth,1);
+    for(let i=1;i<a.width/distanceUnit;i++) c.fillRect(miniX(a.width,i*distanceUnit),46,1,i%5 ? 4 : 8);
     for(const t of [...a.targets,...a.players]) {
       const friend = !('kind' in t);
       const enemy = !friend && (t.kind === 'boss' || t.kind === 'enemy');

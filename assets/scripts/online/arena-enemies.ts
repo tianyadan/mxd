@@ -1,8 +1,8 @@
 import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
 import { emit } from './arena';
-import { ground, screenWidth } from './arena-aim';
+import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
-import { dungeonFor, petTraits } from './arena-data';
+import { dungeonFor, petTraits, encounterDistance } from './arena-data';
 import type { Dungeon } from './arena-data';
 
 export const plates = [505, 775, 640] as const;
@@ -112,7 +112,8 @@ function advanceSector(a: Arena, rule: Dungeon['rule']) {
   } else if (bosses[rule]) fraction = (a.phase - 1) / 2;
   else if (rule === 'sky-harbor') fraction = Math.floor((a.round - 1) / 2) / 2;
   else fraction = a.progress / (rule === 'sand-workshop' ? 1 : 2);
-  const next = Math.round((a.width / screenWidth - 2) * Math.min(1, fraction)) * screenWidth;
+  const reserve = encounterDistance(rule, a.stage);
+  const next = Math.round((a.width / distanceUnit - reserve) * Math.min(1, fraction)) * distanceUnit;
   if (next <= a.origin) return;
   const delta = next - a.origin;
   a.origin = next;

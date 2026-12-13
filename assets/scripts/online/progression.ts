@@ -359,6 +359,12 @@ export function fighter(profile: Profile, id: string): Fighter {
   const { shot, power, delay, ...sheet } = stats(profile);
   const equipped = profile.weapons[weapon]!;
   return {
+    display: {
+      level: profile.level, xp: profile.xp, power, petLevel: profile.pets[pet]?.level ?? 0,
+      studies: { ...profile.pack.studies },
+      worn: Object.fromEntries(Object.entries(profile.pack.worn).map(([slot,uid]) =>
+        [slot,profile.pack.instances[uid]!.template])),
+    },
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
