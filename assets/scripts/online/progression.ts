@@ -1,5 +1,8 @@
+import { awardXp, xpNeeded, clearXp } from './experience';
+import { requiredLevel } from './arena-data';
+export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
-import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack, awardFragments, victoryDrop } from './pack';
+import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
   type Gender, isGender, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
@@ -7,7 +10,7 @@ import {
 } from './look';
 import {
   type Attributes, type Currency, type ItemKind, type Wallet, catalog, currencies, limits,
-  offhands, outfits, pets, rewards, weapons,
+  offhands, outfits, pets, weapons,
 } from './progression-data';
 
 export { catalog, currencies, extensions, limits, offhands, outfits, pets, weapons } from './progression-data';
@@ -60,6 +63,7 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction = PackAction
+  | { type: 'drinkXp' }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
@@ -87,18 +91,20 @@ function item<T extends { id: string }>(items: T[], id: string): T {
   return entry;
 }
 
-export function xpNeeded(level: number): number {
-  return level >= limits.level ? 0 : 100 + 20 * (level - 1);
-}
-
 export function weaponForm(weapon: Pick<WeaponState, 'level' | 'tier'>): number {
   if (weapon.level === limits.enhance) return 3 + weapon.tier;
   if (weapon.level >= 9) return 2;
   return weapon.level >= 5 ? 1 : 0;
 }
 
-export function weaponDamage(id: string, level: number): number {
-  return item(weapons, id).damage + level * 2;
+// Apply the same compound curve to every quality. Round once at the end.
+export function weaponDamage(id: string, level: number, tier = 0): number {
+  return Math.round(item(weapons, id).damage * 3.14 ** (level / limits.enhance) * (1 + .06 * tier));
+}
+export function weaponStats(id: string, level: number, tier = 0) {
+  const [attack, defense, agility, luck] = item(weapons,id).base.map(
+    value => Math.round(value * (1 + level * .045 + tier * .12))) as [number,number,number,number];
+  return { attack, defense, agility, luck, damage:weaponDamage(id, level, tier) };
 }
 
 export function offhandUses(level: number): number {
@@ -128,7 +134,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 6;
+const profileVersion = 7;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -150,7 +156,7 @@ export function newProfile(name: string, gender: Gender | null = null): Profile 
     version: profileVersion, pack: newPack(), gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
-    weapons: Object.fromEntries(weapons.filter(entry => !entry.price).map(entry => [entry.id, starterWeapon()])),
+    weapons: Object.fromEntries(weapons.filter(entry => !entry.price && !entry.dropOnly).map(entry => [entry.id, starterWeapon()])),
     offhands: {}, outfits: sets, ...wardrobeState(null, sets, gender),
     pets: {}, shards: Object.fromEntries(pets.map(entry => [entry.id, 10])), cleared: {},
   };
@@ -300,10 +306,16 @@ export function upgradeProfile(value: unknown): Profile {
     check(Array.isArray(profile.outfits), '玩家衣橱存档损坏，请恢复备份');
     Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
   }
-  if (value.version !== profileVersion) {
+  if (value.version === undefined || Number(value.version) < 6) {
     const b=profile.pack;
     check(b && Array.isArray(b.owned) && b.owned.every(id=>accessories.some(a=>a.id===id)), '旧背包数据无效');
     profile.pack={ ...b, instances:Object.fromEntries(b.owned.map(id=>[id,ornament(id)])) };
+  }
+  if (value.version !== profileVersion) {
+    // Preserve item instances (including duplicate rolls) and the fraction of the old XP bar.
+    if (profile.pack) profile.pack = { ...profile.pack, xpPotions:0 };
+    check(integer(profile.level,1,10) && integer(profile.xp,0,profile.level === 10 ? 0 : 99+20*(profile.level-1)), '旧角色经验无效');
+    profile.xp = Math.floor(profile.xp * xpNeeded(profile.level) / (100 + 20*(profile.level-1)));
   }
   validateProgress(profile);
   return profile;
@@ -328,8 +340,10 @@ export function stats(profile: Profile) {
   const levels = profile.level - 1;
   const attributes: Attributes = {
     hp: 160 + levels * 8, attack: 2 * levels, defense: levels, agility: 0, luck: 0,
-    damage: weaponDamage(profile.weapon, profile.weapons[profile.weapon]!.level),
+    damage: 0,
   };
+  const equipped = profile.weapons[profile.weapon]!;
+  addAttributes(attributes, weaponStats(profile.weapon,equipped.level,equipped.tier));
   addAttributes(attributes, packBonus(profile.pack));
   for (const weapon of weapons) {
     if (profile.weapons[weapon.id]?.active) addAttributes(attributes, weapon.attributes);
@@ -379,6 +393,7 @@ function pay(profile: Profile, currency: Currency, amount: number): void {
 
 function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolean): void {
   const product = item(catalog[kind], id);
+  check(!('dropOnly' in product && product.dropOnly), '副本限定武器只能翻卡获得');
   check(!hasItem(profile, kind, id), '已经拥有该物品');
   check(!activate || kind !== 'outfit', '装扮无需激活');
   const fee = activate && kind !== 'outfit' ? item(catalog[kind], id).activation : 0;
@@ -414,6 +429,13 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
+  if (action.type === 'drinkXp') {
+    check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');
+    check(profile.level < limits.level,'已达到等级上限');
+    awardXp(profile,Math.ceil(xpNeeded(profile.level)/5));
+    profile.pack.xpPotions--;
+    return;
+  }
   if (action.type === 'chooseGender') {
     check(profile.gender === null, '已设置角色性别');
     check(Object.keys(action).length === 2 && isGender(action.gender), '角色性别无效');
@@ -482,6 +504,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       const state=kind==='weapon'?profile.weapons[id]:profile.offhands[id];
       check(state,'未获得该装备');
       if(action.type==='duplicate') {
+        check(kind !== 'weapon' || !item(weapons,id).dropOnly,'副本限定武器无法合成');
         check(!state.spare && profile.pack.fragments.metal>=10,'已合成或武器碎片不足');
         profile.pack.fragments.metal-=10;
         state.spare={level:0,tier:0};
@@ -547,7 +570,7 @@ export function clearRecord(profile: Profile, dungeonId: string, difficulty: Dif
 
 export function canEnter(profile: Profile, dungeonId: string, difficulty: Difficulty = 'easy'): boolean {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
-  if (!dungeon) return false;
+  if (!dungeon || profile.level < requiredLevel(dungeon,difficulty)) return false;
   if (difficulty === 'normal') return !!profile.cleared[dungeonId];
   if (difficulty === 'hard') return !!profile.records.normal[dungeonId];
   return difficulty === 'easy' && dungeon.requires.every(id => !!profile.cleared[id]);
@@ -558,69 +581,29 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
   difficulty: Difficulty = 'easy', ticket = false): string {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
   check(dungeon, '副本编号无效');
-  check(canEnter(profile, dungeonId, difficulty), '前置副本或上一难度尚未通关');
+  check(canEnter(profile, dungeonId, difficulty), '等级不足、前置副本或上一难度尚未通关');
   check(integer(rounds, 1) && integer(stars, 1, 3), '结算成绩无效');
   const previous = clearRecord(profile, dungeonId, difficulty);
   const first = !previous;
-  // 普通、困难首通以该档成绩点亮纪念章，资源只给常规重玩份额。
-  const opening = first && difficulty === 'easy';
-  const gold = opening ? 120 : 60;
-  const sand = opening ? 2 : 1;
-  const xp = opening ? 100 : 40;
-  const pollen = opening ? dungeon.pollen : 0;
-  const extra = rewards[dungeon.id];
+  const gold = clearGold(dungeon.level, difficulty, first);
   const score: Clear = {
     stars: Math.max(stars, previous?.stars ?? 0),
     bestRounds: Math.min(rounds, previous?.bestRounds ?? rounds),
   };
   if (difficulty === 'hard' && dungeonId === 'mushroom-crossing' && (previous?.ticket || ticket)) score.ticket = true;
-  const next: Profile = {
-    ...profile, pack: { ...profile.pack, fragments: { ...profile.pack.fragments } },
-    gold: profile.gold + gold, sand: profile.sand + sand, xp: profile.xp + xp,
-    pollen: profile.pollen + pollen, stones: profile.stones + (extra?.stones ?? 0),
-    shards: { ...profile.shards }, pets: { ...profile.pets }, offhands: { ...profile.offhands },
-  };
+  const next = { ...profile, gold:profile.gold + gold };
+  const gained = awardXp(next,clearXp(dungeon.level,difficulty));
   if (difficulty === 'easy') next.cleared = { ...profile.cleared, [dungeonId]: score };
   else next.records = { ...profile.records, [difficulty]: { ...profile.records[difficulty], [dungeonId]: score } };
-  awardFragments(next.pack, victoryDrop);
-  const summary = [first ? '首通' : '再胜', '金币 +' + gold, '强化石 +' + sand, '武器碎片 +2、项链碎片 +1、强化石碎片 +2、星辉碎片 +1'];
-  if (first && difficulty !== 'easy') summary.push(dungeon.name + (difficulty === 'normal' ? '银章' : '金章'));
-  if (score.ticket && !previous?.ticket) summary.push('夜班车票章');
-  if (pollen) summary.push('花粉 +' + pollen);
-  if (extra?.stones) summary.push('进阶石 +' + extra.stones);
-  while (next.level < limits.level && next.xp >= xpNeeded(next.level)) {
-    next.xp -= xpNeeded(next.level);
-    next.level++;
-  }
-  if (next.level === limits.level) next.xp = 0;
-  if (profile.level < limits.level) summary.push('经验 +' + xp);
+  const summary = [first ? '首通' : '再胜', gained ? '经验 +'+gained : '已满级', '金币 +'+gold];
   if (next.level > profile.level) summary.push('升至 ' + next.level + ' 级');
-
-  const companion = profile.pets[profile.pet];
-  if (companion && companion.level < limits.petLevel) {
-    const xpTotal = companion.xp + 25;
-    const level = companion.level + Math.floor(xpTotal / limits.petXp);
-    next.pets[profile.pet] = { ...companion, level, xp: level === limits.petLevel ? 0 : xpTotal % limits.petXp };
-    summary.push('伙伴经验 +25');
-  }
-  const fragments = { ...extra?.shards };
-  if (opening && extra?.pet) {
-    const id = extra.pet;
-    if (next.pets[id]) fragments[id] = (fragments[id] ?? 0) + 10;
-    else {
-      next.pets[id] = starterPet();
-      summary.push('获得' + item(pets, id).name);
-    }
-  }
-  for (const [id, amount] of Object.entries(fragments)) {
-    next.shards[id] = (next.shards[id] ?? 0) + amount;
-    summary.push(item(pets, id).name + '碎片 +' + amount);
-  }
-  if (opening && extra?.offhand && !next.offhands[extra.offhand]) {
-    next.offhands[extra.offhand] = { level: 0, active: false };
-    summary.push('获得' + item(offhands, extra.offhand).name);
-  }
+  if (first && difficulty !== 'easy') summary.push(difficulty === 'normal' ? '银章' : '金章');
+  if (score.ticket && !previous?.ticket) summary.push('夜班车票章');
   validateProgress(next);
-  Object.assign(profile, next);
+  Object.assign(profile,next);
   return summary.join(' · ');
+}
+
+export function clearGold(level:number, difficulty:Difficulty, first:boolean) {
+  return Math.round((60 + (level - 1)*5) * ({ easy:1, normal:1.25, hard:1.5 })[difficulty]) * (first ? 2 : 1);
 }

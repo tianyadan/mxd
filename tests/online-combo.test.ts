@@ -7,7 +7,7 @@ import {
 
 const nine: Combo = { extra: 2, fork: true, boost: 50 };
 const hero: Fighter = {
-  id: 'A', name: '投手', weapon: '01', hp: 160, damage: 36, agility:2074, pierce:18, shred:40, pet: '02', petStars: 4, form: 0, outfit: '01',
+  id: 'A', name: '投手', weapon: '01', hp: 160, damage: 36, agility:2074, pierce:100, shred:500, pet: '02', petStars: 4, form: 0, outfit: '01',
 };
 const ally: Fighter = { ...hero, id: 'B' };
 
@@ -178,10 +178,10 @@ test('同一行动保留独立的治疗与受击事件，回放只留最近两�
   a.players[0]!.hp = 62;
   act(a, hero.id, { type: 'skill', skill: 'heal' });
   const heal = a.events.find(e => e.kind === 'heal')!;
-  const hurt = a.events.find(e => e.target === hero.id && e.before === 100 && e.after === 76)!;
+  const hurt = a.events.find(e => e.target === hero.id && e.before === 100 && e.after === 72)!;
   assert.deepEqual([heal.before, heal.after, heal.amount], [62, 100, 38]);
   assert.ok(heal.seq < hurt.seq);
-  assert.equal(a.players[0]!.hp, 76);
+  assert.equal(a.players[0]!.hp, 72);
   const seq = a.seq;
   act(a, hero.id, { type: 'skip' });
   assert.ok(a.events.every(e => e.round >= 2 && e.seq > seq));
@@ -191,6 +191,7 @@ test('同一行动保留独立的治疗与受击事件，回放只留最近两�
 test('整组九枚暴击触发一次阶段保护，锁血后余弹不跨阶段', () => {
   const a = createArena('twilight-warden', 2, [{ ...hero, damage: 91, luck: 4 }]);
   a.critSeed = 1972;
+  Object.assign(a.targets[0]!,{hp:288,maxHp:288});
   const shot = fire(a, 'boss', nine);
   assert.equal(shot.critical, true);
   assert.equal(shot.damage, 144);
@@ -205,7 +206,7 @@ test('整组九枚暴击触发一次阶段保护，锁血后余弹不跨阶段',
 
 test('伤害超过当前血段 89 点换 8 点盾，精灵护盾另计', () => {
   const a = createArena('twilight-warden', 2, [{...hero,agility:0}]);
-  a.targets.find(t => t.id === 'boss')!.hp = 152;
+  Object.assign(a.targets[0]!,{hp:152,maxHp:288});
   const shot = fire(a, 'boss', { ...nine, fork: false });
   assert.equal(shot.damage, 8);
   const p = a.players[0]!;
@@ -218,5 +219,5 @@ test('伤害超过当前血段 89 点换 8 点盾，精灵护盾另计', () => {
   assert.equal(b.players[0]!.hp, hero.hp);
   const shield = b.events.find(e => e.kind === 'shield')!;
   assert.deepEqual([shield.source, shield.target, shield.amount], ['B', 'A', 12]);
-  assert.ok(b.events.some(e => e.kind === 'block' && e.target === hero.id && e.amount === 8));
+  assert.ok(b.events.some(e => e.kind === 'block' && e.target === hero.id && e.amount === 9));
 });

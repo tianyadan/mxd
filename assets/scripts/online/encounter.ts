@@ -1,0 +1,143 @@
+import { dungeonFor, dungeons, type Dungeon } from './arena-data';
+import type { Arena, Difficulty, Target } from './arena';
+import { emit } from './arena';
+import { cancel, finish, mob } from './arena-enemies';
+
+export function bossHealth(d: Dungeon, difficulty: Difficulty, count = 1) {
+  const base = 440 + 84 * d.level + d.level * d.level;
+  return Math.round(base * {easy:1, normal:1.25, hard:1.5}[difficulty] * [1,1.65,2.3,2.95][count-1]!);
+}
+
+export function bossGuarded(a: Arena) {
+  if (a.stage !== 2) return false;
+  if (a.phase === 2) return true;
+  switch (dungeonFor(a.dungeonId).rule) {
+    case 'mushroom-crossing': case 'dew-gallery': return a.progress < 3;
+    case 'sand-workshop': return a.progress < 2;
+    case 'sky-harbor': return a.round <= 6;
+    case 'first-seed': case 'snow-observatory': return a.progress < 2 || a.flags[2] === a.turn;
+    default: return false;
+  }
+}
+export function escortBoss(rule: Dungeon['rule']) {
+  return ['mushroom-crossing','dew-gallery','sand-workshop','sky-harbor'].includes(rule);
+}
+export function sealCount(a: Arena) {
+  return a.difficulty === 'hard' ? 3 : a.difficulty === 'normal' ? 2 : 1;
+}
+
+function trialCount(a: Arena) { return 3 + (a.difficulty === 'hard' ? 1 : 0); }
+function summon(a: Arena, index: number, x: number, melee = false) {
+  const d = dungeonFor(a.dungeonId);
+  const hp = Math.round((60 + d.level * 9) * (1 + .28*(a.players.length-1)) * (1 + .15*sealCount(a)));
+  mob(a,index,d.route!.mob,x,hp,melee ? 'melee' : 'ranged');
+}
+
+// Start a wave only at a round boundary. Refreshing targets, reconnecting and
+// changing the active seat must never reroll the attack or repeat an assist.
+export function planExpedition(a: Arena) {
+  const d = dungeonFor(a.dungeonId), route = d.route!;
+  const living = a.players.filter(p => p.hp);
+  const first = a.stage === 1;
+  const hasMob = a.targets.some(t=>t.kind==='enemy' && t.hp);
+  if (first) {
+    if (!hasMob && (a.round===1 || route.trial==='hunt' || a.progress>=trialCount(a))) {
+      summon(a,a.round-1,1090);
+      if (route.trial==='hunt' && (a.difficulty!=='easy' || a.progress)) summon(a,1000+a.round,750,true);
+    }
+  } else {
+    const victim = living[(a.round-1)%living.length]!;
+    const x = victim.x, burst = a.round%3===0;
+    const spell = (amount:number, radius=0, at=x, all=false) => {
+      a.intents.push({source:'boss',target:all?'all':radius?'zone':victim.id,x:at,radius,amount,text:route.spell,all});
+    };
+    switch(route.pattern) {
+      case 'surge':
+        if (a.round%2===0) {
+          a.threat=a.round%4?'left':'right';
+          spell(45,320,a.origin+(a.round%4?320:960));
+        }
+        else spell(21);
+        break;
+      case 'frost':
+        spell(16); spell(burst?28:19,burst?95:52);
+        break;
+      case 'summon':
+        if (!hasMob && a.round%3===1) summon(a,a.round,670,true);
+        spell(burst?32:20,burst?0:55);
+        break;
+      case 'storm':
+        if (burst) spell(32,0,x,true);
+        else spell(28,60,x);
+        break;
+      case 'eclipse': spell(a.phase===2?36:23); break;
+    }
+    if (route.guest && a.round%3===1) {
+      const amount = 20+d.level;
+      for (const p of living) p.barrier += amount;
+      const guest = dungeons.find(g=>g.art===route.guest)!.boss;
+      emit(a,{kind:'shield',source:'guest',target:victim.id,text:guest+'援护',amount,duration:300});
+    }
+  }
+  let i = a.round;
+  for (const t of a.targets.filter(t=>t.kind==='enemy' && t.hp)) {
+    if (first && route.trial==='relay') {
+      a.intents.push({source:t.id,target:'ship',x:a.origin+350,radius:0,amount:14,text:'撞击星舟'});
+    } else {
+      const p=living[i++%living.length]!;
+      a.intents.push({source:t.id,target:p.id,x:p.x,radius:0,amount:first?17:10,text:t.name+'突袭'});
+    }
+  }
+}
+
+type Add = (id:string,name:string,x:number,y:number,radius:number)=>void;
+type Prompt = (objective:string,hint:string,recommended?:string)=>void;
+export function expeditionTargets(a:Arena, add:Add, prompt:Prompt, bossHp:string, mobs:Target[]) {
+  const {trial,sigil,pattern}=dungeonFor(a.dungeonId).route!;
+  const n=a.progress, count=trialCount(a), mobId=mobs.find(t=>t.behavior==='melee')?.id ?? mobs[0]?.id;
+  if (a.stage===2) {
+    if (a.phase!==2 || n>=sealCount(a)) {
+      prompt(bossHp,'',mobId ?? (a.phase===2?'':'boss'));
+      return;
+    }
+    const left=(a.round+n)%2===0;
+    add('seal',sigil,left?550:980,204,44);
+    if (pattern==='eclipse' || a.difficulty==='hard') add('falseSeal','幻象',left?980:550,204,44);
+    prompt('破盾 '+n+'/'+sealCount(a),'','seal');
+    return;
+  }
+  if (trial==='hunt' || n>=count || (trial==='siege' && mobId && !n)) {
+    prompt('清剿 '+Math.min(n,count)+'/'+count,'',mobId);
+    return;
+  }
+  let id='rune';
+  if (trial==='echo') {
+    id='echo'+[1,0,2,1][n];
+    for(let i=0;i<3;i++) add('echo'+i,sigil+['Ⅱ','Ⅰ','Ⅲ'][i],520+i*220,275,45);
+  } else if (trial==='relay') add(id,sigil,535+135*n,340,48);
+  else if (trial==='siege') add(id,sigil,550+(n%2)*400,415-125*Math.floor(n/2),55);
+  else {
+    const left=a.round%2===0;
+    add(id,sigil,left?535:923,282,46);
+    if(a.difficulty!=='easy') add('falseSeal','残影',left?923:535,282,46);
+  }
+  prompt(sigil+' '+n+'/'+count+(trial==='relay'?' · 星舟 '+a.durability:''),'',id);
+}
+export function hitExpedition(a:Arena,t:Target) {
+  if(!t.lit) {
+    a.message='回声反噬';
+    if(a.stage===1 && a.progress) a.progress--;
+    else for (const i of a.intents) i.amount+=10;
+    return;
+  }
+  a.progress++;
+  a.message=t.name+'已激活';
+  if(a.stage===2) cancel(a,'boss','封印破裂');
+}
+
+export function checkTrial(a:Arena) {
+  const {trial}=dungeonFor(a.dungeonId).route!;
+  if (a.targets.some(t=>t.kind==='enemy' && t.hp)) return;
+  if (trial==='hunt') a.progress++;
+  if (a.progress>=trialCount(a)) finish(a,true,'航道畅通');
+}

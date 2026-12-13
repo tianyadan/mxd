@@ -32,10 +32,11 @@
 <label>选牌时间 <input type="number" min="5" max="45" required id="seconds"> 秒</label>
 <label>重复物品补偿 <input type="number" min="1" max="999" required id="duplicate"> 强化石</label>
 </div>
+<p id="special" hidden></p>
 <div class="scroll"><table>
 <thead><tr><th>物品</th><th>每张数量</th><th>权重</th><th>单格概率</th><th>操作</th></tr></thead>
 <tbody></tbody></table></div>
-<p>每格独立抽取，概率为该行权重占总权重的比例。相同物品可以设置多档数量。保存后仅影响新生成的牌局。</p>
+<p>每格独立抽取。扣除限定卡概率后，剩余概率按各行权重分配。相同物品可以设置多档数量。保存后仅影响新生成的牌局。</p>
 </div>
 </section>
 <output role="status"></output>

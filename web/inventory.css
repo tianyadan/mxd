@@ -169,8 +169,6 @@
 .inventory .inv-red { background: linear-gradient(#ff7854,#e03b12); }
 .inventory .inv-cream { background: linear-gradient(#fff6d9,#edbd78); color: #703414; text-shadow: 0 1px white; }
 .inventory .inv-id { padding: 3px 7px 0; height: 49px; gap: 6px; }
-.inventory .inv-id .inv-meter { min-width: 163px; }
-.inventory .inv-id .inv-meter b { font-size: 16px; }
 .inventory .inv-id > b {
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -179,13 +177,11 @@
   flex: 1;
   font-size: 26px;
 }
-.inventory .inv-lv {
-  color: #fff;
-  text-shadow: 0 2px #152974;
-  font-size: 23px;
-  box-shadow: 0 0 0 2px #9b5a0c, inset 0 0 0 3px #ffcd4f;
-  background: linear-gradient(#2cb5ff, #2041ba);
-}
+.inventory .pack-lead .lv-badge { --badge-size: 46px; }
+.pack-experience { display:flex; gap:8px; align-items:center; margin:0 5px; position:relative; z-index:1; }
+.pack-experience .lv-xp { --xp-height:29px; flex:1; }
+.inventory .pack-experience .inv-sub { flex:none; padding:0 9px 0 3px; height:34px; font-size:16px; }
+.pack-experience img { width:32px; height:32px; margin-right:4px; }
 .inventory .inv-meter {
   position: relative;
   height: 31px;
@@ -339,7 +335,8 @@
 .inventory .inv-lock img { height: 24px; margin-right: 4px; }
 .inventory .inv-lock.inv-change { background: linear-gradient(#ffd975, #ff9e38); border-color: #c2600f; }
 .inventory .inv-lock[aria-pressed=true] { color: white; background: #197f79; text-shadow: 0 1px #174122; }
-.inventory .inv-medals { display: grid; flex: 1; gap: 4px; }
+.inventory .inv-medals { display:grid; flex:1; gap:4px; grid-template-rows:repeat(8,minmax(0,1fr)); }
+.inventory .inv-medals ~ .inv-pages { justify-content:space-between; }
 .inventory .inv-medals > div {
   display: flex; justify-content: space-between; align-items: center; border-radius: 15px;
   padding: 2px 18px; background: #ffe7b5; box-shadow: inset 0 1px #fff9ec;
@@ -524,9 +521,9 @@
 .inventory .pack-nav { padding:6px 26px 9px; gap:6px; box-shadow:inset 0 1px #fae9c7,0 1px #b68d61; }
 .inventory .pack-nav button { flex:1; height:46px; }
 .inventory .pack-shell .inv-body { grid-template-columns: 485px minmax(0,1fr); padding:11px 14px 12px 24px; gap:20px; }
-.inventory .pack-lead { gap:8px; padding:4px 0; }
+.inventory .pack-lead { gap:6px; padding:4px 0; }
 .inventory .pack-lead .inv-id .inv-sub { flex:0 0 114px; }
-.inventory .pack-lead .inv-id b { color:#c76b19; text-align:center; }
+.inventory .pack-lead .inv-id > b { color:#c76b19; text-align:center; }
 .pack-stage { flex:1; min-height:0; align-items:stretch; }
 .pack-rail,.pack-center,.pack-categories { flex-direction:column; justify-content:space-between; }
 .pack-rail { padding:4px 0; z-index:2; }
@@ -539,7 +536,7 @@
 .pack-center { min-width:0; flex:1; }
 .pack-center .inv-stage { width:100%; isolation:isolate; }
 .inventory .pack-center .inv-hero { width:100%; z-index:1; pointer-events:none; }
-.inventory .pack-center .inv-power { font-size:24px; line-height:1.15; margin-bottom:6px; padding:0 32px 2px; }
+.inventory .pack-center .inv-power { position:relative; z-index:1; font-size:24px; line-height:1.15; margin-bottom:6px; padding:0 32px 2px; }
 .pack-feet { gap:32px; padding-bottom:4px; }
 .pack-right { align-items:stretch; min-height:0; }
 .inventory .pack-right .inv-panel { flex:1; min-width:0; padding:10px 12px; }
@@ -580,6 +577,9 @@
 .inventory .inv-stage .inv-halo[class*="aura-"] {
   z-index:0; --glow:#ffac10; --light:#fff69a; opacity:.95; top:47%;
 }
+.inventory .pack-center .inv-stage .inv-halo { width:218px; height:218px; top:50%; }
+.inventory .pack-center .inv-stage .inv-halo::before { top:-25px; }
+.inventory .pack-center .inv-stage .inv-halo:not(.aura-gold)::after { bottom:-20px; }
 .inventory .inv-stage .inv-halo.aura-purple { --glow:#ac32ff; --light:#f7bdff; }
 .inventory .inv-stage .inv-halo.aura-red { --glow:#ff202d; --light:#ffae66; }
 .inventory .inv-stage .inv-halo.aura-gold { --glow:#ffa000; --light:#fff536; filter:drop-shadow(0 0 6px #ffdb00); animation-duration:16s; }
@@ -638,3 +638,92 @@
 .inventory .inv-stats {grid-template-columns:repeat(3,1fr);gap:5px}
 .inventory .inv-stats > div {padding:2px 9px;gap:5px;font-size:17px;border-radius:6px}
 .gear-guide {font-size:16px;text-align:center;color:#864417}
+
+/* The same quality color follows an item through the bag, forge and shop. */
+.inventory .inv-grade {
+  display:inline-block; vertical-align:middle; padding:2px 8px 3px; margin-right:8px;
+  border:1px solid var(--inv-grade); border-radius:7px; background:linear-gradient(#42343c,#261820);
+  color:var(--inv-grade); font:900 17px/1.15 "Noto Sans CJK SC",system-ui,sans-serif;
+  letter-spacing:0; text-shadow:0 1px 1px #181017; white-space:nowrap;
+}
+.inventory button[data-quality] {
+  min-width:0; border:3px solid var(--inv-grade);
+  box-shadow:0 0 0 1px #70431f8a,inset 0 1px 4px #70431f40;
+}
+.inventory button[data-quality][aria-pressed=true] {
+  border-color:var(--inv-grade); background:linear-gradient(#fffbd9,#ffdf79);
+  box-shadow:0 0 0 2px #ad510c,inset 0 0 0 2px #ffa811,0 0 9px #ff9c1d;
+}
+.inventory button[data-quality] > .inv-grade {
+  position:absolute; left:0; top:0; border-radius:2px 0 7px 0; margin:0; padding:1px 5px 2px;
+  border:0; font-size:15px; box-shadow:0 1px 1px #46261238;
+}
+.inventory .inv-grid-weapon { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.inventory .inv-grid-weapon .inv-card { padding:16px 0 4px; gap:2px; }
+.inventory .inv-grid-weapon .inv-cell { max-height:98px; }
+.inventory .inv-grid-weapon .inv-check { top:-18px; right:1px; }
+.inventory .inv-grid-weapon .inv-cell b { right:6px; }
+.inventory .inv-product[data-quality] .inv-halo {
+  border-color:var(--inv-grade); box-shadow:0 0 0 3px #fffaee,0 0 25px var(--inv-grade),inset 0 0 20px var(--inv-grade);
+}
+.inventory .inv-product[data-quality] .inv-title { font-size:26px; }
+.inventory .inv-product[data-quality] .inv-title .inv-tag { font-size:17px; padding-inline:10px; letter-spacing:0; }
+.inventory .inv-product[data-quality] .inv-info { font-size:18px; }
+.inventory .inv-product[data-quality] .inv-info strong { font-size:21px; }
+.inventory .inv-product[data-quality] .inv-info .inv-weapon-stats {
+  margin:4px 0; padding:4px 0; border-block:1px solid #b3783959;
+}
+.inventory .inv-weapon-stats {
+  display:grid; grid-template-columns:repeat(4,1fr); text-align:center; font-variant-numeric:tabular-nums;
+}
+.inventory .inv-weapon-stats b { color:#1a782c; }
+.inventory .inv-model[data-quality] > img, .inventory .inv-showcase[data-quality] {
+  border:3px solid var(--inv-grade); border-radius:12px;
+  box-shadow:0 0 0 1px #754c2a80, inset 0 0 15px #e2b1644f;
+}
+.inventory .inv-model[data-quality] > img { max-width:162px; background-color:#fffbefc7; }
+.inventory .inv-model .inv-weapon-stats {
+  width:100%; max-width:186px; grid-template-columns:repeat(2,1fr); row-gap:3px;
+  padding:5px; border-radius:7px; background:#fffae4b8; font-size:17px;
+}
+.inventory .inv-drop { color:#9a4a12; font-size:18px; }
+
+/* Two complete growth tables fit beside one another on the landscape stage. */
+.inventory .inv-dialog.weapon-window { width:684px; max-width:none; padding:13px 15px; gap:9px; }
+.inventory .weapon-window:has(.weapon-paper + .weapon-paper) { width:1120px; }
+.inventory .weapon-paper {
+  min-width:0; padding:11px 15px; border:2px solid var(--inv-grade);
+  background:linear-gradient(145deg,#573823,#2b211c); font-size:17px; line-height:1.33;
+}
+.inventory .weapon-paper header img {
+  width:82px; height:82px; border-color:var(--inv-grade);
+  box-shadow:inset 0 0 12px #f9b64e5c,0 0 7px #170e0a;
+}
+.inventory .weapon-paper header b { color:var(--inv-grade); font-size:24px; margin:3px 0; }
+.inventory .weapon-paper header small { color:#ffe9c3; font-size:17px; }
+.inventory .weapon-rating {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-top:8px; padding:6px 5px; border-top:1px solid #e7bd815c;
+}
+.inventory .weapon-rating b { color:#ffdd7b; font-size:23px; }
+.inventory .weapon-rating small { color:#9feb84; font-size:16px; }
+.inventory .weapon-paper .inv-weapon-stats {
+  padding:5px 0; border-radius:6px; background:#231813a8; font-size:18px;
+}
+.inventory .weapon-paper .inv-weapon-stats b { color:#acff9a; }
+.weapon-growth {
+  width:100%; margin:8px 0; border-collapse:collapse; text-align:center; font-variant-numeric:tabular-nums;
+}
+.weapon-growth th, .weapon-growth td { padding:2px 0; line-height:21px; }
+.weapon-growth thead { background:#f9bc5329; color:#ffe5a2; }
+.weapon-growth tbody tr:nth-child(even) { background:#ffffff09; }
+.weapon-growth tbody tr[aria-current] { color:#bdffa7; background:#8aec711f; }
+.weapon-growth td:nth-child(2), .weapon-growth td:last-child { color:#ffda76; }
+.inventory .weapon-paper .gear-lines { grid-template-columns:1fr 1fr; gap:2px 32px; padding:0 5px; }
+.inventory .weapon-paper footer {
+  display:flex; justify-content:space-between; border-top:1px solid #e7bd815c;
+  padding-top:7px; margin-top:8px; font-size:16px;
+}
+.weapon-paper footer span { color:#ffdcaf; }
+.weapon-source { margin-top:4px; color:#ffcd81; font-size:16px; }
+.weapon-window .gear-diff { padding:6px 8px; }

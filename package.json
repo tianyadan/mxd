@@ -1,7 +1,7 @@
 {
   "name": "mosslight-tactics",
   "uuid": "bc6dbd51-3513-44b2-a68a-632dbcb2bf55",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "苔光投手：原创 2D 回合制 PVE 抛射冒险",
   "creator": {

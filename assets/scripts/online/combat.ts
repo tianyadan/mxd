@@ -73,8 +73,9 @@ export const poisonTick = (a: Ratings, b: Ratings) =>
   Math.round((12 * (a.venom ?? 0)) / (100 + (a.venom ?? 0) + (b.antidote ?? 0)));
 export const stolen = (a: Ratings, b: Ratings, loss: number) =>
   loss * Math.min(0.12, (a.drain ?? 0) / 1000) * (1 - Math.min(1, (b.suppress ?? 0) / 100));
-export function enemyRatings(rule: Dungeon['rule'], difficulty: Difficulty, boss: boolean): Ratings {
+export function enemyRatings(rule: Dungeon['rule'], difficulty: Difficulty, boss: boolean, level=0): Ratings {
   const table: Record<Dungeon['rule'], Ratings> = {
+    'expedition': { defense: 18, armor: 110, resist: 130 },
     'first-seed': { defense: 5 },
     'mushroom-crossing': { armor: 75, venom: 32 },
     'twilight-warden': { defense: 18, armor: 40, antidote: 80 },
@@ -85,6 +86,10 @@ export function enemyRatings(rule: Dungeon['rule'], difficulty: Difficulty, boss
     'star-tide-court': { defense: 15, armor: 90, resist: 100, suppress: 45, venom: 26 },
   };
   const r: Ratings = boss ? { ...table[rule] } : { armor: rule === 'sky-harbor' ? 30 : 0 };
+  if (level) {
+    r.armor = (r.armor ?? 0) + (boss ? 20+4*level : 2*level);
+    r.defense = (r.defense ?? 0) + Math.floor(level * (boss ? .7 : .35));
+  }
   if (difficulty !== 'easy' && boss) {
     r.armor = (r.armor ?? 0) + (difficulty === 'hard' ? 40 : 20);
     if (rule === 'star-tide-court' || rule === 'snow-observatory') r.crit = 240;

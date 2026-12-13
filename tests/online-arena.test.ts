@@ -1,3 +1,4 @@
+import { fighter, newProfile } from '../assets/scripts/online/progression';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { weapons } from '../assets/scripts/online/progression-data';
@@ -55,7 +56,13 @@ for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
   test(dungeon.name + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) for (const { id: weapon } of weapons) {
       for (const count of [1, 2, 3, 4]) {
-        const a = play(createArena(dungeon.id, stage, team(count, weapon), count, difficulty));
+        const p = newProfile('投手');
+        p.level=Math.min(70,dungeon.level+4);
+        p.weapon=weapon;
+        p.weapons[weapon]={...p.weapons['01']!,level:Math.min(12,Math.ceil(p.level/3))};
+        const roster=team(count).map(f=>fighter(p,f.id));
+        const a = play(createArena(dungeon.id, stage, roster, count, difficulty));
+        if(stage===2 && a.status==='won') assert.equal(a.targets.some(t=>t.kind==='boss' && t.hp>0),false);
         assert.equal(a.status, 'won', [dungeon.id, stage, difficulty, weapon, count, a.round, a.message].join(' '));
       }
     }
@@ -120,7 +127,7 @@ test('精灵助力不占行动，重复或冲突不扣费，离开队员不能�
   assert.equal(alive!.guide, true);
   assert.equal(a.turn, token);
   skip(a);
-  assert.equal(alive!.hp, 150);
+  assert.equal(alive!.hp, 146);
   act(a, '1', { type: 'assist', skill: 'heal' });
   assert.equal(alive!.hp, 160);
   assert.equal(dead!.spirit, 0);
@@ -132,28 +139,28 @@ test('精灵助力不占行动，重复或冲突不扣费，离开队员不能�
 });
 
 test('树心王庭半血截停，破盾免伤与跨轮解锁', () => {
-  const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, damage: 500 })));
+  const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, damage: 900 })));
   shot(a, 'boss');
   assert.equal(a.phase, 2);
   assert.equal(a.players[0]!.hp, 160);
   assert.equal(a.players[0]!.protection, 12);
-  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, 144);
+  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, 396);
   shot(a, 'boss');
   assert.equal(a.lastShot!.damage, 0);
   shot(a, 'right');
   assert.equal(a.phase, 2);
   shot(a, 'left');
   assert.equal(a.phase, 3);
-  assert.equal(a.players[0]!.hp, 136);
+  assert.equal(a.players[0]!.hp, 130);
   shot(a, 'boss');
   assert.equal(a.status, 'won');
 });
 
 test('终夜钟庭双封印强制执行，转阶段当轮不开逆潮', () => {
-  const a = createArena('star-tide-court', 2, team(2).map(p => ({ ...p, damage: 999 })));
+  const a = createArena('star-tide-court', 2, team(2).map(p => ({ ...p, damage: 5000 })));
   shot(a, 'boss');
   assert.equal(a.phase, 2);
-  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, Math.round(726 * .65));
+  assert.equal(a.targets.find(t => t.kind === 'boss')?.hp, Math.round(3755 * .65));
   assert.equal(a.targets.filter(t => t.kind === 'enemy').length, 0);
   shot(a, 'left');
   assert.equal(a.progress, 0);
@@ -174,8 +181,9 @@ test('车与船先受损再结算，全程守满六轮才起飞', () => {
   const a = createArena('mushroom-crossing', 2, team());
   for (let i = 0; i < 3; i++) shot(a);
   assert.equal(a.durability, 54);
-  assert.equal(a.round, 3);
-  assert.equal(a.status, 'won');
+  assert.equal(a.round, 4);
+  assert.equal(a.status, 'playing');
+  assert.equal(a.recommended, 'boss');
   const b = createArena('sky-harbor', 2, team().map(p => ({ ...p, hp: 400 })));
   for (let i = 1; i <= 6; i++) {
     assert.equal(b.status, 'playing');
@@ -226,7 +234,7 @@ test('装备与技能快照、完整冷却、转场复原与人数倍率', () =>
   const b = createArena('twilight-warden', 2, won.players, 2);
   assert.equal(b.players[0]!.uses, 1);
   assert.equal(b.players[0]!.lastAim, null);
-  assert.equal(b.targets.find(t => t.kind === 'boss')?.hp, Math.round(288 * 1.65));
+  assert.equal(b.targets.find(t => t.kind === 'boss')?.hp, Math.round(792 * 1.65));
   assert.equal(roster[0]!.uses, 2);
 });
 
@@ -290,7 +298,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 4);
+  assert.equal(grove.version, 5);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -335,12 +343,12 @@ test('武器和宠物按配置复用招式，新增普通武器与治疗伙伴�
   assert.equal(petTraits('future-companion').passive, 'none');
   const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, pet: 'future-companion', weapon: 'future-weapon' })));
   shot(a);
-  assert.equal(a.lastShot?.damage, 28);
+  assert.equal(a.lastShot?.damage, 80);
   act(a, '1', { type: 'skill', skill: 'pet' });
-  assert.equal(a.players[0]?.hp, 160 - 24 + 20 - 24);
+  assert.equal(a.players[0]?.hp, 160 - 28 + 20 - 28);
 });
 
-test('十六关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
+test('全部 56 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
   for (const d of dungeons) for (const stage of [1, 2] as const) {
     const a = createArena(d.id, stage, team());
     const source = a.intents[0]!.source;
@@ -350,7 +358,7 @@ test('十六关首轮均有真实意图和可追溯的主动行动，压制关�
     skip(a);
     const attack = a.events.find(e => e.kind === 'attack' && e.source === source)!;
     assert.ok(attack.duration && attack.from && attack.to, d.id);
-    assert.ok(a.events.some(e => e.seq > attack.seq && e.source === source && (e.kind === 'hit' || e.kind === 'miss')));
+    assert.ok(a.events.some(e => e.seq > attack.seq && e.source === source && (e.kind === 'hit' || e.kind === 'miss' || e.kind === 'block')),d.id);
   }
 });
 
@@ -358,9 +366,9 @@ test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别�
   const stationary = createArena('first-seed', 1, team());
   shot(stationary);
   assert.equal(stationary.progress, 1);
-  assert.equal(stationary.players[0]!.hp, 152);
+  assert.equal(stationary.players[0]!.hp, 151);
   shot(stationary, 'mob0');
-  assert.equal(stationary.players[0]!.hp, 152);
+  assert.equal(stationary.players[0]!.hp, 151);
   assert.equal(stationary.intents[0]!.source, 'mob0');
   const dodge = createArena('first-seed', 1, team());
   act(dodge, '1', { type: 'move', dx: 60 });
@@ -381,25 +389,25 @@ test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别�
 });
 
 test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
-  const a = createArena('first-seed', 2, team().map(p => ({ ...p, damage: 180 })));
+  const a = createArena('first-seed', 2, team().map(p => ({ ...p, damage: 420 })));
   const p = a.players[0]!;
   assert.equal(a.limit, 200);
   shot(a, 'boss');
   assert.equal(a.lastShot!.damage, 0);
-  assert.equal(p.hp, 146);
+  assert.equal(p.hp, 145);
   shot(a, 'left');
-  assert.equal(p.hp, 146);
+  assert.equal(p.hp, 145);
   shot(a, 'right');
   assert.equal(a.targets.filter(t => t.name === '花芽卫' && t.hp === 18).length, 2);
-  assert.equal(p.hp, 132);
+  assert.equal(p.hp, 130);
   shot(a, 'boss');
   assert.equal(a.phase, 2);
-  assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 80);
-  assert.equal(p.hp, 126); // 远程卫命中，近战卫仍在追击。
-  assert.equal(p.protection, 9);
+  assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 263);
+  assert.equal(p.hp, 123); // 远程卫命中，近战卫仍在追击。
+  assert.equal(p.protection, 12);
   assert.equal(a.intents[0]!.amount, 16);
   shot(a);
-  assert.equal(p.hp, 126);
+  assert.equal(p.hp, 123);
   assert.equal(p.protection, 0);
   assert.equal(a.phase, 3);
   shot(a, 'boss');
@@ -410,11 +418,11 @@ test('车长首轮完整回放、三档伤害缩放与离场不改点名', () =>
   const a = createArena('mushroom-crossing', 2, team());
   skip(a);
   assert.deepEqual(a.events.filter(e => e.kind === 'hit').map(e => [e.source, e.target, e.before, e.after]), [
-    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 148],
+    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 147],
   ]);
   assert.equal(a.intents.find(i => i.source === 'boss')!.amount, 22);
   shot(a, 'boss');
-  assert.equal(a.players[0]!.hp, 136);
+  assert.equal(a.players[0]!.hp, 134);
   assert.equal(a.progress, 0);
   assert.equal(a.durability, 66);
   const teamArena = createArena('twilight-warden', 2, team(2));
@@ -426,7 +434,7 @@ test('车长首轮完整回放、三档伤害缩放与离场不改点名', () =>
     const b = createArena('mushroom-crossing', 2, team(), 1, difficulty);
     skip(b);
     assert.equal(b.durability, 78);
-    assert.equal(b.players[0]!.hp, { easy: 148, normal: 147, hard: 146 }[difficulty]);
+    assert.equal(b.players[0]!.hp, { easy: 147, normal: 145, hard: 144 }[difficulty]);
   }
 });
 
@@ -447,14 +455,16 @@ test('夜班车假铃不误开桥，同轮队友能修正，缚藤夹全队共�
   shot(a, 'decoy');
   assert.equal(a.waiting, false);
   shot(a, 'bell');
-  assert.equal(a.status, 'won');
+  assert.equal(a.status, 'playing');
+  assert.equal(a.recommended,'boss');
+  assert.equal(a.targets.find(t=>t.id==='boss')!.guarded,false);
   assert.equal(a.durability, 66);
 });
 
 test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不改初始人数', () => {
   const a = createArena('twilight-warden', 2, team(4).map(p => ({ ...p, damage: 9999 })), 4, 'hard');
   const boss = a.targets.find(t => t.id === 'boss')!;
-  assert.equal(boss.maxHp, Math.round(432 * 2.95));
+  assert.equal(boss.maxHp, Math.round(1188 * 2.95));
   shot(a, 'boss');
   assert.equal(boss.hp, Math.round(boss.maxHp / 2));
   assert.equal(a.phase, 2);
@@ -467,8 +477,8 @@ test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不�
   assert.equal(a.players[0]!.protection, 12);
   skip(a);
   assert.equal(a.phase, 3);
-  assert.equal(a.players[0]!.hp, 158);
-  assert.equal(boss.maxHp, Math.round(432 * 2.95));
+  assert.equal(a.players[0]!.hp, 155);
+  assert.equal(boss.maxHp, Math.round(1188 * 2.95));
   shot(a, 'boss');
   assert.equal(a.status, 'won');
 });
@@ -476,7 +486,9 @@ test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不�
 test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
   const a = createArena('twilight-warden', 2, team());
   const boss = a.targets.find(t => t.id === 'boss')!;
-  boss.hp = 183;
+  // Isolate the 3-point DOT transition at a calibrated attack and defense.
+  a.players[0]!.damage=36;
+  Object.assign(boss,{maxHp:288,hp:183,armor:40,defense:18});
   shot(a, 'boss', 'fire');
   assert.equal(boss.hp, 144);
   assert.equal(boss.burn, 0);
@@ -489,6 +501,7 @@ test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
 test('复现旧版霜羽领主 140 点暴击，新版停在 192 并产生 1 点保护，暖灯不能挡俯冲', () => {
   const a = createArena('snow-observatory', 2, team().map(p => ({ ...p, damage: 73, luck: 4, pierce:8, shred:100, crit:180 })));
   for (let i = 0; i < 4; i++) shot(a);
+  Object.assign(a.targets[0]!,{maxHp:320,hp:320,armor:100,defense:8});
   a.critSeed = 1972;
   shot(a, 'boss', 'fire');
   assert.equal(a.lastShot!.critical, true);
@@ -498,7 +511,7 @@ test('复现旧版霜羽领主 140 点暴击，新版停在 192 并产生 1 点�
   assert.throws(() => act(a, '1', { type: 'item' }), /俯冲/);
   const before = a.players[0]!.hp;
   skip(a);
-  assert.equal(a.players[0]!.hp, before - 25);
+  assert.equal(a.players[0]!.hp, before - 32);
   assert.equal(a.phase, 3);
   act(a, '1', { type: 'item' });
   assert.equal(a.intents.some(i => i.text === '结霜'), false);
@@ -512,16 +525,16 @@ test('映潮镜只重放提示，错封不退档，正确封镜取消反击', ()
   assert.deepEqual([a.turn, a.progress, a.recommended, a.hint], saved);
   assert.match(a.hint, /方边/);
   shot(a, 'mirror0');
-  assert.equal(a.players[0]!.hp, 136);
+  assert.equal(a.players[0]!.hp, 127);
   assert.equal(a.progress, 0);
   shot(a);
   assert.equal(a.progress, 1);
-  assert.equal(a.players[0]!.hp, 136);
+  assert.equal(a.players[0]!.hp, 127);
 });
 
-test('新号开放的两副本四关，原始橡果只按提示单发也能过简单档', () => {
-  for (const dungeon of ['first-seed', 'sand-workshop']) for (const stage of [1, 2] as const) {
-    const a = createArena(dungeon, stage, team());
+test('新号首个副本，原始橡果单发也能过简单档', () => {
+  for (const dungeon of ['first-seed']) for (const stage of [1, 2] as const) {
+    const a = createArena(dungeon, stage, [fighter(newProfile('萌新'),'1')]);
     while (a.status === 'playing') {
       if (a.recommended) shot(a); else skip(a);
     }
@@ -538,7 +551,9 @@ test('夜班车清掉两只芽灵后仍需逐站敲铃，无道具也能拿满�
   }
   assert.equal(a.progress, 0);
   for (let i = 0; i < 3; i++) shot(a, 'bell');
-  assert.equal(a.status, 'won');
+  assert.equal(a.status, 'playing');
+  assert.equal(a.recommended,'boss');
+  assert.equal(a.targets.find(t=>t.id==='boss')!.guarded,false);
   assert.equal(a.durability, 90);
   assert.equal(a.relicUsed, false);
 });
@@ -556,7 +571,7 @@ test('风暴浪伤不重复，困难假鳍不消浪，真正打断仍结算蟹�
 });
 
 test('困难落枝、俯冲和逆潮打断后，首领下一轮休整再出手', () => {
-  const roster = team().map(p => ({ ...p, damage: 1200 }));
+  const roster = team().map(p => ({ ...p, damage: 4000 }));
   const tree = createArena('twilight-warden', 2, roster, 1, 'hard');
   skip(tree); skip(tree);
   assert.match(tree.hint, /末响/);

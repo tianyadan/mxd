@@ -1,13 +1,14 @@
+import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
 import { traitNames, type Trait } from '../assets/scripts/online/combat';
 import { petTraits } from '../assets/scripts/online/arena-data';
 import { presetLook } from '../assets/scripts/online/look';
 import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/pack';
-import { offhands, pets, weapons, xpNeeded } from '../assets/scripts/online/progression';
+import { offhands, pets, weapons } from '../assets/scripts/online/progression';
 import { trials } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
 import { artKey } from './projectile';
-import { pic, safe } from './views';
+import { pic, safe, prizeIcon } from './views';
 
 export const profileTabs = ['个人资料', '宝珠', '宠物', '刻印', '圣核'] as const;
 type Entry = { name: string; icon: string; detail: string };
@@ -64,7 +65,7 @@ function combat(p: Player) {
       <div class="bp-plinth">${avatarHtml(p.look ?? presetLook(p.outfit))}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
-        '<figure>'+(g.name ? pic(g.icon) : '<i>'+g.label+'</i>')+'<figcaption>'+safe(g.name || '未装备')+'</figcaption></figure>').join('')}</div>
+        '<figure>'+(g.name ? prizeIcon(g.icon) : '<i>'+g.label+'</i>')+'<figcaption>'+safe(g.name || '未装备')+'</figcaption></figure>').join('')}</div>
     </div>
     <section><h3>当前 Buff 状态</h3>
       <ul>${rows.map(row).join('') || '<li class="bp-empty">暂无状态效果</li>'}</ul>
@@ -86,7 +87,7 @@ const statIcons = [
 
 function info(p: Player) {
   const level = p.display?.level ?? 1;
-  const need = xpNeeded(level), xp = p.display?.xp ?? 0;
+  const xp = p.display?.xp ?? 0;
   const attributes = {攻击:p.attack, 防御:p.defense, 敏捷:p.agility, 幸运:p.luck,
     生命:p.maxHp, 体力:p.maxStamina, 伤害:p.damage, 护甲:p.armor};
   const boxes = slotKeys.map(slot => {
@@ -96,7 +97,7 @@ function info(p: Player) {
   });
   return `<div class="bp-info">
     <div class="bp-equipped">
-      <h2>${safe(p.name)} <small>Lv.${level}</small></h2>
+      <h2>${safe(p.name)} ${levelBadge(level)}</h2>
       <div class="bp-halo">${avatarHtml(p.look ?? presetLook(p.outfit))}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}
@@ -106,7 +107,7 @@ function info(p: Player) {
         <dl><dt>主手</dt><dd>${safe(gear(p)[0]!.name ?? '—')} +${p.weaponLevel ?? 0}</dd>
         <dt>宠物</dt><dd>${safe(gear(p)[2]!.name ?? '未出战')}</dd>
         <dt>ID</dt><dd title="${safe(p.id)}">${safe(p.id)}</dd></dl>
-        <div class="bp-xp">经验 <span style="--xp:${need ? Math.min(100,100*xp/need) : 100}%">${need ? xp+' / '+need : '已满级'}</span></div>
+        <div class="bp-xp">经验 ${xpBar(level,xp)}</div>
       </section>
       <section><h3>属性</h3><div class="bp-stats">${Object.entries(attributes).map(([k,v],i) =>
         '<div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+statIcons[i]+'"/></svg>'+k+'<b>'+(v ?? 0)+'</b></div>').join('')}</div></section>

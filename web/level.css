@@ -1,0 +1,70 @@
+.lv-xp {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  place-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--xp-height, 26px);
+  container-type: inline-size;
+  overflow: hidden;
+  vertical-align: middle;
+  border: 2px solid #7f4925;
+  border-radius: 99px;
+  background: linear-gradient(#271b20, #5c4232);
+  box-shadow: inset 0 2px 3px #1c111ac9, 0 1px #fff2bc;
+}
+.lv-xp::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--lv-progress);
+  border-radius: inherit;
+  background: linear-gradient(#f1ff90, #9adb25 35%, #61b10a 49%, #329207 52%, #7dc518);
+  box-shadow: inset 0 1px 2px #fffeb7, inset 0 -1px #255008;
+}
+.lv-xp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, #ffefb573 1px, transparent 1px) 0 0 / 10% 17% repeat-x;
+}
+.lv-xp > em {
+  position: relative;
+  white-space: nowrap;
+  font: 800 15px/1 Arial, sans-serif;
+  font-size: min(18px, var(--xp-height, 26px) - 6px, 176cqi / var(--lv-chars));
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 1px #261613;
+  -webkit-text-stroke: .16em #2b2618;
+  paint-order: stroke fill;
+}
+.lv-xp > .lv-xp-percent {
+  margin-left: .6em;
+  color: #fff496;
+}
+@container (max-width: 160px) {
+  .lv-xp > em {
+    grid-column: 1 / -1;
+    font-size: min(8.5cqi, (var(--xp-height, 26px) - 4px) / 2);
+  }
+  .lv-xp > .lv-xp-percent { margin-left: 0; }
+}
+@container (min-width: 310px) {
+  .lv-xp > .lv-xp-count::before { content: "经验　"; color: #ffe787; }
+}
+
+.lv-badge {
+  display: inline-block;
+  vertical-align: middle;
+  flex: none;
+  width: var(--badge-size, 46px);
+  height: var(--badge-size, 46px);
+  filter: drop-shadow(0 2px 1px #3f201248);
+  text-shadow: none;
+  letter-spacing: 0;
+  pointer-events: none;
+}

@@ -32,7 +32,7 @@ export function atProgress(path: Point[], t: number) {
 const palette = ['#93eb3b','#ffc95e','#ce86ff','#ff972c','#74dfff','#68edc6','#6faaff','#a28dff'];
 function scenery(region: number, screen: number, boss: boolean) {
   const seed = (screen*137 + region*43 + (boss ? 201 : 0));
-  const color = palette[region]!;
+  const color = palette[region%palette.length]!;
   const x = 48 + seed*7 % 195;
   const y = 154 + seed % 46;
   const radius = 26 + seed%10;
@@ -49,7 +49,7 @@ function scenery(region: number, screen: number, boss: boolean) {
   }).join('');
   return `<svg viewBox="0 0 1280 510" aria-hidden="true">
     <defs><radialGradient id="light"><stop stop-color="#fff5a0"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>
-    ${vista(region,screen,boss)}
+    ${region<8 ? vista(region,screen,boss) : ''}
     ${ornaments}
     <g transform="translate(${x} ${y})">
       <path d="M-19 -250V0 M19 -250V0" fill="none" stroke="#684324" stroke-width="4"/>

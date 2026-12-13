@@ -1,3 +1,6 @@
+import { buildAtlas } from './build-atlas.mjs';
+import { buildBeasts } from './build-beasts.mjs';
+import { buildRelics } from './build-relics.mjs';
 import { buildDoll } from './build-doll.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
@@ -275,6 +278,36 @@ export async function buildArt() {
     }
     await exportSheet('growth/forms/' + id(i), 'weapon', forms, true);
     await exportSheet('growth/vfx/' + id(i), 'vfx', effects);
+  }
+  await buildRelics(output);
+  await buildBeasts(output);
+  await buildAtlas(output);
+  const bottle = path.join(output,'pack/xp.webp');
+  if(await modified(bottle) < scriptTime) {
+    const cv=createCanvas(192,192), c=cv.getContext('2d');
+    c.translate(96,100);
+    c.rotate(.28);
+    const grad=(a,b,...colors)=>{
+      const g=c.createLinearGradient(0,a,0,b);
+      colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
+      return g;
+    };
+    const shape=(points,fill,stroke='#492056',width=5)=>{
+      c.beginPath();
+      for(const [x,y] of points) c.lineTo(x,y);
+      c.closePath(); c.fillStyle=fill; c.fill();
+      c.lineJoin='round'; c.lineWidth=width; c.strokeStyle=stroke; c.stroke();
+    };
+    shape([[-19,-49],[19,-49],[20,-29],[52,-7],[60,34],[34,69],[0,78],[-34,69],[-60,34],[-52,-7],[-20,-29]],
+      grad(-40,79,'#6bcfff','#f6fffd','#37eceb','#6c72ee'));
+    shape([[-46,6],[-20,-1],[17,9],[46,1],[51,31],[28,61],[0,69],[-31,60],[-51,29]],
+      grad(0,68,'#e9ffff','#a977ff','#6922d8','#ff82fa'),'#fff7eb',3);
+    shape([[-25,-83],[25,-83],[17,-58],[-17,-58]],grad(-83,-58,'#ffdb8b','#91401f'));
+    shape([[-31,-65],[28,-65],[32,-48],[0,-39],[-32,-48]],grad(-65,-39,'#fffbd2','#ffce33','#fd6e0c'));
+    shape([[-3,-17],[6,11],[32,20],[6,31],[-3,54],[-12,31],[-35,20],[-12,11]],
+      grad(-17,54,'#fff895','#fff','#ffc946'),'#fee871',3);
+    shape([[-50,7],[-42,-7],[-26,-14],[-37,10],[-42,30]],'#fff','white',1);
+    await writeFile(bottle,await cv.encode('webp',94));
   }
 }
 

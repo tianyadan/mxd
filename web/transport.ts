@@ -113,3 +113,7 @@ export class BrowserCamp implements CampTransport {
     };
   }
 }
+
+export function fetchDrops(dungeon:string) {
+  return request<import('../assets/scripts/online/protocol').DropPreview[][]>('drops/'+encodeURIComponent(dungeon));
+}

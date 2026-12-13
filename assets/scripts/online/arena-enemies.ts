@@ -1,3 +1,4 @@
+import { bossHealth, bossGuarded, escortBoss, sealCount, planExpedition, checkTrial } from './encounter';
 import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
 import { emit } from './arena';
 import { ground, distanceUnit } from './arena-aim';
@@ -10,8 +11,9 @@ export const plates = [505, 775, 640] as const;
 // Leave 80 units for the right-hand toolbar and enough space for the
 // largest sprite/guard ring. Keep the two flanking objectives accessible.
 const positions: Record<Dungeon['rule'], { scout: number; boss: number }> = {
+  expedition: {scout:1090,boss:913},
   'first-seed':        { scout: 1060, boss: 1040 },
-  'mushroom-crossing': { scout: 1110, boss: 1095 },
+  'mushroom-crossing': { scout: 1110, boss: 1045 },
   'twilight-warden':   { scout: 1050, boss: 825 },
   'sand-workshop':     { scout: 1120, boss: 775 },
   'snow-observatory':  { scout: 1120, boss: 815 },
@@ -28,14 +30,15 @@ export function seatX(rule: Dungeon['rule'], stage: 1 | 2, index: number, size: 
   return 126 + index * [0, 0, 160, 130, 90][size]!;
 }
 
-const bosses: Partial<Record<Dungeon['rule'], { health: number; gate: number; counter: string }>> = {
-  'first-seed': { health: 160, gate: .5, counter: '藤圈收紧' },
-  'twilight-warden': { health: 288, gate: .5, counter: '树皮护盾' },
-  'snow-observatory': { health: 320, gate: .6, counter: '冰羽俯冲' },
-  'star-tide-court': { health: 440, gate: .65, counter: '双封印' },
+const bosses: Partial<Record<Dungeon['rule'], { gate: number; counter: string }>> = {
+  expedition: {gate:.5,counter:'星印屏障'},
+  'first-seed': { gate: .5, counter: '藤圈收紧' },
+  'twilight-warden': { gate: .5, counter: '树皮护盾' },
+  'snow-observatory': { gate: .6, counter: '冰羽俯冲' },
+  'star-tide-court': { gate: .65, counter: '双封印' },
 };
 const scouts: Record<Dungeon['rule'], string> = {
-  'first-seed': '芽灵', 'mushroom-crossing': '搬运菇', 'twilight-warden': '哨鸟',
+  expedition:'巡逻队', 'first-seed': '芽灵', 'mushroom-crossing': '搬运菇', 'twilight-warden': '哨鸟',
   'sand-workshop': '沙鼹', 'snow-observatory': '雪团兽', 'sky-harbor': '寄居蟹',
   'dew-gallery': '镜兔', 'star-tide-court': '回声灵',
 };
@@ -52,7 +55,7 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
   const t = target('mob' + index, name, x, ground - 52, 'enemy', 43, hp);
   t.behavior = behavior;
   t.spawnX = x;
-  Object.assign(t,enemyRatings(dungeonFor(a.dungeonId).rule,a.difficulty,false));
+  Object.assign(t,enemyRatings(dungeonFor(a.dungeonId).rule,a.difficulty,false,dungeonFor(a.dungeonId).level));
   a.targets.push(t);
   if (a.turn) emit(a, { kind: 'summon', source: 'boss', target: t.id, text: name + '加入，下轮行动', to: pos(t), duration: 240 });
 }
@@ -61,20 +64,19 @@ export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
   const position = positions[rule];
   if (a.stage === 1) {
+    if(rule==='expedition') {
+      if(dungeonFor(a.dungeonId).route!.trial==='relay') a.durability=100;
+      return;
+    }
     const scout = a.origin + position.scout;
     a.targets.push({ ...target('mob0', scouts[rule], scout, ground - 52, 'enemy', 43), stance: 1, behavior:'ranged', spawnX:scout });
     return;
   }
-  const profile = bosses[rule];
-  if (profile) {
-    const difficulty = { easy: 1, normal: 1.25, hard: 1.5 }[a.difficulty];
-    const hp = Math.round(profile.health * difficulty * [1, 1.65, 2.30, 2.95][count - 1]!);
-    a.targets.push(target('boss', boss, a.origin + position.boss, ground - 106, 'boss', 96, hp));
-  } else {
-    // 架势敌人可以被压制或干扰，不参与血量、范围伤害或击杀胜负判定。
-    a.targets.push({ ...target('boss', boss, a.origin + position.boss, 422, 'boss', 65), stance: 1 });
-  }
-  Object.assign(a.targets[0]!, enemyRatings(rule,a.difficulty,true));
+  const d = dungeonFor(a.dungeonId);
+  const hp = bossHealth(d,a.difficulty,count);
+  const enemy = target('boss', boss, a.origin + position.boss, ground - 106, 'boss', 96, hp);
+  Object.assign(enemy, enemyRatings(rule,a.difficulty,true,d.level));
+  a.targets.push(enemy);
   if (rule === 'mushroom-crossing') {
     a.durability = 90;
     a.relic = '缚藤夹';
@@ -159,6 +161,7 @@ export function beginRound(a: Arena): void {
 
 // 只在新一轮开场确定攻击对象。中途刷新瞄准、换席、玩家退出都不能重选目标。
 function planAttacks(a: Arena, rule: Dungeon['rule']): void {
+  if (rule==='expedition') return planExpedition(a);
   const people = living(a);
   let index = a.round - 1;
   const victim = () => people[index++ % people.length]!;
@@ -201,6 +204,12 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
     return;
   }
   const mobs = a.targets.filter(t => t.kind === 'enemy' && t.hp > 0);
+  if (escortBoss(rule) && !bossGuarded(a)) {
+    if (third) all('绝境反扑', 26);
+    else attack('重击', 22, odd ? 54 : 0);
+    for (const t of mobs) attack('突袭',8,0,victim(),t.id);
+    return;
+  }
   if (rule === 'mushroom-crossing') {
     const x = a.origin + 150 + 320 * a.progress;
     const nearest = mobs.filter(t => t.id !== 'mob2').sort((l, r) => Math.abs(l.x - x) - Math.abs(r.x - x))[0];
@@ -278,12 +287,10 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
   const hp = t.hp;
   const boss = t.kind === 'boss';
   if (a.status !== 'playing' || !hp) return 0;
-  if (boss) {
-    const guarded = (rule === 'first-seed' || rule === 'snow-observatory') && (a.progress < 2 || a.flags[2] === a.turn);
-    if (guarded || a.phase === 2) {
-      a.message = guarded ? (rule === 'first-seed' ? '先接露' : '先解开冰笼') : '首领有护盾';
-      return 0;
-    }
+  if (boss && bossGuarded(a)) {
+    if(rule==='mushroom-crossing') cancel(a,'boss','腰铃碎响，菇王停手');
+    else a.message = '首领有护盾';
+    return 0;
   }
   t.hp = Math.max(0, hp - amount);
   if (fire) t.burn = 2;
@@ -317,7 +324,7 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
 }
 
 export function scaledDamage(a: Arena, amount: number): number {
-  return amount * { easy: 1, normal: 1.1, hard: 1.2 }[a.difficulty];
+  return amount * (1.08 + .021*dungeonFor(a.dungeonId).level) * { easy: 1, normal: 1.1, hard: 1.2 }[a.difficulty];
 }
 
 // 敌方使用可预告的固定暴击序列，预览、回放和重连共用同一个结果。
@@ -326,7 +333,11 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
   if(!t) return 0;
   if (t.behavior === 'melee' && Math.abs(player.x-t.x) > reach + pursuitStep) return 0;
   const critical=((a.round*37+11)%100)/100 < critRate(t,player);
-  const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*multiplier(t,player)*(critical?1+critBonus(t):1)
+  // Only direct fire crossing the crystal is reduced. Area effects still land.
+  const x=a.origin+(a.ridgeX??0);
+  const cover=a.ridgeX && !a.broken && !intent.radius && !intent.all &&
+    (player.x-x)*(t.x-x)<0 && Math.abs(player.x-x)<=170 ? .7 : 1;
+  const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t):1)
     - (player.absorb??0) - (player.ward?4:0));
   const petRate = player.rooted > 0 ? ((player.petStars ?? 1) >= 5 ? .65 : (player.petStars ?? 1) >= 3 ? .75 : .85) : 1;
   return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1) * petRate));
@@ -439,7 +450,7 @@ function resolveEnemies(a: Arena): void {
 
 export function enemyPhase(a: Arena): void {
   const { rule } = dungeonFor(a.dungeonId);
-  if (rule === 'mushroom-crossing' && a.stage === 2 && a.round === 1 && a.targets.find(t => t.id === 'boss')?.stance) {
+  if (rule === 'mushroom-crossing' && a.stage === 2 && a.round === 1) {
     emit(a, { kind: 'phase', source: 'boss', target: 'cart', text: '菇王发令', bubble: '车长，今天收双份！', duration: 330 });
   }
   resolveEnemies(a);
@@ -453,6 +464,7 @@ export function enemyPhase(a: Arena): void {
     if(a.status!=='playing') return;
   }
   if (a.stage === 1) {
+    if (rule === 'expedition') return checkTrial(a);
     if (rule === 'mushroom-crossing' && a.targets.find(t => t.id === 'mob0')?.stance) a.flags[0] = 1 - a.flags[0]!;
     if (rule === 'snow-observatory' && a.threat) {
       // 受扑的灯仍可维持到下一轮结束，单人有一次补点另一盏灯的机会。
@@ -466,15 +478,15 @@ export function enemyPhase(a: Arena): void {
   if (rule === 'mushroom-crossing' && a.waiting) {
     a.progress++;
     emit(a, { kind: 'mechanism', source: 'cart', target: 'cart', text: '过桥 ' + a.progress + '/3', duration: 220 });
-    if (a.progress === 3) finish(a, true, '护送到站 3/3');
+    if (a.progress === 3) a.message='到站，菇王破防';
   }
-  if (rule === 'sand-workshop') {
+  if (rule === 'sand-workshop' && a.progress<2) {
     a.progress = a.sand === 2 ? a.progress + 1 : 0;
-    if (a.progress === 2) finish(a, true, '沙漏平衡 2/2');
+    if (a.progress === 2) a.message='沙漏平衡，风驼破防';
   }
   if (rule === 'snow-observatory' && a.progress < 2 && a.round >= 7) finish(a, false, '冰笼已冻结');
-  if (rule === 'sky-harbor' && a.round % 2 === 0) {
-    if (a.round === 6) finish(a, true, '成功起飞 6/6');
+  if (rule === 'sky-harbor' && a.round<=6 && a.round % 2 === 0) {
+    if (a.round === 6) a.message='成功起飞，鳐王破防';
     else mob(a, a.round / 2, '寄居蟹', a.round === 2 ? 920 : 1120, 68, 'melee');
   }
   if (a.phase !== 2 || a.status !== 'playing') return;
@@ -487,8 +499,9 @@ export function enemyPhase(a: Arena): void {
   }
   for (const p of a.players) p.protection = 0;
   if ((rule === 'star-tide-court' || rule === 'twilight-warden') && a.progress < 2) return;
+  if (rule==='expedition' && a.progress<sealCount(a)) return;
   a.phase = 3;
-  const text = rule === 'snow-observatory' ? '星核显露' : rule === 'twilight-warden' ? '树皮护盾破裂' :
+  const text = rule==='expedition'?'星印瓦解':rule === 'snow-observatory' ? '星核显露' : rule === 'twilight-warden' ? '树皮护盾破裂' :
     rule === 'star-tide-court' ? '双封印解除' : '藤圈消散';
   emit(a, { kind: 'phase', source: 'boss', target: 'boss', text, duration: 300 });
 }

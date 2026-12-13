@@ -4,6 +4,7 @@ import { profileMarkup } from './battle-profile';
 export function lossConditions(a: Arena) {
   const rules = ['我方全体倒下', '第 '+(a.limit+a.roundOffset)+' 回合结束仍未通关'];
   const rule = dungeonFor(a.dungeonId).rule;
+  if(a.stage===1 && dungeonFor(a.dungeonId).route?.trial==='relay') rules.push('星舟耐久归零');
   if (a.stage === 1 && rule === 'sand-workshop') rules.push('积沙达到 4 格');
   if (a.stage === 2) {
     if (rule === 'mushroom-crossing') rules.push('蘑菇车耐久归零');

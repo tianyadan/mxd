@@ -59,6 +59,10 @@ export function gearLines(kind:'weapon'|'offhand',id:string,level:number,alterna
     '04':[['speed',90],['shred',75]],
     '05':[['pierce',10],['resist',123],['antidote',98],['pierce',9]],
     '06':[['drain',65],['crit',170],['surge',196],['venom',58]],
+    '07':[['speed',46],['drain',42],['crit',75]],
+    '08':[['pierce',12],['shred',80],['venom',56]],
+    '09':[['armor',52],['resist',110],['shred',65]],
+    '10':[['crit',150],['surge',145],['speed',42]],
   };
   return table[id]??[];
 }
@@ -101,6 +105,7 @@ export interface Pack {
   instances:Record<string,Ornament>;
   worn: Partial<Record<Slot, string>>;
   gift: number;
+  xpPotions: number;
   bubble: Bubble;
   eggs: Record<string, number>;
   fragments: Record<Fragment, number>;
@@ -111,7 +116,7 @@ export type PackAction =
   | { type:'bubble'; id:Bubble }
   | { type:'temper' | 'craft' | 'use' | 'study'; id:string };
 export function newPack(): Pack {
-  return { owned:[], instances:{}, worn:{}, gift:1, bubble:'', eggs:{},
+  return { owned:[], instances:{}, worn:{}, xpPotions:0, gift:1, bubble:'', eggs:{},
     fragments:{ metal:0, gem:0, dust:0, spirit:0 },
     studies:{ jewel:0, train:0, card:0, core:0, etch:0 } };
 }
@@ -129,7 +134,7 @@ export const recipes: Recipe[] = [
   { id:'ruby', name:'绯红戒指', ingredient:'gem', cost:4, kind:'accessory', output:'ruby' },
   { id:'jade', name:'翡翠手镯', ingredient:'gem', cost:4, kind:'accessory', output:'jade' },
   { id:'sand', name:'强化石 × 3', ingredient:'dust', cost:4, kind:'sand', output:'sand' },
-  ...weapons.filter(w=>w.price).map((w,i) => ({
+  ...weapons.filter(w=>w.price && !w.dropOnly).map((w,i) => ({
     id:'weapon'+w.id, name:w.name, ingredient:'metal', cost:10+i*3, kind:'weapon', output:w.id,
   } as const)),
   ...pets.filter(p=>p.id==='01'||p.id==='02').map(p => ({
@@ -150,7 +155,6 @@ export function craftBlock(p: Profile, r:Recipe): string {
   return ingredientCount(p,r.ingredient)<r.cost ? '碎片不足' : '';
 }
 export const supply = { metal:10, gem:6, dust:4, spirit:5 };
-export const victoryDrop = { metal:2, gem:1, dust:2, spirit:1 };
 export function awardFragments(pack:Pack, amounts:Record<Fragment,number>) {
   for (const key of Object.keys(fragments) as Fragment[]) pack.fragments[key]+=amounts[key];
 }
@@ -161,7 +165,7 @@ const dictionary = (o:unknown) => !!o && typeof o === 'object' && !Array.isArray
 const validCount = (n:number) => Number.isSafeInteger(n) && n>=0;
 export function validatePack(b:Pack) {
   check(dictionary(b) && Array.isArray(b.owned) && dictionary(b.worn) && dictionary(b.studies) &&
-    dictionary(b.eggs) && dictionary(b.fragments) && validCount(b.gift) && b.gift<=1);
+    dictionary(b.eggs) && dictionary(b.fragments) && validCount(b.xpPotions) && validCount(b.gift) && b.gift<=1);
   check(b.bubble==='' || b.bubble==='pink' || b.bubble==='blue');
   check(dictionary(b.instances) && Object.keys(b.instances).length===b.owned.length && new Set(b.owned).size===b.owned.length);
   for (const uid of b.owned) {

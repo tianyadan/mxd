@@ -55,7 +55,7 @@ test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非�
   for (const angle of [-1, NaN, 320.1, 930, p.x]) assert.throws(() => act(a, 'a', { type:'fly',angle,direction:1,power:30 }));
   assert.equal(p.stamina, 190);
   act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
-  assert.deepEqual([p.x, p.stamina, p.readyAt], [413, 40, 2000]);
+  assert.deepEqual([p.x, p.stamina, p.readyAt], [414, 40, 2000]);
   assert.equal(a.events.find(e => e.flight)?.staminaAfter, 40);
   act(a, 'b', { type: 'skip' });
   assert.ok(p.hp < 160);
@@ -66,7 +66,7 @@ test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非�
   const b = createArena('first-seed', 1, [hero]);
   act(b, 'a', { type: 'hide' });
   act(b, 'a', { type: 'skip' });
-  assert.equal(b.players[0]!.hp, 152);
+  assert.equal(b.players[0]!.hp, 151);
 });
 
 test('破防破甲各自封顶，三叉同波不会叠加削甲，抗性与吸血有边界', () => {
@@ -107,7 +107,8 @@ test('九弹吸血只计实扣，锁血不挂毒，触线毒伤不跳过反击',
   assert.equal(a.targets[0]!.poison, undefined);
   assert.equal(a.phase, 2);
   const b = createArena('twilight-warden', 2, [{ ...p, agility: 0 }]);
-  b.targets[0]!.hp = 175;
+  // Keep exactly three HP above the phase transition before poison ticks.
+  Object.assign(b.targets[0]!,{maxHp:288,hp:175,defense:18,armor:40});
   act(b, 'a', { type: 'shoot', ...aim(b, 'boss')! });
   assert.equal(b.phase, 2);
   assert.equal(b.targets[0]!.hp, 144);
@@ -123,7 +124,7 @@ test('同名装备单独强化，主手换回时恢复进阶，图鉴不重复�
   editProfile(p, { type: 'wear', slot: 'ring1', id: 'ruby' });
   editProfile(p, { type: 'wear', slot: 'ring2', id: 'ruby-2' });
   assert.equal(stats(p).crit, 145);
-  assert.equal(stats(p).attack, 4);
+  assert.equal(stats(p).attack, 8);
   assert.equal(stats(p).drain, 53);
   editProfile(p, { type: 'temper', id: 'ruby-2' });
   assert.equal(p.pack.instances.ruby!.level, 0);
@@ -218,10 +219,13 @@ test('第 200 回合仍可获胜，超出回合后不可继续行动', () => {
   assert.match(a.message,/200/);
   assert.throws(()=>act(a,'a',{type:'skip'}),/结束/);
   const last = createArena('sky-harbor', 2, [hero]);
-  last.roundOffset = 194;
-  last.limit = 6;
+  last.roundOffset = 193;
+  last.limit = 7;
   last.durability=1000;
   for(let i=0;i<6;i++) act(last,'a',{type:'skip'});
+  assert.equal(last.status,'playing');
+  last.targets.find(t=>t.id==='boss')!.hp=1;
+  act(last,'a',{type:'shoot', ...aim(last,'boss')!});
   assert.equal(last.status,'won');
   assert.equal(last.round+last.roundOffset,200);
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aura, recipes, studies, victoryDrop } from '../assets/scripts/online/pack';
+import { aura, recipes, studies } from '../assets/scripts/online/pack';
 import {
   editProfile, fighter, grantVictory, newProfile, stats, upgradeProfile, weaponForm, type Profile, type ProfileAction,
 } from '../assets/scripts/online/progression';
@@ -33,10 +33,10 @@ test('一次性补给与双戒、双镯独立穿戴，拒绝重复、越权和�
   reject(p,{type:'wear',slot:'ring2',id:'ruby'});
   reject(p,{type:'wear',slot:'rank',id:'phoenix'});
   reject(p,{type:'wear',slot:'__proto__',id:''});
-  assert.equal(stats(p).attack,2);
-  assert.equal(fighter(p,'test').defense,2);
+  assert.equal(stats(p).attack,base.attack+2);
+  assert.equal(fighter(p,'test').defense,base.defense+2);
   editProfile(p,{type:'wear',slot:'ring1',id:''});
-  assert.equal(stats(p).attack,0);
+  assert.equal(stats(p).attack,base.attack);
   assert.equal(p.pack.worn.ring2,'sapphire');
   assert(p.pack.owned.includes('ruby'));
   editProfile(p,{type:'bubble',id:'pink'});
@@ -92,12 +92,13 @@ test('宠物蛋共用升星碎片，孵化前取得同种宠物时返还原料�
   assert.deepEqual(p.pack.eggs,{});
 });
 
-test('结算奖励可持续补充碎片，五类培养共享星辉，封顶时不扣料', () => {
+test('通关不直接送碎片，五类培养共享星辉，封顶时不扣料', () => {
   const p = newProfile('云帆');
+  const fragments={...p.pack.fragments};
   grantVictory(p,'first-seed',5,2);
-  assert.deepEqual(p.pack.fragments,victoryDrop);
+  assert.deepEqual(p.pack.fragments,fragments);
   grantVictory(p,'first-seed',4,3);
-  assert.equal(p.pack.fragments.metal,4);
+  assert.deepEqual(p.pack.fragments,fragments);
   const before = stats(p);
   p.pack.fragments.spirit=75;
   for (const study of studies) {

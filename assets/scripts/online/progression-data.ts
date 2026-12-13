@@ -1,6 +1,6 @@
 // 同类物品的编号与美术图板一致。不同类别允许使用相同编号。
 export const limits = {
-  level: 10, petLevel: 10, petXp: 50, stars: 5, enhance: 12, offhand: 10, tier: 3,
+  level: 70, petLevel: 10, petXp: 50, stars: 5, enhance: 12, offhand: 10, tier: 3,
 } as const;
 
 export const extensions = {
@@ -11,9 +11,9 @@ export const extensions = {
 // 新币种在这里登记，并提升存档版本以便旧档补齐余额。商品价格与图鉴费使用同一币种。
 export const currencies = {
   gold: { name: '金币', icon: 'coin', initial: 12000, description: '通关副本获得，可购买装备、激活图鉴、强化装备或给宠物升星。' },
-  pollen: { name: '花粉', icon: 'pollen', initial: 360, description: '首次通关副本获得，可在商城兑换永久时装。' },
-  sand: { name: '强化石', icon: 'crystal', initial: 120, description: '通关副本获得，和金币一起用于主手、副手强化。' },
-  stones: { name: '进阶石', icon: 'crystal', initial: 60, description: '通关露镜回廊、星潮钟庭可得。主手强化至 +12 后可进阶。' },
+  pollen: { name: '花粉', icon: 'pollen', initial: 360, description: '副本翻卡获得，可在商城兑换永久时装。' },
+  sand: { name: '强化石', icon: 'crystal', initial: 120, description: '副本翻卡获得，和金币一起用于主手、副手强化。' },
+  stones: { name: '进阶石', icon: 'crystal', initial: 60, description: '首领翻卡可得。主手强化至 +12 后可进阶。' },
 } as const;
 export type Currency = keyof typeof currencies;
 export type Wallet = Record<Currency, number>;
@@ -41,7 +41,18 @@ interface Entry extends Item {
   attributes: Partial<Attributes>;
 }
 
-interface Weapon extends Entry {
+export const rareDenominator = 100_000;
+export const qualityColors = {
+  普通:'#ffffff', 优秀:'#9df698', 精良:'#419bff', 史诗:'#c277ff', 卓越:'#ffad24', 传说:'#ff4349',
+} as const;
+export type Quality = keyof typeof qualityColors;
+export interface Weapon extends Entry {
+  quality: Quality;
+  style: string;
+  ultimate: string;
+  dropOnly?: boolean;
+  // Primary attributes of the equipped item, separate from permanent collection bonuses.
+  base: [attack:number, defense:number, agility:number, luck:number];
   damage: number;
 }
 
@@ -51,33 +62,51 @@ interface Pet extends Entry {
 }
 
 export const weapons: Weapon[] = [
-  { id: '01', name: '橡果手炮', description: '林叶流光 · 均衡单发', damage: 36,
+  { id: '01', name: '橡果手炮', description: '林叶流光 · 均衡单发', damage: 110,
+    quality:'普通', style:'均衡', ultimate:'橡果雨', base:[4, 4, 0, 2],
     currency: 'gold', price: 0, activation: 0, bonus: '生命 +4', attributes: { hp: 4 } },
-  { id: '02', name: '日曜榴弹', description: '日轮绽放 · 范围爆破', damage: 30,
+  { id: '02', name: '日曜榴弹', description: '日轮绽放 · 范围爆破', damage: 114,
+    quality:'优秀', style:'范围', ultimate:'日轮绽放', base:[3, 5, 1, 2],
     currency: 'gold', price: 0, activation: 0, bonus: '防御 +1', attributes: { defense: 1 } },
-  { id: '03', name: '月晶发射器', description: '月下冰莲 · 单体高伤', damage: 45,
+  { id: '03', name: '月晶发射器', description: '月下冰莲 · 单体高伤', damage: 122,
+    quality:'精良', style:'强攻', ultimate:'冰莲落', base:[6, 2, 0, 4],
     currency: 'gold', price: 0, activation: 0, bonus: '攻击 +1', attributes: { attack: 1 } },
-  { id: '04', name: '彩云风铃', description: '彩虹铃雨 · 云海回响', damage: 40,
+  { id: '04', name: '彩云风铃', description: '彩虹铃雨 · 云海回响', damage: 120,
+    quality:'精良', style:'灵巧', ultimate:'彩虹铃雨', base:[3, 4, 2, 4],
     currency: 'gold', price: 300, activation: 50, bonus: '伤害 +1', attributes: { damage: 1 } },
-  { id: '05', name: '蔷薇魔典', description: '荆藤缠绕 · 蔷薇花窗', damage: 42,
+  { id: '05', name: '蔷薇魔典', description: '荆藤缠绕 · 蔷薇花窗', damage: 127,
+    quality:'史诗', style:'防御', ultimate:'蔷薇花窗', base:[4, 7, 1, 3],
     currency: 'gold', price: 450, activation: 60, bonus: '幸运 +2', attributes: { luck: 2 } },
-  { id: '06', name: '星轨琴', description: '金弦拨动 · 星轨共鸣', damage: 44,
+  { id: '06', name: '星轨琴', description: '金弦拨动 · 星轨共鸣', damage: 147,
+    quality:'传说', style:'灵巧', ultimate:'星轨共鸣', base:[7, 5, 3, 4],
     currency: 'gold', price: 600, activation: 80, bonus: '敏捷 +450', attributes: { agility: 3 } },
+  { id: '07', name: '爱心回力标', description: '玫瑰双翼 · 桃心旋舞', damage: 138,
+    quality:'卓越', style:'灵巧', ultimate:'怦然回旋', base:[5, 4, 3, 5], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '08', name: '远古竹枪', description: '青竹古印 · 翠叶流萤', damage: 141,
+    quality:'卓越', style:'强攻', ultimate:'万竹听风', base:[8, 4, 2, 3], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '09', name: '牛头怪', description: '铜角图腾 · 岩脉震荡', damage: 137,
+    quality:'卓越', style:'防御', ultimate:'铜角震地', base:[4, 9, 1, 3], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '10', name: '疯狂小鸡', description: '飞行鸡仔 · 彩蛋星火', damage: 139,
+    quality:'卓越', style:'幸运', ultimate:'彩蛋狂欢', base:[5, 3, 2, 7], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
 ];
 
 export const offhands: Entry[] = [
-  { id: '01', name: '晨露铃', description: '恢复自身 30 生命 · 暮光守林者首通赠送',
+  { id: '01', name: '晨露铃', description: '恢复自身 30 生命 · 副本翻卡可得',
     currency: 'gold', price: 150, activation: 0, bonus: '生命 +4', attributes: { hp: 4 } },
   { id: '02', name: '叶脉护符', description: '本轮敌方阶段每次直接受伤减 4',
     currency: 'gold', price: 200, activation: 30, bonus: '防御 +1', attributes: { defense: 1 } },
 ];
 
 export const pets: Pet[] = [
-  { id: '01', name: '苔团', description: '守护型 · 扎根减伤 · 蘑菇岔路首通赠送',
+  { id: '01', name: '苔团', description: '守护型 · 扎根减伤 · 副本翻卡可得',
     currency: 'gold', price: 250, activation: 0, bonus: '每星防御 +1、生命 +2', attributes: { defense: 1, hp: 2 },
     base: { attack: 4, defense: 6, agility: 2, luck: 2, hp: 20 },
     growth: { attack: 1, defense: 2, agility: 1, luck: 1, hp: 5 } },
-  { id: '02', name: '星萤', description: '支援型 · 流光回复 · 雪夜观星台首通赠送',
+  { id: '02', name: '星萤', description: '支援型 · 流光回复 · 副本翻卡可得',
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },
@@ -95,18 +124,12 @@ export const outfits: Item[] = [
 export const catalog = { weapon: weapons, offhand: offhands, pet: pets, outfit: outfits };
 export type ItemKind = keyof typeof catalog;
 
-interface ExtraReward {
-  pet?: string;
-  offhand?: string;
-  shards?: Record<string, number>;
-  stones?: number;
-}
-
-export const rewards: Record<string, ExtraReward> = {
-  'mushroom-crossing': { pet: '01', shards: { '01': 1 } },
-  'twilight-warden': { offhand: '01', shards: { '01': 2 } },
-  'snow-observatory': { pet: '02', shards: { '02': 1 } },
+// Extra entries in the standard flip pool of the original chapters.
+export const rewards: Record<string,{ shards?: Record<string,number> }> = {
+  'mushroom-crossing': { shards: { '01': 1 } },
+  'twilight-warden': { shards: { '01': 2 } },
+  'snow-observatory': { shards: { '02': 1 } },
   'sky-harbor': { shards: { '02': 2 } },
-  'dew-gallery': { shards: { '01': 1, '02': 1 }, stones: 2 },
-  'star-tide-court': { shards: { '01': 2, '02': 2 }, stones: 3 },
+  'dew-gallery': { shards: { '01': 1, '02': 1 } },
+  'star-tide-court': { shards: { '01': 2, '02': 2 } },
 };

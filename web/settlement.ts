@@ -1,6 +1,6 @@
 import type { Room } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
-import { art, getDungeon, pic, safe, stageArt } from './views';
+import { art, getDungeon, prizeIcon, pic, safe, stageArt } from './views';
 
 // Keep each physical card mounted across snapshots so only newly revealed cards turn.
 let clock = 0;
@@ -38,7 +38,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
     const label=card.converted?'折为强化石 ×'+card.converted:card.name+' ×'+card.count;
     button.classList.add('turned', card.owner===self?'personal':card.owner?'taken':'unclaimed');
     button.setAttribute('aria-label',label);
-    button.querySelector('.loot-front')!.innerHTML=`<b>${safe(card.name)}</b>${pic(card.art)}
+    button.querySelector('.loot-front')!.innerHTML=`<b>${safe(card.name)}</b>${prizeIcon(card.art)}
       <strong>${card.converted?'强化石 ×'+card.converted:'×'+card.count}</strong><small>${safe(card.ownerName??'未领取')}</small>`;
   });
   const list=area.querySelector('.loot-list');

@@ -1,9 +1,10 @@
 import { randomInt } from 'node:crypto';
-import { dungeons } from '../assets/scripts/online/arena';
+import { dungeons, dungeonFor } from '../assets/scripts/online/arena';
+import { rewards, limits, rareDenominator } from '../assets/scripts/online/progression-data';
 import { currencies, weapons, outfits, offhands, pets, type Profile, type Currency } from '../assets/scripts/online/progression';
 import { ownedPieces } from '../assets/scripts/online/look';
 import { accessories, fragments, addOrnament } from '../assets/scripts/online/pack';
-import type { Prize } from '../assets/scripts/online/protocol';
+import type { Prize, DropPreview } from '../assets/scripts/online/protocol';
 import { AuthError, type Store } from './store';
 
 interface Item {
@@ -19,6 +20,8 @@ const items: Item[] = [
   ...Object.entries(currencies).map(([key,c])=>({key,name:c.name,art:key==='stones'?'pack/stone':'ui/'+c.icon,group:'资源',stack:true})),
   ...Object.entries(fragments).map(([id,name])=>({key:'fragment/'+id,name,art:'pack/shard',group:'碎片',stack:true})),
   {key:'jewel',name:'赤焰宝珠',art:'pack/ruby',group:'宝珠',stack:false},
+  {key:'potion',name:'星露经验剂',art:'pack/xp',group:'经验',stack:true},
+  ...pets.map(p=>({key:'shard/'+p.id,name:p.name+'碎片',art:'pet/'+p.id,group:'宠物碎片',stack:true})),
   ...accessories.map(({id,name})=>({key:'gear/'+id,name,art:'pack/'+id,group:'饰品',stack:false})),
   ...offhands.map(({id,name})=>({key:'offhand/'+id,name,art:'offhand/'+id,group:'副手',stack:false})),
   ...weapons.map(({id,name})=>({key:'weapon/'+id,name,art:'weapon/'+id+'-01',group:'武器',stack:false})),
@@ -26,26 +29,49 @@ const items: Item[] = [
   ...pets.map(({id,name})=>({key:'egg/'+id,name:name+'蛋',art:'pack/egg'+id,group:'宠物蛋',stack:false})),
 ];
 const byKey = new Map(items.map(item=>[item.key,item]));
-const maps = dungeons.map(({id,name})=>({id,name}));
+const maps = dungeons.map(({id,name,rare})=>({id,name,
+  special:rare?{name:byKey.get('weapon/'+rare)!.name,chance:1/rareDenominator}:undefined,
+}));
+const exclusive = new Set(weapons.filter(w=>w.dropOnly).map(w=>'weapon/'+w.id));
+const ordinaryItems = items.filter(item=>!exclusive.has(item.key));
 
-// Defaults only seed missing pools, never replace operator edits.
+// Revision 1 was shipped by the application. A custom revision or an unknown
+// revision-1 payload is never overwritten on upgrade.
 export function seedPools(store: Store) {
-  const insert = store.db.prepare('INSERT OR IGNORE INTO loot_pools(dungeon,stage,revision,entries,updated) VALUES (?,?,1,?,?)');
+  const insert = store.db.prepare('INSERT OR IGNORE INTO loot_pools(dungeon,stage,revision,entries,updated) VALUES (?,?,?,?,?)');
+  const read = store.db.prepare('SELECT revision,entries FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1');
   const drop = (key:string, count:number, weight:number) => ({key,count,weight});
   maps.forEach(({id}, i) => {
-    insert.run(id,1,JSON.stringify([drop('gold',15,55),drop('gold',30,20),drop('sand',2,20),drop('stones',1,5)]),Date.now());
-    insert.run(id,2,JSON.stringify([
-      drop('gold',90,24),drop('sand',5,24),drop('stones',2,14),drop('jewel',1,15),
-      drop('gear/'+accessories[i%accessories.length]!.id,1,14),drop('offhand/0'+(1+i%2),1,7),
-      drop('weapon/0'+(4+i%3),1,1),drop('outfit/0'+(2+i%5),1,1),
-    ]),Date.now());
+    const gear = drop('gear/'+accessories[i%accessories.length]!.id,1,14);
+    const offhand = drop('offhand/0'+(1+i%2),1,7);
+    const weapon = drop('weapon/0'+(4+i%3),1,1);
+    const outfit = drop('outfit/0'+(2+i%5),1,1);
+    const legacy = [
+      [drop('gold',15,55),drop('gold',30,20),drop('sand',2,20),drop('stones',1,5)],
+      [drop('gold',90,24),drop('sand',5,24),drop('stones',2,14),drop('jewel',1,15),gear,offhand,weapon,outfit],
+    ];
+    const pet = i%2 ? '01' : '02';
+    const shards = rewards[id]?.shards ?? { [pet]: 1 };
+    const small = [drop('sand',2,28),drop('fragment/metal',2,19), drop('fragment/gem',1,14),
+      drop('fragment/dust',2,15),drop('fragment/spirit',1,14),drop('pollen',10,10)];
+    const boss = [drop('sand',5,20),drop('stones',2,16),drop('jewel',1,8),gear,offhand,weapon,outfit,
+      drop('pollen',25,13),drop('egg/'+pet,1,3),drop('potion',1,2),
+      ...Object.entries(shards).map(([key,n])=>drop('shard/'+key,n,8))];
+    for (const [iStage, entries] of [small,boss].entries()) {
+      const stage=iStage+1;
+      const old=read.get(id,stage);
+      if (!old) insert.run(id,stage,1,JSON.stringify(entries),Date.now());
+      else if(old.revision===1 && old.entries===JSON.stringify(legacy[iStage]))
+        insert.run(id,stage,2,JSON.stringify(entries),Date.now());
+    }
   });
 }
+
 export function adminData(store: Store) {
   const pools=store.db.prepare(`SELECT dungeon,stage,revision,entries,updated,seconds,duplicate FROM loot_pools l
     WHERE revision=(SELECT max(revision) FROM loot_pools WHERE dungeon=l.dungeon AND stage=l.stage)`)
     .all().map(row=>({...row,entries:JSON.parse(String(row.entries))}));
-  return {maps,items,pools};
+  return {maps,items:ordinaryItems,pools};
 }
 export function savePool(store: Store, pool: Pool) {
   const {dungeon,stage,entries,revision,seconds=20,duplicate=5}=pool;
@@ -55,7 +81,7 @@ export function savePool(store: Store, pool: Pool) {
     !Array.isArray(entries) || !entries.length || entries.length>80) throw new AuthError('请选择副本和关卡，保留 1 至 80 项奖励');
   const clean=entries.map(e=>{
     const item=byKey.get(e?.key);
-    if(!item || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
+    if(!item || exclusive.has(e.key) || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
         !Number.isInteger(e.weight) || e.weight<1 || e.weight>1000000) throw new AuthError('物品、数量或权重无效');
     return {key:e.key,count:e.count,weight:e.weight};
   });
@@ -65,15 +91,43 @@ export function savePool(store: Store, pool: Pool) {
     store.db.prepare('INSERT INTO loot_pools(dungeon,stage,revision,entries,updated,seconds,duplicate) VALUES (?,?,?,?,?,?,?)').run(dungeon,stage,revision+1,JSON.stringify(clean),Date.now(),seconds,duplicate);
   });
 }
-export function deal(store: Store, dungeon: string, stage: number, opens: number): Deck {
+function poolFor(store: Store, dungeon: string, stage: number) {
+  const d=dungeonFor(dungeon);
   const row=store.db.prepare('SELECT revision,entries,seconds,duplicate FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1').get(dungeon,stage)!;
   const entries:Drop[]=JSON.parse(String(row.entries));
   const total=entries.reduce((sum,d)=>sum+d.weight,0);
-  const cards=Array.from({length:stage===1?9:24},()=>{
-    let draw=randomInt(total);
-    return {...entries.find(d=>(draw-=d.weight)<0)!};
+  const rare = stage===2 && d.rare ? { key:'weapon/'+d.rare, count:1, weight:1 } : undefined;
+  return {entries,rare,total,revision:Number(row.revision),seconds:Number(row.seconds),duplicate:Number(row.duplicate)};
+}
+
+// One independent roll per physical card. Operator weights only affect the
+// ordinary fallback, so a rare cannot be diluted or added to another map.
+export function drawCard(pool:Pick<ReturnType<typeof poolFor>,'rare'|'entries'|'total'>, roll:(max:number)=>number=randomInt):Drop {
+  if (pool.rare && roll(rareDenominator)===0) return {...pool.rare};
+  let draw = roll(pool.total);
+  return {...pool.entries.find(d=>(draw-=d.weight)<0)!};
+}
+export function deal(store: Store, dungeon: string, stage: number, opens: number): Deck {
+  const pool=poolFor(store,dungeon,stage);
+  const cards=Array.from({length:stage===1?9:24},()=>drawCard(pool));
+  const {revision,seconds,duplicate}=pool;
+  return {cards,revision,seconds,duplicate,opens,picks:stage,revealed:false};
+}
+export function preview(store: Store, dungeon:string): DropPreview[][] {
+  return [1,2].map(stage=>{
+    const {entries,total,rare}=poolFor(store,dungeon,stage);
+    const chance = rare ? 1/rareDenominator : 0;
+    // Combine identical ordinary prizes, without exposing any deck positions.
+    const drops = new Map<string,Drop>();
+    for(const d of entries) {
+      const key = d.key+'#'+d.count;
+      const item = drops.get(key);
+      if (item) item.weight+=d.weight;
+      else drops.set(key,{...d});
+    }
+    const ordinary = [...drops.values()].map(d=>({...face(d),chance:(1-chance)*d.weight/total}));
+    return rare ? [{...face(rare),chance,rare:true},...ordinary] : ordinary;
   });
-  return {cards,revision:Number(row.revision),seconds:Number(row.seconds),duplicate:Number(row.duplicate),opens,picks:stage,revealed:false};
 }
 export function face(card: Deck['cards'][number]): Prize {
   const {name,art}=byKey.get(card.key)!;
@@ -86,6 +140,16 @@ export function grantCard(p: Profile, card: Drop, duplicate=5): number {
   const {key,count}=card, [kind,id='']=key.split('/');
   const bag=p.pack;
   if (Object.prototype.hasOwnProperty.call(currencies,key)) p[key as Currency]+=count;
+  else if (kind==='potion') bag.xpPotions+=count;
+  else if (kind==='shard') {
+    p.shards[id]=(p.shards[id]??0)+count;
+    const pet=p.pets[id];
+    if (pet && pet.level < limits.petLevel) {
+      const xp=pet.xp+25*count;
+      pet.level=Math.min(limits.petLevel,pet.level+Math.floor(xp/limits.petXp));
+      pet.xp=pet.level===limits.petLevel ? 0 : xp%limits.petXp;
+    }
+  }
   else if(kind==='fragment') bag.fragments[id as keyof typeof fragments]+=count;
   else if(kind==='jewel' && bag.studies.jewel<5) bag.studies.jewel++;
   else if(kind==='gear' && (!bag.owned.includes(id) || (['ruby','jade'].includes(id) && !bag.owned.includes(id+'-2')))) addOrnament(bag,id);

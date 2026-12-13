@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
-  act, abandon, validatePlane, dungeonRounds, chargeCycleMs, chargePower, createArena, dungeons, playbackDuration, validateShot,
+  act, abandon, validatePlane, dungeonRounds, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
@@ -101,7 +101,7 @@ function password(value: string, salt: string = randomUUID()): string {
   return value ? salt + '.' + scryptSync(value, salt, 32).toString('hex') : '';
 }
 function eligible(p: Profile, r: Selection) {
-  return r.practice || canEnter(p, r.dungeon, r.difficulty);
+  return p.level >= requiredLevel(dungeonFor(r.dungeon), r.difficulty) && (r.practice || canEnter(p, r.dungeon, r.difficulty));
 }
 
 // An omitted default combo and an explicitly empty combo describe the same shot.
@@ -279,7 +279,7 @@ export class Camp {
         reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
         this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket }, before, p);
       }
-      if (r.smallLoot?.[s.id]) reward += ' · 小关 '+r.smallLoot[s.id];
+      if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
       this.db
         .prepare('INSERT INTO results(user,match,dungeon,won,stars,rounds,reward,created,difficulty) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock(), r.difficulty ?? 'easy');
@@ -301,7 +301,7 @@ export class Camp {
     const reward = face(card);
     const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
     if (stage===2) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
-      .run(' · '+line,seat.id,r.match);
+      .run(' · 翻卡 '+line,seat.id,r.match);
     else (r.smallLoot ??= {})[seat.id] = line;
   }
   private reveal(r: RecordRoom) {
@@ -505,7 +505,7 @@ export class Camp {
           firstRounds: 0,
           notice: '房间已创建',
         };
-        if (!eligible(p, r)) fail('请先通关前置副本，或切换到练习模式');
+        if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');
         this.persist(r);
       } else {
         if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
@@ -516,7 +516,7 @@ export class Camp {
           const check = password(c.password, r.secret.split('.')[0]);
           if (!check || !timingSafeEqual(Buffer.from(r.secret), Buffer.from(check))) fail('房间密码错误', 403);
         }
-        if (!eligible(p, r)) fail('尚未解锁该副本，请房主选择练习模式');
+        if (!eligible(p, r)) fail('尚未解锁该副本，请确认等级和通关记录');
         r.seats.push(seat);
         r.notice = seat.name + ' 加入了队伍';
         this.persist(r);
@@ -571,6 +571,7 @@ export class Camp {
           if (r.owner !== id) fail('仅房主可管理房间', 403);
           switch (c.type) {
             case 'map':
+              if (!eligible(this.store.profile(id),selection(c))) fail('等级不足或副本未解锁');
               Object.assign(r, selection(c));
               this.reset(r, '房主已换图，请重新准备');
               break;

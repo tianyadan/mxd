@@ -79,11 +79,18 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   const original = client(), replacement = client();
   const credentials = { name: '青苔', password: '新芽-123456' };
   await original.request('state', undefined, 401);
+  await original.request('drops/first-seed', undefined, 401);
   for (const gender of [undefined, 'x', 0, null, true, ['female']]) {
     await original.request('register', { ...credentials, gender }, 400);
   }
   const start = await original.snapshot('register', { ...credentials, gender:'male' });
   assert.equal(start.profile.gender, 'male');
+  await original.request('drops/missing',undefined,404);
+  const drops=await original.request('drops/sand-workshop');
+  assert.equal(drops.length,2);
+  assert.equal(drops[1][0].chance,.00001);
+  assert.equal(drops[1][0].name,'爱心回力标');
+  assert.equal(drops[1][0].owner,undefined);
   const edit = envelope(start, {
     type: 'edit', profileKey: start.profileKey, action: { type: 'enhance', id: start.profile.weapon },
   });
@@ -100,6 +107,7 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   assert.equal(restored.self, start.self);
   assert.deepEqual(restored.profile, edited.profile);
   await original.request('state', undefined, 401);
+  await original.request('drops/first-seed', undefined, 401);
   await original.request('command', edit, 401);
   const second = await replacement.live();
   const [[logoutCode], receipt] = await Promise.all([

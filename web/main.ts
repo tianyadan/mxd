@@ -1,3 +1,5 @@
+import { requiredLevel } from '../assets/scripts/online/arena-data';
+import { fetchDrops } from './transport';
 import { installMeter } from './metrics';
 import { settingsMarkup, bindSettings } from './settings';
 import { studies, type Study } from '../assets/scripts/online/pack';
@@ -21,7 +23,7 @@ import { BattleView } from './battle';
 import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
-import { entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
+import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
 
 import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
@@ -117,7 +119,36 @@ function show(markup: string) {
   stopTown?.();
   stopTown = undefined;
   lastView = markup;
+  const top = view.querySelector('.routes')?.scrollTop ?? 0;
   view.innerHTML = markup;
+  const routes = view.querySelector('.routes');
+  const chosen = routes?.querySelector<HTMLElement>('.chosen');
+  if(routes && chosen) {
+    const y=chosen.offsetTop, end=y+chosen.offsetHeight;
+    routes.scrollTop = y<top ? y-5 : end>top+routes.clientHeight ? end-routes.clientHeight+5 : top;
+  }
+  const panel = view.querySelector<HTMLElement>('[data-drops]');
+  if(panel) {
+    const showDrops=()=>fetchDrops(panel.dataset.drops!).then(groups=>{
+      if(!panel.isConnected) return;
+      panel.innerHTML=prizeList(groups,1);
+      panel.onclick=e=>{
+        const tab=(e.target as Element).closest<HTMLElement>('[data-pool]');
+        if(tab) panel.innerHTML=prizeList(groups,Number(tab.dataset.pool));
+        const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
+        if(slide) {
+          const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
+          track.scrollBy({left:Number(slide.dataset.slide)*(track.clientWidth-72),behavior:'smooth'});
+        }
+      };
+    }).catch(()=>{
+      if(panel.isConnected) {
+        panel.innerHTML='<button>无法读取掉落，点击重试</button>';
+        panel.onclick=showDrops;
+      }
+    });
+    void showDrops();
+  }
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
   if (scene) stopTown = animateTown(scene);
 }
@@ -127,7 +158,9 @@ function loadStage(r: Room) {
   loadToken = r.token;
   releaseParty();
   const key = number(getDungeon(r.dungeon));
+  const guest=getDungeon(r.dungeon).route?.guest;
   const assets = [
+    ...(guest && (r.phase==='transition' || r.stage===2) ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
     stageArt(r, r.phase === 'transition' ? 2 : r.stage),
     ...(r.phase === 'transition' || r.stage === 2 ? ['boss/' + key] : []),
     'mob/' + key,
@@ -452,12 +485,9 @@ async function choose(key: string) {
     case 'create':
     case 'solo': {
       const open = canEnter(s.profile, selection.dungeon, selection.difficulty);
-      if (!open && !selection.practice) {
-        selection.practice = true;
-        render();
-        toast('已切到自由练习，不消耗资源、不发奖励');
-        return;
-      }
+      const min=requiredLevel(getDungeon(selection.dungeon),selection.difficulty);
+      if(s.profile.level<min) return toast('达到 '+min+' 级开启');
+      if (!open && !selection.practice) return toast('请先通过前置副本或上一难度');
       if (cmd === 'solo') return send({ type: 'create', ...selection, solo: true, password: '' });
       return popup(
         '创建组队房间',
@@ -474,7 +504,7 @@ async function choose(key: string) {
           x.stage === selection.stage &&
           !x.locked &&
           x.count < 4 &&
-          (x.practice || canEnter(s.profile, x.dungeon, x.difficulty)),
+          s.profile.level>=requiredLevel(getDungeon(x.dungeon),x.difficulty) && (x.practice || canEnter(s.profile, x.dungeon, x.difficulty)),
       );
       if (!room) return toast('暂无可加入的公开队伍');
       return send({ type: 'join', code: room.code, password: '' });
@@ -526,7 +556,7 @@ async function choose(key: string) {
       const d = getDungeon(r!.dungeon);
       return popup(d.name + ' · 攻略', ([1,2] as const).map(n=>
         `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
-        `<p>${r!.practice ? '练习不发放奖励' : '通关掉落 · 武器、项链、强化石、星辉碎片'}</p>${button('dismiss','知道了')}`);
+        `<p>${r!.practice ? '练习不发放奖励' : '通关获得金币与经验，物品由小关和首领翻卡获得'}</p>${button('dismiss','知道了')}`);
     }
     case 'receipt': {
       const last = r!.result!;

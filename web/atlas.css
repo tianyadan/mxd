@@ -1,0 +1,50 @@
+.town .identity {width:289px;height:80px;--xp-height:21px;padding-right:45px}
+.town .face .lv-badge {position:absolute;left:-14px;bottom:-12px;--badge-size:48px}
+.town .vip {left:289px;top:37px}
+.town .balances {left:382px}
+.mb-team small {padding:0;bottom:-9px;left:-14px;--badge-size:35px;background:none;border:none}
+.space.occupied small {--badge-size:37px}
+img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 var(--edge)) drop-shadow(0 1.5px var(--edge)) drop-shadow(0 -1.5px var(--edge)) drop-shadow(0 2px 2px #4b2013)}
+.room-tasks {max-height:405px;overflow-y:auto}
+.atlas .routes {height:614px;padding-block:4px;scrollbar-width:thin;scrollbar-color:#ffd47e #542418aa}
+.atlas .route {margin:6px 7px;height:70px;border-radius:10px;gap:7px;background:#4f3319}
+.atlas .route .route-art {position:absolute;inset:0;z-index:-2;width:100%;height:100%;max-height:none;object-fit:cover}
+.atlas .route span {font-size:20px;line-height:1.35;text-shadow:0 2px #391914,0 0 4px #331709;white-space:nowrap}
+.atlas .route small {display:block;font-size:15px;color:#fff0bf}
+.atlas .route b {font:italic 900 19px system-ui}
+.atlas .chapter {padding-top:12px;height:519px}
+.atlas-hero {position:relative;border-radius:9px;border:2px solid #995621;padding:9px 12px;height:179px;isolation:isolate;background-size:cover;background-position:center;overflow:hidden;line-height:1.35;color:white;text-shadow:0 2px 2px #351319}
+.atlas-hero::before {content:'';position:absolute;inset:0;background:linear-gradient(98deg,#25121be8 2%,#311d2ead 55%,#11041411 80%);z-index:-1}
+.atlas-hero img {position:absolute;right:3px;top:1px;height:98%;width:35%;object-fit:contain;filter:drop-shadow(0 3px 3px #36160a99)}
+.atlas-hero h2 {margin:0;color:#ffec9e;font-size:29px;letter-spacing:3px}
+.atlas-hero strong {font-size:18px}
+.atlas-hero div {width:65%;margin-top:6px;font-size:15px;color:#fff4dc;font-weight:600}
+.atlas-hero small {position:absolute;bottom:6px;left:11px;color:#ffe6a1;font-size:15px}
+.prize-preview {display:flex;align-items:center;gap:6px;margin-top:5px;color:#fff2cb;height:110px;border:2px solid #a45d2b;box-shadow:inset 0 0 0 1px #ffdd88;border-radius:8px;background:linear-gradient(#7e4428,#3a1d1c);padding:5px}
+.prize-tabs {display:grid;gap:5px;flex:0 0 100px}
+.prize-tabs button {height:40px;color:#ffedc5;font-size:15px;border-radius:6px;box-shadow:inset 0 0 0 1px #d29059;background:#54281c}
+.prize-tabs button[aria-pressed=true] {color:#682710;background:linear-gradient(#fff8bc,#ffac23);box-shadow:inset 0 0 0 2px #ffe190,0 2px #7c300c}
+.prize-scroll {display:flex;gap:5px;align-items:center;height:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#f5bc50 transparent;overscroll-behavior:contain}
+.preview-loot {position:relative;display:grid;place-items:center;flex:none;min-width:72px;padding:2px 4px;background:radial-gradient(ellipse at top,#8b5345,#2b1b21);border:1px solid #c88d54;border-radius:7px;font-size:13px;line-height:1.25;white-space:nowrap}
+.preview-loot img {width:42px;height:42px;object-fit:contain}
+.preview-loot b {position:absolute;right:4px;top:26px;color:#fff;text-shadow:0 1px 2px #160705,1px 0 2px #160705}
+.preview-loot small {color:#ffce81;font-size:13px}
+.preview-loot.special {background:radial-gradient(ellipse at top,#c42e35,#762417 75%);border:2px solid #ffcc53;color:#fff6a4}
+.atlas .difficulty {padding-top:6px}
+.atlas .difficulty button {height:38px;font-size:18px}
+.atlas .modes {height:36px}
+.atlas .modes button {padding:3px}
+.atlas-stages {display:flex;gap:6px}
+.atlas-stages .stage-line {margin:0;min-width:0;gap:6px;min-height:61px;line-height:1.2}
+.atlas-stages .stage-line img {width:56px;height:45px;object-fit:cover;border-radius:4px}
+.atlas .stage-line b {font-size:16px}
+.atlas .stage-line small {font-size:14px}
+.atlas .chapter-info p {margin:3px 0;font-size:16px;line-height:25px}
+.atlas .medals img {height:22px;width:22px}
+
+.prize-preview {gap:4px}
+.prize-preview .loot-page {flex:none;width:30px;padding:0;height:70px;font:900 30px/1 system-ui;color:#ffe8b2;box-shadow:inset 0 0 0 1px #a76633;background:linear-gradient(#8f532d,#472215);border-radius:6px}
+.prize-preview .loot-page:hover {background:#b86929}
+.prize-scroll {scroll-snap-type:x proximity}
+.preview-loot {scroll-snap-align:start}
+.bp-xp .lv-xp-count::before {content:none}

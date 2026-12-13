@@ -19,6 +19,9 @@ async function request(update) {
 }
 function recalc() {
   const entries=pool().entries;
+  const rare=stage===2 && data.maps.find(d=>d.id===dungeon)?.special;
+  $('#special').hidden=!rare;
+  $('#special').textContent=rare?'限定卡　'+rare.name+'　·　每张 '+(100*rare.chance)+'%　·　固定概率，不参与权重分配':'';
   const weight=entries.reduce((s,e)=>s+e.weight,0);
   const valid=entries.length && !$('#editor :invalid');
   $('#summary').textContent=entries.length+' 项奖励　·　总权重 '+weight+'　·　每人翻 '+stage+' 张';
@@ -26,7 +29,7 @@ function recalc() {
   $('#add').disabled=entries.length>=80;
   $('#version').textContent='版本 '+pool().revision+(dirty?'　未保存':'　已生效');
   document.querySelectorAll('tbody tr').forEach((row,i)=>{
-    const percent=valid?entries[i].weight*100/weight:0;
+    const percent=valid?entries[i].weight*100*(rare?1-rare.chance:1)/weight:0;
     row.querySelector('meter').value=percent;
     row.querySelector('span').textContent=valid?Number(percent.toPrecision(5))+'%':'—';
   });

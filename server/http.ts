@@ -1,3 +1,4 @@
+import { dungeons } from '../assets/scripts/online/arena-data';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createReadStream, realpathSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
@@ -6,7 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError } from './store';
 import { timingSafeEqual } from 'node:crypto';
-import { adminData, savePool } from './loot';
+import { adminData, savePool, preview } from './loot';
 import { Camp } from './camp';
 import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
 
@@ -149,6 +150,12 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         const id = store.authenticate(session);
+        if (req.method==='GET' && url.startsWith('/api/drops/')) {
+          const dungeon = url.slice('/api/drops/'.length);
+          if (!dungeons.some(d=>d.id===dungeon)) throw new AuthError('副本不存在',404);
+          json(preview(store,dungeon));
+          return;
+        }
         if (!posted && url === '/api/state') {
           json(camp.state(id));
           return;

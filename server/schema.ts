@@ -53,6 +53,9 @@ export const migrations = [`
     updated INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 20,
     duplicate INTEGER NOT NULL DEFAULT 5, PRIMARY KEY(dungeon,stage,revision)
   ) STRICT;
+`, `
+  -- V8 snapshots the old XP scale and loot configuration before profile v7.
+  -- Store.profile converts the XP bar and keeps per-instance equipment rolls.
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。

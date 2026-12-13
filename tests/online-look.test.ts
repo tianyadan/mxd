@@ -22,7 +22,7 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
     cleared: { 'first-seed': { stars: 3, bestRounds: 8 } },
   };
   const p = upgradeProfile(saved);
-  assert.equal(p.version, 6);
+  assert.equal(p.version, 7);
   assert.deepEqual(p.look, presetLook('04'));
   assert.deepEqual(p.looks, [p.look, null, null]);
   assert.deepEqual(p.wardrobe, ownedPieces(saved.outfits));
@@ -33,7 +33,8 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
   }
   assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))), p);
   assert.deepEqual(upgradeProfile(saved), p);
-  assert.equal(canEnter(p, 'first-seed', 'normal'), true);
+  assert.equal(canEnter(p, 'first-seed', 'normal'), false);
+  assert.equal(canEnter({...p,level:3}, 'first-seed', 'normal'), true);
   assert.equal(canEnter(p, 'first-seed', 'hard'), false);
   assert.throws(() => upgradeProfile({ ...saved, gold: undefined }));
   assert.throws(() => upgradeProfile({ ...saved, outfit: '06' }));
@@ -134,12 +135,14 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
   assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))), p);
 });
 
-test('同副本按难度解锁和记分，首通资源只发简单，困难夜班车票章一次获得并保留', () => {
+test('同副本按难度解锁和记分，首通只给经验和金币，困难夜班车票章一次获得并保留', () => {
   const p = newProfile('远行');
   const id = 'mushroom-crossing';
   assert.throws(() => grantVictory(p, id, 3, 3, 'normal'));
   grantVictory(p, 'first-seed', 5, 2);
   grantVictory(p, id, 8, 3);
+  assert.equal(canEnter(p, id, 'normal'), false);
+  p.level=6; p.xp=0;
   assert.equal(canEnter(p, id, 'normal'), true);
   assert.equal(canEnter(p, id, 'hard'), false);
   assert.throws(() => grantVictory(p, id, 4, 2, 'hard'));
@@ -152,8 +155,8 @@ test('同副本按难度解锁和记分，首通资源只发简单，困难夜�
   assert.doesNotMatch(grantVictory(p, id, 15, 2, 'hard', true), /首通|金章|车票章/);
   grantVictory(p, id, 19, 1, 'hard');
   assert.equal(p.pollen, wallet.pollen);
-  assert.equal(p.gold, wallet.gold + 5 * 60);
-  assert.equal(p.shards['01'], shards + 5);
+  assert.equal(p.gold, wallet.gold + 2 * 81 + 5 * 98);
+  assert.equal(p.shards['01'], shards);
   assert.deepEqual(clearRecord(p, id), { stars: 3, bestRounds: 8 });
   assert.deepEqual(clearRecord(p, id, 'normal'), { stars: 1, bestRounds: 12 });
   assert.deepEqual(clearRecord(p, id, 'hard'), { stars: 3, bestRounds: 15, ticket: true });

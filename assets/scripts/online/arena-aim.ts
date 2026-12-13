@@ -75,6 +75,7 @@ function calibration(angle: number, wind: number, direction: Direction) {
 export function volumes(t: Target): { id: string; x: number; y: number; radius: number }[] {
   const { id, x } = t;
   if (t.stance !== undefined) return [t];
+  if (t.guarded) return [{ ...t, y: ground-88, radius:65 }];
   if (t.kind === 'boss') return [
     { id, x, y: ground - 175, radius: 86 }, { id, x, y: ground - 78, radius: 78 },
   ];

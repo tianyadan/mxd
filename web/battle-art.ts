@@ -1,7 +1,9 @@
+import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
 import { prefs, effectScale } from './preferences';
 import { ground } from '../assets/scripts/online/arena-aim';
 import { weaponTraits } from '../assets/scripts/online/arena-data';
-import { artKey, RibbonPool, flightRibbon, impactMs, palette, projectileStyle, type ProjectileStyle } from './projectile';
+import { artKey, RibbonPool, flightRibbon, impactMs, palette, projectileStyle, relicMotifs,
+  type ProjectileStyle, type RelicMotif } from './projectile';
 import type { Arena, Bullet, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
 
 export type ArtCue = {
@@ -139,13 +141,35 @@ export class BattleArt {
   }
   constructor(private c: CanvasRenderingContext2D, private image: (name: string) => HTMLImageElement) {}
 
+  // Each equipped art asset is outlined once. Weak keys release the raster with
+  // the encounter's image cache, including on a map change.
+  private readonly edges = new WeakMap<HTMLImageElement,HTMLCanvasElement>();
+  private edged(img: HTMLImageElement, id:string) {
+    const cached=this.edges.get(img);
+    if(cached) return cached;
+    const weapon=weapons.find(w=>w.id===id.slice(7,9));
+    if(!weapon || typeof document==='undefined') return img;
+    const edge=document.createElement('canvas');
+    const scale=Math.min(1,320/Math.max(img.naturalWidth,img.naturalHeight));
+    const w=Math.round(img.naturalWidth*scale), h=Math.round(img.naturalHeight*scale);
+    edge.width=w+16; edge.height=h+16;
+    const ctx=edge.getContext('2d')!;
+    for(const v of this.rays(12)) ctx.drawImage(img,8+6*v.x,8+6*v.y,w,h);
+    ctx.globalCompositeOperation='source-in';
+    ctx.fillStyle=qualityColors[weapon.quality];
+    ctx.fillRect(0,0,edge.width,edge.height);
+    ctx.globalCompositeOperation='source-over';
+    ctx.drawImage(img,8,8,w,h);
+    this.edges.set(img,edge);
+    return edge;
+  }
   private sprite(id: string, x: number, y: number, size: number, joints?: Joint[]) {
     const c = this.c, img = this.image(id);
     if (!img.naturalWidth || !img.naturalHeight || size <= 0) return false;
     const k = size / Math.max(img.naturalHeight, img.naturalWidth);
     const w = img.naturalWidth * k, h = img.naturalHeight * k;
     if (!joints?.length) {
-      c.drawImage(img, x - w / 2, y - h / 2, w, h);
+      c.drawImage(id.startsWith('weapon/') ? this.edged(img,id) : img, x - w / 2, y - h / 2, w, h);
       return true;
     }
     c.save();
@@ -257,7 +281,7 @@ export class BattleArt {
     const swing = attack ? pulse(time, .26, .53, 1) : 0;
     const recoil = hit ? pulse(time, 0, .18, 1) : 0;
     const stride = action === 'move' ? sin(time * tau * 2) : 0;
-    const airborne = boss ? family === '06' || family === '08' : ['03', '04', '06', '08'].includes(family);
+    const airborne = boss ? ['06','08','09','21','23','27'].includes(family) : ['03','04','06','08','09','13','15','21','22','23','27'].includes(family);
     const focus = cue.to ?? a.players.find(p => p.id === a.active);
     const mirror = !!focus && focus.x > t.x && !cart;
     const sign = mirror ? -1 : 1;
@@ -512,7 +536,7 @@ export class BattleArt {
     } else this.sprite(art, 0, 0, size);
 
     if (charge || release) {
-      const n = 3 + p.form, turn = phase * .97;
+      const n = 3 + p.form, turn = phase * .97, motif = relicMotifs[id];
       for (let i = 0; i < n; i++) {
         const angle = turn + tau * i / n;
         const px = cos(angle) * spread, py = sin(angle) * spread;
@@ -522,7 +546,8 @@ export class BattleArt {
           c.beginPath();
           c.arc(0, 0, spread, angle, angle + 2.7 / n);
           c.strokeStyle = '#bbffff'; c.lineWidth = 2; c.stroke();
-        } else this.spark(px, py, size * .14, i % 2 ? color : '#fff8c9', angle);
+        } else if (motif) this.relicMote(motif, px, py, size * .12, angle, i);
+        else this.spark(px, py, size * .14, i % 2 ? color : '#fff8c9', angle);
       }
       if (id === '04' || p.trial === '01') this.bell(0, size * .43, size * .17, sin(phase * 9) * .64);
       if (id === '05') {
@@ -601,6 +626,36 @@ export class BattleArt {
     c.restore();
   }
 
+  private relicMote(motif: RelicMotif, x: number, y: number, r: number, angle: number, i: number) {
+    const c = this.c;
+    c.save();
+    c.translate(x,y);
+    c.scale(r,r);
+    c.rotate(motif === 'heart' ? .56 * sin(angle) : angle);
+    if (motif === 'heart') {
+      const heart = mask('M0 -.45C-.5 -1.35 -1.66 -.35 -.62 .44L0 1L.62 .44C1.66 -.35 .5 -1.35 0 -.45Z');
+      c.fillStyle = i % 2 ? '#ff2263' : '#ff69cf'; c.fill(heart);
+      c.strokeStyle = '#fff9d8'; c.lineWidth = .15; c.stroke(heart);
+      this.oval(-.48,-.34,.24,.12,'#fff',0,-.54);
+    } else if (motif === 'bamboo') {
+      this.leaf(0,.87,1.22,0,i % 2 ? '#08ef9a' : '#bafb35');
+      this.oval(0,.88,.18,.18,'#ffffa1');
+    } else if (motif === 'bull') {
+      const stone = mask('M-.85 -.16L-.41 -.97L.59 -.58L.83 .34L.1 .94L-.77 .59Z');
+      c.fillStyle = '#9c4221'; c.fill(stone);
+      c.fillStyle = i % 2 ? '#64ffff' : '#ffda64';
+      c.fill(mask('M-.85 -.16L-.41 -.97L.59 -.58L-.05 0Z'));
+      c.strokeStyle = '#ffdda0'; c.lineWidth = .12; c.stroke(stone);
+    } else {
+      const egg = mask('M0 -1C-.76 -1 -1.2 1 0 1C1.2 1 .76 -1 0 -1Z');
+      c.fillStyle = rainbow[i % rainbow.length]!; c.fill(egg);
+      c.strokeStyle = '#fff5e3'; c.lineWidth = .19; c.stroke(egg);
+      c.stroke(mask('M-.62 .15L-.32 -.1L0 .19L.31 -.07L.62 .15'));
+      this.oval(-.19,-.55,.13,.21,'#fff',0,.49);
+    }
+    c.restore();
+  }
+
   private trail(p: Player, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
     const head = points[0]!, tail = points[points.length - 1]!;
@@ -646,6 +701,7 @@ export class BattleArt {
       else if (p.weapon === '04') this.oval(x, y, size * .58, size * .58, '#fff3ffce');
       else if (p.weapon === '05') this.leaf(x, y, size, d, '#ff558b');
       else if (p.weapon === '06') this.note(x, y, size, .33);
+      else if (fx.motif) this.relicMote(fx.motif,x,y,size,spin + d * .14,Math.round(q.weight * 12));
       else this.spark(x, y, size * 1.35, '#ffde67', d);
     }
   }
@@ -699,10 +755,106 @@ export class BattleArt {
       }
     }
     if (p.trial === '01') this.bell(0, 0, r, .3);
-    else if (!this.sprite(fx.image, 0, 0, r * (tier >= 2 ? 2.48 : 2.06))) {
+    else if (fx.motif) {
+      // Wing beats, tumbling hearts and orbiting leaves stay local to the
+      // shot's real center, even for a split volley with trails disabled.
+      c.save();
+      if (fx.motif === 'heart') c.rotate(spin * 2);
+      if (fx.motif === 'bull') c.rotate(.18 * sin(spin * 4));
+      if (fx.motif === 'bamboo') {
+        for (let i = 0; i < 3; i++) {
+          const a = spin * 2 + i * tau / 3;
+          this.relicMote('bamboo', cos(a) * r * 1.37, sin(a) * r * 1.37, r * .48, a, i);
+        }
+      }
+      if (fx.motif === 'chick') {
+        for (const side of [-1,1]) {
+          c.save(); c.scale(r * side,r);
+          c.translate(.67,0); c.rotate(.53 * sin(spin * 6));
+          c.fillStyle = '#ffffce';
+          c.fill(mask('M0 0Q.91 .05 1.4 -.78Q1.45 -.32 1.1 -.1Q1.22 -.07 1.39 -.22Q1.21 .4 .07 .42Z'));
+          c.restore();
+        }
+      }
+      if (!this.sprite(fx.image,0,0,r * 2.94)) this.relicMote(fx.motif,0,0,r * .88,spin,0);
+      c.restore();
+    } else if (!this.sprite(fx.image, 0, 0, r * (tier >= 2 ? 2.48 : 2.06))) {
       this.spark(0, 0, r, '#ffffc8', spin);
     }
     this.oval(-r * .48, -r * .66, r * .25, r * .077, '#ffffffee', 0, -.61);
+  }
+
+  private relicImpact(motif: RelicMotif, r: number, t: number, tier: number) {
+    const c = this.c;
+    c.save();
+    c.scale(r,r);
+    if (motif === 'heart') {
+      const open = rise(t,.06,.57);
+      const ring = mask('M0 -.57C-.6 -1.39 -1.54 -.31 -.58 .37L0 .9L.58 .37C1.54 -.31 .6 -1.39 0 -.57Z');
+      for (let i = 0; i < (tier >= 4 ? 3 : 2); i++) {
+        const scale = .21 + rise(t,.12*i,.55+.14*i) * (1.09-.08*i);
+        c.save(); c.translate(0,-.31*open); c.scale(scale,scale);
+        c.rotate((1-open) * (i % 2 ? -.78 : .78));
+        c.strokeStyle = i % 2 ? '#ff429a' : '#ff96c4'; c.lineWidth = .067; c.stroke(ring);
+        c.strokeStyle = '#fffbcd'; c.lineWidth = .021; c.stroke(ring);
+        c.restore();
+      }
+    } else if (motif === 'bamboo') {
+      // A fan of bamboo unfurls from the point of contact.
+      const count = tier >= 4 ? 3 : 2;
+      for (let i = -count; i <= count; i++) {
+        const k = Math.abs(i) / count;
+        const growth = rise(t,.04 + .1*k,.5 + .1*k);
+        if (!growth) continue;
+        c.save(); c.rotate(i * 1.08/count); c.scale(1,growth * (1.28 - .25*k));
+        c.fillStyle = '#0dbd78'; c.fillRect(-.055,-1,.11,1);
+        c.fillStyle = '#c3ff42'; c.fillRect(-.046,-1,.033,1);
+        c.fillStyle = '#fffba7';
+        for (let j = 1; j <= 3; j++) c.fillRect(-.071,-.33*j,.142,.023);
+        this.leaf(0,-.97,.19, .65,'#7bea36');
+        this.leaf(0,-.96,.15,-.83,'#39ffa8');
+        c.restore();
+      }
+    } else if (motif === 'bull') {
+      const wave = rise(t,0,.57);
+      if (!wave) { c.restore(); return; }
+      for (const side of [-1,1]) {
+        c.save(); c.scale(side,1);
+        c.save(); c.scale(wave,1);
+        const fissure = mask('M0 0L.49 .13L.43 -.08L.89 .04L.85 -.12L1.33 .01L.98 -.03L1.04 .17L.64 .06L.7 .28Z');
+        c.fillStyle = '#8c3214'; c.fill(fissure);
+        c.strokeStyle = '#ffd254'; c.lineWidth = .024; c.stroke(fissure);
+        c.restore();
+        for (let i=0; i<(tier>=3 ? 3 : 2); i++) {
+          const up = pulse(t,.05*i,.33+.06*i,.94);
+          if (!up) continue;
+          c.save(); c.translate((.42+.23*i)*wave,0); c.rotate(.2+i*.24);
+          c.scale(.19,up*(.93-.14*i));
+          c.fillStyle = '#8c351e'; c.fill(mask('M-1 0L-.75 -.93L.3 -1.18L1 -.94L1 0Z'));
+          c.fillStyle = '#cc5216'; c.fill(mask('M-1 0L-.75 -.93L0 -.76L.27 0Z'));
+          c.fillStyle = '#ffbb3a'; c.fill(mask('M-.75 -.93L.3 -1.18L1 -.94L0 -.76Z'));
+          c.fillStyle = '#ffef93'; c.fill(mask('M-.75 -.93L.3 -1.18L1 -.94L.3 -1.1Z'));
+          c.fillStyle = '#5afff1'; c.fill(mask('M-.85 -.78L0 -.63L.34 -.74L0 -.52Z'));
+          c.restore();
+        }
+        c.restore();
+      }
+    } else {
+      // Painted eggs arc up, crack apart and scatter small confetti stars.
+      const n = Math.ceil((5+tier) * effectScale());
+      for (let i=0; i<n; i++) {
+        const u = rise(t, i % 3 * .04, .8);
+        const a = (i+.5)*PI/n, crack = rise(u,.56,.89);
+        const x = cos(a)*u*1.48, y = -sin(a)*u*1.89 + u*u*.5;
+        const color = rainbow[i%rainbow.length]!;
+        if (u>0 && crack<1) this.relicMote('chick',x,y,.18*rise(u,0,.38)*(1-crack),a + u*4,i);
+        if (crack>0) {
+          this.spark(x,y,.21*crack,'#fffbbf',a+crack);
+          for (const side of [-1,1]) this.oval(x + side*.13*crack,y + .11*crack,.04,.10,color,0,side*crack);
+        }
+      }
+    }
+    c.restore();
   }
 
   private finish(p: Player, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
@@ -744,7 +896,9 @@ export class BattleArt {
       this.spark(0, 0, flash * .49, '#fffde6ef', -.42);
     }
 
-    if (id === '01') {
+    if (fx.motif) {
+      this.relicImpact(fx.motif,radius,t,tier);
+    } else if (id === '01') {
       this.vines(0, 12, radius, rise(t, .01, .56), '#8bdb2f');
     } else if (id === '02') {
       const r = radius * (.14 + .7 * (1 - rise(t, 0, .19)) + rise(t, .18, .65));
@@ -803,6 +957,8 @@ export class BattleArt {
     const riseBy = floor ? Math.max(lift, .49 * open) : lift;
     c.translate(edge * radius * .59 * open, end.y < 0 ? radius * .64 * open : -radius * riseBy);
     if (id === '05') c.rotate((1 - open) * .8);
+    if (!reduced && fx.motif === 'heart') c.rotate((1 - open) * tau);
+    if (!reduced && fx.motif === 'chick') c.translate(0,-radius * .36 * pulse(t,.11,.48,.82));
     const emblem = radius * spread * (1.42 + (finale ? .38 : 0));
     this.sprite(fx.image, 0, 0, emblem);
     c.restore();
@@ -819,7 +975,11 @@ export class BattleArt {
         else if (id === '04' && finale && i % 2) this.bell(x, y + fade * 77, 10, sin(angle) * .55);
         else if (id === '06' && i % 3 === 0) this.note(x, y, 9, .17);
         else if (id === '03' && i % 2) this.oval(x, y + fade * 57, 3, 9, '#e2ffff', 0, angle);
-        else this.spark(x, y, i % 2 ? 10 : 6, i % 3 ? '#ffffe3' : color, angle);
+        else if (fx.motif && i % 3 !== 2) {
+          const dy = fx.motif === 'heart' ? -fade*79 : fade*61;
+          const size = (8+i%5) * rise(t,.04+.02*(i%3),.34);
+          if (size > .5) this.relicMote(fx.motif,x,y+dy,size,angle+fade*4,i);
+        } else this.spark(x, y, i % 2 ? 10 : 6, i % 3 ? '#ffffe3' : color, angle);
       }
       if (finale && id === '06') this.oval(0, 0, radius * 1.54, 3, '#fff3a2', 0, -.11);
     }

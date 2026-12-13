@@ -1,3 +1,4 @@
+import { grantCard } from '../server/loot';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dungeons } from '../assets/scripts/online/arena';
@@ -15,14 +16,14 @@ function rejected(profile: Profile, action: unknown) {
 test('首通、升级、一次强化和换装在重载后保留，战局沿用开局资料', () => {
   const player = newProfile('苔苔');
   const before = fighter(player, 'a');
-  assert.equal(stats(player).power, 930);
-  assert.equal(before.damage, 36);
+  assert.equal(stats(player).power, 2153);
+  assert.equal(before.damage, 114);
   assert.match(grantVictory(player, 'first-seed', 6, 2), /首通/);
   assert.equal(player.level, 2);
   editProfile(player, { type: 'enhance', id: '01' });
   const equipped = stats(player);
-  assert.equal(equipped.power, 999);
-  assert.equal(equipped.shot, 39);
+  assert.equal(equipped.power, 2391);
+  assert.equal(equipped.shot, 128);
   const balance = player.pollen;
   editProfile(player, { type: 'buy', kind: 'outfit', id: '02' });
   assert.equal(player.pollen, balance - outfits[1]!.price);
@@ -33,7 +34,7 @@ test('首通、升级、一次强化和换装在重载后保留，战局沿用�
   assert.deepEqual(stats(restored), equipped);
   assert.equal(fighter(restored, 'a').outfit, '02');
   assert.equal(before.outfit, '01');
-  assert.equal(before.damage, 36);
+  assert.equal(before.damage, 114);
 });
 
 test('购买与图鉴合并结算，余额不足、重复激活或伪造命令均不改变存档', () => {
@@ -45,9 +46,9 @@ test('购买与图鉴合并结算，余额不足、重复激活或伪造命令�
   editProfile(player, purchase);
   assert.equal(player.gold, 0);
   assert.equal(player.weapon, '01');
-  assert.equal(stats(player).damage, 37);
+  assert.equal(stats(player).damage, 111);
   editProfile(player, { type: 'equip', kind: 'weapon', id: '04' });
-  assert.equal(stats(player).damage, 41);
+  assert.equal(stats(player).damage, 121);
   player.gold = 500;
   rejected(player, purchase);
   rejected(player, { type: 'activate', kind: 'weapon', id: '04' });
@@ -89,10 +90,14 @@ test('商城按商品配置币种，独立激活与合购同价，流水快照�
   assert.deepEqual(upgradeProfile(bundled), player);
 });
 
-test('六把主武器各有七个演出阶段，+12 封顶，进阶二只增强表现', () => {
+test('十把主武器各有七个演出阶段，+12 达到基础伤害的 314%，进阶继续成长', () => {
   for (const weapon of weapons) {
     const player = newProfile('工匠');
     const id = weapon.id;
+    if(weapon.dropOnly) {
+      rejected(player,{type:'buy',kind:'weapon',id});
+      grantCard(player,{key:'weapon/'+id,count:1,weight:1});
+    }
     if (!player.weapons[id]) editProfile(player, { type: 'buy', kind: 'weapon', id });
     editProfile(player, { type: 'equip', kind: 'weapon', id });
     const gear = player.weapons[id]!;
@@ -103,7 +108,7 @@ test('六把主武器各有七个演出阶段，+12 封顶，进阶二只增强�
       if (level) editProfile(player, { type: 'enhance', id });
       assert.equal(weaponForm(gear), form);
       assert.equal(fighter(player, 'a').weaponLevel, level);
-      assert.equal(fighter(player, 'a').damage, weapon.damage + level * 2);
+      assert.equal(stats(player).damage, Math.round(weapon.damage * 3.14 ** (level/12)));
     }
     assert.equal(player.gold, 0);
     assert.equal(player.sand, 0);
@@ -114,7 +119,8 @@ test('六把主武器各有七个演出阶段，+12 封顶，进阶二只增强�
       editProfile(player, { type: 'advance', id });
       assert.equal(player.stones, remaining);
       assert.equal(fighter(player, 'a').form, 4 + index);
-      assert.deepEqual(stats(player), statsBefore);
+      assert.equal(stats(player).damage,Math.round(weapon.damage*3.14*(1+.06*(index+1))));
+      assert(stats(player).power>statsBefore.power);
     }
     rejected(player, { type: 'advance', id });
   }
@@ -137,21 +143,23 @@ test('副手可独立强化与卸下，激活效果常驻，缺少材料时不�
   rejected(player, action);
   editProfile(player, { type: 'equip', kind: 'offhand', id: '' });
   assert.equal(fighter(player, 'a').uses, 0);
-  assert.equal(stats(player).defense, 1);
+  assert.equal(stats(player).defense, 5);
   assert.equal(player.weapons[id]!.level, 0);
 });
 
-test('伙伴重复获得转碎片，出战才升级，图鉴按已激活最高星结算', () => {
+test('伙伴碎片翻卡升级，通关不直接升伙伴，图鉴按已激活最高星结算', () => {
   const player = newProfile('驯养师');
   const id = '01';
   editProfile(player, { type: 'buy', kind: 'pet', id });
   grantVictory(player, 'first-seed', 4, 2);
   const shards = player.shards[id]!;
   grantVictory(player, 'mushroom-crossing', 6, 2);
-  assert.equal(player.shards[id], shards + 11);
+  assert.equal(player.shards[id], shards);
   assert.equal(player.pets[id]!.xp, 0);
   editProfile(player, { type: 'equip', kind: 'pet', id });
   for (let i = 0; i < 4; i++) grantVictory(player, 'first-seed', 3, 2);
+  assert.equal(player.pets[id]!.xp,0);
+  grantCard(player,{key:'shard/01',count:4,weight:1});
   assert.deepEqual(petStats(id, player.pets[id]!), { hp: 30, attack: 6, defense: 10, agility: 4, luck: 4 });
   const hp = stats(player).hp;
   editProfile(player, { type: 'activate', kind: 'pet', id });
@@ -180,22 +188,21 @@ test('两条路线汇合后开放最终副本，独立刷新成绩，重玩只�
   assert.deepEqual(player, start);
   for (const dungeon of dungeons) {
     if (dungeon.id === 'sky-harbor') assert(!canEnter(player, 'dew-gallery'));
+    player.level=dungeon.level; player.xp=0;
     assert(canEnter(player, dungeon.id));
     grantVictory(player, dungeon.id, 6, 2);
   }
-  assert.equal(player.level, 6);
-  assert.equal(player.xp, 100);
-  assert.equal(player.pollen, start.pollen + 1400);
-  assert.equal(player.stones, start.stones + 5);
-  assert.deepEqual(Object.keys(player.pets), ['01', '02']);
-  assert(player.offhands['01']);
+  assert.equal(player.level,68);
+  assert.equal(player.xp,694858);
+  assert.deepEqual(player.pets,start.pets);
+  assert.deepEqual(player.offhands,start.offhands);
   grantVictory(player, 'star-tide-court', 8, 3);
   grantVictory(player, 'star-tide-court', 5, 1);
   assert.deepEqual(player.cleared['star-tide-court'], { bestRounds: 5, stars: 3 });
-  assert.equal(player.pollen, start.pollen + 1400);
-  assert.equal(player.stones, start.stones + 11);
-  assert.equal(player.gold, start.gold + 8 * 120 + 2 * 60);
-  assert.equal(player.sand, start.sand + 8 * 2 + 2);
+  assert.equal(player.pollen, start.pollen);
+  assert.equal(player.stones, start.stones);
+  assert.equal(player.gold, start.gold + dungeons.reduce((sum,d)=>sum+120+10*(d.level-1),0)+290);
+  assert.equal(player.sand, start.sand);
   player.gold = Number.MAX_SAFE_INTEGER;
   const before = structuredClone(player);
   assert.throws(() => grantVictory(player, 'first-seed', 4, 3));

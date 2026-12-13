@@ -1,3 +1,4 @@
+import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
 import { BattleHud, hudMarkup, hpFraction } from './battle-hud';
 import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-map';
@@ -406,7 +407,7 @@ export class BattleView {
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
-      button.querySelector('small')!.textContent = String(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
+      button.querySelector('small')!.innerHTML = levelBadge(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
       button.setAttribute('aria-label',p.name+' 的资料');
       button.setAttribute('aria-expanded','false');
       button.classList.toggle('self',p.id===this.selfId);
@@ -632,7 +633,7 @@ export class BattleView {
   private line(kind: 'interrupt' | 'lock' | 'hit' | 'flee') {
     const a = this.arena;
     const interrupt = ['我的花苞……开了？', '牙都震麻了！', '谁把月铃敲响了？', '齿轮怎么空转了？', '谁融了我的星幕？', '风向变了？', '又少了一面镜子！', '钟声……断了。'];
-    if (kind === 'interrupt' && a.stage === 2) return interrupt[this.region]!;
+    if (kind === 'interrupt' && a.stage === 2) return interrupt[this.region] ?? '击破星印';
     return ({
       interrupt: ['咦？刚还在那儿！', '这下得缓一缓了。'], lock: ['我看见你啦！', '这次可要躲好！'],
       hit: ['接住啦！', '这招够快吧？'], flee: ['我先撤啦！', '下次再会！'],
@@ -1578,7 +1579,18 @@ export class BattleView {
       c.stroke();
     }
     if (a.stage === 1 && this.art === '01' && a.progress) this.sprite('skill/03', a.origin + 525, ground, 58, 58);
-    if (a.stage === 2 && this.art === '02') {
+    const route = dungeons[this.region]!.route;
+    if (a.stage===2 && route?.guest && a.round%3===1) {
+      const guest=dungeons.find(d=>d.art===route.guest)!;
+      this.glow(a.origin+100,198,54,'#6ddfffbf');
+      this.sprite(guest.art==='02'?'boss/02-night':'boss/'+guest.art,a.origin+100,221,80,80,true);
+      this.label(guest.boss+'援护',a.origin+100,235,16,'#99fffe');
+    }
+    if (a.stage===1 && route?.trial==='relay') {
+      this.sprite('offhand/02',a.origin+350,ground-60,90,90);
+      this.label('星舟 '+a.durability,a.origin+350,ground-48,18,'#a2f8ff');
+    }
+    if (a.stage === 2 && this.art === '02' && a.progress<3) {
       const cart: Target = { id: 'cart', name: '蒸汽车长', x: this.cartX(a.progress), y: ground - 68,
         kind: 'enemy', hp: a.durability, maxHp: 90, lit: false, radius: 55, burn: 0 };
       const moving = this.playback?.actions.find(t => t.action.kind === 'mechanism' && t.action.source === 'cart' && now >= t.start && now < t.end);
@@ -1594,7 +1606,7 @@ export class BattleView {
       c.restore();
       this.label('耐久 ' + a.durability, cart.x, ground - 248, 18, '#fff6a4');
     }
-    if (a.stage === 2 && this.art === '06') {
+    if (a.stage === 2 && this.art === '06' && a.round<=6) {
       const hit = this.cue('ship', now).kind === 'hit';
       this.label('船体 ' + a.durability, a.origin + 544, ground - 28, hit ? 26 : 19, hit ? '#ff9968' : '#fffcac');
     }
@@ -1646,13 +1658,27 @@ export class BattleView {
     const unit = boss || t.kind === 'enemy';
     const tag = this.tagY(t);
     c.save();
-    if (unit) {
+    if(t.id==='ridge') {
+      this.oval(x,ground,r*1.24,11,'#2b172476');
+      c.save(); c.translate(x,y); c.scale(r,r);
+      for(const side of [-1,1,0]){
+        c.save(); c.translate(side*.55,.97); c.rotate(side*.32); c.scale(side?.68:1,side?.68:1);
+        c.beginPath(); c.moveTo(-.52,0); c.lineTo(-.65,-1.37); c.lineTo(.06,-2.03);
+        c.lineTo(.62,-1.42); c.lineTo(.53,0); c.closePath();
+        const ice=c.createLinearGradient(0,-2.03,0,0);
+        ice.addColorStop(0,'#eeffff'); ice.addColorStop(.3,'#43c6e8'); ice.addColorStop(1,'#423496');
+        c.fillStyle=ice; c.fill(); c.lineWidth=.08; c.strokeStyle='#302567'; c.stroke();
+        c.beginPath(); c.moveTo(-.6,-1.36); c.lineTo(.06,-1.04); c.lineTo(.06,-.09);
+        c.fillStyle='#80fff673'; c.fill(); c.lineWidth=.05; c.strokeStyle='#e1fffe'; c.stroke();
+        c.restore();
+      }
+      c.restore();
+    } else if (unit) {
       const cue = this.cue(t.id, now);
       if(t.poison && t.hp>0) this.label('毒 −'+t.poison.amount+' ×'+t.poison.left,t.x,this.tagY(t)+28,17,'#ffd4ff','#481061');
       if (!t.hp && t.maxHp > 0 && cue.kind !== 'dead' && cue.kind !== 'hit') { c.restore(); return; }
       this.artboard.enemy(this.arena, t, this.art, cue, now, this.reduced);
-      const guarded = boss && (this.arena.phase === 2 ||
-        this.art === '05' && this.arena.progress < 2 || this.art === '01' && this.arena.progress < 2);
+      const guarded = boss && t.guarded;
       if (guarded) {
         this.oval(x, ground - 128, 144, 133, '#57c7fd31', '#8cf6ff', 4);
         this.sprite('skill/04', x, ground - 34, 50, 50);

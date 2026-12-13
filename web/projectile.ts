@@ -15,8 +15,17 @@ const colors: Record<string, [string, string, string]> = {
   '04': ['#ffa4f4', '#9833ad', '#66edff'],
   '05': ['#ff5085', '#890c4b', '#ffb243'],
   '06': ['#80caff', '#3525b4', '#ffdc54'],
+  '07': ['#ffabe9', '#aa1554', '#ff427d'],
+  '08': ['#70ffd0', '#076254', '#b2eb29'],
+  '09': ['#ffa345', '#76211c', '#26e5e9'],
+  '10': ['#fff66b', '#ea6316', '#ff577a'],
 };
 export const palette = (id: string) => colors[id] ?? colors['01']!;
+
+export type RelicMotif = 'heart' | 'bamboo' | 'bull' | 'chick';
+export const relicMotifs: Partial<Record<string, RelicMotif>> = {
+  '07': 'heart', '08': 'bamboo', '09': 'bull', '10': 'chick',
+};
 
 // Sizes are only used by the renderer. The collision radius, flight path and
 // damage come from the battle snapshot, even when a high-tier effect is large.
@@ -26,7 +35,7 @@ export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'>, 
   const level = p.weaponLevel ?? [0, 5, 9][tier] ?? limits.enhance;
   const size = split ? .78 : 1;
   return {
-    light, shade, accent, tier, image: 'vfx/' + artKey(p),
+    light, shade, accent, tier, image: 'vfx/' + artKey(p), motif: relicMotifs[p.weapon],
     radius: (15 + level * .38 + tier * 1.25) * size,
     length: (94 + level * 5 + tier * 15) * size,
     bloom: (67 + level * 1.35 + tier * 10) * size,

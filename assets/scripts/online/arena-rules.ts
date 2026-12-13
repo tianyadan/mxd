@@ -1,3 +1,4 @@
+import { bossGuarded, escortBoss, expeditionTargets, hitExpedition } from './encounter';
 import { ground, aim } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
@@ -77,7 +78,10 @@ export function refresh(a: Arena): void {
   const mobs = a.targets.filter(t => t.kind === 'enemy');
   const first = a.stage === 1, odd = a.round % 2 === 1, hard = a.difficulty === 'hard';
   const counter = a.phase === 2;
-  switch (rule) {
+  if(boss) boss.guarded = bossGuarded(a);
+  if (!first && escortBoss(rule) && !bossGuarded(a)) prompt(bossHp,'','boss');
+  else switch (rule) {
+    case 'expedition': expeditionTargets(a,add,prompt,bossHp,mobs); break;
     case 'first-seed':
       if (first) {
         if (!n) add('left', '近土床', 525, ground, 60, 'ground');
@@ -225,6 +229,18 @@ export function refresh(a: Arena): void {
       }
       break;
   }
+  // A breakable ridge blocks low arcs. Keep it clear of other interaction points.
+  const d=dungeonFor(a.dungeonId);
+  if (!a.broken && (d.route || hard || (d.level>=4 && a.difficulty==='normal'))) {
+    const radius = 40 + (Number(d.art)%3)*8;
+    // The ridge follows the encounter origin. It never follows a patrolling unit.
+    if(a.ridgeX===undefined) {
+      const preferred=d.route?.trial==='echo' ? 635 : 550+((Number(d.art)*47+a.stage*63)%172);
+      a.ridgeX=[preferred,635,720,570].find(x=>a.targets.every(t=>
+        Math.hypot(t.x-a.origin-x,t.y-ground+radius)>radius+t.radius+12)) ?? 0;
+    }
+    if(a.ridgeX) add('ridge','晶岩',a.ridgeX,ground-radius,radius);
+  }
   for (const t of a.targets) {
     t.lit = t.id === a.recommended || (t.kind === 'plate' && t.id === 'plate' + n)
       || (rule === 'sand-workshop' && first && !a.wind && t.kind === 'mechanism')
@@ -283,6 +299,8 @@ export function hitMechanism(a: Arena, t: Target): void {
     a.interrupt = a.threat = '';
     cancel(a, 'boss', text, bubble);
   }
+  if(id==='ridge') { a.broken=true; a.message='晶岩崩裂'; return; }
+  if(rule==='expedition') return hitExpedition(a,t);
   a.message = '目标顺序不对';
   if (t.stance !== undefined) {
     if (!t.stance) { a.message = '本轮已压制'; return; }
@@ -395,7 +413,7 @@ export function hitMechanism(a: Arena, t: Target): void {
         a.flags[mirrorIndex(a)] = 1;
         a.waiting = true;
         stop('投影已散', '又少了一面镜子！');
-        advance(3, '封住真身');
+        a.progress++; a.message = a.progress===3?'真身显露':'封住镜面';
       } else {
         a.message = '错镜，镜狐将反击';
         const intent = a.intents.find(i => i.source === 'boss');

@@ -58,7 +58,7 @@ export interface Target extends Point, Ratings {
   poison?:Poison;
   id: string; name: string; kind: 'enemy' | 'boss' | 'mechanism' | 'ground' | 'plate';
   radius: number; hp: number; maxHp: number; lit: boolean; burn: number;
-  stance?: number;
+  stance?: number; guarded?: boolean;
 }
 export interface Intent {
   source: string; target: string; x: number; radius: number; amount: number; text: string; all?: boolean;
@@ -80,7 +80,7 @@ export interface Arena {
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
   width: number; origin: number; roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
   objective: string; hint: string; warning: string; message: string; lastShot: Shot | null;
-  progress: number; phase: number; durability: number; sand: number; flags: number[];
+  ridgeX?: number; broken?: boolean; progress: number; phase: number; durability: number; sand: number; flags: number[];
   interrupt: string; waiting: boolean; recommended: string; threat: string;
   clock:number; enemyAt:number; windSeed: number; critSeed: number;
 }
