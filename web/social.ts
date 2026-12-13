@@ -4,9 +4,10 @@ import { qualityColors } from '../assets/scripts/online/progression-data';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatChannel, ChatMessage, SocialData, SocialInput, SocialPlayer } from '../assets/scripts/online/social';
 import { avatarHtml } from './avatar';
+import { questIcon } from './quests';
 import { levelBadge } from './level';
 import { request, requestId } from './transport';
-import { safe, pic } from './views';
+import { safe, pic, genderIcon } from './views';
 
 type Page = 'friends' | 'mail' | 'chat';
 type Scene = 'town' | 'room' | 'battle' | 'other';
@@ -341,7 +342,7 @@ export class SocialView {
     this.fill('.sc-roster', list.map(p => `<div class="sc-person">
       <button class="sc-identity" data-sc="inspect" data-id="${safe(p.id)}" title="查看资料">
         <span class="sc-face inv-square">${avatarHtml(p.look,'face')}${levelBadge(p.level)}</span>
-        <span><b>${safe(p.name)}</b><small>战力　<strong>${p.power.toLocaleString('en-US')}</strong></small></span>
+        <span><b>${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</b><small>战力　<strong>${p.power.toLocaleString('en-US')}</strong></small></span>
       </button>${status(p)}
       <div class="sc-options">${this.actions(p.id)}</div></div>`).join('') ||
       empty(none[this.roster], this.roster === 'friends' ? '搜索用户名或角色 ID，结识营地里的伙伴吧' :
@@ -390,7 +391,7 @@ export class SocialView {
       const attrs = { 生命:f.hp, 伤害:f.damage, 攻击:f.attack, 防御:f.defense, 敏捷:f.agility, 幸运:f.luck };
       this.popup('冒险家资料', `<div class="sc-profile">
         <div class="sc-portrait">${avatarHtml(p.look,'stand','','wave')}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
-        <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)}</div>
+        <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
           <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
           <p>主手　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
           <div class="sc-attrs">${Object.entries(attrs).map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
@@ -412,7 +413,8 @@ export class SocialView {
     const d = this.data;
     const icon = `<button class="sc-talk" data-sc="chat" aria-label="打开聊天" aria-keyshortcuts="Enter" title="聊天 (Enter)">
       ${pic('market/chat')}${badge(this.unreadChat.size)}</button>`;
-    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : icon);
+    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : this.scene === 'battle' ?
+      icon+`<button class="battle-quests" data-go="quests" aria-label="任务">${questIcon}<b>任务</b></button>` : icon);
     const latest = d?.chat.filter(m => m.channel === 'system' || m.channel === 'world').slice(-2) ?? [];
     this.fill('.sc-dock', `<div class="sc-brief" data-sc="chat">${latest.map(m =>
       `<div class="sc-line ${m.channel}"><span>${m.item ? '播报' : channels[m.channel]}</span>${this.message(m, true)}</div>`).join('') ||
@@ -529,7 +531,7 @@ export class SocialView {
       return `<button data-sc="attachment" data-id="${i}" ${currency?'':'data-bound="'+a.bound+'"'} title="${label}" aria-label="${label}">${this.icon(g,a.count)}</button>`;
     }).join('');
     this.fill('.sc-letter', `<h3>${safe(m.subject)}</h3><div class="sc-byline"><span>来自　${meta}</span><time>${time(m.time,true)}</time></div>
-      <p>${safe(m.body)}</p>${attachments ? `<div class="sc-enclosed"><strong>附件 · ${m.claimed ? '已领取' : '待领取'}</strong>
+      <p>${safe(m.body)}${m.expires ? '<br><strong>寄存 7 天，'+time(m.expires,true)+' 自动删除邮件和附件</strong>':''}</p>${attachments ? `<div class="sc-enclosed"><strong>附件 · ${m.claimed ? '已领取' : '待领取'}</strong>
         <div class="sc-icons">${attachments}</div></div>` : ''}
       <footer>${button('delete','删除','minor',m.id,!m.read || pending(m))}
       ${reply ? button('gift','回信','',m.senderId) : ''}
@@ -546,8 +548,8 @@ export class SocialView {
   }
 
   private claim(id?: string) {
-    void this.run(id ? { type:'claim', id } : { type:'claimAll' }, () => {
-      this.toast('附件已领取，请到背包查看');
+    void this.run(id ? { type:'claim', id } : { type:'claimAll' }, data => {
+      this.toast(data.mail.some(m=>m.expires&&pending(m))?'背包内容不足，请及时清理，物品放到附件中。':'附件已领取，请到背包查看');
       this.refresh();
     });
   }
@@ -571,7 +573,7 @@ export class SocialView {
     this.popup('物品详情', `<div class="sc-detail">
       <div class="sc-icon-art" style="--quality:${qualityColors[g?.quality ?? '普通']}">${pic(safe(art))}</div>
       <div><h3>${safe(name)}${'level' in item ? enhancement(item) : ''} ×${item.count}</h3>
-        <small>${quality}${binding}</small>
+        <small>${quality}${g?.gender?' · 性别：'+(g.gender==='male'?'男':'女')+genderIcon(g.gender):''}${binding}</small>
         <p>${safe(g?.description ?? '副本奖励')}</p>
         ${tune ? `<b>基础伤害　${tune.damage}</b><div class="sc-attrs">${attrs}</div>` : ''}</div></div>`);
   }

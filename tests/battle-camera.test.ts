@@ -12,6 +12,71 @@ const party: Fighter[] = Array.from({length:4}, (_,i) => ({
   id: String(i), name:'苔苔'+i, weapon:'01', pet:'', outfit:'01', form:0, hp:999, damage:36,
 }));
 
+test('战场横拖按画布比例平移，轻点才选敌，纵拖调角，观战也能查看全图', t => {
+  const arena = createArena('first-seed', 1, party);
+  const active = arena.players[0]!;
+  class Board {
+    getBoundingClientRect() { return {left:20, top:10, width:640, height:360}; }
+    setPointerCapture(id: number) { assert.equal(id, 1); }
+    closest() { return null; }
+  }
+  const board = new Board();
+  const original = globalThis.Element;
+  Object.assign(globalThis, {Element:Board});
+  t.after(() => {
+    if (original) globalThis.Element = original;
+    else Reflect.deleteProperty(globalThis, 'Element');
+  });
+  const selected: string[] = [];
+  const view = Object.assign(Object.create(BattleView.prototype), {
+    arena, board, active, self:active, deadline:Infinity, camera:0, mode:'basic', hud:{},
+    aim:{angle:60, power:35, direction:-1}, target:'left', auto:true,
+    choose:(id: string) => selected.push(id), refresh:() => {},
+  });
+  const pointer = (x:number, y:number, pointerType='touch') => ({
+    target:board, pointerId:1, clientX:x+20, clientY:y+10, button:0, isPrimary:true, pointerType,
+    preventDefault:() => {},
+  });
+  const mob = arena.targets[0]!;
+  const x = mob.x / 2, y = mob.y / 2;
+  view.down(pointer(x,y));
+  view.drag(pointer(x-3,y+2));
+  assert.deepEqual(selected, []);
+  assert.equal(view.manual, undefined);
+  view.drag(pointer(x-80,y+3));
+  assert.equal(view.manual, 160);
+  view.up(pointer(x-250,y+3));
+  assert.equal(view.manual, arena.width-screenWidth);
+  assert.deepEqual(selected, []);
+  assert.deepEqual([view.aim, view.target, view.auto], [{angle:60, power:35, direction:-1}, 'left', true]);
+
+  view.camera = view.manual;
+  const scrolledX = x - view.camera/2;
+  view.down(pointer(scrolledX,y));
+  view.up(pointer(scrolledX+2,y+2));
+  assert.deepEqual(selected, [mob.id]);
+  view.down(pointer(320,180,'mouse'));
+  view.drag(pointer(320,100,'mouse'));
+  view.up(pointer(320,100,'mouse'));
+  assert.equal(view.auto,false);
+  assert.equal(view.aim.direction,1);
+  assert.equal(view.manual,arena.width-screenWidth);
+
+  view.self = arena.players[1];
+  view.down(pointer(120,150,'mouse'));
+  view.up(pointer(430,150,'mouse'));
+  assert.equal(view.manual, undefined);
+  view.camera = 0;
+  view.down(pointer(x,y));
+  view.up(pointer(x,y));
+  assert.deepEqual(selected, [mob.id]);
+  view.down(pointer(400,150));
+  view.drag(pointer(285,150));
+  view.cancel();
+  view.up(pointer(230,150));
+  assert.equal(view.manual,230);
+});
+
 test('小地图反复往返时，离屏角色不污染下帧画布，归位后各座位只绘制一次', () => {
   // Run the real player renderer with a stand-in for the DOM-backed avatar textures.
   const arena = createArena('first-seed', 2, party);

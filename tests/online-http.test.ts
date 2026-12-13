@@ -92,7 +92,7 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   assert.equal(drops[1][0].name,'爱心回力标');
   assert.equal(drops[1][0].owner,undefined);
   const edit = envelope(start, {
-    type: 'edit', profileKey: start.profileKey, action: { type: 'enhance', id: start.profile.weapon },
+    type: 'edit', profileKey: start.profileKey, action: { type:'checkout',revision:0,lines:[{key:'material:sand',count:1}] },
   });
   const edited = await original.snapshot('command', edit);
   assert(edited.profile.gold < start.profile.gold);
@@ -130,7 +130,7 @@ test('双客户端持有独立档案，密码房通过实时通知同步，再�
   assert.notEqual(a.profile.look.faceType, b.profile.look.faceType);
   assert.notEqual(a.profile.look.top, b.profile.look.top);
   const changed = await host.snapshot('command', envelope(a, {
-    type: 'edit', profileKey: a.profileKey, action: { type: 'enhance', id: a.profile.weapon },
+    type: 'edit', profileKey: a.profileKey, action: { type:'checkout',revision:0,lines:[{key:'material:sand',count:1}] },
   }));
   assert.notEqual(changed.profile.gold, b.profile.gold);
   assert.deepEqual((await guest.snapshot()).profile, b.profile);
@@ -256,4 +256,18 @@ test('管理接口独立授权，禁止跨站、无效物品、零权重与冲�
   const update={...pool,entries:[{key:'gold',count:88,weight:100}]};
   assert.equal((await request(key,update)).status,200);
   assert.equal((await request(key,update)).status,409);
+  const tasks=(secret:string,body?:object)=>fetch(origin+'/api/admin/quests',{
+    method:body?'POST':'GET',headers:{origin,'Content-Type':'application/json',authorization:'Bearer '+secret},
+    body:body?JSON.stringify(body):undefined,
+  });
+  assert.equal((await fetch(origin+'/api/quests')).status,401);
+  assert.equal((await tasks('')).status,403);
+  const {revision,quests}=await (await tasks(key)).json();
+  assert.equal(quests.length,88);
+  const save={revision,quest:{...quests[0],id:'',title:'星树下的约定'}};
+  assert.equal((await tasks(key,save)).status,200);
+  assert.equal((await tasks(key,save)).status,400);
+  const current=await (await tasks(key)).json();
+  assert.equal(current.revision,revision+1);
+  assert(current.quests.some((q:{title:string})=>q.title==='星树下的约定'));
 });

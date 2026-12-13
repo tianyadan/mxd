@@ -3,6 +3,7 @@ import { createCatalog } from './catalog.js';
 import { createMail } from './mail.js';
 import { createPlayers } from './players.js';
 import { createPools } from './pools.js';
+import { createQuests } from './quests.js';
 
 const workspace = $('#workspace'), login = $('#login');
 const data = { items: [], users: [], revision: 0 };
@@ -13,7 +14,8 @@ const players = createPlayers(data, save, async player => {
   if (await mail.address(player)) navigate('mail');
 });
 const pools = createPools(pool => update('pools', pool, '已保存，新牌局将使用此版本'));
-const pages = { shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render };
+const quests = createQuests(data, payload => update('quests', payload, '任务已保存'));
+const pages = { shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render, quests: quests.render };
 
 async function request(endpoint, update) {
   const abort = new AbortController();
@@ -51,6 +53,7 @@ function navigate(next) {
   $('#mail').hidden = page !== 'mail';
   $('#players').hidden = page !== 'players';
   $('#editor').hidden = page !== 'pools';
+  $('#quests').hidden = page !== 'quests';
   pages[page](page);
   if (changed) {
     $('output').textContent = '';
@@ -66,9 +69,10 @@ login.onsubmit = async event => {
   $('button', login).disabled = true;
   $('[role=alert]', login).textContent = '';
   try {
-    const [snapshot, rewards] = await Promise.all([request('manage'), request('pools')]);
+    const [snapshot, rewards, missions] = await Promise.all([request('manage'), request('pools'), request('quests')]);
     apply(snapshot);
     pools.update(rewards);
+    quests.update(missions);
     navigate('shop');
     login.reset();
     $('#gate').hidden = true;
@@ -92,6 +96,7 @@ async function update(endpoint, payload, success) {
   try {
     const snapshot = await request(endpoint, payload);
     if (endpoint === 'pools') pools.update(snapshot);
+    else if (endpoint === 'quests') quests.update(snapshot, payload?.quest);
     else apply(snapshot);
     pages[page](page);
     notify(success);
@@ -105,7 +110,7 @@ async function update(endpoint, payload, success) {
 }
 $('#refresh').onclick = async () => {
   if (page === 'pools' && !await pools.canDiscard()) return;
-  await update(page === 'pools' ? 'pools' : 'manage', undefined, '数据已刷新');
+  await update(page === 'pools' || page === 'quests' ? page : 'manage', undefined, '数据已刷新');
 };
 
 // Background presence updates should neither move focus in the search field

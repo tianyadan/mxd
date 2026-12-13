@@ -4,7 +4,8 @@ import { createCanvas, Path2D } from '@napi-rs/canvas';
 import { designs, fashion } from '../assets/scripts/online/fashion';
 import { defaultCatalog } from '../assets/scripts/online/market';
 import {
-  applyPreset, changePart, missingPieces, ownedPieces, pieces, presetLook, setPrice, starterLook, wearsPreset,
+  applyPreset, canWearLook, changePart, compatibleLook, genderForPart, genderForSet, missingPieces,
+  ownedPieces, pieces, presetLook, setPrice, starterLook, wearsPreset,
 } from '../assets/scripts/online/look';
 import { editProfile, fighter, newProfile, outfits, stats, upgradeProfile } from '../assets/scripts/online/progression';
 import { artwork, pieceIcon, pieceTexture, windows } from '../web/avatar-art';
@@ -13,6 +14,67 @@ import { paintAvatar } from '../web/avatar';
 const slots = ['hat','top','bottom','shoes'] as const;
 const starter = ownedPieces(['01']);
 const num = (i: number) => String(i).padStart(2, '0');
+
+test('新旧套装和收费散件都有穿戴性别，预设中被遮住的分装也须合规', () => {
+  const catalog = defaultCatalog().items;
+  assert.equal(presetLook('04').top,'00');
+  assert.equal(presetLook('04').bottom,'00');
+  for (const {id} of outfits) {
+    const gender = ['01','03','07','08','09','10','11','12','13','14','15','16'].includes(id) ? 'male' : 'female';
+    const other = gender === 'male' ? 'female' : 'male';
+    assert.equal(genderForSet(id), gender);
+    const look = presetLook(id);
+    assert.ok(canWearLook(look, gender), id);
+    assert.ok(canWearLook(look, null), id);
+    assert.ok(!canWearLook(look, other), id);
+    assert.deepEqual(missingPieces(look, ownedPieces([id])), []);
+    assert.equal(catalog.find(g=>g.key==='outfit:'+id)?.gender, gender);
+    for (const piece of pieces.filter(p=>p.id===id && p.price)) {
+      assert.equal(genderForPart(piece.part,id), gender, piece.key);
+      assert.equal(catalog.find(g=>g.key==='piece:'+piece.key)?.gender, gender, piece.key);
+      const mixed = changePart(starterLook(other),piece.part,id);
+      assert.ok(!canWearLook(mixed,other),piece.key);
+      assert.ok(!canWearLook(mixed,null),piece.key);
+    }
+  }
+  assert.equal(genderForSet('99'),undefined);
+  assert.equal(genderForPart('hat',''),undefined);
+  assert.equal(genderForPart('skin','06'),undefined);
+  assert.equal(genderForPart('hairColor','03'),undefined);
+});
+
+test('旧搭配仅替换异性部位，处理隐藏和连衣裙，未选性别时以连衣裙或上衣为准', () => {
+  const original = { ...presetLook('04'), top:'03', bottom:'23', hat:'08', hideHat:true,
+    back:'02', hideBack:true, glasses:'03', skin:'05', hairColor:'03' };
+  const expected = { ...original, top:'00', hat:'', hideHat:false, glasses:'' };
+  assert.ok(!canWearLook(original,'female'));
+  assert.ok(!canWearLook(original,null));
+  for (const gender of ['female',null] as const) {
+    assert.deepEqual(compatibleLook(original,gender), expected);
+    assert.ok(canWearLook(expected,gender));
+    assert.deepEqual(compatibleLook(expected,gender),expected);
+  }
+  assert.equal(original.hat,'08');
+  const male = { ...starterLook('male'), hat:'07', hideHat:true, skin:'06', hairColor:'05' };
+  const mixed = { ...male, back:'06', hideBack:true, shoes:'19', faceType:'01' };
+  assert.deepEqual(compatibleLook(mixed,null),male);
+  assert.deepEqual(compatibleLook(mixed,'male'),male);
+});
+
+test('跨性别切换套装预览不能带入被锁定或被裙装遮住的异性部件', () => {
+  const old = {...presetLook('03'),hat:'09',hideHat:true,skin:'05'};
+  const dress = applyPreset(old,'04',new Set(['hat','skin','faceType']));
+  assert.ok(canWearLook(dress,'female'));
+  assert.equal(dress.skin,'05');
+  assert.equal(dress.top,'00');
+  assert.equal(dress.bottom,'00');
+  assert.equal(dress.hideHat,false);
+  assert.deepEqual(missingPieces(dress,ownedPieces(['04'])),[]);
+  const suit = applyPreset(dress,'15',new Set(['dress','shoes','skin']));
+  assert.ok(canWearLook(suit,'male'));
+  assert.equal(suit.dress,'');
+  assert.equal(suit.skin,'05');
+});
 
 test('男女各十套，八十件散件独立定价，整套不附加需另购的发型或脸型', () => {
   assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:20},(_,i)=>num(i+7)));
@@ -47,9 +109,10 @@ test('男女各十套，八十件散件独立定价，整套不附加需另购�
   assert.equal(names.size,80);
 });
 
-test('四款混穿可保存并同步到战斗，帽子隐藏仍检查归属，不新增战力', () => {
+test('同一性别的四款散件可保存并同步到战斗，帽子隐藏仍检查归属，不新增战力', () => {
   const p=newProfile('墨竹','female'), before=stats(p);
-  const ids = ['07','13','23','19'];
+  p.pollen = 360;
+  const ids = ['17','20','23','19'];
   let look=starterLook('female');
   for (const [i,part] of slots.entries()) {
     const id=ids[i]!;
@@ -60,13 +123,13 @@ test('四款混穿可保存并同步到战斗，帽子隐藏仍检查归属，�
   assert.equal(look.dress,'');
   const hidden={...look,hideHat:true,skin:'06'};
   assert.equal(artwork(hidden,'face').hat,'');
-  assert.deepEqual(missingPieces(hidden,p.wardrobe.filter(k=>k!=='hat:07')).map(x=>x.key),['hat:07']);
+  assert.deepEqual(missingPieces(hidden,p.wardrobe.filter(k=>k!=='hat:17')).map(x=>x.key),['hat:17']);
   const locked=applyPreset(hidden,'26',new Set(['hat','skin','bottom']));
   assert.equal(locked.skin,'06');
   assert.equal(locked.bottom,'23');
   assert.equal(locked.top,'26');
   assert.ok(locked.hideHat);
-  assert.equal(changePart(hidden,'hat','16').hideHat,false);
+  assert.equal(changePart(hidden,'hat','25').hideHat,false);
   assert.throws(()=>missingPieces({...look,dress:'19'},p.wardrobe));
   assert.throws(()=>missingPieces({...look,faceType:'19'},p.wardrobe));
   editProfile(p,{type:'saveLook',slot:1,look:hidden});

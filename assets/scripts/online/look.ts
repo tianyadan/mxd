@@ -1,5 +1,5 @@
 import { outfits } from './progression-data';
-import { designs } from './fashion';
+import { designs, fashion } from './fashion';
 
 export const lookLabels = {
   frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: '脸型',
@@ -21,7 +21,25 @@ export const starterSets = {
 export type Gender = keyof typeof starterSets;
 export const isGender = (value: unknown): value is Gender => value === 'male' || value === 'female';
 
-// Both outfits are available for mixing later. Gender only chooses the initial loadout.
+const dressSets = ['02', '04', '05', '06'];
+const setGenders = new Map<string, Gender>([
+  ['01','male'], ['03','male'],
+  ...dressSets.map(id => [id,'female'] as const),
+  ...fashion.map(set => [set.id,set.gender] as const),
+]);
+
+export function genderForSet(id: string): Gender | undefined {
+  return setGenders.get(id);
+}
+
+export function genderForPart(part: LookPart, id: string): Gender | undefined {
+  if (part === 'skin' || part === 'hairColor') return undefined;
+  if (id === '00' && baseParts.includes(part)) return 'female';
+  // The first two portraits predate the set ids and have the opposite numbering.
+  if (part === 'faceType' && (id === '01' || id === '02')) return id === '01' ? 'female' : 'male';
+  return genderForSet(id);
+}
+
 export function starterLook(gender: Gender | null = null): Look {
   const male = gender === 'male';
   const style = male ? '01' : '00';
@@ -32,7 +50,36 @@ export function starterLook(gender: Gender | null = null): Look {
     hideHat: false, hideBack: false,
   };
 }
-const dressSets = ['02', '04', '05', '06'];
+
+// Accounts predating character selection keep the gender of their visible garment.
+function lookGender(look: Look, gender: Gender | null) {
+  return gender ?? genderForPart('dress', look.dress) ?? genderForPart('top', look.top);
+}
+
+/** Check all slots, including hidden accessories and both layers beneath a dress. */
+export function canWearLook(look: Look, gender: Gender | null): boolean {
+  const wearer = lookGender(look, gender);
+  return lookParts.every(part => {
+    const required = genderForPart(part, look[part]);
+    return !required || required === wearer;
+  });
+}
+
+/** Repair old mixed outfits without changing ownership or unrelated settings. */
+export function compatibleLook(look: Look, gender: Gender | null): Look {
+  const wearer = lookGender(look, gender);
+  const starter = starterLook(wearer);
+  const next = { ...look };
+  for (const part of lookParts) {
+    const required = genderForPart(part, look[part]);
+    if (!required || required === wearer) continue;
+    next[part] = starter[part];
+    if (part === 'hat') next.hideHat = false;
+    if (part === 'back') next.hideBack = false;
+  }
+  return next;
+}
+
 const free: LookPart[] = ['hairColor', 'skin'];
 const starters: LookPart[] = ['frontHair', 'backHair', 'faceType', 'top', 'bottom'];
 
@@ -79,20 +126,19 @@ export function setPrice(owned: string[], id: string): number {
 }
 
 export function presetLook(id: string): Look {
-  const set = outfits.find(set => set.id === id);
-  if (!set) throw new Error('套装编号无效');
+  const gender = genderForSet(id);
+  if (!gender) throw new Error('套装编号无效');
+  const starter = starterLook(gender);
   const design = designs[id];
   if (design) {
     const [frontHair, backHair, hairColor] = design.hair;
-    return { ...starterLook('gender' in set && set.gender === 'male' ? 'male' : 'female'),
-      frontHair, backHair, hairColor, hat:id, top:id, bottom:id, shoes:id };
+    return { ...starter, frontHair, backHair, hairColor, hat:id, top:id, bottom:id, shoes:id };
   }
   const dress = dressSets.includes(id) ? id : '';
   return {
-    frontHair: id, backHair: id, hairColor: id, faceType: id,
-    skin: '01', hat: id, glasses: '', face: '',
-    top: dress ? '01' : id, bottom: dress ? '01' : id, dress, coat: id, shoes: id, back: '',
-    hideHat: false, hideBack: false,
+    ...starter, frontHair: id, backHair: id, hairColor: id,
+    faceType: genderForPart('faceType',id) === gender ? id : starter.faceType,
+    hat: id, top: dress ? starter.top : id, bottom: dress ? starter.bottom : id, dress, coat: id, shoes: id,
   };
 }
 
@@ -106,14 +152,16 @@ export function changePart(look: Look, part: LookPart, id: string): Look {
 
 export function applyPreset(look: Look, id: string, locked: ReadonlySet<LookPart>): Look {
   const next = presetLook(id);
-  for (const part of locked) next[part] = look[part];
+  if (!next.dress && !locked.size) return next;
+  const current = compatibleLook(look, genderForSet(id)!);
+  for (const part of locked) next[part] = current[part];
   // 连衣裙只遮挡分装，脱下后应恢复试穿前的上下装。
   if (next.dress) {
-    next.top = look.top;
-    next.bottom = look.bottom;
+    next.top = current.top;
+    next.bottom = current.bottom;
   }
-  if (locked.has('hat')) next.hideHat = look.hideHat;
-  if (locked.has('back')) next.hideBack = look.hideBack;
+  if (locked.has('hat')) next.hideHat = current.hideHat;
+  if (locked.has('back')) next.hideBack = current.hideBack;
   return next;
 }
 

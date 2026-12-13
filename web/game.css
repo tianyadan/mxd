@@ -780,7 +780,7 @@ input::placeholder {
 }
 .space strong,
 .space small,
-.space span,
+.space > span,
 .space button {
   position: absolute;
   top: 10px;
@@ -795,9 +795,10 @@ input::placeholder {
   white-space: nowrap;
 }
 .space small {
+  display:flex;gap:6px;align-items:center;
   top: 44px;
 }
-.space span {
+.space > span {
   left: auto;
   right: 11px;
   padding: 3px 12px;
@@ -807,7 +808,7 @@ input::placeholder {
   text-shadow: 0 2px #744517;
   font-size: 18px;
 }
-.space span.ready {
+.space > span.ready {
   background: #128456;
 }
 .space button {
@@ -1357,3 +1358,14 @@ moss-avatar, moss-avatar canvas {
 #stage:has(.ms-box:not([hidden])):has(#dialog:not([hidden]) .ms-box, .mb-overlay:not([hidden])) .ms-meter {
   top:6px;display:flex;align-items:center;gap:17px;padding:3px 16px;right:13px
 }
+
+/* Gender signs and the quest journal share the existing town and room docks. */
+.gender-mark {display:inline-block;color:#1479d6;font:bold 1.45em/1 "DejaVu Sans",sans-serif;vertical-align:middle;text-shadow:0 1px 2px #fff}
+.gender-mark.female {color:#ed4889}
+.dock .quest-icon,.prep-tools .quest-icon {display:block;margin:auto;width:54px;height:54px;filter:drop-shadow(0 2px 2px #492007aa)}
+.prep-tools .quest-icon {height:58px}
+.dock button:hover .quest-icon,.prep-tools button:hover .quest-icon {transform:translateY(-3px)}
+.route-quest {position:absolute;right:30px;top:14px;display:flex;align-items:center;gap:8px;background:#522a19da;color:#fff6c5;padding:2px 20px 2px 9px;border-radius:28px;border:2px solid #f8c875;font-size:22px}
+.route-quest .quest-icon {width:52px;height:52px}
+.battle-quests {position:absolute;top:0;left:72px;width:58px;height:58px;filter:drop-shadow(0 2px 2px #371400a6)}
+.battle-quests b {display:block;position:absolute;bottom:-4px;width:100%;font-size:16px;line-height:20px;color:white;paint-order:stroke fill;-webkit-text-stroke:4px #663313}

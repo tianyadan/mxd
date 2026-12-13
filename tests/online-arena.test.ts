@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { weapons } from '../assets/scripts/online/progression-data';
 import {
-  abandon, act, aim, angleRange, arenaPacks, chargePower, createArena, dungeonFor,
+  abandon, act, aim, angleRange, arenaPacks, chargeCycleMs, chargePower, createArena, dungeonFor,
   dungeons, petSkill, petTraits, registerDungeons, trajectory, weaponTraits,
 } from '../assets/scripts/online/arena';
 import type { Arena, ArenaAction, Fighter } from '../assets/scripts/online/arena';
@@ -78,7 +78,9 @@ for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
 }
 
 test('蓄力曲线、越界输入、未装备技能与越权操作', () => {
-  assert.deepEqual([-1, 0, 15, 16, 400, 800, 1200, 1600, 2400, 3199, 3200, 5000].map(chargePower), [0, 0, 0, 1, 25, 50, 75, 100, 50, 1, 0, 0]);
+  assert.equal(chargeCycleMs, 4800);
+  assert.deepEqual([-1, 0, 23, 24, 600, 1200, 1800, 2399, 2400, 2424, 3600, 4799, 4800, 5000].map(chargePower),
+    [0, 0, 0, 1, 25, 50, 75, 99, 100, 99, 50, 1, 0, 0]);
   const roster = team(2, '04');
   roster[0]!.skills = ['shield', 'heal', 'dew'];
   const a = createArena('first-seed', 1, roster);

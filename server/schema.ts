@@ -86,6 +86,20 @@ export const migrations = [`
     UNIQUE(sender,nonce)
   ) STRICT;
   CREATE INDEX IF NOT EXISTS inbox ON letters(recipient,removed,created DESC);
+`, `
+  CREATE TABLE IF NOT EXISTS letter_expiry (
+    letter TEXT PRIMARY KEY REFERENCES letters(id) ON DELETE CASCADE, expires INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS expiration ON letter_expiry(expires);
+  CREATE TABLE IF NOT EXISTS quest_edits (
+    revision INTEGER PRIMARY KEY, code TEXT NOT NULL, body TEXT NOT NULL CHECK(json_type(body)='object'),
+    created INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS quest_progress (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, quest TEXT NOT NULL,
+    period INTEGER NOT NULL, progress INTEGER NOT NULL, completed INTEGER NOT NULL,
+    PRIMARY KEY(user_id,quest,period)
+  ) STRICT;
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -199,5 +213,26 @@ CREATE TABLE letters (
   UNIQUE(sender,nonce),
   INDEX inbox(recipient,removed,created),
   FOREIGN KEY(recipient) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE letter_expiry (
+  letter VARCHAR(36) PRIMARY KEY,
+  expires BIGINT NOT NULL,
+  INDEX expiration(expires),
+  FOREIGN KEY(letter) REFERENCES letters(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE quest_edits (
+  revision BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code VARCHAR(128) NOT NULL,
+  body LONGTEXT NOT NULL CHECK(JSON_VALID(body)),
+  created BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE quest_progress (
+  user_id VARCHAR(36) NOT NULL,
+  quest VARCHAR(128) NOT NULL,
+  period BIGINT NOT NULL,
+  progress BIGINT NOT NULL,
+  completed BIGINT NOT NULL,
+  PRIMARY KEY(user_id,quest,period),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;

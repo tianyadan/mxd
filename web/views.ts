@@ -5,6 +5,7 @@ import { bossHealth } from '../assets/scripts/online/encounter';
 import { requiredLevel } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings, meanHit } from '../assets/scripts/online/combat';
+import { questIcon } from './quests';
 import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, clearGold } from '../assets/scripts/online/progression';
@@ -43,6 +44,8 @@ export const story: Record<string, [string, string]> = {
   'star-tide-court': ['按左、右、右、左重奏钟声', '清除回声灵，破除双封印，平息逆潮'],
 };
 export const goal = (d: Dungeon, n: 1 | 2) => d.goals?.[n-1] ?? story[d.id]?.[n - 1] ?? story[d.rule]?.[n - 1] ?? d.stages[n - 1];
+export const genderIcon=(gender:'male'|'female')=>
+  `<span role="img" class="gender-mark ${gender}" aria-label="${starterSets[gender].label}">${gender==='male'?'♂':'♀'}</span>`;
 function chooseCharacter() {
   const cards = (['male','female'] as const).map(gender => {
     const { label, name } = starterSets[gender];
@@ -50,7 +53,7 @@ function chooseCharacter() {
       <input type="radio" name="gender" value="${gender}" required aria-label="${label}角色">
       <span class="newcomer-card">
         ${avatarHtml(starterLook(gender))}
-        <span><strong>${label}角色</strong><small>${name}</small></span>
+        <span><strong>${genderIcon(gender)}</strong><small>${name}</small></span>
         <i aria-hidden="true"></i>
       </span>
     </label>`;
@@ -96,6 +99,7 @@ export function town(state: Snapshot) {
     ['pet', '宠物'],
     ['forge', '强化'],
     ['team', '组队'],
+    ['quests', '任务'],
   ];
   const done = Object.keys(p.cleared).length;
   const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
@@ -115,7 +119,7 @@ export function town(state: Snapshot) {
     ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
     <button class="your-hero" data-go="outfit" aria-label="试穿时装">${avatarHtml(p.look,'stand','','wave')}${p.pet ? pic('pet/' + p.pet, 'my-pet pet-' + p.pet) : ''}</button>
     <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : done===dungeons.length ? '星树重生，重温冒险' : '提升等级，解锁下一站'}　›</span></button>
-    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${pic(go==='shop'?'market/shop':'dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
+    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${go==='quests'?questIcon:pic(go==='shop'?'market/shop':'dock/' + go)}<b>${name}</b></button>`).join('')}</nav>
   </div>`;
 }
 export function prizeIcon(path:string, cls='') {
@@ -172,6 +176,7 @@ export function atlas(state: Snapshot, s: Selection) {
 
   return `<section class="map-view atlas">
     ${back('back')}${banner(state.room ? '切换副本' : '远征手册')}
+    <button data-go="quests" class="route-quest">${questIcon}任务</button>
     <div class="routes">${cards}</div>
     <div class="paper chapter">
       <section class="chapter-info">
@@ -226,7 +231,7 @@ export function team(s: Snapshot) {
           : m.ready
             ? '已准备'
             : '整备中';
-    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>${levelBadge(m.level)}${m.gender ? ' · ' + starterSets[m.gender].label : ''}</small><span data-skin="${m.bubble ?? ''}" class="${m.ready ? 'ready' : ''}">${status}</span>
+    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>${levelBadge(m.level)}${m.gender ? ' ' + genderIcon(m.gender) : ''}</small><span data-skin="${m.bubble ?? ''}" class="${m.ready ? 'ready' : ''}">${status}</span>
       ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic('pet/' + m.pet, 'sidekick pet-' + m.pet) : ''}${prizeIcon(trial ? 'relic/'+trial.id : 'weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };
@@ -237,8 +242,8 @@ export function team(s: Snapshot) {
       ${pic(bossArt(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
       <p>${goal(d, r.stage)}</p><button data-go="bag" class="equipped">${trial ? pic('relic/'+trial.id) + '试装 · ' + trial.name : prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
       <button class="skill-row" data-go="skills">${me.skills.map((k) => `<span>${pic('skill/0' + (Object.keys(tactics).indexOf(k) + 2))}${tactics[k]}</span>`).join('')}　切换 ›</button>
-      <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['outfit','时装'],['pet','宠物'],['forge','铁匠铺']].map(([go,label])=>
-        `<button data-go="${go}">${pic('dock/'+go)}${label}</button>`).join('')}</nav>
+      <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['outfit','时装'],['pet','宠物'],['forge','铁匠铺'],['quests','任务']].map(([go,label])=>
+        `<button data-go="${go}">${go==='quests'?questIcon:pic('dock/'+go)}${label}</button>`).join('')}</nav>
     </div>
     <div class="team-footer"><div class="room-news"><strong>${safe(r.notice || '整备完成后请房主开始游戏')}</strong>
       ${r.result ? `<button data-go="receipt">上局 ${r.result.rounds} 回合 · 查看战果 ›</button>` : '<small>每次行动 10 秒 · 全程 200 回合</small>'}</div>

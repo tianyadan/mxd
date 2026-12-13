@@ -11,11 +11,11 @@ export const extensions = {
 
 // 新币种在这里登记，并提升存档版本以便旧档补齐余额。商品价格与图鉴费使用同一币种。
 export const currencies = {
-  gold: { name: '金币', icon: 'coin', initial: 12000, description: '通关副本获得，可购买装备、激活图鉴、强化装备或给宠物升星。' },
-  pollen: { name: '点券', icon: 'pollen', initial: 360, description: '任务、活动奖励，可用于兑换时装和道具。' },
+  gold: { name: '金币', icon: 'coin', initial: 10000, description: '通关副本、完成任务或出售物品获得，可购买装备、激活图鉴、强化装备。' },
+  pollen: { name: '点券', icon: 'pollen', initial: 0, description: '任务、活动奖励，可用于兑换时装和道具。' },
   diamonds: { name: '钻石', icon: 'diamonds', initial: 0, description: '充值货币，可在商城购买精选商品。' },
-  sand: { name: '强化石', icon: 'crystal', initial: 120, description: '副本翻卡获得，和金币一起用于主手、副手强化。' },
-  stones: { name: '进阶石', icon: 'crystal', initial: 60, description: '首领翻卡可得。主手强化至 +12 后可进阶。' },
+  sand: { name: '强化石', icon: 'crystal', initial: 0, description: '副本翻卡获得，和金币一起用于主手、副手强化。' },
+  stones: { name: '进阶石', icon: 'crystal', initial: 0, description: '首领翻卡可得。主手强化至 +12 后可进阶。' },
 } as const;
 export type Currency = keyof typeof currencies;
 export type Wallet = Record<Currency, number>;
@@ -104,11 +104,11 @@ export const offhands: Entry[] = [
 ];
 
 export const pets: Pet[] = [
-  { id: '01', name: '苔团', description: '守护型 · 扎根减伤 · 副本翻卡可得',
+  { id: '01', name: '苔团', description: '守护型 · 扎根减伤',
     currency: 'gold', price: 250, activation: 0, bonus: '每星防御 +1、生命 +2', attributes: { defense: 1, hp: 2 },
     base: { attack: 4, defense: 6, agility: 2, luck: 2, hp: 20 },
     growth: { attack: 1, defense: 2, agility: 1, luck: 1, hp: 5 } },
-  { id: '02', name: '星萤', description: '支援型 · 流光回复 · 副本翻卡可得',
+  { id: '02', name: '星萤', description: '支援型 · 流光回复',
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },

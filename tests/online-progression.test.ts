@@ -14,7 +14,8 @@ function rejected(profile: Profile, action: unknown) {
 }
 
 test('首通、升级、一次强化和换装在重载后保留，战局沿用开局资料', () => {
-  const player = newProfile('苔苔');
+  const player = newProfile('苔苔','female');
+  player.xp=30; player.pollen=60; player.sand=5;
   const before = fighter(player, 'a');
   assert.equal(stats(player).power, 2153);
   assert.equal(before.damage, 114);
@@ -69,8 +70,9 @@ test('购买与图鉴合并结算，余额不足、重复激活或伪造命令�
 
 test('商城按商品配置币种，独立激活与合购同价，流水快照不随余额变动', t => {
   const player = newProfile('商旅');
+  assert.deepEqual(walletSnapshot(player),{gold:10000,pollen:0,diamonds:0,sand:0,stones:0});
+  player.stones=60;
   const initial = walletSnapshot(player);
-  assert.deepEqual(initial, { gold: 12000, pollen: 360, diamonds: 0, sand: 120, stones: 60 });
   assert.deepEqual(Object.keys(initial), Object.keys(currencies));
   const id = 'test-catalog-entry';
   weapons.push({ ...weapons[0]!, id, currency: 'stones', price: 50, activation: 10 });
@@ -94,7 +96,7 @@ test('十把主武器各有七个演出阶段，+12 达到基础伤害的 314%�
   for (const weapon of weapons) {
     const player = newProfile('工匠');
     const id = weapon.id;
-    if(weapon.dropOnly) {
+    if(weapon.dropOnly||weapon.quality==='传说') {
       rejected(player,{type:'buy',kind:'weapon',id});
       grantCard(player,{key:'weapon/'+id,count:1,weight:1});
     }
@@ -144,13 +146,15 @@ test('副手可独立强化与卸下，激活效果常驻，缺少材料时不�
   editProfile(player, { type: 'equip', kind: 'offhand', id: '' });
   assert.equal(fighter(player, 'a').uses, 0);
   assert.equal(stats(player).defense, 5);
-  assert.equal(player.weapons[id]!.level, 0);
+  assert.equal(player.weapons['01']!.level, 0);
 });
 
 test('伙伴碎片翻卡升级，通关不直接升伙伴，图鉴按已激活最高星结算', () => {
   const player = newProfile('驯养师');
   const id = '01';
-  editProfile(player, { type: 'buy', kind: 'pet', id });
+  rejected(player, { type: 'buy', kind: 'pet', id });
+  player.pets[id]={level:1,stars:1,xp:0,active:0};
+  player.level=5;
   grantVictory(player, 'first-seed', 4, 2);
   const shards = player.shards[id]!;
   grantVictory(player, 'mushroom-crossing', 6, 2);
@@ -193,7 +197,7 @@ test('两条路线汇合后开放最终副本，独立刷新成绩，重玩只�
     grantVictory(player, dungeon.id, 6, 2);
   }
   assert.equal(player.level,68);
-  assert.equal(player.xp,694858);
+  assert.equal(player.xp,314440);
   assert.deepEqual(player.pets,start.pets);
   assert.deepEqual(player.offhands,start.offhands);
   grantVictory(player, 'star-tide-court', 8, 3);
@@ -222,7 +226,7 @@ test('兼容旧角色档与旧进度，保留扩展字段，拒绝损坏或未�
   assert.deepEqual(upgradeProfile(migrated), migrated);
   assert.equal(upgradeProfile({ name: '玩家', gold: 0 }).gold, 0);
   const partial = upgradeProfile({ version: 1, name: '试炼', weapons: { '01': { level: 5 } } });
-  assert.deepEqual(partial.weapons['01'], { level: 5, tier: 0, active: false });
+  assert.deepEqual(partial.weapons['01'], { level: 5, tier: 0, active: false, bound:true });
   for (const value of [null, {}, [], { version: 1 }, { ...migrated, version: 999 },
     { ...migrated, gold: -1 }, { ...migrated, pollen: NaN }, { ...migrated, gold: null },
     { ...migrated, weapons: { '01': { tier: 1, active: true, level: 4 } } },

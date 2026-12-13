@@ -1,5 +1,7 @@
 import { requiredLevel } from '../assets/scripts/online/arena-data';
 import { MarketView } from './market-view';
+import type { QuestBoard } from '../assets/scripts/online/quests';
+import { QuestView } from './quests';
 import { SocialView } from './social';
 import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market';
 import { listings, installCatalog } from './catalog';
@@ -43,6 +45,8 @@ const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
+let quests:QuestView|undefined, questRequest=0, questTimer=0;
+let overflowSeen='';
 let catalogRequest=false;
 const socialHost = document.querySelector<HTMLElement>('#social')!;
 window.addEventListener('moss-social',()=>social?.notify());
@@ -55,6 +59,7 @@ function syncCatalog() {
     installCatalog(data);
     market?.update(session.profile,data);
     inventory?.update(session.profile);
+    if(quests) void syncQuests();
     render();
   }).catch(failure).finally(()=>{catalogRequest=false;});
 }
@@ -100,7 +105,38 @@ function popup(title: string, html: string, form = '') {
     <h2>${title}</h2>${html}</form>`;
   dialog.hidden = false;
 }
+async function syncQuests() {
+  const view=quests, current=++questRequest;
+  if(!view) return;
+  clearTimeout(questTimer);
+  try {
+    const data=await request<QuestBoard>('quests');
+    if(current!==questRequest) return;
+    view.update(data,listings);
+    const midnight=86400000-(data.now+8*3600000)%86400000;
+    const change=data.quests.reduce((delay,q)=>Math.min(delay,
+      q.start>data.now?q.start-data.now:delay,q.end>data.now?q.end-data.now:delay),midnight);
+    questTimer=window.setTimeout(()=>void syncQuests(),change+100);
+  } catch(err) {
+    if(current!==questRequest) return;
+    view.update({now:0,quests:[],dungeons:[]},listings);
+    failure(err);
+  }
+}
+function openQuests() {
+  if(!session) return;
+  battle?.releaseHoldForPanel();
+  closeBag();
+  notice.hidden=true;
+  panel.hidden=false;
+  quests=new QuestView(panel,closeBag);
+  void syncQuests();
+}
 function closeBag() {
+  clearTimeout(questTimer);
+  questRequest++;
+  quests?.destroy();
+  quests=undefined;
   market?.destroy();
   market=undefined;
   inventory?.destroy();
@@ -113,6 +149,7 @@ function reset() {
   unsubscribe?.();
   unsubscribe = undefined;
   session = undefined;
+  overflowSeen='';
   social?.destroy();
   social=undefined;
   lastKey = '';
@@ -222,7 +259,7 @@ function renderScene() {
     r = s.room;
   if (r && r.phase !== 'lobby') {
     picking = false;
-    closeBag();
+    if(!quests || r.phase!=='battle') closeBag();
   }
   if (r?.arena && battle && r.phase !== 'battle' && finalToken !== r.token) {
     battle.update(r.arena, s.self, 0, '', r);
@@ -298,7 +335,16 @@ function receive(next: Snapshot) {
     toast('已重新连接营地');
   }
   receivedAt = performance.now();
+  if(quests && (session?.questRevision!==next.questRevision || lastKey!==next.profileKey)) void syncQuests();
   session = next;
+  if(next.overflow && overflowSeen!==next.overflow) {
+    overflowSeen=next.overflow;
+    window.setTimeout(()=>{
+      if(session?.overflow!==next.overflow) return;
+      social?.notify();
+      toast('背包内容不足，请及时清理，物品放到附件中。');
+    },150);
+  }
   syncCatalog();
   loading.hidden = true;
   if (lastKey !== next.profileKey) {
@@ -479,6 +525,7 @@ async function choose(key: string) {
     }
     case 'wallet-shop': dismiss();return openInventory('shop');
     case 'wallet-mail': dismiss();return social?.open('mail');
+    case 'quests': return openQuests();
     case 'mail': case 'friends': case 'chat': return social?.open(cmd);
     case 'bag':
     case 'pet':
@@ -695,7 +742,7 @@ host.addEventListener('submit', (e) => {
   void send(command).then(dismiss).catch(failure);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || inventory || battle) return;
+  if (e.key !== 'Escape' || inventory || quests || battle) return;
   if (!dialog.hidden) dismiss();
   else if (picking) go('back');
 });

@@ -153,7 +153,7 @@ export function craftBlock(p: Profile, r:Recipe): string {
   if (r.kind==='weapon' && p.weapons[r.output]) return '已拥有';
   if (r.kind==='accessory' && p.pack.owned.filter(id=>p.pack.instances[id]!.template===r.output).length >=
     (r.output==='pendant'?1:2)) return '已集齐';
-  if (r.kind==='egg' && (p.pets[r.output] || p.pack.eggs[r.output])) return '已拥有';
+  if (r.kind==='egg') return '暂未开放';
   return ingredientCount(p,r.ingredient)<r.cost ? '碎片不足' : '';
 }
 export const supply = { metal:10, gem:6, dust:4, spirit:5 };
@@ -212,6 +212,7 @@ export function editPack(p:Profile, action:PackAction) {
       check(b.owned.includes(id) && accessoryFor(b,id)?.fits.includes(slot),'未持有或栏位不符');
       check(!Object.values(b.worn).includes(id),'已经穿戴');
       b.worn[slot]=id;
+      b.instances[id]!.bound=true;
       return;
     }
     case 'bubble':
@@ -258,12 +259,7 @@ export function editPack(p:Profile, action:PackAction) {
         awardFragments(b,supply);
         return;
       }
-      const pet=pets.find(entry=>'egg'+entry.id===id);
-      check(pet && b.eggs[pet.id],'未持有宠物蛋');
-      if (--b.eggs[pet.id]! === 0) delete b.eggs[pet.id];
-      if(p.pets[pet.id]) p.shards[pet.id]=(p.shards[pet.id]??0)+10;
-      else p.pets[pet.id]={ level:1,xp:0,stars:1,active:0 };
-      return;
+      throw Error('暂未开放宠物孵化');
     }
   }
 }

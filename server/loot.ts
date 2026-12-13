@@ -47,7 +47,12 @@ const maps = dungeons.map(({id,name,rare})=>({id,name,
   special:rare?{name:byKey.get('weapon/'+rare)!.name,chance:1/rareDenominator}:undefined,
 }));
 const exclusive = new Set(weapons.filter(w=>w.dropOnly).map(w=>'weapon/'+w.id));
-const ordinaryItems = items.filter(item=>!exclusive.has(item.key));
+const ordinaryItems = items.filter(item=>!exclusive.has(item.key)&&!item.key.startsWith('egg/'));
+
+// Keep operator weights and historical revisions intact while pet acquisition is closed.
+function available(entries:Drop[]) {
+  return entries.map(row=>row.key.startsWith('egg/')?{...row,key:'potion/2'}:row);
+}
 
 // Revision 1 was shipped by the application. A custom revision or an unknown
 // revision-1 payload is never overwritten on upgrade.
@@ -76,10 +81,10 @@ export function seedPools(store: Store) {
     for (const [iStage, entries] of [small,boss].entries()) {
       const stage=iStage+1;
       const old=read.get(id,stage);
-      if (!old) insert.run(id,stage,1,JSON.stringify(entries),Date.now());
+      if (!old) insert.run(id,stage,1,JSON.stringify(available(entries)),Date.now());
       else if((old.revision===1 && old.entries===JSON.stringify(legacy[iStage])) ||
         (old.revision===1 && old.entries===JSON.stringify(previous[iStage])))
-        insert.run(id,stage,2,JSON.stringify(entries),Date.now());
+        insert.run(id,stage,2,JSON.stringify(available(entries)),Date.now());
     }
   });
 }
@@ -87,7 +92,7 @@ export function seedPools(store: Store) {
 export function adminData(store: Store) {
   const pools=store.db.prepare(`SELECT dungeon,stage,revision,entries,updated,seconds,duplicate FROM loot_pools l
     WHERE revision=(SELECT max(revision) FROM loot_pools WHERE dungeon=l.dungeon AND stage=l.stage)`)
-    .all().map(row=>({...row,entries:JSON.parse(String(row.entries))}));
+    .all().map(row=>({...row,entries:available(JSON.parse(String(row.entries)))}));
   return {maps:maps.map(m=>{
     const id=dungeonFor(m.id).rare;
     return id?{...m,special:{...m.special,name:catalogFor(store).keyed.get('weapon:'+id)!.name}}:m;
@@ -101,7 +106,7 @@ export function savePool(store: Store, pool: Pool) {
     !Array.isArray(entries) || !entries.length || entries.length>80) throw new AuthError('请选择副本和关卡，保留 1 至 80 项奖励');
   const clean=entries.map(e=>{
     const item=byKey.get(e?.key);
-    if(!item || exclusive.has(e.key) || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
+    if(!item || !ordinaryItems.includes(item) || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
         !Number.isInteger(e.weight) || e.weight<1 || e.weight>1000000) throw new AuthError('物品、数量或权重无效');
     return {key:e.key,count:e.count,weight:e.weight};
   });
@@ -114,7 +119,7 @@ export function savePool(store: Store, pool: Pool) {
 function poolFor(store: Store, dungeon: string, stage: number) {
   const d=dungeonFor(dungeon);
   const row=store.db.prepare('SELECT revision,entries,seconds,duplicate FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1').get(dungeon,stage)!;
-  const entries:Drop[]=JSON.parse(String(row.entries));
+  const entries=available(JSON.parse(String(row.entries)));
   const total=entries.reduce((sum,d)=>sum+d.weight,0);
   const rare = stage===2 && d.rare ? { key:'weapon/'+d.rare, count:1, weight:1 } : undefined;
   return {entries,rare,total,revision:Number(row.revision),seconds:Number(row.seconds),duplicate:Number(row.duplicate)};

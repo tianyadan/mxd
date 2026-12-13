@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { aim } from '../assets/scripts/online/arena';
+import { aim, chargeStepMs } from '../assets/scripts/online/arena';
 import { CONTENT_VERSION, type Command, type Envelope, type Input } from '../assets/scripts/online/protocol';
 import { savePool } from '../server/loot';
 import { Camp } from '../server/camp';
@@ -59,7 +59,7 @@ function fixture(t: TestContext) {
     const combo = a.recommended === 'boss' && (a.players.length < room(id).partySize || a.difficulty==='hard') ?
       { extra: 2 as const, fork:false, boost:50 } : undefined;
     play(id, { type: 'charge', combo });
-    time += 16 * power;
+    time += chargeStepMs * power;
     // 故意提供错误的客户端力度。服务端只应使用自己计时得到的值。
     const release = packet(id, { type: 'play', token: room(id).token,
       input: { type: 'shoot', angle, direction, combo, power: power === 100 ? 0 : 100 } });
@@ -235,7 +235,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
     const { room, profile } = h.state(id);
     assert.ok(room!.result!.stars >= 1);
     assert.match(room!.result!.reward, /首通/);
-    assert.equal(profile.gold, before.gold + 120);
+    assert.equal(profile.gold, before.gold + 120 + 60);
     assert.equal(profile.pollen, before.pollen);
     assert.deepEqual(profile.cleared[seed.dungeon], { stars: room!.result!.stars, bestRounds: rounds });
   }
@@ -275,11 +275,11 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   const veteran = h.state(a).profile, novice = h.state(b).profile;
   runTeam();
   assert.match(h.room(a).result!.reward, /再胜/);
-  assert.equal(h.state(a).profile.gold, veteran.gold + 60);
+  assert.equal(h.state(a).profile.gold, veteran.gold + 60 + 80);
   assert.equal(h.state(a).profile.pollen, veteran.pollen);
   for (const guest of [b, c, d]) {
     assert.match(h.room(guest).result!.reward, /首通/);
-    assert.equal(h.state(guest).profile.gold, novice.gold + 120);
+    assert.equal(h.state(guest).profile.gold, novice.gold + 120 + 60);
     assert.equal(h.state(guest).profile.pollen, novice.pollen);
   }
   assert.throws(()=>h.send(a,{ type:'return' }), /自动返回/);
@@ -381,7 +381,7 @@ test('内容包换版保留上个版本的快照，只释放旧席位，不改�
 
 test('困难练习试装、单人计时、蓄力锁定与取消、重登后时间和资产不变', async t => {
   const h = fixture(t), id = await h.player('雨点');
-  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5) WHERE id=?").run(id);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90) WHERE id=?").run(id);
   const before = h.state(id).profile;
   const base = { type:'create', ...seed, solo:true, password:'', difficulty:'hard' } as const;
   assert.throws(() => h.send(id, base), /前置/);
@@ -405,7 +405,7 @@ test('困难练习试装、单人计时、蓄力锁定与取消、重登后时�
   assert.equal(h.room(id).chargingId,'');
   assert.equal(h.room(id).remainingMs,10_000);
   h.play(id,{type:'charge',combo});
-  h.tick(800);
+  h.tick(1200);
   const release = {type:'shoot', power:100, angle:45} as const;
   assert.throws(()=>h.play(id,release),/变更组合/);
   const result = h.play(id,{...release,combo}).room!;
@@ -424,7 +424,7 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   const h = fixture(t), a = await h.player('枫叶'), b = await h.player('松果');
   h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5)").run();
   h.joinTeam(a,b);
-  const look = { ...h.state(b).profile.look, hat:'01', hideHat:true };
+  const look = { ...h.state(b).profile.look, skin:'02' };
   h.send(b,{ type:'edit',profileKey:h.state(b).profileKey,action:{type:'saveLook',slot:0,look} });
   h.send(b,{type:'ready',ready:true});
   h.send(a,{type:'map',...seed,difficulty:'hard',practice:true});
@@ -442,7 +442,7 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
 
 test('正式挑战逐档解锁，两关结算按难度保存且重启后不重复发首通资源', async t => {
   const h = fixture(t), id = await h.player('新芽');
-  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5) WHERE id=?").run(id);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90) WHERE id=?").run(id);
   for (let i = 0; i < 12; i++) {
     h.send(id, { type: 'edit', profileKey: h.state(id).profileKey, action: { type: 'enhance', id: '01' } });
   }
@@ -464,7 +464,7 @@ test('正式挑战逐档解锁，两关结算按难度保存且重启后不重�
     h.restart();
   }
   const saved = h.state(id).profile;
-  assert.equal(saved.gold, before.gold + 120 + 150 + 180);
+  assert.equal(saved.gold, before.gold + 120 + 150 + 180 + 60 + 88 + 120 + 80 + 150);
   assert.equal(saved.pollen, before.pollen);
   assert(saved.cleared[seed.dungeon] && saved.records.normal[seed.dungeon] && saved.records.hard[seed.dungeon]);
   const runs = h.db.prepare('SELECT difficulty FROM results ORDER BY difficulty').all();
@@ -488,7 +488,7 @@ test('邀请房必须整备后开局，消息与飞行动作同步，松手力�
   assert.ok(h.room(b).chargingPlane);
   assert.throws(()=>h.play(a,{type:'shoot',power:100,angle:45}),/锁定飞行/);
   assert.throws(()=>h.play(a,{...release,x:862} as Input),/蓄力/);
-  h.tick(320);
+  h.tick(480);
   const r=h.play(a,release).room!;
   assert.equal(r.arena!.players[0]!.x,418);
   assert.equal(r.arena!.players[0]!.stamina,90);
@@ -527,13 +527,13 @@ test('最后一秒蓄力冻结倒计时，回程可发射，回零不发射则�
   h.start(a,b);
   h.tick(9600);
   h.play(a,{type:'charge'});
-  h.tick(2400);
+  h.tick(3600);
   assert.equal(h.room(b).remainingMs,400);
-  assert.equal(h.room(b).chargeMs,2400);
+  assert.equal(h.room(b).chargeMs,3600);
   const shot=h.play(a,{type:'shoot',angle:45,power:100}).room!;
   assert.equal(shot.arena!.lastShot!.power,50);
   const plane=h.play(b,{type:'charge',plane:true}).room!;
-  h.tick(3199);
+  h.tick(4799);
   assert.equal(h.room(a).remainingMs,10000);
   assert.equal(h.room(a).chargingId,b);
   h.tick(1);
@@ -569,9 +569,7 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.throws(()=>h.execute(b,flip(b,9)),/未翻开/);
   h.restart();
   assert.equal(h.execute(a,pick).profile.sand,old.sand+1);
-  assert.equal(broadcast().length,1);
-  assert.equal(broadcast()[0]!.sender,a);
-  assert.equal(JSON.parse(String(broadcast()[0]!.prize)).item.name,'强化石');
+  assert.deepEqual(broadcast(),[]); // 强化石不进世界频道
   assert.equal(h.room(b).board!.cards[3]!.owner,a);
   assert.equal(h.room(b).board!.cards.filter(Boolean).length,1);
   h.execute(b,flip(b,0));
@@ -584,7 +582,7 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.deepEqual(beforeFlip.shards,old.shards);
   assert.deepEqual(beforeFlip.weapons,old.weapons);
   assert.equal(beforeFlip.sand,old.sand+1); // The small-stage card is the only item credited yet.
-  assert.equal(beforeFlip.gold,old.gold+120);
+  assert.equal(beforeFlip.gold,old.gold+180);
   assert.equal(beforeFlip.pollen,old.pollen);
   assert.equal(h.db.prepare('SELECT count(*) n FROM letters WHERE recipient=? AND claimed=0').get(a)?.n,1);
   assert.equal(beforeFlip.level,2);
@@ -607,4 +605,80 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.equal(h.room(a).phase,'lobby');
   assert.equal(h.room(a).code,small.code);
   assert.equal(h.room(a).board,undefined);
+});
+
+test('正式通关与任务在同一事务内，练习不计进度，错误回滚后重试只发一次，武器才触发世界播报',async t=>{
+  const h=fixture(t),id=await h.player('果实');
+  const stats=()=>h.db.prepare("SELECT * FROM quest_progress WHERE user_id=? AND quest='easy-first-seed'").get(id);
+  const initial=h.state(id).profile;
+  for(const practice of [true,false]) {
+    h.send(id,{type:'create',...seed,practice,solo:true,password:''});
+    h.send(id,{type:'start'});
+    h.load(id);
+    h.finishStage(id);
+    assert.equal(stats(),undefined);
+    h.load(id);
+    if(practice) {
+      h.finishStage(id);
+      assert.equal(stats(),undefined);
+      assert.deepEqual(h.state(id).profile,initial);
+      h.send(id,{type:'leave'});
+      continue;
+    }
+    h.db.exec("CREATE TRIGGER stop_result BEFORE INSERT ON results BEGIN SELECT RAISE(ABORT,'中断'); END");
+    let last:Envelope|undefined;
+    assert.throws(()=>{
+      for(let i=0;i<100 && h.room(id).phase==='battle';i++) {
+        if(!h.room(id).arena!.recommended) {h.play(id,{type:'skip'}); continue;}
+        last=h.prepareShot(id).release;
+        h.execute(id,last);
+      }
+    },/中断/);
+    assert(last);
+    const packet=last;
+    assert.equal(stats(),undefined);
+    assert.equal(h.state(id).profile.gold,initial.gold);
+    h.db.exec('DROP TRIGGER stop_result');
+    const state=h.execute(id,packet);
+    assert.equal(stats()?.completed,1);
+    assert.deepEqual([state.profile.level,state.profile.xp,state.profile.gold],[2,0,10180]);
+    assert.deepEqual(h.execute(id,packet).profile,state.profile);
+    assert.equal(h.db.prepare("SELECT count(*) n FROM social_chat WHERE prize IS NOT NULL").get()!.n,0);
+    // Deterministic card for the actual settlement route, leaving reveal, nonce
+    // and trigger timing under the same rules as the standard random pool.
+    h.db.exec(`UPDATE rooms SET body=json_set(body,'$.deck.cards[0].key','weapon/04','$.deck.cards[0].count',1)`);
+    h.tick(state.room!.board!.introMs);
+    const flip=h.packet(id,{type:'flip',token:h.room(id).token,index:0});
+    h.execute(id,flip);h.execute(id,flip);
+    const chat=h.db.prepare('SELECT prize FROM social_chat WHERE prize IS NOT NULL').all();
+    assert.equal(chat.length,1);
+    assert.equal(JSON.parse(String(chat[0]!.prize)).item.key,'weapon:04');
+  }
+});
+
+test('翻到时装时保留已有部件，只寄存没有空位的缺件，世界频道只播报一次',async t=>{
+  const h=fixture(t), id=await h.player('夏风');
+  const p=h.state(id).profile;
+  p.wardrobe.push('hat:17');
+  p.trade.reserve=Array.from({length:248},()=>({key:'piece:hat:17',bound:false,count:1}));
+  h.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(p),id);
+  h.send(id,{type:'create',...seed,solo:true,password:''});
+  h.send(id,{type:'start'});
+  h.load(id);
+  h.finishStage(id);
+  h.load(id);
+  const final=h.finishStage(id);
+  h.db.exec("UPDATE rooms SET body=json_set(body,'$.deck.cards[0].key','outfit/17','$.deck.cards[0].count',1)");
+  h.tick(final.board!.introMs);
+  const flip=h.packet(id,{type:'flip',token:h.room(id).token,index:0});
+  h.execute(id,flip);
+  h.execute(id,flip);
+  const mail=h.db.prepare('SELECT attachments FROM letters JOIN letter_expiry ON letter=id WHERE recipient=?').all(id);
+  assert.equal(mail.length,1);
+  assert.deepEqual(JSON.parse(String(mail[0]!.attachments)),[
+    {key:'piece:bottom:17',bound:false,count:1},{key:'piece:shoes:17',bound:false,count:1}
+  ]);
+  const chat=h.db.prepare('SELECT prize FROM social_chat WHERE prize IS NOT NULL').all();
+  assert.equal(chat.length,1);
+  assert.equal(JSON.parse(String(chat[0]!.prize)).item.key,'outfit:17');
 });

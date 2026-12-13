@@ -46,6 +46,8 @@
 .mb button:not(.mb-shoot):not(.mb-dial):active { transform:scale(.94) }
 .mb .dim { filter:grayscale(.82) brightness(.82) }
 .mb .mb-scene { position:absolute; inset:0; width:1280px; height:720px; cursor:crosshair }
+.mb-wait .mb-scene { cursor:grab }
+.mb .mb-scene:active { cursor:grabbing }
 .mb::after {
   content:"";
   position:absolute;

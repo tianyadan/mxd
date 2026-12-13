@@ -106,13 +106,18 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
       const x = prev.x + first * (next.x - prev.x);
       hit = a.targets.find(item => item.kind === 'ground' && Math.abs(item.x - x) <= item.radius)?.id || '';
     }
-    if (next.x < 0 || next.x > a.width) {
-      const edge = ((next.x < 0 ? 0 : a.width) - prev.x) / (next.x - prev.x);
-      if (edge < first) { first = edge; hit = ''; }
-    }
     for (const target of circles) {
       const fraction = segmentCircle(prev, next, target, target.radius + radius);
       if (fraction !== null && fraction < first) { first = fraction; hit = target.id; }
+    }
+    // Keep the first sample outside the world, unless we actually landed or
+    // hit something earlier in this step. Neither the viewport nor sky is solid.
+    if (next.x < 0 || next.x > a.width) {
+      const edge = ((next.x < 0 ? 0 : a.width) - prev.x) / (next.x - prev.x);
+      if (edge < first) {
+        path.push(next);
+        return { path, hit: '', offMap: true };
+      }
     }
     if (first <= 1) {
       path.push({ x: prev.x + (next.x - prev.x) * first, y: prev.y + (next.y - prev.y) * first });

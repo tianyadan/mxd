@@ -1,10 +1,11 @@
+import { fullMessage, storeOverflow, expireLetters } from './overflow';
 import { createHash, randomUUID } from 'node:crypto';
 import { dailyVouchers, validTune, type Attachment, type Letter } from '../assets/scripts/online/market';
 import type { SocialInput } from '../assets/scripts/online/social';
 import { walletSnapshot, type Profile } from '../assets/scripts/online/progression';
 import { amount, catalogFor, check, fields, patchItem, until, type Sanction } from './catalog';
 import { isFriend, online, social, socialTargets } from './relations';
-import { deposit, withdraw } from './trade';
+import { receive, withdraw } from './trade';
 import { AuthError, recordHash, type Store } from './store';
 import type { Camp } from './camp';
 
@@ -20,10 +21,11 @@ function assertIdle(store:Store,id:string) {
   check(!room || room.phase==='lobby','请在战斗结束后收发物品');
 }
 function letters(store:Store,id:string):Letter[] {
-  return store.db.prepare(`SELECT m.*,u.name FROM letters m LEFT JOIN users u ON u.id=m.sender
+  expireLetters(store);
+  return store.db.prepare(`SELECT m.*,u.name,e.expires FROM letters m LEFT JOIN users u ON u.id=m.sender LEFT JOIN letter_expiry e ON e.letter=m.id
     WHERE recipient=? AND removed=0 ORDER BY created DESC,m.rowid DESC`).all(id).map(r=>({
       id:String(r.id),senderId:String(r.sender),sender:String(r.name??'营地管理处'),subject:String(r.subject),
-      body:String(r.body),time:Number(r.created),read:!!r.opened,claimed:!!r.claimed,
+      body:String(r.body),time:Number(r.created),expires:Number(r.expires)||undefined,read:!!r.opened,claimed:!!r.claimed,
       attachments:JSON.parse(String(r.attachments)),
     }));
 }
@@ -59,7 +61,7 @@ function send(store:Store,sender:string,input:Send) {
   }
   for(const a of attachments) {
     const item=keyed.get(a?.key);
-    check(item && amount(a.count,item.stack?9999:1),'物品或数量无效');
+    check(item && item.kind!=='gift' && item.key!=='outfit:01' && !(admin && item.kind==='egg') && amount(a.count,item.stack?9999:1),'物品或数量无效');
     const identity=a.key+'@'+(admin?'':a.slot??'');
     check(!seen.has(identity),'请合并同类物品');
     if(a.slot===undefined && item.kind==='piece')
@@ -107,18 +109,23 @@ function manageMail(store:Store,id:string,input:{type:string;id?:string}) {
     check(pending.length,'没有可领取的附件');
     assertIdle(store,id);
     const p=store.profile(id);
-    const {keyed}=catalogFor(store);
+    const {data}=catalogFor(store);
+    let changed=false;
     for(const m of pending) {
       const before=walletSnapshot(p);
-      for(const a of m.attachments) {
-        const item=keyed.get(a.key);
-        check(item,'附件已失效，请联系管理员');
-        deposit(p,item,a);
-      }
-      const result=store.db.prepare('UPDATE letters SET claimed=1,opened=1 WHERE recipient=? AND id=? AND claimed=0').run(id,m.id);
+      const excess:Attachment[]=[];
+      for(const a of m.attachments) receive(p,data.items,a,excess);
+      // Never reset the seven-day clock by reclaiming a full overflow letter.
+      const keep=m.expires && excess.length;
+      if(keep && JSON.stringify(excess)===JSON.stringify(m.attachments)) continue;
+      const result=store.db.prepare('UPDATE letters SET claimed=?,opened=1,attachments=? WHERE recipient=? AND id=? AND claimed=0')
+        .run(keep?0:1,JSON.stringify(keep?excess:m.attachments),id,m.id);
       check(result.changes,'附件已领取');
+      if(!m.expires) storeOverflow(store,id,excess);
       save(store,id,p,'inbox:'+m.id,before,m.attachments);
+      changed=true;
     }
+    check(changed,fullMessage);
     return;
   }
   check(letter,'邮件不存在');

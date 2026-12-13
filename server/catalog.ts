@@ -12,6 +12,7 @@ function load(store:Store,revision:number) {
     if(!item) continue;
     const patch=JSON.parse(String(row.patch));
     Object.assign(item,patch);
+    if(!item.shop || item.kind==='weapon' && item.quality==='传说') item.listed=false;
     if(patch.weapon) tuning[item.key.slice(7)]=patch.weapon;
   }
   return {data:{revision,items},keyed,tuning};
@@ -40,6 +41,11 @@ export function patchItem(store:Store,key:string,revision:number,patch:Partial<G
   check(item && fields(patch,['name','category','quality','sell','price','listed','currency','weapon']) &&
     Object.keys(patch).length,'商品参数无效');
   const next={...item,...patch};
+  if(next.kind==='weapon' && next.quality==='传说') {
+    check(!patch.listed,'传说武器不可上架');
+    next.listed=false;
+  }
+  check(next.kind!=='gift','补给礼盒不可修改');
   check(title(next.name,24)&&title(next.category,12)&&qualities.includes(next.quality),'请检查名称、分类和品质');
   check(typeof next.listed==='boolean' && amount(next.sell,1_000_000,0) &&
     amount(next.price,1_000_000,next.listed?1:0) && ['gold','pollen','diamonds'].includes(next.currency),'价格或币种无效');

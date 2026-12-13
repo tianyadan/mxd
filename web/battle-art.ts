@@ -127,7 +127,6 @@ function pose(id: string, beat: number, flap: number, windup: number, swing: num
 }
 
 export class BattleArt {
-  worldWidth = 1280;
   private readonly pool = new RibbonPool();
   private readonly particles = new Map<number, {x:number;y:number}[]>();
 
@@ -572,8 +571,7 @@ export class BattleArt {
     c.restore();
   }
 
-  /** One discharge per beat. Each fork and repeat keeps its own contact and
-   * full theme, including terrain, edge exits and zero-damage interactions. */
+  /** Each branch plays its own flight. Only actual landings have an impact. */
   volley(p: Player, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean) {
     if (!bullets.length) return;
     const lastBeat = bullets[bullets.length - 1]!.delay;
@@ -581,11 +579,11 @@ export class BattleArt {
     const style = projectileStyle(p, split);
     const c = this.c;
     for (let i = 0; i < bullets.length; i++) {
-      const {delay, path} = bullets[i]!;
+      const {delay, path, offMap} = bullets[i]!;
       const age = elapsed - delay, after = age - flightMs;
       const end = path[path.length - 1];
       const repeated = delay < lastBeat;
-      if (!end || age < 0 || after >= (repeated ? 405 : impactMs)) continue;
+      if (!end || age < 0 || (offMap && after >= 0) || after >= (repeated ? 405 : impactMs)) continue;
       c.save();
       if (after < 0) {
         if (age < 175 && delay !== bullets[i - 1]?.delay && !reduced && path.length > 1) {
@@ -866,19 +864,17 @@ export class BattleArt {
     const spread = .21 + grow * .79;
     // Only the direction of the surface spray depends on the contact point.
     // A miss and a zero-damage mechanism trigger the same weapon bloom.
-    const edge = end.x <= 0 ? 1 : end.x >= this.worldWidth ? -1 : 0;
     const floor = end.y >= ground - weaponTraits(p.weapon).radius - .01;
     c.translate(end.x, Math.max(0, end.y));
     c.globalAlpha *= 1 - rise(ms / impactMs, .68, 1);
     c.save();
-    if (edge) c.rotate(edge * PI / 2);
     const ring = radius * (.18 + .93 * rise(t, 0, .66));
-    const squash = edge || floor ? .21 : .84;
+    const squash = floor ? .21 : .84;
     this.oval(0, 0, ring, ring * squash, fx.accent + 'ad', 4);
     this.oval(0, 0, ring * .96, ring * squash, '#ffffdbda', 1.8);
     if (!reduced) {
       const count = Math.ceil((7 + tier) * effectScale());
-      const arc = edge || floor ? PI : tau;
+      const arc = floor ? PI : tau;
       const extent = radius * (.25 + rise(t, 0, .44));
       for (let i = 0; i < count; i++) {
         const a = (i + .5) * arc / count;
@@ -955,7 +951,7 @@ export class BattleArt {
     const lift = id === '01' || id === '02' ? open * (.53 + (finale ? .36 : 0)) : .23 * grow;
     // Keep the flare at the endpoint but let the ornament open into view.
     const riseBy = floor ? Math.max(lift, .49 * open) : lift;
-    c.translate(edge * radius * .59 * open, end.y < 0 ? radius * .64 * open : -radius * riseBy);
+    c.translate(0, end.y < 0 ? radius * .64 * open : -radius * riseBy);
     if (id === '05') c.rotate((1 - open) * .8);
     if (!reduced && fx.motif === 'heart') c.rotate((1 - open) * tau);
     if (!reduced && fx.motif === 'chick') c.translate(0,-radius * .36 * pulse(t,.11,.48,.82));

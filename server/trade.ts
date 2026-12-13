@@ -1,7 +1,7 @@
 import type { Store } from './store';
-import { boundCount, doses, owned, quote, stock, type Attachment, type Goods, type LineItem,
+import { maxSaleRows, bagLimits, bagSize, boundCount, doses, owned, quote, stock, type Attachment, type Goods, type LineItem,
   type Money } from '../assets/scripts/online/market';
-import { addOrnament, recipes, supply, type Fragment } from '../assets/scripts/online/pack';
+import { addOrnament, recipes, supply, accessories, type Fragment } from '../assets/scripts/online/pack';
 import { pieces, setPrice } from '../assets/scripts/online/look';
 import { editProfile, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
 import { awardXp } from '../assets/scripts/online/experience';
@@ -87,7 +87,7 @@ export function withdraw(p:Profile,items:Goods[],request:LineItem & {slot?:numbe
   const {key,count,slot}=request;
   const item=items.find(i=>i.key===key);
   const row=stock(p,items).find(x=>x.key===key&&x.slot===slot&&x.bound===bound);
-  check(item && row && !row.lock && amount(count) && row.count>=count,'数量不足、已绑定或物品使用中');
+  check(item && row && !row.lock && amount(count,Number.MAX_SAFE_INTEGER) && row.count>=count,'数量不足、已绑定或物品使用中');
   const [,id='']=key.split(':');
   const shipment:Attachment={key,count,bound};
   if(row.level!==undefined) shipment.level=row.level;
@@ -131,14 +131,39 @@ function selectCopy(p:Profile,slot:number) {
   check(state,'请重新打开背包');
   p.trade.reserve[slot]={key:a.key,count:1,bound:!!state.bound,level:state.level,
     tier:kind==='weapon'?p.weapons[id]!.tier:0,custom:state.custom};
-  state.bound=a.bound;
+  state.bound=true;
   state.custom=a.custom;
   state.level=a.level??0;
   if(kind==='weapon') p.weapons[id]!.tier=a.tier??0;
   p[kind]=id;
 }
 
-function checkout(store:Store,p:Profile,lines:LineItem[],revision:number) {
+// Compare physical slots, not virtual outfit summaries. A full bag can still
+// receive a stack it already owns or deliveries for another category.
+export function fits(before:Profile,after:Profile,items:Goods[]) {
+  const size=bagSize(after,items);
+  return (Object.keys(bagLimits) as (keyof typeof bagLimits)[]).every(kind=>
+    size[kind]<=bagLimits[kind] || size[kind]<=bagSize(before,items)[kind]);
+}
+export function receive(p:Profile,items:Goods[],a:Attachment,excess:Attachment[],completion=false) {
+  const item=items.find(i=>i.key===a.key);
+  check(item && item.kind!=='gift','附件已失效，请联系管理员');
+  if(item.kind==='outfit') {
+    // Each physical piece occupies a slot. Never grant already-owned
+    // parts with a discounted completion, including via overflow mail.
+    const id=a.key.slice(7);
+    for(const piece of pieces) {
+      if(piece.id!==id || !piece.price || (completion && p.wardrobe.includes(piece.key))) continue;
+      receive(p,items,{key:'piece:'+piece.key,count:1,bound:a.bound},excess);
+    }
+    return;
+  }
+  const next=structuredClone(p);
+  deposit(next,item,a,completion);
+  if(fits(p,next,items)) Object.assign(p,next);
+  else excess.push(a);
+}
+function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:Attachment[]) {
   const {data,keyed}=catalogFor(store);
   check(data.revision===revision,'商品或价格已更新，请重新确认');
   check(Array.isArray(lines) && amount(lines.length,20),'购物车需包含 1 至 20 件商品');
@@ -157,38 +182,22 @@ function checkout(store:Store,p:Profile,lines:LineItem[],revision:number) {
     const cost=quote(p,item)*count;
     check(cost>0 && p[item.currency]>=cost,currencies[item.currency].name+'不足');
     p[item.currency]-=cost;
-    deposit(p,item,{key,count,bound:false},true);
+    receive(p,data.items,{key,count,bound:false},excess,true);
   }
 }
 
 // Use bound materials first and keep crafted products from laundering a binding.
-function craftOrUse(p:Profile,action:ProfileAction) {
+function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachment[]) {
   if(action.type==='use') {
-    const {id,bound}=action;
-    if(id==='gift') {
-      const first=p.pack.owned.length;
-      editProfile(p,action);
-      for(const key of p.pack.owned.slice(first)) p.pack.instances[key]!.bound=true;
-      for(const [name,n] of Object.entries(supply)) {
-        const key='fragment:'+name;
-        setBound(p,key,boundCount(p,key)+n);
-      }
-      return;
-    }
-    check(fields(action,['type','id','bound'])&&typeof id==='string'&&id.startsWith('egg')&&
-      (bound===undefined||typeof bound==='boolean'),'孵化参数无效');
-    const pet=id.slice(3), key='egg:'+pet, locked=boundCount(p,key);
-    const takeBound=bound??(locked>0);
-    check(takeBound?locked:owned(p,key)-locked,'未持有该宠物蛋');
-    const duplicate=!!p.pets[pet];
-    editProfile(p,{type:'use',id});
-    if(takeBound) {
-      setBound(p,key,locked-1);
-      const shard='shard:'+pet;
-      if(duplicate) setBound(p,shard,boundCount(p,shard)+10);
-    }
+    check(action.id==='gift' && p.pack.gift===1,'未持有礼盒或暂未开放孵化');
+    p.pack.gift=0;
+    for(const a of accessories) if(a.id!=='pendant'&&!p.pack.owned.includes(a.id))
+      receive(p,items,{key:'accessory:'+a.id,count:1,bound:true},excess);
+    for(const [name,count] of Object.entries(supply))
+      receive(p,items,{key:'fragment:'+name,count,bound:true},excess);
     return;
   }
+  const previous=action.type==='craft'||action.type==='duplicate'?structuredClone(p):null;
   const keys=Object.keys(p.trade.bound);
   const before=keys.map(k=>owned(p,k));
   const recipe=action.type==='craft'?recipes.find(x=>x.id===action.id):undefined;
@@ -201,26 +210,81 @@ function craftOrUse(p:Profile,action:ProfileAction) {
       setBound(p,key,Math.max(0,p.trade.bound[key]!-consumed));
     }
   });
-  if(!used) return;
+  if(!previous) return;
+  const full=!fits(previous,p,items);
   if(recipe) {
-    if(recipe.kind==='weapon') p.weapons[recipe.output]!.bound=true;
-    else if(recipe.kind==='accessory') p.pack.instances[p.pack.owned[p.pack.owned.length-1]!]!.bound=true;
-    else {
-      const key=recipe.kind==='sand'?'material:sand':'egg:'+recipe.output;
-      setBound(p,key,(p.trade.bound[key]??0)+(recipe.kind==='sand'?3:1));
+    if(recipe.kind==='weapon') {
+      if(used) p.weapons[recipe.output]!.bound=true;
+      if(full) {delete p.weapons[recipe.output]; excess.push({key:'weapon:'+recipe.output,count:1,bound:used});}
+    } else if(recipe.kind==='accessory') {
+      const uid=p.pack.owned[p.pack.owned.length-1]!;
+      if(used) p.pack.instances[uid]!.bound=true;
+      if(full) {
+        p.pack.owned.pop();
+        delete p.pack.instances[uid];
+        excess.push({key:'accessory:'+recipe.output,count:1,bound:used});
+      }
+    } else if(recipe.kind==='sand') {
+      p.sand-=3;
+      receive(p,items,{key:'material:sand',count:3,bound:used},excess);
     }
   }
   if(action.type==='duplicate') {
     const gear=(action.kind==='weapon'?p.weapons:p.offhands)[action.id]!;
-    gear.spare!.bound=true;
+    if(used) gear.spare!.bound=true;
+    if(full) {
+      delete gear.spare;
+      delete gear.alternate;
+      excess.push({key:action.kind+':'+action.id,count:1,bound:used});
+    }
   }
 }
 
-export function tradeAction(store:Store,p:Profile,a:ProfileAction) {
+export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = []) {
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
     case 'checkout':
-      return checkout(store,p,a.lines,a.revision);
+      return checkout(store,p,a.lines,a.revision,excess);
+    case 'organize': {
+      check(typeof a.bind==='boolean','请确认绑定方式');
+      // Identical stacks already share a count. Only merge keys that have
+      // both kinds, leaving every entirely unbound stack giftable.
+      if(a.bind) for(const it of catalogFor(store).data.items) {
+        const n=boundCount(p,it.key);
+        if(it.stack && n>0 && n<owned(p,it.key)) setBound(p,it.key,owned(p,it.key));
+      }
+      return;
+    }
+    case 'sellMany': {
+      const {data,keyed}=catalogFor(store);
+      check(data.revision===a.revision,'回收价格已更新，请重新确认');
+      check(Array.isArray(a.lines)&&amount(a.lines.length,maxSaleRows),'请选择要出售的物品');
+      const seen=new Set<string>();
+      const next=structuredClone(p);
+      for(const row of a.lines) {
+        check(fields(row,['key','count','slot','bound']) && typeof row.bound==='boolean' &&
+          (row.slot===undefined||amount(row.slot,p.trade.reserve.length-1,0)), '请选择背包中的物品');
+        const it=keyed.get(row.key);
+        check(it && it.sell>0 && (it.kind!=='outfit'||row.slot!==undefined),'该物品不可出售');
+        const key=[row.key,row.slot,it.stack&&row.bound].join('@');
+        check(!seen.has(key),'选择了重复物品');
+        seen.add(key);
+      }
+      // Remove reserve slots first, before promotion of any primary copies.
+      for(const row of [...a.lines].sort((x,y)=>(y.slot??-1)-(x.slot??-1))) {
+        withdraw(next,data.items,row,row.bound);
+        change(next,'currency:gold',row.count*keyed.get(row.key)!.sell,false);
+      }
+      Object.assign(p,next);
+      return;
+    }
+    case 'drinkXp': {
+      const n=boundCount(p,'legacy'), bound=a.bound??(n>0);
+      check(typeof bound==='boolean' && (bound?n:p.pack.xpPotions-n)>0,'未持有该药剂');
+      editProfile(p,{type:'drinkXp'});
+      if(bound) setBound(p,'legacy',n-1);
+      return;
+    }
     case 'sell': {
       const {data,keyed}=catalogFor(store);
       check(data.revision===a.revision,'回收价格已更新，请重新确认');
@@ -256,13 +320,13 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction) {
     case 'buyPart': case 'buy': {
       const part=a.type==='buyPart';
       check(fields(a,part?['type','part','id']:['type','kind','id','activate']) &&
-        typeof a.id==='string' && (part||['weapon','offhand','outfit'].includes(a.kind)),'请在商城购买商品或宠物蛋');
+        typeof a.id==='string' && (part||['weapon','offhand','outfit'].includes(a.kind)),'请在商城购买商品');
       const key=part?'piece:'+a.part+':'+a.id:a.kind+':'+a.id;
       check(!owned(p,key),'已经拥有该物品');
-      checkout(store,p,[{key,count:1}],catalogFor(store).data.revision);
-      if(!part && a.activate) editProfile(p,{type:'activate',kind:a.kind,id:a.id});
+      checkout(store,p,[{key,count:1}],catalogFor(store).data.revision,excess);
+      if(!part && a.activate && owned(p,key)) editProfile(p,{type:'activate',kind:a.kind,id:a.id});
       return;
     }
-    default: return craftOrUse(p,a);
+    default: return craftOrUse(p,a,catalogFor(store).data.items,excess);
   }
 }

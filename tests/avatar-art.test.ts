@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changePart, pieces, presetLook, starterLook } from '../assets/scripts/online/look';
+import { canWearLook, changePart, pieces, presetLook, starterLook } from '../assets/scripts/online/look';
 import { outfits } from '../assets/scripts/online/progression-data';
 import { artwork, blinkFrame, pieceIcon, type Pose } from '../web/avatar-art';
 
@@ -34,9 +34,11 @@ test('连衣裙遮盖上下装，切换下装恢复上衣，趴姿独立使用�
     const prefix = pose === 'stand' ? 'stand-' : 'low-';
     assert.equal(body.top, prefix + '04-01');
     assert.equal(body.bottom, body.top);
-    const mixed = artwork({ ...changePart(dress, 'bottom', '03'), skin:'05', shoes:'00' }, pose);
-    assert.equal(mixed.top, prefix + '01-05');
-    assert.equal(mixed.bottom, prefix + '03-05');
+    const separates = { ...changePart(dress, 'bottom', '02'), skin:'05', shoes:'00' };
+    assert.ok(canWearLook(separates,'female'));
+    const mixed = artwork(separates, pose);
+    assert.equal(mixed.top, prefix + '00-05');
+    assert.equal(mixed.bottom, prefix + '02-05');
     assert.equal(mixed.feet, prefix + '00-05');
   }
   for (const { part, id, key } of pieces) {

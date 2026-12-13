@@ -183,11 +183,13 @@ test('世界消息只信任服务端身份，只有服务端战利品公告带�
   assert.equal(m.text,'大家好 👋');
   assert.ok(m.created>1);
   store.transaction(()=>relations.announce(store,bob,'egg:01',2,'森林','星光蛋','market/egg01'));
+  assert.equal(post().length,1);
+  store.transaction(()=>relations.announce(store,bob,'weapon:04',1,'森林','新星','weapon/04-01'));
   const drop = post()[1]!;
   assert.equal(drop.from,bob);
   assert.equal(drop.dungeon,'森林');
-  assert.match(drop.text,/森林.*星光蛋/);
-  assert.deepEqual(drop.item,{key:'egg:01',name:'星光蛋',art:'market/egg01',count:2});
+  assert.match(drop.text,/森林.*新星/);
+  assert.deepEqual(drop.item,{key:'weapon:04',name:'新星',art:'weapon/04-01',count:1});
 });
 
 test('禁言、空白、超长、控制字符和未知频道都无法写入，个人限流不影响其他玩家', t => {
@@ -213,7 +215,7 @@ test('世界刷屏不会挤掉私聊或系统提示，按发送先后返回，�
   act(alice,{action:'request',target:bob});
   act(bob,{action:'accept',target:alice});
   act(alice,{action:'send',channel:'private',target:bob,text:'等我'});
-  const drop = (n: number) => relations.announce(store,clara,'currency:gold',n,'苔林','金币','market/gold');
+  const drop = (n: number) => relations.announce(store,clara,'outfit:17',n,'苔林','雨塘小蛙','costume/17');
   store.transaction(() => { for (let n=1; n<=55; n++) drop(n); });
   assert.throws(()=>store.transaction(()=>{ drop(56); throw new Error('rollback'); }), /rollback/);
   const history = act(bob).chat;

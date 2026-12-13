@@ -1,0 +1,27 @@
+.inventory moss-pet.inv-pet-art {
+  width: 100%;
+  height: 100%;
+  filter: none;
+  pointer-events: none;
+}
+.inventory moss-pet canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 2px #70380938);
+}
+.inventory moss-pet::after {
+  content: attr(data-action);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  padding: 2px 16px;
+  border-radius: 16px;
+  font-size: 16px;
+  letter-spacing: .05em;
+  color: #713c1e;
+  background: linear-gradient(#fffbe1, #ffde95);
+  border: 1px solid #d79847;
+  box-shadow: inset 0 1px #fff, 0 2px #a25d2126;
+}

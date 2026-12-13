@@ -58,12 +58,12 @@ test('尾迹从弹体沿轨迹倒推，短轨迹、折线和重复点不超出�
   assert.deepEqual(flightRibbon([], .5, 100), []);
 });
 
-test('单发、空地、机关、溅射和边界均在实际终点展示完整主题，低动态和缺图也可见', t => {
+test('单发、空地、机关、溅射和贴边落地均在实际终点展示完整主题，低动态和缺图也可见', t => {
   const {c, requested, art, visible, clear} = renderer(t);
   const p = player();
   for (const reduced of [true,false]) {
     for (const b of [bullet(720,502), bullet(590,360,'boss',37), bullet(545,420,'switch'),
-      bullet(945,502,'',13), bullet(0,220), bullet(1280,215)]) {
+      bullet(945,502,'',13), bullet(1,502), bullet(1279,502)]) {
       const end = b.path[b.path.length - 1]!;
       clear();
       art.volley(p, [b], 770, 500, reduced);
@@ -79,19 +79,22 @@ test('单发、空地、机关、溅射和边界均在实际终点展示完整�
   }
 });
 
-test('三叉加两次连发逐拍发射，九枚落空也都有主题演出且不改变战局', t => {
+test('三叉加两次连发逐拍发射，飞出地图的九枚均无爆炸演出', t => {
   const arena = createArena('first-seed', 1, [fighter(newProfile('多发'), 'a')]);
   const p = arena.players[0]!;
   act(arena, p.id, {type:'shoot',power:58,angle:45,direction:-1,combo:{extra:2,fork:true,boost:0}});
   const bullets = arena.lastShot!.bullets;
   assert.equal(bullets.length,9);
   assert.ok(bullets.every(b=>!b.hit && !b.damage));
-  const {requested, art, clear} = renderer(t);
+  const {requested, art, clear, c} = renderer(t);
   const before = structuredClone(arena);
-  for (const [ms,count] of [[0,3], [145,6], [300,9], [800,9]] as const) {
+  for (const [ms,count] of [[0,3], [145,6], [300,9], [500,6], [640,3], [780,0]] as const) {
     clear();
     art.volley(p,bullets,ms,500,false);
     assert.deepEqual(requested,Array(count).fill('vfx/01-01'));
   }
+  assert.ok(!c.getImageData(0,0,1280,720).data.some(v=>v));
+  art.volley(p,bullets,800,500,true);
+  assert.ok(!c.getImageData(0,0,1280,720).data.some(v=>v));
   assert.deepEqual(arena,before);
 });

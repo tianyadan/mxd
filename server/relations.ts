@@ -144,6 +144,7 @@ export function socialTargets(store: Store, id: string, input: SocialInput, room
 }
 
 export function announce(store: Store, id: string, key: string, count: number, dungeon: string, name: string, art: string): void {
+  if(!/^(weapon|outfit|piece):/.test(key)) return;
   const prize = { item: { key, name, art, count }, dungeon };
   store.db.prepare(`
     INSERT INTO social_chat(channel,sender,body,prize,created) VALUES('world',?,?,?,?)
@@ -181,6 +182,8 @@ function history(store: Store, id: string, room: string): ChatMessage[] {
       WHERE (sender=:id OR recipient=:id) AND accepted=1
     ), world AS (
       SELECT id FROM social_chat WHERE channel='world' AND recipient IS NULL
+        AND (prize IS NULL OR json_extract(prize,'$.item.key') GLOB 'weapon:*'
+          OR json_extract(prize,'$.item.key') GLOB 'outfit:*' OR json_extract(prize,'$.item.key') GLOB 'piece:*')
       ORDER BY id DESC LIMIT 50
     ), notices AS (
       SELECT id FROM social_chat WHERE channel='system' AND recipient IS NULL

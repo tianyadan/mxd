@@ -1,5 +1,5 @@
 // 每项为当前等级升到下一级所需的千点经验。前两行共 19 次升级，其后每行 10 次。
-const steps = [
+const previousSteps = [
      34,    36,    37,    38,    39,    40,    41,    42,    44,
      46,    49,    53,    59,    67,    78,    92,   110,   133,   162,
     220,   350,   550,   850,  1250,  1750,  2300,  2900,  3550,  4280,
@@ -11,7 +11,14 @@ const steps = [
 
 // 按等级直接索引，1 级累计经验为零。
 const totals = [0, 0];
-for (const cost of steps) totals.push(totals[totals.length - 1]! + cost * 1000);
+const opening=[100,120,150,170,500,550,600,800,1000];
+let cost=0;
+for(let level=1;level<70;level++) {
+  // 10→11 starts the +1,000 band. 20→21 starts +10,000.
+  const increment=level<20?1000:level<25?10000:level<30?15000:(2+Math.floor((level-30)/5))*10000;
+  cost=opening[level-1]??cost+increment;
+  totals.push(totals[level]!+cost);
+}
 const cap = totals.length - 1;
 
 export function totalXp(level: number): number {
@@ -37,17 +44,23 @@ export function awardXp(p: { level: number; xp: number }, amount: number): numbe
   return gained;
 }
 
-// 起始等级、目标等级、预计用时（天）。以每天 5 次同档简单通关估算，无每日次数限制。
-const bands = ([
-  [1, 20, 7], [20, 30, 23], [30, 40, 45], [40, 50, 75], [50, 60, 110], [60, 70, 105],
-] as const).map(([start, end, days]) => ({
-  end, easy: Math.ceil((totalXp(end) - totalXp(start)) / (5 * days)),
-}));
+// 1.6–1.7 recorded the level and the remainder, not total lifetime XP.
+export function rescaleXp(p:{level:number;xp:number}) {
+  const {level,xp}=p;
+  if(!Number.isInteger(level)||level<1||level>70||!Number.isSafeInteger(xp)||xp<0||
+      xp>Math.max(0,(previousSteps[level-1]??0)*1000-1)) throw Error('旧角色经验无效');
+  const earned=previousSteps.slice(0,level-1).reduce((sum,n)=>sum+n*1000,xp);
+  p.level=1;
+  p.xp=0;
+  awardXp(p,earned);
+}
 
 /** level 为副本解锁等级，70 级副本沿用最后一档。 */
 export function clearXp(level: number, difficulty: 'easy' | 'normal' | 'hard'): number {
   if (!Number.isInteger(level) || level < 1 || level > cap) throw new RangeError('副本等级无效');
-  const { easy } = bands.find(band => level < band.end) ?? bands[bands.length - 1]!;
+  // Daily repeat rewards taper as the campaign progresses.
+  const ratio=level<=2?0.7:level<10?0.48:level<20?0.32:level<35?0.22:0.14;
+  const easy=Math.round(xpNeeded(Math.min(69,level))*ratio);
   switch (difficulty) {
     case 'easy': return easy;
     case 'normal': return Math.round(easy * 1.25);

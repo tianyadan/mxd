@@ -24,6 +24,7 @@ test('一次性补给与双戒、双镯独立穿戴，拒绝重复、越权和�
   const p = newProfile('青鸟');
   const base = stats(p);
   reject(p,{type:'wear',slot:'ring1',id:'ruby'});
+  p.pack.gift=1; p.sand=10;
   editProfile(p,{type:'use',id:'gift'});
   reject(p,{type:'use',id:'gift'});
   assert.deepEqual(stats(p),base);
@@ -51,6 +52,7 @@ test('合成根据服务器配方扣料，禁止恶意传价、超支、重复�
   const p = newProfile('星云');
   const craft = (id:string) => ({type:'craft',id} as const);
   reject(p,craft('weapon04'));
+  p.pack.gift=1; p.sand=10;
   editProfile(p,{type:'use',id:'gift'});
   reject(p,{...craft('weapon04'),cost:0});
   reject(p,craft('weapon05'));
@@ -72,24 +74,18 @@ test('合成根据服务器配方扣料，禁止恶意传价、超支、重复�
   assert.equal(new Set(recipes.map(r=>r.id)).size,9);
 });
 
-test('宠物蛋共用升星碎片，孵化前取得同种宠物时返还原料且不覆盖成长', () => {
-  const p = newProfile('松子');
-  for (const id of ['01','02']) {
-    editProfile(p,{type:'craft',id:'egg'+id});
-    assert.equal(p.shards[id],0);
+test('暂停宠物获取，旧碎片和蛋不能合成或孵化，也不会扣除',()=>{
+  const p=newProfile('松子');
+  for(const id of ['01','02']) {
+    p.shards[id]=20;
+    p.pack.eggs[id]=1;
+    reject(p,{type:'craft',id:'egg'+id});
+    reject(p,{type:'use',id:'egg'+id});
+    reject(p,{type:'buy',kind:'pet',id});
+    assert.equal(p.shards[id],20);
     assert.equal(p.pack.eggs[id],1);
   }
-  editProfile(p,{type:'buy',kind:'pet',id:'02'});
-  p.pets['02']!.level=4;
-  for (const id of ['01','02']) {
-    editProfile(p,{type:'use',id:'egg'+id});
-    reject(p,{type:'use',id:'egg'+id});
-    reject(p,{type:'craft',id:'egg'+id});
-  }
-  assert.equal(p.pets['01']!.level,1);
-  assert.equal(p.pets['02']!.level,4);
-  assert.equal(p.shards['02'],10);
-  assert.deepEqual(p.pack.eggs,{});
+  assert.deepEqual(p.pets,{});
 });
 
 test('通关不直接送碎片，五类培养共享星辉，封顶时不扣料', () => {

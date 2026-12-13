@@ -5,7 +5,7 @@ import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-ma
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
-import { planeRoute, wallTop, walls, distanceUnit } from '../assets/scripts/online/arena-aim';
+import { planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
 import { actionDelay, availableWalk, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
 import { chargeCycleMs, comboAngles, centerAngleRange, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
@@ -22,7 +22,7 @@ import type { Room, Input } from '../assets/scripts/online/protocol';
 type Command = Input;
 type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
 type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate' | 'fire';
-type Replay = { shot: Shot; player: Player; start: number; impact: number; sounded: boolean };
+type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; sounded: boolean };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
 type Presentation = { end: number; actions: TimedEvent[] };
 type Bubble = { id: string; text: string; until: number; warning: boolean };
@@ -34,7 +34,11 @@ const cards = [
   ['fork', 'C', '⋔', '三叉', comboPrices.fork], ['boost', 'V', '↑', '增伤', 0],
 ] as const;
 type Card = typeof cards[number][0];
-type Gesture = { frozen?: number; id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
+type FieldGesture = {
+  role: 'field'; id: number; x: number; y: number; camera: number; canAim: boolean; drag?: 'pan' | 'aim';
+};
+type Gesture = FieldGesture | { role:'dial'; id:number }
+  | { role:'charge'; id:number | 'space'; started:number; frozen:number };
 type Crawl = { duration: number; id: string; from: number; to: number; start: number };
 const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / move.duration);
 const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
@@ -61,7 +65,7 @@ const keys = [...chargeKeys, 'Space', 'KeyP', 'Escape', 'Enter', 'KeyT', 'KeyQ',
 // The DOM owns the stable control targets; polling must never replace a held button.
 const markup = `
   <div class="mb-track"></div>
-  <canvas class="mb-scene" width="1280" height="720" aria-label="战场，点击敌人或机关瞄准"></canvas>
+  <canvas class="mb-scene" width="1280" height="720" aria-label="战场，左右拖动查看全图，点击敌人或机关瞄准"></canvas>
   <div class="mb-map"><b class="mb-title"></b><div><canvas width="412" height="120" aria-label="拖动查看全图"></canvas><i></i></div></div>
   <button class="mb-location" aria-label="回到角色" title="回到角色"></button>
   <button class="mb-offscreen" hidden></button>
@@ -187,16 +191,17 @@ export class BattleView {
     this.ctx = this.board.getContext('2d')!;
     this.artboard = new BattleArt(this.ctx, name => this.image(name));
     this.fire = this.el<HTMLButtonElement>('.mb-shoot');
-    this.map = new BattleMap(this.root, (x, released) => {
-      if (!this.arena) return;
-      // A tap on 归位 follows your seat even during a teammate's turn.
-      // A drag back to the current encounter resumes ordinary turn tracking.
-      const home = followX(this.arena, this.active.x);
-      this.manual = x == null || (released && nearHome(this.arena.width,x,home)) ? undefined : x;
-      this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
-    }, this.listeners.signal);
+    this.map = new BattleMap(this.root, this.pan.bind(this), this.listeners.signal);
     this.bind();
     this.frame = requestAnimationFrame(this.paint);
+  }
+
+  private pan(x: number | null, released = false) {
+    if (!this.arena) return;
+    // Both drag surfaces resume turn tracking near home. 归位 follows your seat.
+    const home = followX(this.arena, this.active.x);
+    this.manual = x == null || (released && nearHome(this.arena.width,x,home)) ? undefined : x;
+    this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
   }
 
   private el<T extends HTMLElement = HTMLElement>(selector: string) {
@@ -392,7 +397,6 @@ export class BattleView {
     this.images.clear();
     const scene = this.scenePath = 'stage/' + this.art + '-' +
       (a.difficulty === 'hard' && a.stage === 2 && this.art === '02' ? 'night' : a.stage);
-    this.artboard.worldWidth = a.width;
     const { y, height } = background(a, this.region);
     this.map.prepare(src(scene), y, height);
     const portrait = (a.stage === 1 ? 'mob/' : 'boss/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
@@ -470,7 +474,10 @@ export class BattleView {
           // points on the playable field. Never change a server snapshot.
           const bullets = shot.bullets.map(b => ({ ...b, path:b.path.map(q =>
             q.y >= 180 ? q : {x:q.x, y:180 - 120*(1-Math.exp((q.y-180)/120))}) }));
-          this.replay = {shot:{...shot,bullets},player:shooter,start:from,impact:cursor,sounded:false};
+          // A fork can still land when the center branch flies out of the map.
+          const focus = bullets.find(b => b.damage) ?? bullets.find(b => !b.offMap) ?? bullets[0]!;
+          this.replay = { shot:{...shot,bullets}, player:shooter, track:focus.path, start:from, impact:cursor,
+            end:cursor + (focus.offMap ? 0 : impactMs), sounded:false };
         }
       }
       let at = cursor;
@@ -541,7 +548,7 @@ export class BattleView {
       if (e.kind === 'assist') this.say(e.source, '加油，我来帮你！');
       if (e.kind === 'shield') this.say(e.source, '交给我守护！');
       if (e.kind === 'heal') this.say(e.source, '恢复一下！');
-      if (e.kind === 'shoot') this.say(e.source, '看我的！');
+      if (e.kind === 'shoot' && !this.replay?.shot.bullets.every(b => b.offMap)) this.say(e.source, '看我的！');
     }
     const interrupt = e.kind === 'block' && !!e.duration && !!t;
     if (interrupt) {
@@ -772,13 +779,7 @@ export class BattleView {
     this.root.addEventListener('contextmenu', e => e.preventDefault(), opts);
     this.root.addEventListener('pointerdown', e => this.down(e), opts);
     this.root.addEventListener('pointermove', e => this.drag(e), opts);
-    this.root.addEventListener('pointerup', e => {
-      if (this.gesture?.id !== e.pointerId) return;
-      if (this.gesture.role === 'charge') {
-        if (this.inside(e)) this.release();
-        else this.cancel();
-      } else this.gesture = undefined;
-    }, opts);
+    this.root.addEventListener('pointerup', e => this.up(e), opts);
     const abort = (e: PointerEvent) => { if (e.pointerId === this.gesture?.id) this.cancel(); };
     this.root.addEventListener('lostpointercapture', abort, opts);
     this.root.addEventListener('pointercancel', abort, opts);
@@ -815,7 +816,7 @@ export class BattleView {
   private key(e: KeyboardEvent) {
     if(e.code==='Enter'&&!e.shiftKey) return;
     if (!this.arena || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !keys.includes(e.code)) return;
-    if (document.querySelector('#dialog:not([hidden])')) return;
+    if (document.querySelector('#dialog:not([hidden]), #panel:not([hidden])')) return;
     if (e.code !== 'Escape' && e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
     if (this.hud.inspecting || this.hud.menuOpen) {
       if (e.code === 'Escape') { e.preventDefault(); this.hud.close(); }
@@ -877,11 +878,22 @@ export class BattleView {
   }
 
   private down(e: PointerEvent) {
-    if (!this.ready || e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return;
+    if (!this.arena || this.gesture || this.menu || this.hud.inspecting ||
+        e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return;
     if (this.cardOpen && !e.target.closest('.mb-boost, .mb-cards')) {
       this.cardOpen = false;
       this.el('.mb-boost').hidden = true;
     }
+    if (e.target === this.board) {
+      // A press on an enemy can still be the start of a pan. Wait for release
+      // before picking a target or aiming at an empty point.
+      e.preventDefault();
+      this.gesture = { role:'field', id:e.pointerId, x:e.clientX, y:e.clientY,
+        camera:this.manual ?? this.camera, canAim:this.ready && !this.instant };
+      this.board.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!this.ready) return;
     if (e.target.closest('.mb-shoot')) {
       if (!this.inside(e)) return;
       e.preventDefault();
@@ -892,19 +904,23 @@ export class BattleView {
     }
     if (this.instant) return;
     const dial = e.target.closest('.mb-dial');
-    if (!dial && e.target !== this.board) return;
-    if (!dial && !this.flying) {
-      const p = this.position(e);
-      const near = this.arena.targets.map(t => ({ t, dist: Math.hypot(t.x - p.x, t.y - p.y) }))
-        .filter(({ t, dist }) => dist <= Math.max(52, t.radius + 12)
-          || Math.abs(t.x - p.x) < 55 && Math.abs(p.y - (t.kind==='boss' || t.kind==='enemy' ? ground+28 : this.tagY(t))) < 20)
-        .sort((a, b) => a.dist - b.dist)[0];
-      if (near) { this.choose(near.t.id); return; }
-    }
+    if (!dial) return;
     e.preventDefault();
-    this.gesture = { role: dial ? 'dial' : 'field', id: e.pointerId, started: performance.now() };
-    (dial ?? this.board).setPointerCapture(e.pointerId);
+    this.gesture = { role:'dial', id:e.pointerId };
+    dial.setPointerCapture(e.pointerId);
     this.drag(e);
+  }
+
+  private up(e: PointerEvent) {
+    const g = this.gesture;
+    if (g?.id !== e.pointerId) return;
+    if (g.role === 'charge') {
+      if (this.inside(e)) this.release();
+      else this.cancel();
+      return;
+    }
+    this.gesture = undefined;
+    if (g.role === 'field') this.field(g, e, true);
   }
 
   private drag(e: PointerEvent) {
@@ -923,10 +939,35 @@ export class BattleView {
       this.setAngle(angle, this.aim.direction);
       return;
     }
-    const point = this.position(e);
-    const dx = point.x - this.self.x;
-    const dy = ground - 42 - point.y;
-    this.setAngle(Math.round(Math.atan2(Math.max(0, dy), Math.abs(dx)) / radians), dx > 0 ? 1 : -1);
+    this.field(this.gesture, e, false);
+  }
+
+  private field(g: FieldGesture, e: PointerEvent, released: boolean) {
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    // Decide once, in CSS pixels, so a small wobble never switches modes.
+    if (!g.drag && Math.hypot(dx,dy) >= (e.pointerType === 'touch' ? 8 : 5)) {
+      g.drag = Math.abs(dx) >= Math.abs(dy) ? 'pan' : 'aim';
+    }
+    if (g.drag === 'pan') {
+      const width = this.board.getBoundingClientRect().width;
+      if (!width) return;
+      g.camera = clamp(g.camera - dx * screenWidth / width, 0, this.arena.width - screenWidth);
+      g.x = e.clientX;
+      this.pan(g.camera, released);
+      return;
+    }
+    if (!g.canAim || !this.mine || (!released && !g.drag)) return;
+    const p = this.position(e);
+    if (!g.drag && !this.flying) {
+      const near = this.arena.targets.map(t => ({ t, dist: Math.hypot(t.x - p.x, t.y - p.y) }))
+        .filter(({ t, dist }) => dist <= Math.max(52, t.radius + 12)
+          || Math.abs(t.x - p.x) < 55 && Math.abs(p.y - (t.kind==='boss' || t.kind==='enemy' ? ground+28 : this.tagY(t))) < 20)
+        .sort((a, b) => a.dist - b.dist)[0];
+      if (near) { this.choose(near.t.id); return; }
+    }
+    const horizontal = p.x - this.self.x;
+    const vertical = Math.max(0, ground - 42 - p.y);
+    this.setAngle(Math.round(Math.atan2(vertical, Math.abs(horizontal)) / radians), horizontal > 0 ? 1 : -1);
   }
 
   private adjust(delta: number, direction = this.aim.direction) {
@@ -1249,11 +1290,10 @@ export class BattleView {
     }
     this.cardOpen = false;
     this.hud.showConditions(false);
-    const hold: Gesture = { role: 'charge', id, started: performance.now() };
+    const originalDeadline = this.deadline, started = performance.now();
+    const hold: Gesture = { role:'charge', id, started, frozen:originalDeadline-started };
     this.gesture = hold;
     // A release near the end of the ten-second window may precede the charge acknowledgement.
-    const originalDeadline=this.deadline;
-    hold.frozen=originalDeadline-hold.started;
     this.deadline=hold.started+chargeCycleMs;
     this.currentPower = 0;
     this.chime(340, 600, .18);
@@ -1266,6 +1306,10 @@ export class BattleView {
       this.notice(String(error));
       this.refresh();
     });
+  }
+
+  releaseHoldForPanel() {
+    this.cancel();
   }
 
   private cancel() {
@@ -1417,8 +1461,9 @@ export class BattleView {
     this.tickPlayback(now);
     if (this.hold && this.canStep && now >= this.hold.next) this.step(this.hold.dx);
     if (this.noteUntil < now && !this.el('.mb-note').hidden) this.el('.mb-note').hidden = true;
-    const frozen = this.charging ? this.room?.remainingMs : this.gesture?.frozen;
-    const remaining = frozen ?? (this.deadline - (this.gesture?.role==='charge'?this.gesture.started:now));
+    const hold = this.gesture?.role === 'charge' ? this.gesture : undefined;
+    const frozen = this.charging ? this.room?.remainingMs : hold?.frozen;
+    const remaining = frozen ?? (this.deadline - (hold?.started ?? now));
     const seconds = Math.max(0, Math.ceil(remaining / 1000));
     const visible = !this.waitingUntil && this.arena.status === 'playing' && seconds > 0;
     this.write('.mb-clock', visible ? String(seconds) : '');
@@ -1881,9 +1926,9 @@ export class BattleView {
       this.predicted = this.flying ? [planeRoute(a, angle, power, direction)]
         : comboAngles(this.self.weapon, angle, this.combo).map(value => trajectory(a, value, power, direction));
     }
-    for (const { path, hit } of this.predicted) {
+    for (const { path, hit, offMap } of this.predicted) {
       const end = path[path.length - 1];
-      if (!end) continue;
+      if (!end || offMap) continue;
       this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
       if (this.flying) {
         this.label(hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
@@ -1895,7 +1940,7 @@ export class BattleView {
   private drawShot(replay: Replay, now: number) {
     const { shot, player, start, impact } = replay;
     if (now < start) return;
-    if (now >= impact + impactMs) { this.replay = undefined; return; }
+    if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
     this.artboard.volley(player, bullets, now - start, flight, this.reduced);
@@ -1905,7 +1950,7 @@ export class BattleView {
       this.chime(420, 970, .24);
     }
     if (shot.critical && shot.damage) {
-      const p = shot.path[shot.path.length - 1]!;
+      const p = replay.track[replay.track.length - 1]!;
       this.label('暴击', clamp(p.x + 46, 75, this.arena.width - 120), clamp(p.y - 126, 182, 378), 31, '#ffee52', '#9e250a');
     }
   }
@@ -1917,9 +1962,9 @@ export class BattleView {
     const replay = this.replay;
     const flight = this.playback?.actions.find(t => t.action.flight && t.start <= now && t.end >= now);
     let tracking = false;
-    if (replay && replay.start <= now && replay.impact + impactMs > now && replay.shot.path.length) {
+    if (replay && replay.start <= now && replay.end > now && replay.track.length) {
       const duration = replay.impact - replay.start - replay.shot.bullets[replay.shot.bullets.length-1]!.delay;
-      x = atProgress(replay.shot.path,(now-replay.start)/duration);
+      x = atProgress(replay.track,(now-replay.start)/duration);
       tracking = true;
     } else if (flight) {
       x = atProgress(flight.action.flight!.path,(now-flight.start)/(flight.end-flight.start));

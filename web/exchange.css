@@ -6,31 +6,42 @@
 .town-links button:hover img {transform:translateY(-2px)}
 .inventory .pack-head .inv-purse {width:392px}
 .inventory .inv-r-stones {filter:none}
-.inventory .ex-shortcut {margin-left:25px;padding:0 16px 0 9px;border:2px solid #ffe7a4;border-radius:12px;background:linear-gradient(#ffba40,#df670a);box-shadow:0 2px 0 #92450b;color:#fff;text-shadow:0 2px #c05b18;font-size:19px;height:43px}
-.ex-shortcut img {width:33px;height:33px;margin-right:5px}
-.inventory .ex-dot {position:absolute;left:2px;bottom:2px;width:15px;height:15px;background:#1cbb46;border:2px solid #fffbd5;border-radius:50%;box-shadow:0 1px 3px #462214}
-.inventory .ex-dot.bound {background:#f73d28}
-.inventory .ex-dot.mixed {background:linear-gradient(135deg,#1cbb46 50%,#f73d28 50%)}
+.inventory .pack-tools {display:flex;align-items:center;gap:10px;padding-left:18px;font-size:16px;color:#fff5cf;text-shadow:0 1px 2px #793807}
+.inventory .pack-tools .inv-action {height:36px;min-width:84px;flex:none;padding:0 14px;font-size:18px}
+.inventory .pack-tools .inv-resource {height:27px;width:27px;margin-left:-6px}
+.pack-tools span {display:flex;align-items:center;gap:5px;white-space:nowrap}
+.inventory .ex-dot {display:inline-block;width:16px;height:16px;background:#1ab946;border:2px solid #fffbd5;border-radius:50%;box-shadow:0 1px 3px #462214}
+.inventory .ex-dot.bound {background:#ed3823}
+.inventory .inv-square .ex-dot {position:absolute;left:3px;top:3px}
+.pack-tools .pack-full {font-size:16px;font-weight:900;color:#fff3b9}
+.inventory .inv-square .ex-check {position:absolute;right:2px;top:2px;width:24px;height:24px;line-height:20px;font-style:normal;font-size:21px;background:#fffae2;border:2px solid #87532e;border-radius:6px;box-shadow:0 1px 2px #37170655}
+.inventory .inv-square[aria-pressed=true] .ex-check {color:white;border-color:#fffbe4;background:#139163;text-shadow:0 1px #07543e}
+.inventory .inv-square[aria-pressed=true] {background:#fff8c3;box-shadow:0 0 0 2px #b36c1d,inset 0 0 0 3px #fbb630}
 .ex-bind {display:inline-block;vertical-align:middle;font-size:15px;font-style:normal;font-weight:900;background:#128144;color:#fff;line-height:23px;padding:0 7px;margin-right:8px;border-radius:5px;text-shadow:0 1px 1px #23130542}
 .ex-bind.bound {background:#ca3c20}
-.inventory .inv-dialog.inv-exchange {width:925px;height:536px;gap:13px;padding:18px 24px 24px}
-.ex-body {display:grid;min-height:0;flex:1;grid-template-columns:366px 1fr;gap:20px}
-.ex-list {overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;background:#cd90523b;padding:7px 9px;border-radius:12px;scrollbar-color:#c48445 #ecd2a1}
-.inventory .ex-line {display:flex;align-items:center;width:100%;gap:13px;background:#fffaea;padding:4px 9px;border-radius:8px;font-size:16px;text-align:left;margin-bottom:7px;color:#976130}
-.inventory .ex-line img {width:58px;height:60px}
-.ex-line span {min-width:0}
-.ex-line strong,.ex-item strong {display:block;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#77370b;margin-bottom:4px}
-.ex-focus {min-width:0;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff5c;gap:8px;border-radius:13px;box-shadow:inset 0 0 0 2px #e4bc80;padding:15px 20px}
-.ex-item {display:flex;align-items:center;justify-content:center;gap:18px;text-align:left}
+.inventory .inv-dialog.inv-exchange {width:570px;gap:14px;padding:20px 24px 24px}
+.ex-focus {display:flex;flex-direction:column;background:#ffffff5c;gap:15px;border-radius:13px;box-shadow:inset 0 0 0 2px #e4bc80;padding:17px 20px}
+.ex-item {display:flex;align-items:center;justify-content:center;gap:20px;text-align:left}
 .ex-item>div {min-width:0}
-.ex-item strong {font-size:23px}
-.ex-item img {width:122px;height:122px;border-radius:16px;background:radial-gradient(#fff,#ffecb1 60%,#dfac60);border:2px solid #e4bc80}
-.inventory .ex-focus p {font-weight:700;font-size:17px;line-height:1.4;color:#864f24;overflow:auto}
-.ex-qty,.ex-total {display:flex;justify-content:center;align-items:center;gap:6px;font-size:17px}
-.inventory .ex-qty .inv-sub {min-width:44px;padding:0 8px;height:39px}
-.ex-qty input {width:78px;height:39px;border:2px solid #d4a56a;background:#fff;border-radius:6px;text-align:center}
-.ex-total {font-size:20px;color:#a95016;border-top:1px solid #dfbf8a;padding-top:8px}
+.ex-item strong {display:block;font-size:24px;overflow-wrap:anywhere;color:#77370b;margin-bottom:6px}
+.ex-meta {display:flex;align-items:center;gap:14px;font-size:17px;margin-top:7px;color:#854413}
+.ex-art {flex:none;width:122px;height:122px;border-radius:14px;background:radial-gradient(#fff,#ffecb1 60%,#dfac60);border:3px solid var(--inv-grade);box-shadow:0 0 0 1px #9e5c1a6b;display:grid;place-items:center;grid-template:100% / 100%}
+.ex-art>img,.ex-art>.pack-frag {width:92%;height:92%;filter:drop-shadow(0 3px 2px #75442355)}
+.inventory .ex-focus p {font-weight:700;font-size:18px;line-height:1.5;color:#864f24;overflow:auto}
+.ex-qty,.ex-total {display:flex;justify-content:center;align-items:center;gap:8px;font-size:17px}
+.inventory .ex-qty .inv-sub {flex:none;min-width:44px;padding:0 8px;height:39px}
+.ex-qty input {width:84px;height:39px;border:2px solid #d4a56a;background:#fff;border-radius:6px;text-align:center;user-select:text}
+.ex-total {font-size:20px;color:#a95016;border-top:1px solid #dfbf8a;padding-top:10px}
 .ex-qty span {color:#287944}
+.ex-receipt {max-height:312px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:4px;background:#ce8c3f30;border-radius:10px;scrollbar-width:thin;scrollbar-color:#c48445 #ecd2a1}
+.inv-organize .ex-receipt {max-height:224px}
+.ex-receipt>div {display:flex;align-items:center;text-align:left;gap:10px;padding:8px 12px;background:#fff6e3;font-size:18px;line-height:24px;border-radius:7px}
+.ex-receipt>div+div {margin-top:4px}
+.ex-receipt b {flex:1;min-width:0;overflow-wrap:anywhere}
+.ex-receipt .ex-bind {margin:0}
+.ex-receipt span,.ex-receipt strong {min-width:62px;white-space:nowrap;text-align:right}
+.inventory .inv-dialog:has(.ex-receipt) {width:650px;padding:24px 26px;gap:14px}
+.inventory .inv-dialog:has(.ex-receipt) p {font-size:20px}
 .wallet-links {display:flex;justify-content:center;gap:14px}
 .inventory .gear-paper[data-quality] header img {border:3px solid var(--inv-grade)}
 .market .mk-about .ex-bind {margin-top:9px}

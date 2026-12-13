@@ -1,9 +1,10 @@
+import { fullMessage, expireLetters } from '../server/overflow';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import { CONTENT_VERSION, type Command } from '../assets/scripts/online/protocol';
 import { fighter, stats, type ProfileAction } from '../assets/scripts/online/progression';
-import { boundCount, giftable, qualities, quote, stock, type Attachment, type Tune } from '../assets/scripts/online/market';
+import { bagRows, bagSize, boundCount, giftable, qualities, quote, stock, type Attachment, type Tune } from '../assets/scripts/online/market';
 import { totalXp, xpNeeded } from '../assets/scripts/online/experience';
 import { Camp } from '../server/camp';
 import { catalogFor, until } from '../server/catalog';
@@ -37,6 +38,8 @@ test('三币种的价格以服务端为准，下架、改价与余额不足都�
   assert.deepEqual(qualities,['普通','优秀','精良','史诗','卓越','传说']);
   assert.deepEqual([1,2,3,4,5].map(i=>list.get('potion:'+i)!.quality),qualities.slice(0,5));
   assert.equal(list.get('material:sand')!.quality,'卓越');
+  give([{key:'currency:pollen',count:36,bound:false}]);
+  post({type:'claimAll'});
   const old=profile();
   const lines=[{key:'potion:1',count:3},{key:'potion:4',count:2},{key:'potion:5',count:1}];
   assert.throws(()=>edit({type:'checkout',lines,revision:0}),/钻石不足/);
@@ -110,12 +113,12 @@ test('好友邮件以服务器库存为准，附件原子扣减，防重复收�
   assert.throws(()=>post({type:'delete',id},b),/阅读/);
   post({type:'read',id},b);
   assert.throws(()=>post({type:'delete',id},b),/领取/);
-  give([{key:'egg:01',count:2,bound:true}],b);
+  give([{key:'potion:2',count:2,bound:true}],b);
   const all=post({type:'claimAll'},b).mail;
   assert.equal(all.length,2);
   assert(all.every(m=>m.claimed&&m.read));
   assert.equal(profile(b).trade.potions[0],2);
-  assert.equal(boundCount(profile(b),'egg:01'),2);
+  assert.equal(boundCount(profile(b),'potion:2'),2);
   assert.throws(()=>post({type:'claim',id},b),/没有/);
   assert.throws(()=>post({type:'claimAll'},b),/没有/);
   post({type:'delete',id},b);
@@ -143,45 +146,46 @@ test('全服属性与定制装备互不覆盖，备用装备能切换，赠送�
   assert.equal(p.trade.reserve[0]!.bound,true);
   assert.equal(stats(profile(b)).damage,137);
   edit({type:'selectCopy',slot:0});
-  post({type:'sendMail',nonce:nonce(),id:b,subject:'收下吧',body:'',attachments:[{key,count:1,slot:0}]});
-  assert.equal(profile().trade.reserve.length,0);
+  const gift=(slot:number)=>post({type:'sendMail',nonce:nonce(),id:b,subject:'收下吧',body:'',attachments:[{key,count:1,slot}]});
+  assert.throws(()=>gift(0),/绑定/);
+  give([{key,count:1,bound:false,level:12,custom}]);
+  post({type:'claimAll'});
+  gift(1);
+  assert.equal(profile().trade.reserve.length,1);
+  assert.equal(profile().trade.reserve[0]!.bound,true);
   post({type:'claimAll'},b);
   const received=edit({type:'selectCopy',slot:0},b);
   assert.deepEqual(received.weapons['01']!.custom,custom);
   assert.equal(fighter(received,b).weaponLevel,12);
 });
 
-test('新手礼盒、合成、孵化保持绑定，翻卡和购买仍可赠送，衣橱补齐只收缺件的价格',async t=>{
+test('旧礼盒、合成保持绑定，宠物获取关闭，翻卡和购买仍可赠送，衣橱补齐只收缺件的价格',async t=>{
   const {store,a,profile,edit,give,post}=await game(t);
   const items=catalogFor(store).data.items;
   assert.deepEqual(giftable(profile(),items),[]);
+  assert.equal(profile().pack.gift,0);
+  const old=profile();old.pack.gift=1;old.pollen=360;store.save(a,old);
   edit({type:'use',id:'gift'});
   const p=edit({type:'craft',id:'pendant'});
   assert.equal(p.pack.instances.pendant!.bound,true);
   assert.equal(boundCount(p,'fragment:gem'),0);
   const bag=profile();
   grantCard(bag,{key:'sand',count:4,weight:1});
-  grantCard(bag,{key:'egg/01',count:1,weight:1});
+  bag.pack.eggs['01']=1;
   store.save(a,bag);
   assert.equal(giftable(profile(),items).find(r=>r.key==='material:sand')!.count,4);
-  give([{key:'egg:01',count:2,bound:true}]);
-  post({type:'claimAll'});
-  const first=edit({type:'use',id:'egg01',bound:true});
-  assert.equal(first.pets['01']!.level,1);
-  assert.equal(boundCount(first,'shard:01'),10);
-  const second=edit({type:'use',id:'egg01',bound:false});
-  assert.equal(second.shards['01'],20);
-  assert.equal(boundCount(second,'shard:01'),10);
-  assert.equal(boundCount(edit({type:'use',id:'egg01'}),'shard:01'),20);
+  assert.throws(()=>give([{key:'egg:01',count:2,bound:true}]),/无效/);
+  assert.throws(()=>edit({type:'use',id:'egg01'}),/开放/);
+  assert.equal(profile().pack.eggs['01'],1);
   const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]});
-  const withHat=buy('piece:hat:07'), suit=items.find(r=>r.key==='outfit:07')!;
+  const withHat=buy('piece:hat:17'), suit=items.find(r=>r.key==='outfit:17')!;
   const full=buy(suit.key);
   assert.equal(full.pollen,p.pollen-suit.price);
   assert.equal(withHat.pollen-full.pollen,quote(withHat,suit));
   assert(giftable(full,items).some(r=>r.key===suit.key));
-  const worn=edit({type:'equip',kind:'outfit',id:'07'});
+  const worn=edit({type:'equip',kind:'outfit',id:'17'});
   assert(stock(worn,items).find(r=>r.key===suit.key)?.lock);
-  assert.throws(()=>edit({type:'sell',revision:0,key:'piece:hat:07',count:1,bound:false}),/使用中/);
+  assert.throws(()=>edit({type:'sell',revision:0,key:'piece:hat:17',count:1,bound:false}),/使用中/);
 });
 
 test('限时管理独立生效，移出房间、禁止发言、立即踢下线及解禁重登',async t=>{
@@ -257,4 +261,129 @@ test('宝珠保留至主动使用，上限之外可赠送或出售，已持有�
   assert(!after.outfits.includes('17'));
   assert(after.wardrobe.includes('hat:17'));
   assert.equal(boundCount(after,'piece:hat:17'),0);
+});
+
+test('商城清退传说武器和旧宠物蛋配置，改品质后下架，服务端拒绝旧购买入口',async t=>{
+  const {store,admin,edit,profile}=await game(t);
+  const key='weapon:04';
+  const before=profile();
+  const list=()=>catalogFor(store).keyed;
+  assert(list().get(key)!.listed);
+  assert.equal(list().get('weapon:06')!.listed,false);
+  admin({type:'item',key,patch:{quality:'传说'},revision:0});
+  assert.equal(list().get(key)!.listed,false);
+  for(const bad of [key,'weapon:06','egg:02']) {
+    assert.throws(()=>admin({type:'item',key:bad,patch:{listed:true},revision:1}),/上架/);
+    assert.throws(()=>edit({type:'checkout',lines:[{key:bad,count:1}],revision:1}),/下架/);
+  }
+  assert.throws(()=>edit({type:'buy',kind:'weapon',id:'04'}),/下架/);
+  assert.deepEqual(profile(),before);
+});
+
+test('混合分堆须确认后才全绑，不改变纯未绑定道具，批量出售整单原子回滚且跨备用格结算',async t=>{
+  const {store,edit,give,post,profile}=await game(t);
+  const items=catalogFor(store).data.items;
+  const key='potion:1';
+  for(const bound of [true,false,false]) give([{key,count:5,bound},{key:'weapon:04',count:1,bound}]);
+  give([{key:'material:sand',count:50,bound:false}]);
+  post({type:'claimAll'});
+  const before=edit({type:'organize',bind:false});
+  assert.deepEqual(bagRows(before,items).filter(r=>r.key===key).map(r=>[r.count,r.bound]),[[10,false],[5,true]]);
+  const p=edit({type:'organize',bind:true});
+  assert.equal(boundCount(p,key),15);
+  assert.equal(boundCount(p,'material:sand'),0);
+  assert.deepEqual(bagSize(p,items),{gear:4,items:2,style:0});
+  const lines=bagRows(p,items).filter(r=>r.key==='weapon:04'||r.key===key).map(({key,count,bound,slot})=>({key,count,bound,slot}));
+  const sale={type:'sellMany',revision:0,lines} as const;
+  assert.throws(()=>edit({...sale,lines:[...lines,lines[0]!]}),/重复/);
+  assert.throws(()=>edit({...sale,lines:[...lines,{key:'weapon:01',count:1,bound:true}]}),/不可出售/);
+  assert.throws(()=>edit({...sale,revision:1}),/更新/);
+  assert.deepEqual(profile(),p);
+  const sold=edit(sale);
+  assert.equal(sold.gold,p.gold+3*catalogFor(store).keyed.get('weapon:04')!.sell+15*5);
+  assert.equal(sold.weapons['04'],undefined);
+  assert.equal(sold.trade.reserve.length,0);
+  assert.equal(sold.sand,50);
+});
+
+test('装备、时装、配饰均在穿戴时绑定，脱下也不能转寄，异性时装保留赠送资格',async t=>{
+  const {store,give,edit,post,profile}=await game(t);
+  const items=catalogFor(store).data.items;
+  const keys=['outfit:17','outfit:07','offhand:02','weapon:04','accessory:ruby'];
+  give(keys.map(key=>({key,bound:false,count:1})));
+  post({type:'claimAll'});
+  const initial=profile();
+  for(const key of keys) assert.equal(boundCount(initial,key),0);
+  assert.throws(()=>edit({type:'equip',kind:'outfit',id:'07'}),/性别/);
+  edit({type:'equip',kind:'outfit',id:'17'});
+  edit({type:'saveLook',slot:0,look:initial.look});
+  edit({type:'equip',kind:'weapon',id:'04'});
+  edit({type:'equip',kind:'weapon',id:'01'});
+  edit({type:'equip',kind:'offhand',id:'02'});
+  edit({type:'equip',kind:'offhand',id:''});
+  edit({type:'wear',slot:'ring1',id:'ruby'});
+  const p=edit({type:'wear',slot:'ring1',id:''});
+  for(const key of keys.filter(k=>k!=='outfit:07')) assert.equal(boundCount(p,key),1,key);
+  assert(giftable(p,items).every(r=>r.key.endsWith(':07')));
+  assert(giftable(p,items).some(r=>r.key==='outfit:07'));
+});
+
+test('装备第 76 格与领取超量附件寄存七天，部分领取不重置有效期，过期连附件删除',async t=>{
+  const {store,camp,a,profile,edit,give,post}=await game(t);
+  const p=profile();
+  const items=catalogFor(store).data.items;
+  p.trade.reserve=Array.from({length:74},()=>({key:'weapon:01',bound:false,count:1}));
+  store.save(a,p);
+  const key='weapon:04';
+  edit({type:'checkout',lines:[{key,count:1}],revision:0});
+  const mail=()=>post({}).mail;
+  const first=mail()[0]!;
+  assert.equal(first.body,fullMessage);
+  assert.equal(camp.state(a).overflow,first.id);
+  assert.equal(first.expires!-first.time,7*86400000);
+  assert.deepEqual(first.attachments,[{key,count:1,bound:false}]);
+  assert.throws(()=>post({type:'claim',id:first.id}),/背包内容不足/);
+  assert.equal(mail()[0]!.expires,first.expires);
+  give([{key:'offhand:02',count:1,bound:true},{key:'weapon:05',level:9,count:1,bound:false},
+    {key:'potion:1',count:200,bound:false}]);
+  post({type:'claimAll'});
+  assert.equal(profile().trade.potions[0],200);
+  const second=mail().find(l=>l.expires&&l.id!==first.id)!;
+  assert.equal(second.attachments.length,2);
+  assert.equal(bagSize(profile(),items).gear,75);
+  // Free exactly one physical slot, retaining the other attachment in its original mail.
+  const next=profile();
+  next.trade.reserve.pop();
+  store.save(a,next);
+  post({type:'claim',id:second.id});
+  assert.equal(profile().offhands['02']!.bound,true);
+  const pending=mail().find(m=>m.id===second.id)!;
+  assert.equal(pending.expires,second.expires);
+  assert.deepEqual(pending.attachments,[{key:'weapon:05',level:9,count:1,bound:false}]);
+  assert.throws(()=>post({type:'delete',id:pending.id}),/领取/);
+  assert.equal(expireLetters(store,first.expires!-1),0);
+  assert.equal(expireLetters(store,second.expires!),2);
+  assert.equal(mail().length,1);
+  assert.equal(camp.state(a).overflow,undefined);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM letter_expiry').get()?.n,0);
+  assert.equal(profile().weapons['05'],undefined);
+});
+
+test('时装分件占格，补齐购买满 250 格时只寄缺件，腾空后仅入账一次',async t=>{
+  const {store,a,profile,edit,post}=await game(t);
+  const p=profile(), items=catalogFor(store).data.items;
+  p.pollen=1000;
+  p.wardrobe.push('hat:17');
+  p.trade.reserve=Array.from({length:248},()=>({key:'piece:hat:17',bound:false,count:1}));
+  store.save(a,p);
+  const next=edit({type:'checkout',revision:0,lines:[{key:'outfit:17',count:1}]});
+  assert.equal(bagSize(next,items).style,250);
+  const letter=post({}).mail[0]!;
+  assert.deepEqual(letter.attachments.map(a=>a.key).sort(),['piece:bottom:17','piece:shoes:17']);
+  const sell=[{key:'piece:hat:17',bound:false,count:1,slot:200},{key:'piece:hat:17',bound:false,count:1,slot:10}];
+  edit({type:'sellMany',revision:0,lines:sell});
+  post({type:'claim',id:letter.id});
+  assert.equal(bagSize(profile(),items).style,250);
+  assert(profile().outfits.includes('17'));
+  assert.throws(()=>post({type:'claim',id:letter.id}),/没有/);
 });

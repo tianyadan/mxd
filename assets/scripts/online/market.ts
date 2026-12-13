@@ -1,5 +1,5 @@
 import { fashion } from './fashion';
-import { pieces, type Gender } from './look';
+import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
 import type { Profile } from './progression';
@@ -18,7 +18,7 @@ export interface Attachment {
 }
 export interface Letter {
   id:string; sender:string; senderId:string; subject:string; body:string;
-  time:number; read:boolean; claimed:boolean; attachments:Attachment[];
+  time:number; expires?:number; read:boolean; claimed:boolean; attachments:Attachment[];
 }
 export interface TradeState {
   /** Only the bound part of each stack is tracked. The original count remains authoritative. */
@@ -30,6 +30,8 @@ export interface TradeState {
 export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,reserve:[]});
 export type LineItem = {key:string;count:number};
 export type MarketAction =
+  | {type:'organize';bind:boolean}
+  | {type:'sellMany';revision:number;lines:(LineItem & {bound:boolean;slot?:number})[]}
   | {type:'checkout';lines:LineItem[];revision:number}
   | {type:'sell';key:string;count:number;bound:boolean;slot?:number;revision:number}
   | {type:'potion';id:number;count:number;bound?:boolean}
@@ -53,12 +55,12 @@ export function defaultCatalog():CatalogData {
     const style=fashion.find(f=>f.id===id);
     const q=style?.quality ?? qualities[Math.min(5,+id-1)]!;
     const currency=style?.quality==='传说' ? 'diamonds' : 'pollen';
-    const gender=style?.gender;
+    const gender=genderForSet(id);
     add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,price*2,{gender});
     for (const piece of pieces.filter(x=>x.id===id && x.price>0)) {
       const part=piece.part;
       const art='doll/'+(style && (part==='top'||part==='bottom')?part:pieceImage[part]??part)+'-'+id+(['frontHair','backHair','faceType'].includes(part)?'-01':'');
-      add('piece:'+piece.key,piece.name,art,name+' · 单件，可自由搭配',q,'服饰',piece.price,currency,piece.price*2,{gender});
+      add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,piece.price*2,{gender:genderForPart(part,id)});
     }
   }
   doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
@@ -69,19 +71,20 @@ export function defaultCatalog():CatalogData {
   add('material:sand','强化石','market/sand',currencies.sand.description,'卓越','道具',60,'gold',6,{stack:true});
   add('material:stones','进阶石','market/stones',currencies.stones.description,'史诗','道具',20,'pollen',15,{stack:true});
   for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
-    '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
+    '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{listed:w.price>0 && w.quality!=='传说' && !w.dropOnly,weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
   for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,'精良','装备',o.price,'gold',30);
   for(const p of pets) {
     const q=p.id==='01'?'精良':'史诗';
-    add('egg:'+p.id,p.name+'宠物蛋','market/egg'+p.id,'可在背包中孵化'+p.name+'，重复孵化可得 10 枚专属碎片。',q,
-      '宠物蛋',p.price,'gold',50,{stack:true});
-    add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'用于合成宠物蛋或伙伴升星。','优秀','道具',0,'gold',3,{stack:true,shop:true});
+    add('egg:'+p.id,p.name+'宠物蛋','market/egg'+p.id,'暂未开放孵化。',q,
+      '宠物蛋',p.price,'gold',50,{stack:true,listed:false,shop:false});
+    add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'伙伴纪念碎片，暂未开放使用。','优秀','道具',0,'gold',3,{stack:true,shop:true});
   }
   for(const [key,name] of Object.entries(fragments)) add('fragment:'+key,name,'pack/shard','用于合成和培养。','优秀',
     '道具',0,'gold',2,{stack:true,shop:true});
   for(const a of accessories) add('accessory:'+a.id,a.name,'pack/'+a.id,'可在背包中穿戴。','精良','装备',0,'gold',20,{shop:true});
   for(const key of ['gold','pollen','diamonds'] as const) add('currency:'+key,currencies[key].name,'market/'+key,
     currencies[key].description,key==='gold'?'普通':key==='pollen'?'优秀':'卓越','货币',0,'gold',0,{stack:true});
+  add('gift','冒险补给礼盒','pack/gift','旧版新手物资。','优秀','道具',0,'gold',0);
   return {revision:0,items};
 }
 
@@ -147,6 +150,30 @@ export function stock(p:Profile,items:Goods[]):StockRow[] {
   }
   p.trade.reserve.forEach((a,slot)=>rows.push({...a,slot}));
   return rows;
+}
+
+// Physical slots exclude virtual outfit summaries. A second roll always takes a slot.
+export const maxSaleRows=250;
+export const bagLimits={gear:75,items:75,style:250};
+export function bagKind(key:string):keyof typeof bagLimits {
+  if(/^(piece|outfit):/.test(key)) return 'style';
+  return /^(weapon|offhand|accessory):/.test(key)?'gear':'items';
+}
+export function bagRows(p:Profile,items:Goods[]):StockRow[] {
+  const rows=stock(p,items).filter(r=>!r.key.startsWith('outfit:')||r.slot!==undefined);
+  for(const uid of p.pack.owned) {
+    const a=p.pack.instances[uid]!;
+    if(uid!==a.template) rows.push({key:'accessory:'+a.template,slot:-1,count:1,bound:!!a.bound,
+      level:a.level,lock:'异纹不可转移'});
+  }
+  if(p.pack.gift) rows.push({key:'gift',count:1,bound:true,lock:'新手补给'});
+  return rows;
+}
+
+export function bagSize(p:Profile,items:Goods[]) {
+  const size={gear:0,items:0,style:0};
+  for(const row of bagRows(p,items)) size[bagKind(row.key)]++;
+  return size;
 }
 
 export function giftable(p:Profile,items:Goods[]):StockRow[] {

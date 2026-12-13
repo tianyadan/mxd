@@ -7,6 +7,7 @@ export const kinds = {
 const currencies = { gold: '金币', pollen: '点券', diamonds: '钻石' };
 const qualities = ['普通', '优秀', '精良', '史诗', '卓越', '传说'].map(name => [name, name]);
 const typeOf = item => kinds[item.kind] || item.kind;
+const canList = item => item.shop && item.kind !== 'egg' && item.kind !== 'gift' && !(item.kind === 'weapon' && item.quality === '传说');
 const effectId = item => item.key.split(':').at(-1);
 // Match the four enhancement forms before ascension.
 const effectPath = (id, level = 0) => 'vfx/' + id + (level >= 12 ? '-04' : level >= 9 ? '-03' : level >= 5 ? '-02' : '-01');
@@ -44,7 +45,7 @@ export function createCatalog(data, save) {
   const dialog = $('#edit-dialog'), form = $('#edit'), fields = form.elements;
   const shelf = $('#shelf');
   let page = 1, tab, status = '';
-  const categories = () => [...new Set(data.items.filter(i => i.shop).map(i => i.category))].map(c => [c, c]);
+  const categories = () => [...new Set(data.items.filter(canList).map(i => i.category))].map(c => [c, c]);
   options(quality, [['', '全部品质'], ...qualities]);
   options(fields.quality, qualities);
   options(fields.currency, Object.entries(currencies));
@@ -78,7 +79,7 @@ export function createCatalog(data, save) {
     weapons.replaceChildren();
     if (!shop && item.weapon) weapons.append(weaponEditor(item.weapon, data.items));
     weapons.hidden = !weapons.firstChild;
-    if (!shop) $('#edit-hint').textContent = item.weapon ? '这里修改通用武器模板。给单个玩家定制武器，请使用邮件发放。'
+    if (!shop) $('#edit-hint').textContent = item.weapon ? '传说武器不可上架，改为传说品质会自动下架。给单个玩家定制武器，请使用邮件发放。'
       : item.kind === 'currency' ? '货币不能出售。' : '出售所得为单件物品可兑换的金币数。';
     form.onsubmit = async event => {
       event.preventDefault();
@@ -126,7 +127,7 @@ export function createCatalog(data, save) {
 
   function render() {
     const shop = tab === 'shop', weapons = tab === 'weapons';
-    const all = data.items.filter(i => shop ? i.shop : weapons ? i.weapon : true);
+    const all = data.items.filter(i => shop ? canList(i) : weapons ? i.weapon : i.kind !== 'gift');
     const headings = shop ? ['商品', '分类', '售价', '状态', '操作']
       : weapons ? ['武器', '品质', '基础伤害', '攻击 / 防御 / 敏捷 / 幸运', '打击特效', '操作']
       : ['物品', '类型', '品质', '出售所得金币', '操作'];

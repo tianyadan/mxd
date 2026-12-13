@@ -24,9 +24,12 @@ import {
   type Tactic,
 } from '../assets/scripts/online/protocol';
 import { catalogFor, until } from './catalog';
+import { onVictory, questRevision, seedQuests } from './quests';
+import type { Attachment } from '../assets/scripts/online/market';
+import { latestOverflow, storeOverflow } from './overflow';
 import { deliverDaily } from './post';
 import { announce } from './relations';
-import { tradeAction } from './trade';
+import { fits, receive, tradeAction } from './trade';
 import { seedPools, deal, face, grantCard, marketKey, type Deck } from './loot';
 import { Store, AuthError, recordHash as digest } from './store';
 
@@ -124,6 +127,7 @@ export class Camp {
   ) {
     this.store.transaction(() => {
       seedPools(this.store);
+      seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
@@ -280,8 +284,15 @@ export class Camp {
           before = wallet(p);
         const ticket = r.difficulty === 'hard' && r.dungeon === 'mushroom-crossing' && a.durability >= 70;
         reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
-        deliverDaily(this.store,s.id,this.clock());
-        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket }, before, p);
+        const now=this.clock();
+        deliverDaily(this.store,s.id,now);
+        const tasks=onVictory(this.store,s.id,p,r.dungeon,r.difficulty??'easy',now);
+        if(tasks.completed.length) {
+          reward+=' · 任务 ×'+tasks.completed.length;
+          if(tasks.xp) reward+=' 经验 +'+tasks.xp;
+          if(tasks.gold) reward+=' 金币 +'+tasks.gold;
+        }
+        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks }, before, p);
       }
       if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
       this.db
@@ -298,15 +309,22 @@ export class Camp {
     card.ownerName = seat.name;
     if (r.practice) return;
     const p = this.store.profile(seat.id), before = wallet(p);
-    card.converted = grantCard(p,card,deck.duplicate);
+    const next=structuredClone(p);
+    card.converted = grantCard(next,card,deck.duplicate);
+    const key=card.converted?'material:sand':marketKey(card.key);
+    const items=catalogFor(this.store).data.items;
+    if(fits(p,next,items)) Object.assign(p,next);
+    else {
+      // Complete partially owned outfits piece by piece before mailing any surplus.
+      const excess:Attachment[]=[];
+      receive(p,items,{key,count:card.converted||card.count,bound:false},excess,true);
+      storeOverflow(this.store,seat.id,excess);
+    }
     const stage = r.arena!.stage;
     this.audit(seat.id, `flip:${r.match}:${stage}:${index}`,
       {dungeon:r.dungeon,stage,revision:deck.revision,index,...card},before,p);
     const reward = face(card,this.store);
-    const code=card.converted?'material:sand':marketKey(card.key);
-    const item=catalogFor(this.store).keyed.get(code);
-    announce(this.store,seat.id,code,card.converted||card.count,dungeonFor(r.dungeon).name,
-      item?.name??reward.name,item?.art??reward.art);
+    if(!card.converted) announce(this.store,seat.id,key,card.count,dungeonFor(r.dungeon).name,reward.name,reward.art);
     const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
     if (stage===2) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
       .run(' · 翻卡 '+line,seat.id,r.match);
@@ -483,7 +501,9 @@ export class Camp {
       const p = this.store.profile(id),
         before = wallet(p);
       if (digest(p) !== c.profileKey) fail('资料已变更，请刷新后确认');
-      rule(() => tradeAction(this.store, p, c.action));
+      const excess:Attachment[]=[];
+      rule(() => tradeAction(this.store, p, c.action,excess));
+      storeOverflow(this.store,id,excess);
       this.audit(id, e.nonce, c.action, before, p);
       if (current) {
         current.seats.find((s) => s.id === id)!.ready = false;
@@ -696,6 +716,6 @@ export class Camp {
           });
       }
     }
-    return { version: CONTENT_VERSION, marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
+    return { version: CONTENT_VERSION, questRevision:questRevision(this.store),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
   }
 }

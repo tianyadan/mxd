@@ -1,12 +1,12 @@
 import { newTrade, validTune, type Tune, type MarketAction, type TradeState } from './market';
-import { awardXp, xpNeeded, clearXp } from './experience';
+import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { requiredLevel } from './arena-data';
 export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
 import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
-  type Gender, isGender, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
+  type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
   sameLook, setPrice, wearsPreset,
 } from './look';
 import {
@@ -69,7 +69,7 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction = PackAction | MarketAction
-  | { type: 'drinkXp' }
+  | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
@@ -140,7 +140,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 8;
+const profileVersion = 9;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -157,14 +157,14 @@ export function newProfile(name: string, gender: Gender | null = null): Profile 
   check(gender === null || isGender(gender), '角色性别无效');
   check(typeof name === 'string' && name.trim() && [...name.trim()].length <= 12, '昵称需要 1–12 个字符');
   const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
-  // 试玩初始物资足够体验一把主手从原形到进阶三。读档不会再发放。
+  // New accounts have one bound weapon and their intrinsic starter appearance.
   return {
-    version: profileVersion, pack: newPack(), trade:newTrade(), gender, name: name.trim(), level: 1, xp: 0,
+    version: profileVersion, pack:{...newPack(),gift:0}, trade:newTrade(), gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
-    weapons: Object.fromEntries(weapons.filter(entry => !entry.price && !entry.dropOnly).map(entry => [entry.id, starterWeapon()])),
+    weapons:{'01':{...starterWeapon(),bound:true}},
     offhands: {}, outfits: sets, ...wardrobeState(null, sets, gender),
-    pets: {}, shards: Object.fromEntries(pets.map(entry => [entry.id, 10])), cleared: {},
+    pets: {}, shards:{}, cleared: {},
   };
 }
 
@@ -238,7 +238,7 @@ function validateProgress(profile: Profile): void {
   check(Array.isArray(profile.looks) && profile.looks.length === 3 && profile.looks[0] &&
     integer(profile.activeLook, 0, 2), error);
   for (const look of profile.looks) {
-    if (look !== null) check(!missingPieces(look, profile.wardrobe).length, error);
+    if (look !== null) check(!missingPieces(look, profile.wardrobe).length && canWearLook(look,profile.gender), error);
   }
   const current = profile.looks[profile.activeLook];
   check(current && !missingPieces(profile.look, profile.wardrobe).length && sameLook(current, profile.look), error);
@@ -305,6 +305,7 @@ export function upgradeProfile(value: unknown): Profile {
     profile.pets = upgradeItems(profile.pets, starterPet());
   }
   if (legacy && record(value.loadout)) {
+    for(const id of ['02','03']) profile.weapons[id]??=starterWeapon();
     const old = value.loadout;
     if (old.weapon === 'sun-bomber') profile.weapon = '02';
     if (old.weapon === 'moon-launcher') profile.weapon = '03';
@@ -322,6 +323,7 @@ export function upgradeProfile(value: unknown): Profile {
     Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
   }
   if (value.version === undefined || Number(value.version) < 6) {
+    if(value.pack===undefined) profile.pack=newPack();
     const b=profile.pack;
     check(b && Array.isArray(b.owned) && b.owned.every(id=>accessories.some(a=>a.id===id)), '旧背包数据无效');
     profile.pack={ ...b, instances:Object.fromEntries(b.owned.map(id=>[id,ornament(id)])) };
@@ -337,8 +339,39 @@ export function upgradeProfile(value: unknown): Profile {
     profile.trade=newTrade();
     profile.diamonds=0;
   }
+  if(!value.version || Number(value.version)<profileVersion) {
+    if(Number(value.version)>=7) rescaleXp(profile);
+    profile.pet='';
+    profile.pets={};
+    migrateLooks(profile);
+    for(const kind of ['weapon','offhand'] as const) {
+      const id=profile[kind], equipped=(kind==='weapon'?profile.weapons:profile.offhands)[id];
+      if(equipped) equipped.bound=true;
+    }
+    for(const uid of Object.values(profile.pack.worn)) {
+      const gear=profile.pack.instances[uid];
+      if(gear) gear.bound=true;
+    }
+    bindLook(profile);
+  }
   validateProgress(profile);
   return profile;
+}
+
+function migrateLooks(p:Profile) {
+  check(Array.isArray(p.looks) && p.looks.length===3 && p.looks[p.activeLook] &&
+    p.look && sameLook(p.look,p.looks[p.activeLook]!), '旧搭配方案损坏');
+  p.looks=p.looks.map(look=>{
+    if(!look) return null;
+    check(!missingPieces(look,p.wardrobe).length,'旧搭配缺少部件');
+    return compatibleLook(look,p.gender);
+  }) as Profile['looks'];
+  p.look={...p.looks[p.activeLook]!};
+  if(!canWearLook(presetLook(p.outfit),p.gender)) p.outfit='01';
+}
+function bindLook(p:Profile) {
+  for(const part of pieces) if(part.price && p.look[part.part]===part.id)
+    p.trade.bound['piece:'+part.key]=1;
 }
 
 function addAttributes(total: Attributes, bonus: Partial<Attributes>, scale = 1): void {
@@ -414,6 +447,8 @@ function pay(profile: Profile, currency: Currency, amount: number): void {
 
 function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolean): void {
   const product = item(catalog[kind], id);
+  check(kind!=='pet','暂未开放宠物获取');
+  check(kind!=='weapon'||item(weapons,id).quality!=='传说','传说武器不可购买');
   check(!('dropOnly' in product && product.dropOnly), '副本限定武器只能翻卡获得');
   check(!hasItem(profile, kind, id), '已经拥有该物品');
   check(!activate || kind !== 'outfit', '装扮无需激活');
@@ -427,7 +462,7 @@ function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolea
   }
   if (kind === 'weapon') profile.weapons[id] = { ...starterWeapon(), active: activate };
   if (kind === 'offhand') profile.offhands[id] = { level: 0, active: activate };
-  if (kind === 'pet') profile.pets[id] = { ...starterPet(), active: activate ? 1 : 0 };
+
 }
 
 function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
@@ -450,7 +485,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='selectCopy')
+  if (action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');
@@ -463,13 +498,17 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
     check(profile.gender === null, '已设置角色性别');
     check(Object.keys(action).length === 2 && isGender(action.gender), '角色性别无效');
     profile.gender = action.gender;
+    migrateLooks(profile);
+    bindLook(profile);
     return;
   }
   if (action.type === 'saveLook') {
     check(Object.keys(action).every(key => ['type', 'slot', 'look'].includes(key)) &&
       integer(action.slot, 0, 2), '搭配方案无效');
     check(!missingPieces(action.look, profile.wardrobe).length, '请先购买未拥有的部件');
+    check(profile.gender && canWearLook(action.look,profile.gender),'该时装与角色性别不符');
     profile.look = { ...action.look };
+    bindLook(profile);
     profile.looks[action.slot] = { ...action.look };
     profile.activeLook = action.slot;
     // 旧版界面仍可用完整套装作为头像回退，散件不伪造整套所有权。
@@ -512,11 +551,16 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       }
       if (action.type === 'activate') return activateEntry(profile, kind, id);
       check(hasItem(profile, kind, id), '请先获取该物品');
-      profile[kind] = id;
+      if (kind === 'weapon') profile.weapons[id]!.bound=true;
+      if (kind === 'offhand') profile.offhands[id]!.bound=true;
       if (kind === 'outfit') {
-        profile.look = applyPreset(profile.look, id, new Set());
+        const look=applyPreset(profile.look, id, new Set());
+        check(profile.gender && canWearLook(look,profile.gender),'该时装与角色性别不符');
+        profile.look=look;
+        bindLook(profile);
         profile.looks[profile.activeLook] = { ...profile.look };
       }
+      profile[kind] = id;
       return;
     }
     case 'duplicate':
@@ -538,7 +582,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       check(spare,'尚未获得第二件装备');
       state.spare={level:state.level,tier:kind==='weapon'?profile.weapons[id]!.tier:0,
         ...(state.bound!==undefined?{bound:state.bound}:{}), ...(state.custom?{custom:state.custom}:{})};
-      if(spare.bound!==undefined) state.bound=spare.bound; else delete state.bound;
+      state.bound=true;
       if(spare.custom) state.custom=spare.custom; else delete state.custom;
       state.alternate=!state.alternate;
       state.level=spare.level;

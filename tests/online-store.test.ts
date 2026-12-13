@@ -180,12 +180,12 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   first.close();
   const migrated = open();
   const p = migrated.profile(id);
-  assert.equal(p.version,8);
+  assert.equal(p.version,9);
   assert.equal(p.gold,1087);
   assert.equal(p.outfit,'04');
   assert.deepEqual(p.cleared,old.cleared);
   assert.equal(migrated.db.prepare('SELECT difficulty FROM results').get()!.difficulty,'easy');
-  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,8);
+  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,9);
   const backups = readdirSync(join(dir,'backups'));
   assert.equal(backups.length,1);
   const saved = new DatabaseSync(join(dir,'backups',backups[0]!),{readOnly:true});
@@ -235,13 +235,13 @@ test('v4 背包升级保留搭配和强化，重启后不再补礼盒，缺失 v
   old.version=4;
   old.sand=18;
   old.weapons['01']!.level=8;
-  old.looks[1]={...old.look,faceType:'01'};
+  old.looks[1]={...old.look,skin:'02'};
   store.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(old),id);
   store.db.exec('PRAGMA user_version=4');
   store.close();
   const next=open();
   const migrated=next.profile(id);
-  assert.deepEqual(migrated,{...old,version:8,pack,diamonds:0,trade:{...trade,bound:{}}});
+  assert.deepEqual(migrated,{...old,version:9,pack:{...pack,gift:1},diamonds:0,trade:{...trade,bound:{}}});
   editProfile(migrated,{type:'use',id:'gift'});
   editProfile(migrated,{type:'craft',id:'pendant'});
   editProfile(migrated,{type:'wear',slot:'necklace',id:'pendant'});
@@ -260,6 +260,7 @@ test('v5 已穿戴饰品升级后原位保留，异纹与独立强化可跨 SQLi
   const id=db.authenticate(await db.register('雾海','abc123','female'));
   const old=db.profile(id);
   old.trade.bound={}; // v5 没有分堆记录
+  old.pack.gift=1;old.sand=2;
   editProfile(old,{type:'use',id:'gift'});
   editProfile(old,{type:'wear',id:'ruby',slot:'ring1'});
   const {instances,...pack}=old.pack;
@@ -284,6 +285,7 @@ test('从 v7 旧库升级前保留原始经验、双饰品和卡池，重启不�
   const old=open();
   const id=old.authenticate(await old.register('星湾','abc123','female'));
   const profile=old.profile(id);
+  profile.pack.gift=1;profile.sand=2;
   editProfile(profile,{type:'use',id:'gift'});
   editProfile(profile,{type:'craft',id:'ruby'});
   editProfile(profile,{type:'temper',id:'ruby-2'});
@@ -301,7 +303,7 @@ test('从 v7 旧库升级前保留原始经验、双饰品和卡池，重启不�
   const current=open();
   const migrated=current.profile(id);
   assert.equal(migrated.level,7);
-  assert.equal(migrated.xp,20500);
+  assert.equal(migrated.xp,300);
   seedPools(current);
   assert(!preview(current,'first-seed')[0]!.some(p=>p.name==='金币'));
   assert.equal(current.db.prepare("SELECT count(*) AS n FROM loot_pools WHERE dungeon='first-seed' AND stage=1").get()?.n,2);
@@ -319,7 +321,7 @@ test('从 v7 旧库升级前保留原始经验、双饰品和卡池，重启不�
   assert.equal(readdirSync(folder).length,1);
 });
 
-test('v8 营地迁移只换算一次货币，保留上版经验、旧药剂与管理员自定义卡池', async t=>{
+test('v8 营地迁移按累计经验只换算一次等级，保留货币、旧药剂与管理员自定义卡池', async t=>{
   const {open,dir}=fixture(t);
   const old=open();
   const id=old.authenticate(await old.register('木梨','abc123','male'));
@@ -340,9 +342,10 @@ test('v8 营地迁移只换算一次货币，保留上版经验、旧药剂与�
   const current=open();
   seedPools(current);
   const p=current.profile(id);
-  assert.deepEqual(p,{...v7,version:8,trade:{...trade,bound:{}},diamonds:0});
+  v7.weapons['01']!.bound=true;
+  assert.deepEqual(p,{...v7,version:9,level:37,xp:78313,trade:{...trade,bound:{}},diamonds:0});
   assert.equal(current.db.prepare("SELECT entries FROM loot_pools WHERE dungeon='first-seed' AND stage=1 ORDER BY revision DESC").get()?.entries,pool);
-  assert.equal(current.db.prepare('PRAGMA user_version').get()?.user_version,9);
+  assert.equal(current.db.prepare('PRAGMA user_version').get()?.user_version,10);
   current.close();
   const folder=join(dir,'backups');
   const files=readdirSync(folder);
@@ -351,4 +354,34 @@ test('v8 营地迁移只换算一次货币，保留上版经验、旧药剂与�
   try { assert.equal(backup.prepare('SELECT profile FROM users WHERE id=?').get(id)?.profile,raw); }
   finally { backup.close(); }
   assert.deepEqual(open().profile(id),p);
+});
+
+test('v9 库内离线角色批量重算等级，回收宠物，绑定身上装备，超量备用武器进寄存信',async t=>{
+  const {open,dir}=fixture(t);
+  const old=open(), ids:string[]=[];
+  for(const [i,xp] of [120,1200].entries()) {
+    const id=old.authenticate(await old.register('旧旅人'+i,'abc123','male'));
+    ids.push(id);
+    const v8=old.profile(id);
+    v8.version=8;v8.xp=xp;
+    v8.pet='01';v8.pets['01']={level:6,xp:70,active:1,stars:2};
+    v8.weapons['01']!.bound=false;
+    v8.trade.reserve=Array.from({length:76},()=>({key:'weapon:01',bound:false,count:1,level:5}));
+    old.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(v8),id);
+  }
+  old.db.exec('PRAGMA user_version=9');
+  old.close();
+  const current=open();
+  const raw=current.db.prepare('SELECT profile FROM users ORDER BY name').all().map(r=>JSON.parse(String(r.profile)));
+  assert.deepEqual(raw.map(p=>[p.level,p.xp]),[[2,20],[6,160]]);
+  assert(raw.every(p=>p.version===9 && p.pet==='' && !Object.keys(p.pets).length && p.weapons['01'].bound &&
+    p.trade.reserve.length===74));
+  const mail=current.db.prepare('SELECT * FROM letters JOIN letter_expiry ON id=letter').all();
+  assert.equal(mail.length,2);
+  assert(mail.every(m=>JSON.parse(String(m.attachments)).length===2));
+  assert.equal(readdirSync(join(dir,'backups')).length,1);
+  current.close();
+  const again=open();
+  assert.deepEqual(ids.map(id=>again.profile(id)),raw);
+  assert.equal(again.db.prepare('SELECT count(*) n FROM letters').get()?.n,2);
 });

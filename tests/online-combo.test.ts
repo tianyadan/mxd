@@ -157,6 +157,57 @@ test('落空仍计费，三叉触及角度边缘时预览与结算一致', () =>
   assert.deepEqual([a.players[0]!.stamina, a.players[0]!.rage, a.players[0]!.petEnergy], [4, 0, 30]);
 });
 
+test('左右飞出地图的星火果不产生落点、溅射或灼烧，照常耗能并交棒', () => {
+  for (const direction of [-1, 1] as const) {
+    const a = createArena('first-seed', 1, [{...hero, weapon:'02'}, ally]);
+    a.wind = 0;
+    const edge = direction === -1 ? 0 : a.width;
+    const p = a.players[0]!;
+    p.x = edge - direction * 60;
+    // Behind the thrower, inside splash range of the old edge explosion.
+    a.targets[0] = { id:'mob', name:'芽灵', kind:'enemy', x:edge-direction*120, y:440, radius:36,
+      hp:90, maxHp:90, burn:0, lit:false };
+    const before = structuredClone(a.targets), seed = a.critSeed;
+    act(a, hero.id, {type:'shoot', skill:'fire', direction, angle:45, power:100});
+    const shot = a.lastShot!;
+    assert.equal(shot.damage, 0);
+    assert.equal(shot.offMap, true);
+    assert.ok(direction * (shot.path.at(-1)!.x - edge) > 0);
+    assert.deepEqual(a.targets, before);
+    assert.deepEqual(a.events.map(e => e.kind), ['shoot']);
+    assert.equal(a.critSeed, seed);
+    assert.deepEqual([p.energy, p.cooldown.fire, p.rage, p.petEnergy, a.active], [1, 3, 0, 30, ally.id]);
+  }
+});
+
+test('三叉逐路判断出界，跨屏和越过上沿后仍能在地图内落地', () => {
+  const a = createArena('first-seed', 1, [{...hero, weapon:'02'}, ally]);
+  a.targets = [];
+  a.wind = 0;
+  const high = trajectory(a, 75, 80);
+  assert.ok(high.path.some(q => q.y < 0));
+  assert.ok(high.path.at(-1)!.x > 1280 && high.path.at(-1)!.x < a.width);
+  assert.equal(high.path.at(-1)!.y, 499);
+  assert.ok(!high.offMap);
+  act(a, hero.id, {type:'shoot', angle:46, power:49, combo:nine});
+  assert.deepEqual(a.lastShot!.bullets.map(b => !!b.offMap), [true,false,true,true,false,true,true,false,true]);
+  assert.deepEqual(a.events.filter(e => e.kind === 'miss').map(e => e.bullet), [1,4,7]);
+});
+
+test('同一步跨过地面和地图边缘时，只有先落地才触发土床', () => {
+  const a = createArena('first-seed', 1, [hero, ally]);
+  a.wind = 0;
+  a.targets = [{ ...a.targets.find(t => t.id === 'left')!, x:a.width-2, radius:5 }];
+  const p = a.players[0]!;
+  p.x = a.width - 1280;
+  assert.equal(trajectory(a, 30, 48).hit, 'left');
+  p.x++;
+  act(a, hero.id, {type:'shoot', angle:30, power:48});
+  assert.equal(a.lastShot!.offMap, true);
+  assert.equal(a.progress, 0);
+  assert.deepEqual(a.events.map(e => e.kind), ['shoot']);
+});
+
 test('组合只有第一拍中路可击中冰笼，练习怒气独立且不跨场', () => {
   const a = createArena('snow-observatory', 2, [hero, ally]);
   a.practice = true;

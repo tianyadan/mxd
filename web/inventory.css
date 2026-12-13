@@ -311,16 +311,20 @@
 .inventory .inv-closet .inv-strip .inv-sub { height: 36px; font-size: 17px; }
 .inventory .inv-outfits {
   flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 8px;
+  grid-auto-rows: calc((100% - 16px) / 3); gap: 8px; padding: 4px;
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  scrollbar-width: thin; scrollbar-color: #c48445 #ecd2a1;
 }
 .inventory .inv-outfit {
   padding: 4px; min-width: 0; flex-direction: row; justify-content: space-evenly;
-  gap: 4px; font-size: 18px;
+  gap: 4px; font-size: 17px;
 }
-.inventory .inv-piece-art { display: block; width: 52%; height: 100%; max-height: 94px; min-width: 0; }
+.inventory .inv-piece-art { display: block; width: 47%; height: 100%; max-height: 102px; min-width: 0; }
+.inventory .inv-piece-art + span { min-width: 0; flex: 1; white-space: normal; overflow-wrap: anywhere; }
+.inventory .inv-outfits .inv-none { grid-column: 1 / -1; align-self: center; text-align: center; color: #92511a; }
 .inventory .inv-outfit small { display: block; margin-top: 4px; }
 .inventory .inv-piece-summary { margin-top: 1px; font-size: 18px; color: #905215; }
-.inventory .inv-piece-summary b { font-size: 21px; color: #854017; }
+.inventory .inv-piece-summary b { font-size: 20px; color: #854017; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inventory .inv-closet .inv-actions { min-height: 48px; gap: 7px; justify-content: flex-start; }
 .inventory .inv-closet .inv-actions .inv-sub { flex: none; width: 128px; }
 .inventory .inv-closet .inv-action { height: 46px; font-size: 19px; max-width: 181px; }
@@ -381,6 +385,7 @@
 .inventory .inv-product-art { height: 96%; }
 .inventory .inv-pet-lead { display: grid; grid-template-columns: 132px 1fr; gap: 20px; }
 .inventory .inv-pedestal { padding: 10px 0 5px; }
+.inventory .inv-pedestal .inv-info { text-align:center; font-size:19px; color:#914b13; }
 .inventory .inv-stars { align-self: center; }
 .inventory .inv-stars img { width: 46px; height: 46px; }
 .inventory .inv-faded { filter: grayscale(1); opacity: .44; }
@@ -549,15 +554,25 @@
 .inventory .pack-category[aria-pressed=true] { color:#ba4205; background:linear-gradient(116deg,#fffde2 15%,#ffe94e 90%); box-shadow:0 1px 4px #ad620899,inset 0 1px 2px #fff; }
 .pack-category[aria-pressed=true] img { opacity:1; filter:none; }
 .pack-right .inv-contents { position:relative; }
-.pack-right .inv-contents em { position:absolute; top:44%; left:33%; padding:7px 24px; font-style:normal; font-size:18px; }
+.pack-right .inv-contents[data-empty]::after { content:attr(data-empty); position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:7px 24px; border-radius:8px; font-size:18px; white-space:nowrap; background:#fff2d1; border:2px solid #cfad7c; box-shadow:0 2px 4px #80391122; }
 .inventory .pack-right .inv-square > img:first-child { inset:9%; width:82%; height:82%; filter:drop-shadow(0 3px 2px #75442355); }
 .inventory .pack-right .inv-square b { font-size:17px; background:none; padding:0; color:#a64c00; -webkit-text-stroke:3px #fffbdc; paint-order:stroke; }
+.inventory .pack-right .inv-square b.ex-large { font-size:14px; max-width:94%; white-space:normal; overflow-wrap:anywhere; }
 .inventory .pack-right .inv-pages { gap:9px; justify-content:space-between; height:42px; flex:none; }
 .pack-right .inv-pages b { min-width:65px; text-align:center; }
 .inventory .pack-right .inv-pages .inv-action,.inventory .pack-right .inv-pages .inv-sub { flex:0 0 102px; font-size:18px; height:38px; }
-.inventory .pack-gender { height:42px; width:42px; border-radius:50%; background:#e7d3b6; font:900 33px/40px sans-serif; color:#8c7053; }
-.inventory .pack-gender[aria-pressed=true] { color:white; background:#3b9fe6; box-shadow:0 0 6px #dd8c16; }
-.inventory .pack-gender.female[aria-pressed=true] { background:#f37d54; }
+.inventory .inv-requirement { white-space:nowrap; }
+.inventory .inv-sex { display:inline-block; font:900 29px/1 "DejaVu Sans","Noto Sans Symbols 2",sans-serif;
+  color:#1973d6; vertical-align:middle; text-shadow:0 1px #fff; }
+.inventory .inv-sex.female { color:#e43583; }
+.inventory .inv-id .inv-sex { font-size:34px; }
+.inventory .inv-square .inv-sex { position:absolute; bottom:1px; left:1px; font-size:22px; width:24px; line-height:24px; border-radius:50%; background:#fffbeaeb; }
+.inventory .pack-gender { height:42px; width:42px; border-radius:50%; background:#fffaf0; border:2px solid #d3ab73; }
+.inventory .pack-gender .inv-sex { font-size:32px; }
+.inventory .pack-gender[aria-pressed=true] { border-color:#1973d6; background:#d1ebff; box-shadow:0 0 0 2px #fff,0 0 0 4px #1973d6; }
+.inventory .pack-gender.female[aria-pressed=true] { border-color:#e43583; background:#ffdbea; box-shadow:0 0 0 2px #fff,0 0 0 4px #e43583; }
+.inventory .pack-bubbles .inv-sub { height:58px; }
+.inventory .pack-bubbles img { width:46px; height:46px; margin-right:8px; }
 .pack-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
 .pack-study { flex-direction:column; gap:14px; }
 .pack-study > img { height:142px; filter:drop-shadow(0 0 12px #ffb936); }
@@ -727,3 +742,5 @@
 .weapon-paper footer span { color:#ffdcaf; }
 .weapon-source { margin-top:4px; color:#ffcd81; font-size:16px; }
 .weapon-window .gear-diff { padding:6px 8px; }
+.inventory .gear-compare {font-size:16px;line-height:30px;margin-right:22px;padding:0 16px;color:#fff4bb;background:#9d501c;border:1px solid #feb74a;border-radius:18px;box-shadow:inset 0 1px #ffc05066}
+.inventory .gear-compare:hover,.inventory .gear-compare[aria-pressed=true] {background:#187975;border-color:#b1fff5}

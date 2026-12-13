@@ -14,7 +14,8 @@ export type Direction = -1 | 1;
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Point { x: number; y: number }
 export interface Aim { angle: number; power: number; direction: Direction }
-export interface Flight { path: Point[]; hit: string }
+/** Empty hit can still mean a ground impact. An off-map path has no impact. */
+export interface Flight { path: Point[]; hit: string; offMap?: true }
 export interface Combo { extra: 0 | 1 | 2; fork: boolean; boost: number }
 export interface Bullet extends Flight { angle: number; delay: number; damage: number }
 export type ShotSkill = 'basic' | 'fire' | 'ultimate';
@@ -122,9 +123,10 @@ export function comboAngles(weapon: string, angle: number, combo?: Combo): numbe
   return [center, center + forkOffset, center - forkOffset];
 }
 
-export const chargeCycleMs = 3200;
+export const chargeStepMs = 24;
+export const chargeCycleMs = chargeStepMs * 200;
 export function chargePower(ms: number): number {
-  const step = Math.floor(ms / 16);
+  const step = Math.floor(ms / chargeStepMs);
   return Math.max(0, Math.min(step, 200 - step));
 }
 
@@ -353,6 +355,7 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
   const source = shot.playerId;
   const contacts = new Map<Target, BattleEvent[]>();
   for (const [bullet, projectile] of shot.bullets.entries()) {
+    if (projectile.offMap) continue;
     const from = projectile.path[0]!;
     const to = projectile.path[projectile.path.length - 1]!;
     const direct = targets.find(t => t.id === projectile.hit);
@@ -450,10 +453,11 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。
   const target = a.targets.find(t => t.id === primary.hit);
-  const canCrit = bullets.length > 1 || !target || target.hp > 0;
+  const canCrit = bullets.some(b => !b.offMap) && (bullets.length > 1 || !target || target.hp > 0);
   if (canCrit) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
 
-  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
+  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
+    damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,

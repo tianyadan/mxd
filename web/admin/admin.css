@@ -256,10 +256,10 @@ output.error:not(:empty) { background:#963a2f }
 /* Mail */
 #mail { display:grid; grid-template-columns:minmax(325px,4fr) minmax(480px,6fr); gap:20px; align-items:start }
 #mail footer { grid-column:1/-1 }
-#mail h2 small { display:inline; color:var(--teal); font-size:14px; white-space:nowrap }
+#mail h2 small,#quest-count { display:inline; color:var(--teal); font-size:14px; white-space:nowrap }
 #mail-empty { text-align:center; padding:40px 0 10px }
 #mail-empty img { width:78px; margin-bottom:12px }
-#attachments:empty { display:none }
+#attachments:empty,#quest-items:empty { display:none }
 .attachment { border:1px solid var(--line); padding:14px; border-radius:12px; background:#fbfaf5; min-width:0 }
 .attachment > input[type=search] { margin-bottom:10px }
 .attachment-head,.attachment-options,.attachment-options label { display:flex; align-items:center; gap:8px }
@@ -272,6 +272,41 @@ output.error:not(:empty) { background:#963a2f }
 .attachment-options input,.attachment-options select { padding:5px 7px; min-height:36px }
 .attachment-options label.check { min-height:36px; cursor:pointer }
 .attachment .weapon { margin-top:12px }
+
+/* Quests */
+#new-quest { margin-left:auto }
+#quest-query { width:clamp(266px,26vw,320px) }
+#quests td:first-child:not(.empty) { width:32% }
+#quests td:nth-child(2) { width:19% }
+#quests td:nth-child(3) { width:25% }
+#quests td:nth-child(4) small { font-size:12px; margin-top:2px }
+.quest-info .badges { gap:5px 9px; margin-bottom:4px }
+.quest-info strong { font-size:15px }
+.quest-info small { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.badge[data-group=main] { color:#905211; background:#ffedce }
+.badge[data-group=side] { color:#226090; background:#e1efff }
+.badge[data-group=daily] { color:#14695b; background:#e1f3e8 }
+.badge[data-group=limited] { color:#a93739; background:#ffe6df }
+.badge[data-group=event] { color:#7a41ab; background:#f1e8fb }
+.badge.upcoming { color:var(--caramel); background:#fff1d8 }
+.quest-rewards { display:grid; gap:3px; font-size:13px }
+.quest-rewards span { display:flex; align-items:center; gap:6px }
+.quest-rewards img { width:23px; height:23px; object-fit:contain; flex:none }
+#quest-dialog { width:min(1020px,calc(100% - 28px)) }
+#quest-form { display:grid; grid-template-rows:auto minmax(0,1fr) auto; max-height:calc(100dvh - 32px) }
+#quest-title { overflow-wrap:anywhere }
+#quest-title code { display:inline; margin-left:12px; font-weight:400; user-select:all }
+.quest-layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) }
+.quest-layout section { overflow:auto; gap:14px; min-width:0 }
+.quest-layout section + section { border-left:1px solid var(--line) }
+.quest-layout section > * { flex-shrink:0 }
+.quest-layout h2 { font-size:16px }
+.quest-layout .fields { gap:12px }
+.quest-layout h2:not(:first-child) { margin-top:6px }
+.quest-layout .quest-toggle { display:flex; align-items:center; cursor:pointer; color:var(--teal) }
+.quest-layout .quest-dates input { padding-inline:8px; font-size:13px }
+#quest-items { gap:10px }
+#quest-items .attachment { padding:12px }
 
 /* Dungeon rewards */
 #editor .filters { padding:0 0 20px; justify-content:flex-start }
@@ -301,7 +336,7 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .brand img { width:36px }
   .brand small { display:inline; margin-left:12px; letter-spacing:.08em }
   #exit { grid-column:2; grid-row:1; border:0; width:auto; margin:0; padding:0; min-height:36px }
-  nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(6,1fr); padding:0; border:0; gap:4px }
+  nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(7,1fr); padding:0; border:0; gap:4px }
   nav small { display:none }
   nav button { justify-content:center; padding:5px 6px; margin:0; gap:8px; min-height:42px; font-size:14px }
 }
@@ -314,12 +349,16 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .filters { gap:10px }
   #players .actions { flex-wrap:wrap }
   .pager { gap:8px }
+  .quest-layout { grid-template-columns:minmax(0,1fr); overflow:auto }
+  .quest-layout section { overflow:visible }
+  .quest-layout section + section { border:0; border-top:1px solid var(--line) }
 }
 @media (max-width:760px) {
   :root { --pad:16px }
   aside { padding:12px 16px }
-  nav { grid-template-columns:repeat(3,1fr) }
-  nav button { min-height:40px }
+  nav { grid-template-columns:repeat(12,minmax(0,1fr)) }
+  nav button { min-height:40px; grid-column:span 3 }
+  nav button:nth-last-of-type(-n+3) { grid-column:span 4 }
   main { padding:20px 14px 40px }
   main > header { margin-bottom:16px }
   main > header p { font-size:13px }
@@ -360,6 +399,12 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   #catalog td:nth-child(4):nth-last-child(3) { grid-column:span 2 }
   #players td:last-child { width:auto }
   #players .player { max-width:none }
+  #quest-query { width:100% }
+  #quests td:first-child:not(.empty),#quests td:nth-child(2),#quests td:nth-child(3) { width:auto }
+  #quests tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #quests td:nth-child(4) { grid-column:1 }
+  #quests td:last-child:not(.empty) { grid-column:2; align-self:end }
+  #quests td:nth-child(4)::before { display:none }
   .price { gap:4px; flex-wrap:wrap; white-space:normal }
   .price img { width:19px; height:19px }
   .price small { font-size:12px }
@@ -373,6 +418,12 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .login-fields { padding:24px; gap:16px }
   .login-fields > img { display:none }
   .brand small { display:none }
+}
+@media (max-width:480px) {
+  nav button { flex-direction:column; font-size:13px; gap:3px }
+  #new-quest { width:100% }
+  #quest-title code { display:block; margin-left:0 }
+  .quest-layout .quest-dates { grid-template-columns:minmax(0,1fr) }
 }
 @media (max-width:390px) {
   :root { --pad:12px }

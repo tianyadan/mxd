@@ -119,6 +119,7 @@ test('九弹吸血只计实扣，锁血不挂毒，触线毒伤不跳过反击',
 
 test('同名装备单独强化，主手换回时恢复进阶，图鉴不重复计入', () => {
   const p = newProfile('试装');
+  p.pack.gift=1; p.sand=10;
   editProfile(p, { type: 'use', id: 'gift' });
   editProfile(p, { type: 'craft', id: 'ruby' });
   editProfile(p, { type: 'wear', slot: 'ring1', id: 'ruby' });

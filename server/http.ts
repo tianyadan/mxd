@@ -8,6 +8,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
+import { adminQuests, questBoard, saveQuest } from './quests';
+import { expireLetters } from './overflow';
 import { dashboard, manage, socialRequest, validate } from './post';
 import { catalogFor } from './catalog';
 import { touch } from './relations';
@@ -34,10 +36,11 @@ function allowed(r: IncomingMessage) {
 async function body(request: IncomingMessage) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json')
     throw new AuthError('需要 JSON 请求', 415);
+  const maxBytes=request.url==='/api/command'?32768:8192;
   let length = 0;
   const chunks: Buffer[] = [];
   for await (const data of request) {
-    if ((length += data.length) > 8192) throw new AuthError('请求过长', 413);
+    if ((length += data.length) > maxBytes) throw new AuthError('请求过长', 413);
     chunks.push(data);
   }
   try {
@@ -109,13 +112,18 @@ export function gameServer(database: string, dist = 'dist') {
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
         const input = posted ? await body(req) : null;
-        if (url === '/api/admin/pools'||url==='/api/admin/manage') {
+        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests') {
           const secret = process.env.MOSS_ADMIN_KEY;
           if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
           const header = Buffer.from(req.headers.authorization ?? '');
           const expected = Buffer.from('Bearer '+secret);
           if (header.length!==expected.length || !timingSafeEqual(header,expected))
             throw new AuthError('管理密钥无效',403);
+          if(url==='/api/admin/quests') {
+            if(posted) {validate(()=>saveQuest(store,input));push();}
+            json(adminQuests(store));
+            return;
+          }
           if(url==='/api/admin/manage') {
             if(posted) {
               validate(()=>manage(store,camp,input));
@@ -164,6 +172,10 @@ export function gameServer(database: string, dist = 'dist') {
         }
         const id = store.authenticate(session);
         touch(store,id);
+        if(!posted && url==='/api/quests') {
+          json(questBoard(store,id));
+          return;
+        }
         if(!posted && url==='/api/market') {
           json(catalogFor(store).data);
           return;
@@ -276,8 +288,13 @@ export function gameServer(database: string, dist = 'dist') {
       push(undefined,undefined,'social');
     }
   }
+  let nextExpiry=0;
   const ticker = setInterval(() => {
     try {
+      if(Date.now()>=nextExpiry) {
+        nextExpiry=Date.now()+60000;
+        if(expireLetters(store)) push(undefined,undefined,'social');
+      }
       if (camp.tick()) {
         push();
         pushAnnouncements();

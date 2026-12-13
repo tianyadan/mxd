@@ -1,4 +1,5 @@
 import { catalogFor, until } from './catalog';
+import { migrateOverflow } from './overflow';
 import { migrations } from './schema';
 import { isGender } from '../assets/scripts/online/look';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -77,6 +78,17 @@ export class Store {
         }
         this.transaction(() => {
           for (const migration of migrations.slice(version)) this.db.exec(migration);
+          // Apply the new cumulative XP curve and retire active pets for all
+          // existing online accounts, including users who never log back in.
+          if(version<10) {
+            const old=this.db.prepare("SELECT id,profile FROM users WHERE json_extract(profile,'$.version') BETWEEN 1 AND 8");
+            const save=this.db.prepare('UPDATE users SET profile=? WHERE id=?');
+            for(const row of old.all()) {
+              const next=upgradeProfile(JSON.parse(String(row.profile)));
+              migrateOverflow(this,String(row.id),next,catalogFor(this).data.items);
+              save.run(JSON.stringify(next),row.id!);
+            }
+          }
           this.db.exec(`PRAGMA user_version = ${migrations.length}`);
         });
       }

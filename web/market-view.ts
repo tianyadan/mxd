@@ -2,7 +2,7 @@ import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } 
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
 import {
-  type LookPart, type Look, applyPreset, changePart, lookLabels, pieces, sameLook,
+  type Gender, type LookPart, type Look, applyPreset, changePart, lookLabels, pieces, sameLook, starterLook,
 } from '../assets/scripts/online/look';
 import { avatarHtml } from './avatar';
 import { pieceIcon } from './avatar-art';
@@ -29,7 +29,10 @@ function price(p: Profile, g: Goods, count = 1) {
   return `<span class="mk-price" data-large="${total>=10000}">${img('market/'+g.currency,wallets[g.currency])}${number(total)}</span>`;
 }
 
-// Pair the two clothing collections across the two shelves. Either character can wear both.
+const genderIcon = (gender: Gender) =>
+  `<span class="mk-gender ${gender}" role="img" aria-label="${gender==='male'?'男':'女'}">${gender==='male'?'♂':'♀'}</span>`;
+
+// Pair the two clothing collections across the two shelves.
 function shelfOrder(items: Goods[]) {
   const sets = items.filter(g=>g.kind==='outfit');
   const male = sets.filter(g=>g.gender==='male');
@@ -128,6 +131,7 @@ export class MarketView {
   private inventory = '';
   private wallet = '';
   private draft!: Look;
+  private model?: { gender: Gender; look: Look };
   private category = '';
   private filter = '';
   private grade = '';
@@ -196,7 +200,7 @@ export class MarketView {
     if (this.disposed) return;
     const first = !this.player;
     const changed = first || this.revision !== catalog.revision;
-    const reset = first || !sameLook(this.player.look,p.look);
+    const reset = first || this.player.gender!==p.gender || !sameLook(this.player.look,p.look);
     const wallet = money.map(k=>p[k]).join(',');
     const balance = this.wallet!==wallet;
     this.player = p;
@@ -207,15 +211,18 @@ export class MarketView {
     }
     if (reset) {
       this.draft = { ...p.look };
+      this.model = undefined;
       this.selected = '';
     }
     if (changed) {
       this.revision = catalog.revision;
-      this.products = new Map(shelfOrder(catalog.items.filter(g=>g.shop && g.listed)).map(g=>[g.key,g]));
+      const listed = catalog.items.filter(g=>g.shop && g.listed && !(g.kind==='weapon' && g.quality==='传说'));
+      this.products = new Map(shelfOrder(listed).map(g=>[g.key,g]));
       const cats = new Set([...this.products.values()].map(g=>g.category));
       if (!cats.has(this.category)) this.category = cats.has('服饰') ? '服饰' : [...cats][0] || '';
       if (this.selected && !this.products.has(this.selected)) {
         this.draft = { ...p.look };
+        this.model = undefined;
         this.selected = '';
       }
       if (!first && !this.pending) {
@@ -224,7 +231,7 @@ export class MarketView {
       }
     }
     // Most network snapshots only change the room. Leave focused controls and the canvas alone.
-    const inventory = [p.wardrobe, p.trade.reserve.map(a=>a.key),
+    const inventory = [p.gender, p.wardrobe, p.trade.reserve.map(a=>a.key),
       [...this.products.keys()].map(k=>owned(p,k))].join('|');
     const revised = this.inventory !== inventory;
     this.inventory = inventory;
@@ -258,12 +265,12 @@ export class MarketView {
     this.find('.mk-filters').innerHTML = `<div role="group" aria-label="商品子类">
       ${['',...choices].map(f=>`<button data-act="filter" data-val="${escapeHTML(f)}"
         aria-pressed="${this.filter===f}">${escapeHTML(f || '全部')}</button>`).join('')}
-      </div>${hasGender ? `<select aria-label="款式筛选"><option value="">全部款式</option>
-        <option value="male">男款</option><option value="female">女款</option></select>` : ''}`;
+      </div>${hasGender ? `<span class="mk-genders" role="group" aria-label="性别筛选">
+        ${(['male','female'] as const).map(gender=>`<button data-act="gender" data-val="${gender}"
+          aria-pressed="${this.gender===gender}">${genderIcon(gender)}</button>`).join('')}</span>` : ''}`;
     const filters = this.find('.mk-filters div');
-    const active = this.find('.mk-filters [aria-pressed=true]');
+    const active = this.find('.mk-filters div [aria-pressed=true]');
     filters.scrollLeft = active.offsetLeft + active.offsetWidth / 2 - filters.clientWidth / 2;
-    if (hasGender) this.find<HTMLSelectElement>('select').value = this.gender;
     const shown = results.filter(g=>
       (!this.grade || g.quality===this.grade) && (!this.gender || g.gender===this.gender) &&
       (!this.filter || this.filter===(this.query ? g.category : group(g.key,g.kind))));
@@ -295,13 +302,19 @@ export class MarketView {
   private art(g: Goods) {
     if (g.key.startsWith('piece:')) {
       const [,part,id] = g.key.split(':');
-      return pieceIcon(part as LookPart,changePart(this.draft,part as LookPart,id!));
+      const base = this.forModel(g) ? starterLook(g.gender) : this.draft;
+      return pieceIcon(part as LookPart,changePart(base,part as LookPart,id!));
     }
     return img(g.art);
   }
 
-  private tag(g: Goods) {
-    return [group(g.key,g.kind),g.gender==='male' ? '男款' : g.gender==='female' ? '女款' : ''].filter(Boolean).join(' · ');
+  private forModel(g: Goods) {
+    return g.gender && g.gender!==this.player.gender ? g.gender : undefined;
+  }
+
+  private tag(g: Goods, details = false) {
+    const kind = escapeHTML(group(g.key,g.kind));
+    return g.gender ? kind + (details ? '　性别：'+(g.gender==='male'?'男':'女') : ' ') + genderIcon(g.gender) : kind;
   }
 
   private action(g: Goods, full = false) {
@@ -319,11 +332,12 @@ export class MarketView {
   }
 
   private card(g: Goods) {
+    const model = this.forModel(g);
     return `<article data-key="${escapeHTML(g.key)}" data-grade="${g.quality}" class="mk-card" data-current="${g.key===this.selected}">
-      <button class="mk-select" data-act="select" aria-label="${fashion(g.key)?'试穿':'查看'}${escapeHTML(g.name)}">
+      <button class="mk-select" data-act="select" aria-label="${model?'模特展示':fashion(g.key)?'试穿':'查看'}${escapeHTML(g.name)}">
         <span class="mk-thumb">${this.art(g)}<small>${g.quality}</small></span>
         <span class="mk-name">${escapeHTML(g.name)}</span>
-        ${!g.stack ? `<span class="mk-tag">${escapeHTML(this.tag(g))}</span>` : ''}
+        ${!g.stack ? `<span class="mk-tag">${this.tag(g)}${model?' · 可赠送':''}</span>` : ''}
       </button>
       <button class="mk-info" data-act="info" aria-label="${escapeHTML(g.name)}详情">${icon('info')}</button>
       ${g.stack ? this.quantity(g,this.amounts.get(g.key)||1) : ''}
@@ -335,29 +349,30 @@ export class MarketView {
     const area = this.find('.mk-stage');
     const g = this.products.get(this.selected);
     const display = g && !fashion(g.key);
-    const caption = `<h2>${display ? '商品展示' : icon('hanger')+'试衣间'}</h2>`;
     if (display) {
-      area.innerHTML = `${caption}<div class="mk-display" data-grade="${g.quality}" data-key="${escapeHTML(g.key)}">
+      area.innerHTML = `<h2>商品展示</h2><div class="mk-display" data-grade="${g.quality}" data-key="${escapeHTML(g.key)}">
         <div class="mk-sample">${this.art(g)}</div>
         <div class="mk-record">${this.description(g)}</div>
         <div class="mk-offer">${this.subtotal(g)}${this.action(g,true)}</div></div>`;
       return;
     }
-    const o = this.draft;
+    const o = this.model?.look ?? this.draft;
+    const base = this.model ? starterLook(this.model.gender) : this.player.look;
     const column = (list: LookPart[])=>`<div class="mk-slots">${list.map(part=>{
       const name = lookLabels[part];
       const piece = pieces.find(p=>p.id===o[part] && p.part===part);
       const hidden = part==='hat' && o.hideHat || part==='back' && o.hideBack;
       return `<button data-act="slot" data-val="${part}" title="${escapeHTML(piece?.name || name)}"
-        aria-label="选择${name}" data-filled="${!!o[part]}" data-changed="${o[part]!==this.player.look[part]}">
+        aria-label="选择${name}" data-filled="${!!o[part]}" data-changed="${o[part]!==base[part]}">
         ${o[part]?pieceIcon(part,o):''}<span>${name}</span>${hidden?icon('hide'):''}</button>`;
     }).join('')}</div>`;
     const toggle = (part:'hat'|'back',hidden:boolean)=>
       `<button class="mk-light" data-act="${part==='back'?'backpiece':part}" aria-pressed="${hidden}" ${!o[part]?'disabled':''}>
       ${icon(hidden?'hide':'eye')}${hidden?'显示':'隐藏'}${lookLabels[part]}</button>`;
     if (!area.querySelector('.mk-avatar')) {
-      area.innerHTML = `${caption}<div class="mk-avatar"></div><div class="mk-rails"></div><div class="mk-caption"></div><div class="mk-tools"></div>`;
+      area.innerHTML = '<h2></h2><div class="mk-avatar"></div><div class="mk-rails"></div><div class="mk-caption"></div><div class="mk-tools"></div>';
     }
+    this.find('.mk-stage h2').innerHTML = this.model ? '模特展示' : icon('hanger')+'试衣间';
     const avatar = this.find('.mk-avatar');
     const code = JSON.stringify(o);
     if (avatar.dataset.code!==code) {
@@ -366,18 +381,26 @@ export class MarketView {
     }
     this.find('.mk-rails').innerHTML = column(['hat','frontHair','faceType','glasses','face'])+
       column(['coat',o.dress?'dress':'top',o.dress?'backHair':'bottom','shoes','back']);
+    const status = this.model ? genderIcon(this.model.gender)+' 可赠送' : '试穿中';
     this.find('.mk-caption').innerHTML = g ?
-      `<button data-key="${escapeHTML(g.key)}" data-act="info"><small>试穿中</small><b>${escapeHTML(g.name)}</b>${icon('info')}</button>` :
+      `<button data-key="${escapeHTML(g.key)}" data-act="info"><small>${status}</small><b>${escapeHTML(g.name)}</b>${icon('info')}</button>` :
+      this.model ? `<span>${status} · 当前角色无法穿戴</span>` :
       sameLook(o,this.player.look) ? '点击右侧服饰试穿' : '试穿中 · 自由搭配';
     this.find('.mk-tools').innerHTML = toggle('hat',o.hideHat) + toggle('back',o.hideBack) +
-      `<button class="mk-light" data-act="restore">${icon('undo')}还原</button>`;
+      `<button class="mk-light" data-act="restore">${icon('undo')}${this.model?'返回':'还原'}</button>`;
   }
 
   private select(g: Goods) {
     this.selected = g.key;
     const [type,part,id] = g.key.split(':');
-    if (type==='outfit') this.draft = applyPreset(this.draft,part!,new Set());
-    if (type==='piece') this.draft = changePart(this.draft,part as LookPart,id!);
+    if (type==='outfit' || type==='piece') {
+      const gender = this.forModel(g);
+      const base = gender ? (this.model?.gender===gender ? this.model.look : starterLook(gender)) : this.draft;
+      const look = type==='outfit' ? applyPreset(base,part!,new Set()) : changePart(base,part as LookPart,id!);
+      // The display model never overwrites the player's in-progress outfit.
+      this.model = gender ? { gender, look } : undefined;
+      if (!gender) this.draft = look;
+    }
     this.highlight();
   }
 
@@ -391,7 +414,8 @@ export class MarketView {
     const stats = g.weapon;
     const reserve = this.player.trade.reserve.reduce((sum,a)=>sum+(a.key===g.key?a.count:0),0);
     return `<h3><small>${g.quality}</small>${escapeHTML(g.name)}</h3>
-      <p class="mk-sub">${escapeHTML(this.tag(g))}　拥有 ${number(owned(this.player,g.key)+reserve)}</p>
+      <p class="mk-sub">${this.tag(g,true)}　拥有 ${number(owned(this.player,g.key)+reserve)}</p>
+      ${this.forModel(g)?'<p class="mk-warning">当前角色无法穿戴，可购买后赠送。</p>':''}
       <p>${escapeHTML(g.description)}</p>
       ${stats?`<div class="mk-stats">${['伤害','攻击','防御','敏捷','幸运'].map((s,i)=>
         `<span>${s}<b>${[stats.damage,...stats.base][i]}</b></span>`).join('')}</div>
@@ -465,7 +489,7 @@ export class MarketView {
       <div class="mk-thumb">${this.art(g)}</div>
       <div class="mk-about">${this.description(g)}<em class="ex-bind">购入后未绑定</em>${warning?`<p class="mk-warning">${warning}</p>`:''}</div>
       <footer>${this.subtotal(g)}${g.stack ? this.quantity(g,this.amounts.get(g.key)||1) : ''}
-        ${fashion(g.key)?'<button class="mk-light" data-act="select">试穿</button>':''}
+        ${fashion(g.key)?`<button class="mk-light" data-act="select">${this.forModel(g)?'模特展示':'试穿'}</button>`:''}
         ${this.action(g,true)}</footer></div>`;
   }
 
@@ -477,7 +501,8 @@ export class MarketView {
       const warning = this.overlap(g);
       return `<div class="mk-row" data-key="${escapeHTML(key)}" data-grade="${g.quality}">
         <span class="mk-thumb">${this.art(g)}</span>
-        <div><strong>${escapeHTML(g.name)}</strong><small>${warning||escapeHTML(this.tag(g))}</small></div>
+        <div><strong>${escapeHTML(g.name)}</strong><small>${this.tag(g)}${this.forModel(g)?' · 可赠送，无法穿戴':''}</small>
+          ${warning?`<small>${warning}</small>`:''}</div>
         ${g.stack ? this.quantity(g,count,true) : '<span>× 1</span>'}${price(this.player,g,count)}
         <button class="mk-remove" data-act="remove" aria-label="移除${escapeHTML(g.name)}">${icon('bin')}</button>
         </div>`;
@@ -559,10 +584,7 @@ export class MarketView {
 
   private onInput = (event: Event) => {
     const input = event.target;
-    if (input instanceof HTMLSelectElement) {
-      this.gender = input.value;
-      this.render();
-    } else if (input instanceof HTMLInputElement) {
+    if (input instanceof HTMLInputElement) {
       if (input.type==='range') {
         this.find('.mk-list').scrollTop = input.valueAsNumber;
       } else if (input.type==='search') {
@@ -615,16 +637,23 @@ export class MarketView {
       case 'clear': this.clearFilters(); return this.render();
       case 'quality': this.grade = value; return this.render();
       case 'filter': this.filter = value; return this.render();
+      case 'gender':
+        this.gender = this.gender===value ? '' : value;
+        if (this.gender && this.model?.gender!==this.gender) this.model = undefined;
+        return this.render();
       case 'slot': return this.slot(value as LookPart);
       case 'restore':
         this.selected = '';
-        this.draft = {...this.player.look};
+        if (this.model) this.model = undefined;
+        else this.draft = {...this.player.look};
         return this.highlight();
       case 'hat':
-      case 'backpiece':
-        if (button.dataset.act==='hat') this.draft.hideHat = !this.draft.hideHat;
-        else this.draft.hideBack = !this.draft.hideBack;
+      case 'backpiece': {
+        const look = this.model?.look ?? this.draft;
+        if (button.dataset.act==='hat') look.hideHat = !look.hideHat;
+        else look.hideBack = !look.hideBack;
         return this.preview();
+      }
       case 'select':
         this.closeDialog();
         if (product) this.select(product);
