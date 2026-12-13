@@ -5,7 +5,7 @@ import { type Command, type Envelope } from '../assets/scripts/online/protocol';
 import { Camp } from '../server/camp';
 import { Store } from '../server/store';
 import {
-  applyPreset, changePart, missingPieces, ownedPieces, pieces, presetLook, setPrice, type Look,
+  baseParts, starterLook, applyPreset, changePart, missingPieces, ownedPieces, pieces, presetLook, setPrice, type Look,
 } from '../assets/scripts/online/look';
 import {
   canEnter, clearRecord, editProfile, fighter, grantVictory, newProfile, outfits, stats, upgradeProfile,
@@ -123,7 +123,7 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
   for (const [part, id] of [['frontHair', '04'], ['backHair', '04'], ['eyes', '05'], ['top', '03'], ['shoes', '05']] as const) {
     editProfile(p, { type: 'buyPart', part, id });
   }
-  const custom = { ...p.look, frontHair: '04', backHair: '04', hairColor: '04', eyes: '05', top: '03', shoes: '05' };
+  const custom = { ...p.look, hat: '01', frontHair: '04', backHair: '04', hairColor: '04', eyes: '05', top: '03', shoes: '05' };
   editProfile(p, { type: 'saveLook', slot: 1, look: custom });
   const dressed = fighter(p, 'id');
   editProfile(p, { type: 'saveLook', slot: 2, look: { ...custom, hideHat: true } });
@@ -196,4 +196,25 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   send(guest, { type: 'loaded', token: loading.token });
   const arena = send(host, { type: 'loaded', token: loading.token }).room!.arena!;
   assert.deepEqual(arena.players.find(p => p.id === guest)?.look, look);
+});
+
+test('初始款仅开放五个基础部位，老角色可免费另存初始形象并保留原搭配', () => {
+  const p = newProfile('橘花');
+  assert.deepEqual(p.look, starterLook());
+  assert.equal(p.look.hat + p.look.coat + p.look.back, '');
+  assert.deepEqual(missingPieces(p.look, p.wardrobe), []);
+  assert.equal(p.wardrobe.some(key => key.endsWith(':00')), false);
+  for (const part of baseParts) assert.equal(p.look[part], '00');
+  for (const part of ['eyes','skin','hat','dress','coat','back'] as const) {
+    assert.throws(() => missingPieces({ ...p.look, [part]:'00' }, p.wardrobe));
+  }
+  const old = presetLook('01');
+  p.look = old;
+  p.looks[0] = old;
+  const restored = upgradeProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(restored.look, old);
+  editProfile(restored, { type:'saveLook', slot:1, look:starterLook() });
+  assert.deepEqual(restored.looks, [old, starterLook(), null]);
+  assert.deepEqual(walletSnapshot(restored), walletSnapshot(p));
+  assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(restored))), restored);
 });

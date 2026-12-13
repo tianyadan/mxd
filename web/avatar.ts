@@ -1,5 +1,5 @@
 import { lookParts, type Look } from '../assets/scripts/online/look';
-import { artwork, windows, type Joint, type Pose } from './avatar-art';
+import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 
 export type AvatarExpression = 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -20,298 +20,233 @@ export interface AvatarOptions {
   aim?: number;
 }
 
-const cacheKey = (look: Look, pose: Pose) =>
-  [pose, ...lookParts.map(k => look[k]), +look.hideHat, +look.hideBack].join('_');
-function remember<T>(cache: Map<string, T>, key: string, value: T, limit: number): T {
-  cache.delete(key);
-  cache.set(key, value);
-  if (cache.size > limit) cache.delete(cache.keys().next().value!);
-  return value;
-}
-const markup = new Map<string, string>();
-const frames: Record<string, string> = {
-  eyes: '86%,93%{transform:scaleY(1)}89%,90%{transform:scaleY(.04)}',
-  closed: '86%,93%{opacity:0}89%,90%{opacity:1}',
-  head: '0%,100%{transform:rotate(-2deg)}42%{transform:translateY(-3px) rotate(1.8deg)}76%{transform:rotate(.7deg)}',
-  hair: '49%{transform:translateY(-3px) rotate(1.4deg)}',
-  wing: '50%{transform:translateY(-5px) scale(1.025)}',
-  wave: '52%{transform:rotate(7deg)}',
-  arm: '51%{transform:rotate(-8deg)}',
-  hat: '46%{transform:translateY(-2px)}',
-  skirt: '55%{transform:scaleX(1.025)}',
-  breath: '42%{transform:translateY(-1px) scaleY(.985)}',
-  lean: '42%{transform:translateY(-3px) rotate(-1deg)}',
-  hand: '48%{transform:scaleX(1.045)}',
-};
-const actions: Partial<Record<AvatarExpression, Record<string, string>>> = {
-  blink: {
-    eyes: '18%,83%{transform:scaleY(1)}38%,58%{transform:scaleY(.01)}',
-    closed: '30%,68%{opacity:0}38%,58%{opacity:1}',
-  },
-  wave: {
-    wave: '20%,68%{transform:translateX(-13px) rotate(44deg)}34%,56%{transform:translateX(-15px) rotate(69deg)}46%{transform:translateX(-12px) rotate(49deg)}',
-    head: '28%{transform:rotate(-6deg) translateX(-4px)}64%{transform:rotate(4deg) translateX(4px)}',
-    eyes: '20%,49%{transform:translateX(-4px)}64%,76%{transform:translateX(3px)}84%,93%{transform:scaleY(1)}88%,89%{transform:scaleY(.02)}',
-    closed: '84%,93%{opacity:0}88%,89%{opacity:1}',
-  },
-  charge: {
-    head: '42%,80%{transform:translate(-5px,6px) rotate(5deg)}',
-    eyes: '42%,80%{transform:scaleY(.57)}', brows: '42%,80%{transform:translateY(6px)}',
-    mouth: '42%,80%{transform:scaleY(.26)}', arm: '42%,80%{transform:rotate(-47deg)}',
-    hand: '42%,80%{transform:translate(-11px,4px) rotate(-9deg)}',
-    hair: '59%{transform:translate(-7px,5px) rotate(4deg)}',
-  },
-  hurt: {
-    head: '15%{transform:translate(-12px,6px) rotate(-13deg)}24%{transform:translate(5px,-5px) rotate(5deg)}34%{transform:translate(-5px,2px)}',
-    eyes: '9%,42%{opacity:0}', squint: '9%,42%{opacity:1}',
-    mouth: '9%,39%{opacity:0}', gasp: '9%,39%{opacity:1}',
-    arm: '18%{transform:rotate(-65deg)}', wave: '18%{transform:rotate(65deg)}',
-    hand: '15%{transform:translateX(-15px) rotate(-20deg)}',
-  },
-  victory: {
-    arm: '20%,76%{transform:translateX(16px) rotate(-64deg)}', wave: '20%,76%{transform:translateX(-16px) rotate(64deg)}',
-    head: '25%{transform:rotate(8deg)}66%{transform:rotate(-8deg)}',
-  },
-};
-// With system motion limits the wardrobe buttons still show the chosen expression.
-const stills: Partial<Record<AvatarExpression, Record<string, string>>> = {
-  blink: { eyes: 'opacity:0', closed: 'opacity:1' },
-  charge: {
-    head: 'transform:translate(-5px,6px) rotate(5deg)', eyes: 'transform:scaleY(.57)',
-    brows: 'transform:translateY(6px)', mouth: 'transform:scaleY(.26)',
-    arm: 'transform:rotate(-47deg)', hand: 'transform:translate(-11px,4px) rotate(-9deg)',
-  },
-  hurt: {
-    head: 'transform:translate(-9px,4px) rotate(-9deg)',
-    eyes: 'opacity:0', squint: 'opacity:1', mouth: 'opacity:0', gasp: 'opacity:1',
-    hand: 'transform:translateX(-15px) rotate(-20deg)',
-  },
-};
+const textures = new Map<string, HTMLImageElement>();
+const requests = new Map<string, Promise<void>>();
 
-// Each SVG is complete even in a modal or a standalone profile. Keys are stable
-// across snapshots so the room doesn't replace its DOM on every heartbeat.
-export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle'): string {
-  const key = cacheKey(look, pose) + action + cls;
-  const existing = markup.get(key);
-  if (existing) return existing;
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (Math.imul(h, 31) + key.charCodeAt(i)) >>> 0;
-  const uid = 'av' + h.toString(36) + '-';
-  const { defs, parts } = artwork(look, pose);
-  const [x, y, w, height] = windows[pose];
-  const used = new Set<string>();
-  const changed = actions[action] ?? {};
-  function draw(part: Joint): string {
-    let body = part.children?.map(draw).join('') ?? part.art ?? '';
-    const role = part.role;
-    if (role && body) {
-      used.add(role);
-      const hidden = role === 'squint' || role === 'gasp' || role === 'closed';
-      body = `<g class="${uid + role}"${hidden ? ' opacity="0"' : ''}>${body}</g>`;
-    }
-    return part.x || part.y ? `<g transform="translate(${part.x} ${part.y})">${body}</g>` : body;
-  }
-  const body = draw(parts);
-  const still = Object.entries(stills[action] ?? {}).map(([role, rule]) =>
-    `.${uid + role}{${rule}}`).join('');
-  const css = [...used].map(role => {
-    const sequence = changed[role] ?? (role === 'closed' && changed.eyes ? undefined : frames[role]);
-    if (!sequence) return '';
-    const duration = changed[role] ? action === 'wave' ? 5.2 : action === 'charge' ? 2.1 : 1.42 : 3.8;
-    const delay = changed[role] ? 0 : -(h % 24) / 10;
-    return `@keyframes ${uid + role}{${sequence}}.${uid + role}{animation:${uid + role} ${duration}s ease-in-out ${delay}s infinite}`;
-  }).join('');
-  const attrs = cls.replace(/[^a-zA-Z0-9 _-]/g, '');
-  const image = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="冒险家" class="${attrs}" width="100%" height="100%" viewBox="${x} ${y} ${w} ${height}" preserveAspectRatio="xMidYMid meet" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-    <style>@media (prefers-reduced-motion:no-preference){${css}}@media (prefers-reduced-motion:reduce){${still}}</style>${defs}${body}</svg>`;
-  return remember(markup, key, image.replace(/(id="|url\(#)av-/g, '$1' + uid), 30);
-}
-
-// Rasterize a small atlas of transparent limbs once per actual appearance. Canvas
-// animates bones on each frame; there is no image decode or DOM access per limb.
-interface Atlas {
-  root: Joint;
-  cells: Map<Joint, [number, number]>;
-  canvas: HTMLCanvasElement;
-  ready: Promise<void>;
-  loaded: boolean;
-}
-const atlases = new Map<string, Atlas>();
-
-// An SVG used as an Image cannot fetch linked sprites. Inline its few
-// dependencies once per look, while DOM portraits use normal HTTP caching.
-const textures = new Map<string, Promise<string>>();
-async function inlineTextures(source: string): Promise<string> {
-  const paths = new Set(source.match(/\/game-art\/doll\/[\w-]+\.webp/g));
-  const entries = await Promise.all([...paths].map(async path => {
-    let pending = textures.get(path);
-    if (!pending) {
-      pending = fetch(path).then(async response => {
-        if (!response.ok) throw Error('未能读取角色部件');
-        const blob = await response.blob();
-        return new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
-      }).catch(error => { textures.delete(path); throw error; });
-      textures.set(path, pending);
-    }
-    return [path, await pending] as const;
-  }));
-  for (const [path, data] of entries) source = source.split(path).join(data);
-  return source;
-}
-
-function prepare(look: Look, pose: Pose): Atlas {
-  const key = cacheKey(look, pose);
-  const cached = atlases.get(key);
-  if (cached) return remember(atlases, key, cached, 12);
-  const { defs, parts } = artwork(look, pose);
-  const cells = new Map<Joint, [number, number]>();
-  const canvas = document.createElement('canvas');
-  canvas.width = 896;
-  let x = 0, y = 0, row = 0, sprites = '';
-  function pack(part: Joint) {
-    if (part.children) return part.children.forEach(pack);
-    if (!part.art || !part.box) return;
-    const [, , w, h] = part.box;
-    if (x + w > canvas.width) { x = 0; y += row + 2; row = 0; }
-    cells.set(part, [x,y]);
-    sprites += `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${part.box.join(' ')}">${part.art}</svg>`;
-    row = Math.max(row, h);
-    x += w + 2;
-  }
-  pack(parts);
-  canvas.height = y + row;
-  const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" stroke-linecap="round" stroke-linejoin="round">${defs}${sprites}</svg>`;
-  const image = new Image();
-  const atlas: Atlas = { root: parts, cells, canvas, ready: Promise.resolve(), loaded: false };
-  atlas.ready = new Promise<void>((resolve, reject) => {
-    image.onload = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return reject(new Error('角色画布未能初始化'));
-      ctx.drawImage(image, 0, 0);
-      atlas.loaded = true;
-      resolve();
-    };
-    image.onerror = () => {
-      if (atlases.get(key) === atlas) atlases.delete(key);
-      reject(new Error('角色部件加载失败'));
-    };
-    inlineTextures(source).then(xml => {
-      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
-    }).catch(error => {
-      if (atlases.get(key) === atlas) atlases.delete(key);
-      reject(error);
+function load(key: string) {
+  let job = requests.get(key);
+  if (!job) {
+    const img = new Image();
+    img.src = textureURL(key);
+    job = img.decode().then(() => { textures.set(key, img); }).catch(error => {
+      requests.delete(key);
+      throw error;
     });
-  });
-  return remember(atlases, key, atlas, 12);
+    requests.set(key, job);
+  }
+  return job;
 }
 
+type Layers = ReturnType<typeof artwork>;
+function prepare(parts: Layers) {
+  const keys = new Set(Object.values(parts).flat().filter(Boolean));
+  return Promise.all(Array.from(keys, load));
+}
 export async function preloadAvatar(look: Look): Promise<void> {
-  await Promise.all((['prone', 'face', 'stand'] as const).map(pose => prepare(look, pose).ready));
+  await Promise.all([load('back-05'), ...(['prone','face','stand'] as const).map(pose => prepare(artwork(look, pose)))]);
 }
 
 const unit = (n = 0) => Math.min(1, Math.max(0, n));
+type Motion = AvatarOptions & { action?: AvatarExpression };
+type Ctx = CanvasRenderingContext2D;
+function joint(c: Ctx, x: number, y: number, turn: number, draw: () => void) {
+  c.save();
+  c.translate(x,y);
+  c.rotate(turn);
+  c.translate(-x,-y);
+  draw();
+  c.restore();
+}
+function sprite(c: Ctx, key: string, x: number, y: number, w: number, h?: number) {
+  const img = textures.get(key);
+  if (img) c.drawImage(img,x,y,w,h ?? w*img.height/img.width);
+}
 
-export function drawAvatar(ctx: CanvasRenderingContext2D, look: Look, opts: AvatarOptions): void {
-  const pose = opts.pose ?? 'stand';
-  const atlas = prepare(look, pose);
-  if (!atlas.loaded) return;
-  const [vx, vy, w, h] = windows[pose];
-  const ms = opts.time ?? 0;
-  const phase = ms ? ms + Number(look.frontHair) * 137 + Number(look.backHair) * 79 : 0;
-  const wave = Math.sin(phase / 410);
-  const inhale = Math.sin(phase / 370);
-  const eye = Math.min(1, Math.abs(phase % 3500 - 3100) / 75);
-  const walk = Math.sin(unit(opts.walk) * Math.PI * 2);
-  const pull = unit(opts.charge);
-  const recoil = unit(opts.fire);
-  const hurt = unit(opts.hurt);
-  const guard = unit(opts.guard);
+// Cut an articulated region from a painting in its own pose coordinates.
+// Adjacent regions overlap a little at the wrist, belt and sock line.
+function cut(c: Ctx, key: string, width: number, height: number, points: number[]) {
+  c.save();
+  c.beginPath();
+  for (let i=0;i<points.length;i+=2) c.lineTo(points[i]!,points[i+1]!);
+  c.closePath();
+  c.clip();
+  sprite(c,key,0,0,width,height);
+  c.restore();
+}
+
+function standing(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: number) {
+  const {top,bottom,feet,coat} = layers;
   const win = unit(opts.victory);
-  const squint = hurt > .45;
-  const headX = -6 * pull - hurt * 14 - recoil * 16 + walk * 5;
-  const headY = pull * 8 - recoil * 9 + guard * 4 - 2 * inhale;
-  const headTilt = .02 * wave + .052 * pull - .15 * recoil - .13 * hurt - .06 * unit(opts.aim);
-  function animate(role: string) {
-    switch (role) {
-      case 'lean': ctx.translate(headX, headY); break;
-      case 'head': ctx.rotate(headTilt); break;
-      case 'hair': ctx.rotate(headTilt * .77 + .017 * inhale); break;
-      case 'eyes': ctx.scale(1, Math.max(.025, eye * (1 - .45 * pull))); break;
-      case 'brows': ctx.translate(0, 6 * pull); break;
-      case 'mouth': ctx.scale(1, 1 - pull * .72); break;
-      case 'hat': ctx.translate(0, -3 * Math.abs(walk) - recoil * 4); break;
-      case 'breath': ctx.scale(1, 1 + .023 * inhale - .05 * pull); break;
-      case 'skirt': ctx.rotate(.02 * wave); break;
-      case 'arm': ctx.translate(16 * win, 0); ctx.rotate(-.1 * wave - 1.04 * win); break;
-      case 'wave': ctx.translate(-16 * win, 0); ctx.rotate(.11 * wave + 1.04 * win); break;
-      case 'wing': ctx.rotate(.03 * wave); break;
-      case 'leg': ctx.translate(-9 * walk, -6 * Math.abs(walk)); ctx.rotate(.08 * walk); break;
-      case 'legRear': ctx.translate(12 * walk, -8 * Math.abs(walk)); ctx.rotate(-.08 * walk); break;
-      case 'elbow': ctx.translate(-8 * walk, 0); ctx.rotate(.15 * walk - .08 * guard); break;
-      case 'hand':
-        ctx.translate(12 * walk - 10 * pull - 13 * recoil, 4 * pull);
-        ctx.rotate(-.12 * walk - .05 * pull - .16 * recoil - .43 * guard - win * (.65 + .16 * wave));
-        break;
-    }
+  const greeting = opts.action === 'wave' && phase % 5500 > 3990;
+  const swing = Math.sin(phase/360);
+  c.save();
+  c.translate(122,298);
+  c.scale(.78,.80);
+  // Local coordinates are a 200 x 300 portrait. Pin the soles to the floor.
+  cut(c,feet,200,300,[0,218,200,218,200,300,0,300]);
+  c.translate(0,-breath);
+  const split = 90;
+  cut(c,bottom,200,300,[65,split,135,split,183,166,200,166,200,224,0,224,0,166,17,166]);
+  cut(c,top,200,300,[0,0,200,0,200,60,146,62,128,94,67,94,54,62,0,60]);
+  const armL = [0,52,55,54,66,90,17,167,0,167];
+  const armR = [145,54,200,52,200,167,183,167,134,90];
+  joint(c,55,60,.026*swing,()=>cut(c,top,200,300,armL));
+  if (greeting || win>.25) {
+    joint(c,148,61,.14*Math.sin(phase/108),()=>sprite(c,layers.wave,132,10,91,98));
+  } else {
+    joint(c,146,60,-.03*swing,()=>cut(c,top,200,300,armR));
   }
-  function draw(part: Joint) {
-    if (part.role === 'closed' && (squint || eye > .22)) return;
-    if (squint ? (part.role === 'eyes' || part.role === 'mouth') :
-      (part.role === 'squint' || part.role === 'gasp')) return;
-    ctx.save();
-    ctx.translate(part.x, part.y);
-    animate(part.role);
-    if (part.children) part.children.forEach(draw);
-    else {
-      const cell = atlas.cells.get(part);
-      if (part.box && cell) {
-        const [dx,dy,width,height] = part.box;
-        ctx.drawImage(atlas.canvas, cell[0], cell[1], width, height, dx, dy, width, height);
-      }
-    }
-    ctx.restore();
-  }
-  ctx.save();
-  const scale = Math.min(opts.height / h, (opts.width ?? Infinity) / w);
-  ctx.translate(opts.x, opts.y);
-  ctx.scale(opts.right === false ? -scale : scale, scale);
-  ctx.translate(-vx - w / 2, -vy - h);
+  if (coat) sprite(c,coat,23,0,154,79);
+  c.restore();
+}
+
+function prone(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: number) {
+  const {top,bottom,feet,coat} = layers;
+  const crawl = Math.sin(unit(opts.walk)*Math.PI*2);
+  const pull = unit(opts.charge), kick = unit(opts.fire);
+  c.save();
+  c.translate(9,188);
+  c.scale(1.40,1.24);
+  // Foot, hip and shoulder seams are specific to the prone painting.
+  joint(c,100,100,.035*Math.sin(phase/390)+.09*crawl-.08*kick,()=>
+    cut(c,feet,400,150,[0,0,110,0,101,51,74,100,62,150,0,150]));
+  cut(c,bottom,400,150,[103,0,244,0,213,102,234,150,57,150,68,97,96,48]);
+  c.translate(-pull*3-kick*5, -breath + pull*3);
+  cut(c,top,400,150,[238,0,400,0,400,150,228,150,207,102]);
+  if (coat) joint(c,263,50,-.24,()=>sprite(c,coat,191,29,121,62));
+  if (unit(opts.guard)>.2) sprite(c,layers.reach,277,73,95,76);
+  c.restore();
+}
+
+function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
+  const pose = opts.pose ?? 'stand';
+  const [w,h] = windows[pose];
+  const time = opts.time ?? 0;
+  const phase = time ? time + Number(o.frontHair)*137 + Number(o.backHair)*79 : 0;
+  const sway = Math.sin(phase/435);
+  const breath = 2.1*Math.sin(phase/390);
+  const pull = unit(opts.charge), hurt = unit(opts.hurt), kick = unit(opts.fire), win = unit(opts.victory);
+  const low = pose === 'prone';
+  const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w);
+  c.save();
+  c.translate(opts.x,opts.y);
+  c.scale(opts.right === false ? -factor : factor, factor);
+  c.translate(-w/2, -h);
   if (opts.spirit) {
-    ctx.save();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = '#63dafe';
-    ctx.fillStyle = '#efffff';
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.translate(50, 160);
-      ctx.rotate(-.38 + Math.sin(phase / 145) * .24);
-      ctx.beginPath();
-      ctx.moveTo(0,0);
-      ctx.quadraticCurveTo(58,-50,160,-53);
-      ctx.quadraticCurveTo(152,-16,118,-10);
-      ctx.quadraticCurveTo(164,7,85,21);
-      ctx.quadraticCurveTo(106,45,0,45);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.beginPath();
-    ctx.ellipse(0, -160 + 5 * wave, 81, 16, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ffcf56';
-    ctx.lineWidth = 13;
-    ctx.stroke();
-    ctx.lineWidth = 7;
-    ctx.strokeStyle = '#fffce0';
-    ctx.stroke();
-    ctx.restore();
+    c.globalAlpha *= .82;
+    sprite(c,'back-05',-53,212,506,252);
   }
-  draw(atlas.root);
-  ctx.restore();
+  if (a.back) {
+    if (low) joint(c,310,280,.04*Math.sin(phase/305),()=>sprite(c,a.back,119,97,336,212));
+    else joint(c,200,362,.025*Math.sin(phase/360),()=>sprite(c,a.back,18,228,364,256));
+  }
+  // Neck joint, with a separate delayed motion for the rear hair.
+  const neck = () => {
+    c.save();
+    c.translate(low ? 414-8*pull-10*kick : w/2, (low ? 319 : pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
+    c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim));
+    if (low) c.scale(-1,1);
+    if (pose === 'face') c.scale(1.06,1.06);
+    c.translate(0,-126);
+  };
+  neck();
+  const tail = ['02','04','06'].includes(o.backHair);
+  const rearWidth = [326,324,296,331,430,324,348][+o.backHair]!;
+  joint(c,0,-60,.021*Math.sin((phase-130)/435),()=>{
+    if (low && tail) {
+      joint(c,0,-88,-.48,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,332));
+    } else sprite(c,a.rear,-rearWidth/2,-148,rearWidth,tail ? 439 : 283);
+  });
+  c.restore();
+  if (pose === 'stand') standing(c,a,opts,breath,phase);
+  if (low) prone(c,a,opts,breath,phase);
+  neck();
+  sprite(c,a.base,-131,-118,262,245);
+  const blink = opts.action==='blink' && !time ? 4 : blinkFrame(phase,opts.action==='blink');
+  const frame = hurt>.32 ? 6 : win>.5 ? 5 : Math.max(blink, Math.round(pull*2));
+  const eyes = frame ? a.eyelids[frame-1]! : a.eyes;
+  const eyeW = 177;
+  const eyeH = frame ? [0,54,47,33,26,33,36][frame]! : [0,64,50,48,65,51,45][+o.eyes]!;
+  const gaze = (low ? -10 : -6) + 2*sway;
+  sprite(c,pull>.4 ? a.determined : a.brow,gaze-79, -12+pull*7,158,17);
+  sprite(c,eyes,gaze-eyeW/2,44-eyeH/2+Math.min(4,frame)*2,eyeW,eyeH);
+  const open = hurt>.32 || kick>.35;
+  const mouth = open ? '02' : o.mouth;
+  const mw = mouth==='01'?36:mouth==='02'?20:44;
+  sprite(c,open ? a.startled : a.mouth,gaze-mw/2, mouth==='01'?87:79,mw);
+  if (a.mark) sprite(c,a.mark,64,73,25,24);
+  if (a.glasses) sprite(c,a.glasses,gaze-114,-2,228,104);
+  const fw = [338,286,283,297,275,280,286][+o.frontHair]!;
+  sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
+  if (a.hat) {
+    const [x,y,bw,bh]=[[],[-146,-183,292,159],[-171,-185,342,177],[-157,-178,314,198],
+      [-119,-182,238,128],[-159,-186,318,217],[-146,-182,292,162]][+o.hat]!;
+    sprite(c,a.hat,x!,y!-kick*5,bw!,bh!);
+  }
+  c.restore();
+  c.restore();
+}
+
+const battleParts = new WeakMap<Look, Partial<Record<Pose, Layers>>>();
+export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): void {
+  const pose = opts.pose ?? 'stand';
+  let parts = battleParts.get(look);
+  if (!parts) battleParts.set(look,parts={});
+  if (!parts[pose]) {
+    parts[pose] = artwork(look,pose);
+    void prepare(parts[pose]).catch(console.error);
+  }
+  const layers = parts[pose];
+  if (!textures.has(layers.base)) return;
+  paint(c,look,layers,opts);
+}
+
+// A single canvas renderer for the mirror, town, party and battle. DOM previews
+// stop immediately when a page is replaced. Thumbnails need just one frame.
+export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle'): string {
+  const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack].join('.');
+  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
+}
+
+if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
+  customElements.define('moss-avatar', class extends HTMLElement {
+    private frame = 0;
+    disconnectedCallback() { cancelAnimationFrame(this.frame); }
+    connectedCallback() {
+      const values = this.dataset.look!.split('.');
+      const look: Look = {
+        ...Object.fromEntries(lookParts.map((k,i)=>[k,values[i]!])) as Record<typeof lookParts[number],string>,
+        hideHat: values[lookParts.length] === '1',
+        hideBack: values[lookParts.length + 1] === '1',
+      };
+      const pose = this.dataset.pose as Pose;
+      const action = this.dataset.action as AvatarExpression;
+      const layers = artwork(look,pose);
+      const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview');
+      const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const canvas = document.createElement('canvas');
+      const [w,h] = windows[pose];
+      const scale = small ? .5 : 1.5;
+      canvas.width = w*scale;
+      canvas.height = h*scale;
+      const c = canvas.getContext('2d')!;
+      c.scale(scale,scale);
+      this.replaceChildren(canvas);
+      let last = -100;
+      const start = performance.now();
+      const render = (now: number) => {
+        if (!this.isConnected || canvas.parentNode!==this) return;
+        if (!still) this.frame = requestAnimationFrame(render);
+        if (now-last < 32) return;
+        last = now;
+        c.clearRect(0,0,w,h);
+        const elapsed = now-start;
+        const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
+        paint(c,look,layers,{ x:w/2,y:h,height:h,pose,action,time:still ? 0 : elapsed+1,
+          charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
+          victory:action==='victory' ? 1 : 0 });
+      };
+      prepare(layers).then(()=>render(performance.now())).catch(console.error);
+    }
+  });
 }

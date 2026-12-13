@@ -33,6 +33,8 @@ npm run dev
 
 [主城](docs/previews/ui-refresh/home.jpg) · [背包](docs/previews/ui-refresh/bag.jpg) · [衣橱](docs/previews/ui-refresh/wardrobe.jpg) · [战斗趴姿](docs/previews/ui-refresh/prone.jpg)
 
+新角色从「橘花旅人」开始，旧角色保留原搭配。在衣橱点「初始形象」可免费试穿橘色短发、翡翠眼和橙裙。前发、后发、上衣、下装和鞋子也可以分别选「初始款」。试穿后可撤销，想保留当前搭配时先选一个空方案再保存。
+
 打开背包的「全部」页，每页展示 25 格。点装备进入详情，点材料查看来源，点服饰进入衣橱试穿。想搭配不同颜色的长发时，先选「后发」再选「发色」。发色同时作用于前后发，帽饰可隐藏。选择「战斗趴姿」和「蓄力」预览实际出手姿势，再点「保存并穿戴」。
 
 ![衣橱试穿](docs/previews/ui-refresh/wardrobe.jpg)

@@ -388,7 +388,7 @@ test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时�
 test('切换难度取消准备，非单人房间不能暂停，所有队友收到相同的外观与蓄力组合', async t => {
   const h = fixture(t), a = await h.player('枫叶'), b = await h.player('松果');
   h.joinTeam(a,b);
-  const look = { ...h.state(b).profile.look, hideHat:true };
+  const look = { ...h.state(b).profile.look, hat:'01', hideHat:true };
   h.send(b,{ type:'edit',profileKey:h.state(b).profileKey,action:{type:'saveLook',slot:0,look} });
   h.send(b,{type:'ready',ready:true});
   h.send(a,{type:'map',...seed,difficulty:'hard',practice:true});

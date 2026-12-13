@@ -1,6 +1,6 @@
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
-  type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook,
+  type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
   sameLook, setPrice, wearsPreset,
 } from './look';
 import {
@@ -127,8 +127,8 @@ export function walletSnapshot(profile: Profile): Wallet {
   return Object.fromEntries(currencyIds.map(key => [key, profile[key]])) as Wallet;
 }
 
-function wardrobeState(id: string, sets: string[]): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
-  const look = presetLook(id);
+function wardrobeState(id: string | null, sets: string[]): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
+  const look = id === null ? starterLook() : presetLook(id);
   return { look, looks: [{ ...look }, null, null], activeLook: 0, wardrobe: ownedPieces(sets), records: { normal: {}, hard: {} } };
 }
 
@@ -141,7 +141,7 @@ export function newProfile(name: string): Profile {
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
     weapons: Object.fromEntries(weapons.filter(entry => !entry.price).map(entry => [entry.id, starterWeapon()])),
-    offhands: {}, outfits: sets, ...wardrobeState('01', sets),
+    offhands: {}, outfits: sets, ...wardrobeState(null, sets),
     pets: {}, shards: Object.fromEntries(pets.map(entry => [entry.id, 10])), cleared: {},
   };
 }

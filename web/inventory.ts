@@ -9,7 +9,7 @@ import {
 } from '../assets/scripts/online/progression-data';
 import { angleRange } from '../assets/scripts/online/arena-aim';
 import {
-  applyPreset, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
+  applyPreset, baseParts, starterLook, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { pieceIcon } from './avatar-art';
@@ -384,7 +384,7 @@ export class Inventory {
     const p = this.player;
     const slot = (kind: Exclude<ItemKind, 'outfit'>, n: number) => this.button(img(this.picture(kind, p[kind])),
       () => this.route(kind, p[kind]), `inv-rail-slot inv-slot-${n}`, '当前' + names[kind]);
-    const wear = (part: LookPart, n: number) => this.button(pieceIcon(part, p.look, 'rail'), () => {
+    const wear = (part: LookPart, n: number) => this.button(pieceIcon(part, p.look), () => {
       this.selectPart(part);
       this.go('outfit');
     }, `inv-rail-slot inv-slot-${n}`, lookLabels[part]);
@@ -567,6 +567,7 @@ export class Inventory {
       <div class="inv-stage">
         <div class="inv-halo"></div>
         ${avatarHtml(this.draft, this.pose, 'inv-hero', this.expression)}
+        ${this.button('初始形象', () => { this.pose = 'stand'; this.tryLook(starterLook()); }, 'inv-starter')}
         ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
       </div>
       ${expressions}
@@ -639,13 +640,14 @@ export class Inventory {
       const selected = this.selected.outfit;
       cards = outfits.map(set => {
         const look = presetLook(set.id);
-        return tile(set.name, look, set.id === selected, wearsPreset(p.look, set.id),
+        return tile(set.name, look, wearsPreset(draft, set.id), wearsPreset(p.look, set.id),
           setPrice(p.wardrobe, set.id), () => this.trySet(set.id));
       }).join('');
-      line = '点击套装预览，可锁定不想替换的部位。';
+      line = sameLook(draft, starterLook()) ? '初始形象 · 橘花旅人　可自由更换单件' : '点击套装预览，可锁定不想替换的部位。';
       footer = tag('已收集 ' + p.outfits.length + ' / ' + outfits.length) +
+        (sameLook(draft, starterLook()) ? tag('基础装免费') :
         (this.owned('outfit', selected) ? this.action('查看搭配', () => this.trySet(selected), 'teal') :
-          this.buyButton('outfit', selected));
+          this.buyButton('outfit', selected)));
     } else {
       const choices = pieces.filter(piece => piece.part === part);
       const piece = choices.find(option => option.id === draft[part]);
@@ -661,7 +663,7 @@ export class Inventory {
           p.wardrobe.includes(option.key) ? 0 : option.price, () => this.tryLook(next));
       }).join('');
       const hide = part === 'hat' ? 'hideHat' : part === 'back' ? 'hideBack' : null;
-      line = `<b>${lookLabels[part]} · ${piece?.name ?? '无'}</b>` +
+      line = `<b>${lookLabels[part]} · ${piece?.name ?? (draft[part] === '00' ? '初始款' : '无')}</b>` +
         (part === 'dress' ? '脱下后恢复上下装' : (part === 'top' || part === 'bottom') && draft.dress ?
           '选择后切换为上下装' : locked ? '套装已锁定此部位' : '');
       footer = this.button(locked ? '取消锁定' : '套装锁定', () => {
@@ -669,6 +671,8 @@ export class Inventory {
         else this.locks.add(part);
         this.render();
       }, 'inv-sub', '', false, locked);
+      if (baseParts.includes(part)) footer += this.action('初始款',
+        () => this.tryLook(changePart(draft, part, '00')), 'cream', draft[part] === '00' && !draft.dress);
       if (removablePart) footer += this.action(part === 'dress' || part === 'coat' ? '脱下' : '摘除',
         () => this.tryLook(changePart(draft, part, '')), 'cream', !piece);
       if (hide) footer += this.action(draft[hide] ? '显示' : '隐藏',

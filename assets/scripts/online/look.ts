@@ -10,6 +10,17 @@ export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: bool
 export type LookSlot = 0 | 1 | 2;
 export const lookParts = Object.keys(lookLabels) as LookPart[];
 export const removable: LookPart[] = ['hat', 'glasses', 'face', 'dress', 'coat', 'back'];
+// Base layers are intrinsic to the avatar. They are never purchased, recorded
+// as collectibles, or counted toward the price of a set.
+export const baseParts: readonly LookPart[] = ['frontHair', 'backHair', 'top', 'bottom', 'shoes'];
+export function starterLook(): Look {
+  return {
+    frontHair: '00', backHair: '00', hairColor: '01', eyes: '01', eyeColor: '04',
+    brows: '01', mouth: '01', skin: '01', hat: '', glasses: '', face: '',
+    top: '00', bottom: '00', dress: '', coat: '', shoes: '00', back: '',
+    hideHat: false, hideBack: false,
+  };
+}
 const dressSets = ['02', '04', '05', '06'];
 const free: LookPart[] = ['hairColor', 'eyeColor', 'skin', 'brows', 'mouth'];
 const starters: LookPart[] = ['frontHair', 'backHair', 'eyes', 'top', 'bottom'];
@@ -108,6 +119,7 @@ export function missingPieces(look: Look, owned: string[]): Piece[] {
   for (const part of lookParts) {
     const id = look[part];
     if (id === '' && removable.includes(part)) continue;
+    if (id === '00' && baseParts.includes(part)) continue;
     const item = pieces.find(piece => piece.part === part && piece.id === id);
     if (!item) throw new Error(lookLabels[part] + '款式无效');
     if (!owned.includes(item.key)) missing.push(item);

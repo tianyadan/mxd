@@ -1,3 +1,4 @@
+import { buildDoll } from './build-doll.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -179,6 +180,7 @@ export async function buildArt() {
     }
   }
   const tiles = Array.from({length:6},(_,i) => [512*(i%3),i<3?0:512,512,512]);
+  await buildDoll(path.join(source, 'doll'), path.join(output, 'doll'), scriptTime, modified, sprite, dyes);
   await layers('clothing',tiles);
   await layers('hats',tiles);
   await layers('bangs',[[0,120,416,445],[416,120,413,445],[830,120,424,445],
