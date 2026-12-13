@@ -10,7 +10,7 @@
 
 想立即看夜景，可在「冒险大厅」选择「蘑菇岔路 → 自由练习 → 困难 → 第 2 关」。护送矿车时留意啃车的芽灵和菇王的挥锤范围，最后一站按钟舌方向分辨真假铃。
 
-![夜桥护送战斗](docs/previews/v15/night.jpg)
+![夜桥护送战斗](docs/previews/ui-refresh/night.jpg)
 
 ## 从源码开服
 
@@ -29,7 +29,13 @@ npm run dev
 4. 简单通关解锁同副本普通，再通关解锁困难。三档分别记成绩。普通和困难默认手动瞄准，可在齿轮菜单切换。正式模式之外，练习还可试穿三款主手外观、试用满怒必杀。
 5. 衣橱提供 17 个分件类别和三套搭配存档。先试穿并切换站姿、趴姿和头像，确认后再购买和保存。战斗和房间都显示实际搭配。竞技场与 VIP 仍为预留入口。
 
-![衣橱与战斗姿态](docs/previews/v15/wardrobe-live.jpg)
+## 横屏界面与换装
+
+[主城](docs/previews/ui-refresh/home.jpg) · [背包](docs/previews/ui-refresh/bag.jpg) · [衣橱](docs/previews/ui-refresh/wardrobe.jpg) · [战斗趴姿](docs/previews/ui-refresh/prone.jpg)
+
+打开背包的「全部」页，每页展示 25 格。点装备进入详情，点材料查看来源，点服饰进入衣橱试穿。想搭配不同颜色的长发时，先选「后发」再选「发色」。发色同时作用于前后发，帽饰可隐藏。选择「战斗趴姿」和「蓄力」预览实际出手姿势，再点「保存并穿戴」。
+
+![衣橱试穿](docs/previews/ui-refresh/wardrobe.jpg)
 
 **旧版升级**　请先按[备份说明](docs/camp.md#存档和备份)保留旧库。1.5 使用内容包 `grove-2`。旧房间归档后需重开，已得物品与成绩保留，旧通关记录归简单档。
 

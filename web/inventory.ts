@@ -12,11 +12,12 @@ import {
   applyPreset, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
+import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 
 export type Tab = 'bag' | 'outfit' | 'forge' | 'pet' | 'shop' | 'vip';
 type Gear = 'weapon' | 'offhand';
-type BagPage = Gear | 'stats' | 'materials' | 'medals';
+type BagPage = 'all' | Gear | 'stats' | 'materials' | 'medals';
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
   | { kind: 'material'; key: Currency }
@@ -67,7 +68,8 @@ const stars = (n: number) => `<span class="inv-stars">${Array.from({ length: lim
 export class Inventory {
   private readonly root = document.createElement('section');
   private player!: Profile;
-  private bag: BagPage = 'weapon';
+  private bag: BagPage = 'all';
+  private pageIndex = 0;
   private shop: ItemKind = 'weapon';
   private gear: Gear = 'weapon';
   private selected: Record<ItemKind, string> = { weapon: '01', offhand: '01', pet: '01', outfit: '01' };
@@ -380,25 +382,24 @@ export class Inventory {
 
   private hero(): string {
     const p = this.player;
-    const slot = (kind: ItemKind, n: number, path: string, part?: LookPart) => this.button(img(path),
-      () => {
-        if (part) this.part = part;
-        this.route(kind, p[kind] || '01');
-      }, `inv-rail-slot inv-slot-${n}`, part ? lookLabels[part] : '当前' + names[kind]);
-    const outfit = p.look.dress || p.look.top;
+    const slot = (kind: Exclude<ItemKind, 'outfit'>, n: number) => this.button(img(this.picture(kind, p[kind])),
+      () => this.route(kind, p[kind]), `inv-rail-slot inv-slot-${n}`, '当前' + names[kind]);
+    const wear = (part: LookPart, n: number) => this.button(pieceIcon(part, p.look, 'rail'), () => {
+      this.selectPart(part);
+      this.go('outfit');
+    }, `inv-rail-slot inv-slot-${n}`, lookLabels[part]);
     const head = !p.look.hideHat && p.look.hat ? 'hat' : 'frontHair';
     const empty = (kind: 'offhand' | 'pet') => this.button(`＋<small>${names[kind]}</small>`,
       () => this.route(kind, '01'), 'inv-empty-slot', `选择${names[kind]}`);
     return `<div class="inv-lead">
       <div class="inv-id">${tag('Lv.' + p.level, 'inv-lv')}<b>${escapeText(p.name)}</b>${meter(p.xp, xpNeeded(p.level))}</div>
       <div class="inv-stage">
-        <div class="inv-rail">${slot('weapon', 1, this.picture('weapon', p.weapon))}
-          ${slot('outfit', 2, `costume/${p.look[head]}-0${head === 'hat' ? 1 : 2}`, head)}
-          ${slot('outfit', 3, `costume/${outfit}-03`, p.look.dress ? 'dress' : 'top')}</div>
+        <div class="inv-rail">${slot('weapon', 1)}
+          ${wear(head, 2)}${wear(p.look.dress ? 'dress' : 'top', 3)}</div>
         <div class="inv-halo"></div>${avatarHtml(p.look, 'stand', 'inv-hero')}
-        <div class="inv-rail">${p.offhand ? slot('offhand', 4, this.picture('offhand', p.offhand)) : empty('offhand')}
-          ${p.pet ? slot('pet', 5, this.picture('pet', p.pet)) : empty('pet')}
-          ${slot('outfit', 6, `costume/${p.look.shoes}-04`, 'shoes')}</div>
+        <div class="inv-rail">${p.offhand ? slot('offhand', 4) : empty('offhand')}
+          ${p.pet ? slot('pet', 5) : empty('pet')}
+          ${wear('shoes', 6)}</div>
       </div>
       <div class="inv-power">战力 ${stats(p).power}</div>
       <div class="inv-actions">
@@ -408,11 +409,53 @@ export class Inventory {
       </div></div>`;
   }
 
+  private bagGrid(): string {
+    const p = this.player;
+    const cells: (() => string)[] = [];
+    const add = (label: string, art: () => string, click: () => void, used = false, count = '') => {
+      cells.push(() => this.button(art() + (used ? ui('check', 'inv-tick') : '') + (count ? `<b>${count}</b>` : ''),
+        click, 'inv-square', label));
+    };
+    for (const kind of ['weapon', 'offhand', 'pet'] as const) {
+      for (const { id, name } of catalog[kind]) {
+        if (!this.owned(kind, id)) continue;
+        const level = kind === 'pet' ? p.pets[id]!.stars + '★' :
+          '+' + (kind === 'weapon' ? p.weapons[id] : p.offhands[id])!.level;
+        add(name, () => img(this.picture(kind, id)), () => this.route(kind, id), p[kind] === id, level);
+      }
+    }
+    for (const key of keys(currencies)) {
+      if (p[key]) add(currencies[key].name, () => this.icon(key), () => this.showMaterial(key), false, String(p[key]));
+    }
+    for (const { key, part, id, name } of pieces) {
+      if (!p.wardrobe.includes(key)) continue;
+      const look = changePart(p.look, part, id);
+      add(lookLabels[part] + ' · ' + name, () => pieceIcon(part, look), () => {
+        this.selectPart(part);
+        this.tab = 'outfit';
+        this.tryLook(look);
+      }, p.look[part] === id && !(p.look.dress && (part === 'top' || part === 'bottom')) &&
+        !(part === 'hat' && p.look.hideHat || part === 'back' && p.look.hideBack));
+    }
+    const size = 25;
+    const pages = Math.max(1, Math.ceil(cells.length / size));
+    this.pageIndex = Math.min(this.pageIndex, pages - 1);
+    const start = this.pageIndex * size;
+    const page = cells.slice(start, start + size).map(draw => draw());
+    const flip = (delta: number) => { this.pageIndex += delta; this.render(); };
+    return `<div class="inv-contents">${page.join('')}${'<i aria-hidden="true"></i>'.repeat(size - page.length)}</div>
+      <div class="inv-pages"><span>持有 ${cells.length} 件</span>
+        ${this.button('◀', () => flip(-1), 'inv-turn', '上一页', !start)}
+        <b>${this.pageIndex + 1} / ${pages}</b>
+        ${this.button('▶', () => flip(1), 'inv-turn', '下一页', this.pageIndex + 1 === pages)}
+        <span>${ui('check')} 已穿戴</span></div>`;
+  }
+
   private bagPage(): string {
-    const tabs: Record<BagPage, string> = { weapon: '主手', offhand: '副手', stats: '属性', materials: '材料', medals: '纪念章' };
+    const tabs: Record<BagPage, string> = { all: '全部', weapon: '主手', offhand: '副手', stats: '属性', materials: '材料', medals: '纪念章' };
     return `${this.hero()}<div class="inv-panel">
       ${this.strip(tabs, this.bag, key => { this.bag = key; })}
-      ${this.bag === 'stats' ? this.attributes() : this.bag === 'materials' ? this.materialList() :
+      ${this.bag === 'all' ? this.bagGrid() : this.bag === 'stats' ? this.attributes() : this.bag === 'materials' ? this.materialList() :
         this.bag === 'medals' ? this.medals() : this.gearList(this.bag)}</div>`;
   }
 
@@ -572,21 +615,22 @@ export class Inventory {
       </div>`;
   }
 
+  private selectPart(part: LookPart | 'set'): void {
+    this.part = part;
+    if (['eyes', 'brows', 'mouth', 'eyeColor', 'face', 'glasses'].includes(part)) {
+      this.pose = 'face';
+    } else if (part === 'set' || (this.pose === 'face' && ['top','bottom','dress','coat','shoes','back'].includes(part))) {
+      this.pose = 'stand';
+    }
+  }
+
   private wardrobe(): string {
     const p = this.player, draft = this.draft;
     const part = this.part;
-    const controls = this.strip({ set: '套装', ...lookLabels }, part, key => {
-      this.part = key;
-      if (key === 'eyes' || key === 'brows' || key === 'mouth' || key === 'eyeColor' || key === 'face' || key === 'glasses') {
-        this.pose = 'face';
-      } else if (key === 'set' || (this.pose === 'face' && ['top','bottom','dress','coat','shoes','back'].includes(key))) {
-        this.pose = 'stand';
-      }
-    });
+    const controls = this.strip({ set: '套装', ...lookLabels }, part, key => this.selectPart(key));
     const tile = (label: string, look: Look, selected: boolean, worn: boolean, price: number, select: () => void) => {
-      const face = part !== 'set' && !['top', 'bottom', 'dress', 'coat', 'shoes', 'back', 'backHair'].includes(part);
       const state = worn ? '已穿戴' : price ? this.icon('pollen') + price : '已拥有';
-      return this.button(`<span class="inv-piece-art">${avatarHtml(look, face ? 'face' : 'stand')}</span>
+      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : pieceIcon(part, look)}</span>
         <span>${label}<small class="${worn ? 'inv-green' : ''}">${state}</small></span>`,
       select, 'inv-outfit', '试穿' + label, false, selected);
     };

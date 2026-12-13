@@ -133,6 +133,58 @@ async function modified(filename) {
 
 export async function buildArt() {
   const scriptTime = await modified(script);
+  // Separate the painted layers at build time. A shared greyscale lock can be
+  // dyed without shifting the eyes, the headwear, or its own specular highlights.
+  const dyes = [
+    ['2c111e','63232a','ac5135','ec9858','ffe6b2'],
+    ['331837','6d368b','b466d3','efa2fd','fff4ff'],
+    ['652318','af4521','f08a20','ffd563','fffbdc'],
+    ['442742','91738d','cebfd3','f7f6ff','ffffff'],
+    ['23204c','4a5198','74a1e1','b1e4ff','faffff'],
+    ['180e34','341e6b','5c43a0','946dda','eee3ff'],
+  ].map(row => row.map(color => [0,2,4].map(i => parseInt(color.slice(i,i+2),16))));
+  async function layers(sheet, boxes, tint = false) {
+    const filename = path.join(source, 'doll', sheet + '.png');
+    const target = path.join(output, 'doll');
+    const changed = Math.max(scriptTime, await modified(filename));
+    await mkdir(target, { recursive:true });
+    let board;
+    for (const [i,box] of boxes.entries()) {
+      for (let variant=0; variant<(tint ? dyes.length : 1); variant++) {
+        const name = sheet+'-'+id(i)+(tint ? '-'+id(variant) : '');
+        const destination = path.join(target, name+'.webp');
+        if (await modified(destination) >= changed) continue;
+        board ??= await loadImage(filename);
+        const cropped = sprite(board, {box}, false);
+        const width = Math.min(360, cropped.width);
+        const c = createCanvas(width, Math.round(width*cropped.height/cropped.width));
+        const ctx = c.getContext('2d');
+        ctx.drawImage(cropped,0,0,width,c.height);
+        if (tint) {
+          const pixels = ctx.getImageData(0,0,width,c.height);
+          const palette = dyes[variant];
+          const data = pixels.data;
+          for (let j=0;j<data.length;j+=4) {
+            if (!data[j+3]) continue;
+            const v = Math.max(0,(data[j+1]-50)/51.25);
+            const k = Math.min(3,Math.floor(v));
+            for (let ch=0;ch<3;ch++) data[j+ch] = palette[k][ch]*(1-v+k)+palette[k+1][ch]*(v-k);
+          }
+          ctx.putImageData(pixels,0,0);
+        }
+        const temp = destination+'.'+process.pid+'.tmp';
+        await writeFile(temp,await c.encode('webp',91));
+        await rename(temp,destination);
+      }
+    }
+  }
+  const tiles = Array.from({length:6},(_,i) => [512*(i%3),i<3?0:512,512,512]);
+  await layers('clothing',tiles);
+  await layers('hats',tiles);
+  await layers('bangs',[[0,120,416,445],[416,120,413,445],[830,120,424,445],
+    [0,658,410,464],[410,658,421,464],[831,658,423,464]],true);
+  await layers('rear',[[20,63,393,360],[423,0,390,587],[821,40,433,392],
+    [0,604,449,590],[450,620,360,343],[811,587,443,667]],true);
   // Decode at most one large board at a time and skip unchanged outputs on dev restarts.
   async function exportSheet(sourceName, folder, slices, matte = false) {
     const input = path.join(source, sourceName + '.png');

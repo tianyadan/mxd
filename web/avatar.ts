@@ -138,6 +138,32 @@ interface Atlas {
 }
 const atlases = new Map<string, Atlas>();
 
+// An SVG used as an Image cannot fetch linked sprites. Inline its few
+// dependencies once per look, while DOM portraits use normal HTTP caching.
+const textures = new Map<string, Promise<string>>();
+async function inlineTextures(source: string): Promise<string> {
+  const paths = new Set(source.match(/\/game-art\/doll\/[\w-]+\.webp/g));
+  const entries = await Promise.all([...paths].map(async path => {
+    let pending = textures.get(path);
+    if (!pending) {
+      pending = fetch(path).then(async response => {
+        if (!response.ok) throw Error('未能读取角色部件');
+        const blob = await response.blob();
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      }).catch(error => { textures.delete(path); throw error; });
+      textures.set(path, pending);
+    }
+    return [path, await pending] as const;
+  }));
+  for (const [path, data] of entries) source = source.split(path).join(data);
+  return source;
+}
+
 function prepare(look: Look, pose: Pose): Atlas {
   const key = cacheKey(look, pose);
   const cached = atlases.get(key);
@@ -174,7 +200,12 @@ function prepare(look: Look, pose: Pose): Atlas {
       if (atlases.get(key) === atlas) atlases.delete(key);
       reject(new Error('角色部件加载失败'));
     };
-    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+    inlineTextures(source).then(xml => {
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+    }).catch(error => {
+      if (atlases.get(key) === atlas) atlases.delete(key);
+      reject(error);
+    });
   });
   return remember(atlases, key, atlas, 12);
 }
