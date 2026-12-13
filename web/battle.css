@@ -156,11 +156,11 @@
 .mb-live button { pointer-events:auto }
 .mb-live>.mb-dial {
   position:absolute; left:14px; bottom:48px;
-  width:190px; height:145px; border-radius:120px 28px 17px 16px;
-  cursor:grab; background:radial-gradient(ellipse at 75% 84%,#151429aa, #2820315e 60%, transparent 71%);
+  width:190px; height:145px; border-radius:28px 120px 16px 17px;
+  cursor:grab; background:radial-gradient(ellipse at 25% 84%,#151429aa, #2820315e 60%, transparent 71%);
 }
 .mb .mb-dial canvas { width:190px; height:145px; pointer-events:none }
-.mb-dial b { position:absolute; bottom:2px; right:12px; font-size:36px; color:white; text-shadow:0 2px 2px #125800,0 0 5px #0c5203,0 0 10px #287604 }
+.mb-dial b { position:absolute; bottom:2px; left:12px; font-size:36px; color:white; text-shadow:0 2px 2px #125800,0 0 5px #0c5203,0 0 10px #287604 }
 .mb-moves { position:absolute; left:10px; width:199px; bottom:3px; display:flex; gap:6px }
 .mb-moves button,.mb-live .mb-skip {
   height:40px; flex:1;
@@ -215,15 +215,16 @@
 .mb-power em { position:absolute }
 .mb-vitals { position:absolute; left:226px; bottom:6px; width:760px; display:flex; justify-content:space-between; gap:14px }
 .mb-value {
-  flex:1; height:26px; display:flex; align-items:center; gap:5px; padding:3px 5px;
+  flex:1 1 0; min-width:0; height:26px; display:flex; align-items:center; gap:5px; padding:3px 5px;
   text-shadow:0 2px 1px #431202,1px 0 1px #431202,0 -1px 1px #431202;
 }
 .mb-value>div { position:relative; flex:1; height:100% }
 .mb-value span { color:#4b1f05; font-size:16px; text-shadow:0 1px 1px #ffe885 }
 .mb-value span::before { content:'♥'; color:#ee1d11; margin-right:4px }
-.mb-v1 span::before { content:'➤'; color:#429000 }
+.mb-v0,.mb-v1 { flex-grow:1.35 }
+.mb-v1 span::before { content:'ϟ'; color:#3a8500 }
 .mb-v2 span::before { content:'◆'; color:#9322ea }
-.mb-v1 i { background:linear-gradient(#efffa0,#c7fd38 16%,#94d906 45%,#57ae01 60%,#3d9d04) }
+.mb-v1 i { transition:width .16s ease-out; background:linear-gradient(#efffa0,#c7fd38 16%,#94d906 45%,#57ae01 60%,#3d9d04) }
 .mb-v2 i { background:linear-gradient(#fff1fd,#ff9efb 17%,#cb39ee 53%,#961adc 60%,#b728fa) }
 .mb-value b { font-size:16px }
 .mb-live .mb-ultimate,.mb-live .mb-shoot {
@@ -327,6 +328,8 @@
   position:absolute; z-index:2; right:12px; bottom:192px;
   display:grid; gap:10px; width:56px;
 }
+.mb-near-right .mb-cards { bottom:440px; width:auto; grid-template-columns:repeat(4,56px) }
+.mb-near-right .mb-boost { bottom:425px; right:285px }
 .mb-cards button,.mb-used b:has(img),.mb-boost button {
   background:linear-gradient(135deg,#aaa299,#544439 42%,#201723 82%);
   border:2px solid #ffe7ad;
@@ -396,13 +399,6 @@
 .mb-bubble.friend { background:#d1ffe9 }
 .mb-bubble[data-skin="pink"] { background:linear-gradient(#fff,#ffb4da); border-color:#bb437e }
 .mb-bubble[data-skin="blue"] { background:linear-gradient(#fff,#92e8ff); border-color:#188ac2 }
-.mb-value { flex:1 1 0; min-width:0 }
-.mb-value:first-child { flex:1.3 }
-.mb-v1 span::before { content:'ϟ'; color:#3a8500 }
-.mb-v2 span::before { content:'➤'; color:#0b55ae }
-.mb-v3 span::before { content:'◆'; color:#8522d1 }
-.mb-v2 i { background:linear-gradient(#efffa0,#6fe9ff 16%,#21ccff 45%,#0d7fc7 60%,#087ab4) }
-.mb-v3 i { background:linear-gradient(#fff1fd,#ff9efb 17%,#cb39ee 53%,#961adc 60%,#b728fa) }
 .mb-log:not(:empty) {
   margin-top:12px; padding:7px 13px; font-size:16px; text-align:left;
   white-space:pre; overflow:hidden; line-height:1.37; border-radius:10px;

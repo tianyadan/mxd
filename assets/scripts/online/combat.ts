@@ -25,7 +25,15 @@ export const traits = Object.keys(traitNames) as Trait[];
 // 数值单位沿用苔光旧面板。敏捷成长点换成评级，其余四维中的攻、防、幸仍用原单位。
 export const agilityScale = 150;
 export const maxStamina = (agility = 0) => 240 + Math.floor(agility / 30);
-export const moveRange = (agility = 0) => 90 + Math.min(30, Math.floor(agility / agilityScale));
+const unitsPerStamina = 3;
+export const walkCost = (distance: number) => Math.ceil(distance / unitsPerStamina);
+
+// 分段或折返时保留已付费的余程。客户端还要为选中但未发射的道具预留体力。
+export function availableWalk(p: { moved: number; stamina: number; rooted: number }, reserved = 0) {
+  if (p.rooted) return 0;
+  return Math.max(0, (p.stamina - reserved + walkCost(p.moved)) * unitsPerStamina - p.moved);
+}
+
 export const toolsCost = { hide: 50, fly: 150, delay: 200 };
 export const comboPrices = { extra: [0, 110, 110], fork: 110, boost: [0, 50, 55, 70, 80, 85] };
 const delays = { extra: [0, 500, 600], fork: 600, boost: [0, 70, 150, 200, 340, 400] };
@@ -40,7 +48,7 @@ export function actionDelay(p: Ratings & { moved?: number; extraDelay?: number }
   return (
     Math.max(800, 1600 - Math.floor((1200 * agi) / (agi + 1200)) + (p.attack ?? 0) - (p.speed ?? 0)) +
     (p.extraDelay ?? 0) +
-    Math.ceil((p.moved ?? 0) / 3) * 2 +
+    walkCost(p.moved ?? 0) * 2 +
     (c ? tally(c, delays) : 0)
   );
 }

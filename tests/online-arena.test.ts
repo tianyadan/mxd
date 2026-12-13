@@ -215,7 +215,8 @@ test('装备与技能快照、完整冷却、转场复原与人数倍率', () =>
   assert.throws(() => act(a, '1', { type: 'move', dx: 15 }));
   act(a, '1', { type: 'skill', skill: 'offhand' });
   abandon(a, '2');
-  assert.equal(p.movement, 90);
+  assert.equal(p.rooted, 0);
+  assert.equal(p.stamina, p.maxStamina);
   assert.equal(a.active, '1');
   assert.equal(a.round, 3);
   skip(a);

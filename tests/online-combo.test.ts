@@ -41,7 +41,7 @@ test('移动按累计实际路程扣体力，折返不免费，校验失败不�
   for (const dx of [1, -1, 1]) act(a, p.id, { type: 'move', dx });
   assert.equal(p.stamina, 308);
   act(a, p.id, { type: 'move', dx: 27 });
-  assert.deepEqual([p.moved, p.movement, p.stamina], [30, 73, 299]);
+  assert.deepEqual([p.moved, p.stamina], [30, 299]);
   const before = JSON.stringify(a);
   assert.throws(() => validateShot(p, 'basic', nine), /差 6/);
   assert.throws(() => fire(a, 'boss', nine), /差 6/);
@@ -52,7 +52,28 @@ test('移动按累计实际路程扣体力，折返不免费，校验失败不�
   act(a, ally.id, { type: 'skip' });
   for(let i=0;i<3 && a.active===ally.id;i++) act(a, ally.id, {type:'skip'});
   assert.equal(a.active,hero.id);
-  assert.deepEqual([p.moved, p.movement, p.stamina], [0, 103, 309]);
+  assert.deepEqual([p.moved, p.stamina], [0, 309]);
+});
+
+test('步行与道具共用体力，越过旧上限、折返和边缘截停按实走计费', () => {
+  const a = createArena('twilight-warden', 2, [{ ...hero, agility: 0 }, ally]);
+  const p = a.players[0]!;
+  const walk = (dx: number) => act(a, p.id, { type: 'move', dx });
+  walk(135);
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [261, 135, 195, 1]);
+  walk(-300);
+  walk(-45);
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [60, 336, 128, -1]);
+  assert.equal(p.lastAim, null);
+  act(a, p.id, { type: 'hide' });
+  assert.equal(p.stamina, 78);
+  assert.throws(() => validateShot(p, 'basic', { ...nine, fork: false }), /体力/);
+  walk(232);
+  assert.equal(p.stamina, 0);
+  walk(45); // 上一点体力已付过的余下两单位
+  assert.deepEqual([p.x, p.moved, p.stamina, p.facing], [294, 570, 0, 1]);
+  assert.throws(() => walk(1), /体力/);
+  assert.throws(() => walk(NaN), /移动/);
 });
 
 test('九枚同中按目标累计取整，一次暴击判定、一次回怒和宠能奖励', () => {
@@ -129,7 +150,10 @@ test('落空仍计费，三叉触及角度边缘时预览与结算一致', () =>
   assert.equal(a.lastShot!.angle, 21);
   assert.equal(a.lastShot!.damage, 0);
   a.lastShot!.bullets.forEach((b, i) => assert.deepEqual(b.path, paths[i % 3]!.path));
-  assert.equal(a.events.filter(e => e.kind === 'miss').length, 9);
+  const misses = a.events.filter(e => e.kind === 'miss');
+  assert.equal(misses.length, 9);
+  assert.ok(misses.every(e => e.to && !e.text));
+  assert.equal(a.events.find(e => e.kind === 'shoot')!.staminaAfter, 4);
   assert.deepEqual([a.players[0]!.stamina, a.players[0]!.rage, a.players[0]!.petEnergy], [4, 0, 30]);
 });
 

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { act, aim, comboCost, createArena, nextActor, type Fighter } from '../assets/scripts/online/arena';
 import {
   actionDelay,
+  availableWalk,
+  toolsCost,
   critRate,
   maxStamina,
   meanHit,
@@ -54,6 +56,7 @@ test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非�
   assert.equal(p.stamina, 190);
   act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
   assert.deepEqual([p.x, p.stamina, p.readyAt], [419, 40, 2000]);
+  assert.equal(a.events.find(e => e.flight)?.staminaAfter, 40);
   act(a, 'b', { type: 'skip' });
   assert.ok(p.hp < 160);
   assert.ok(a.events.some(e=>e.kind==='attack' && e.target===p.id));
@@ -221,4 +224,22 @@ test('第 200 回合仍可获胜，超出回合后不可继续行动', () => {
   for(let i=0;i<6;i++) act(last,'a',{type:'skip'});
   assert.equal(last.status,'won');
   assert.equal(last.round+last.roundOffset,200);
+});
+
+test('移动保留道具费用，取消释放余量，单人下一回合回满且演出读数不变', () => {
+  const a = createArena('first-seed', 1, [hero]);
+  const p = a.players[0]!;
+  const combo = { extra: 2, fork: true, boost: 0 } as const;
+  assert.equal(availableWalk(p, toolsCost.fly), 270);
+  assert.equal(availableWalk(p, comboCost(combo)), 60);
+  act(a, p.id, { type: 'move', dx: 45 });
+  assert.equal(availableWalk(p, comboCost(combo)), 15);
+  assert.equal(availableWalk(p), 675);
+  act(a, p.id, { type: 'move', dx: -15 });
+  assert.equal(availableWalk(p, comboCost(combo)), 0);
+  assert.equal(availableWalk({ ...p, rooted: 1 }), 0);
+  act(a, p.id, { type: 'shoot', angle: 45, power: 0, direction: -1, combo });
+  assert.equal(a.events.find(e => e.kind === 'shoot')?.staminaAfter, 0);
+  assert.equal(p.stamina, p.maxStamina);
+  assert.equal(p.facing, -1);
 });

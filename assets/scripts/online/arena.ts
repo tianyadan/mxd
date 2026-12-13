@@ -1,4 +1,4 @@
-import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina, moveRange,
+import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina, availableWalk, walkCost,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
 import { aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
@@ -27,7 +27,7 @@ export interface BattleEvent {
     | 'attack' | 'summon' | 'phase' | 'death' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
-  text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
+  staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
 export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
 export interface Fighter extends Ratings {
@@ -37,7 +37,7 @@ export interface Fighter extends Ratings {
   offhand?: string; uses?: number; petStars?: number; skills?: string[];
 }
 export interface Player extends Fighter {
-  maxHp: number; x: number; movement: number; energy: number; rage: number; petEnergy: number;
+  maxHp: number; x: number; facing: Direction; energy: number; rage: number; petEnergy: number;
   hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
   stamina: number; maxStamina:number; readyAt:number; turns:number; poison?:Poison; moved: number; protection: number;
   uses: number; ward: boolean; bloom: boolean;
@@ -100,12 +100,18 @@ export function comboCost(combo?: Combo): number {
   return tally(combo);
 }
 
+const forkOffset = 6;
+export function centerAngleRange(weapon: string, combo?: Combo): [number, number] {
+  const [min, max] = angleRange(weapon);
+  return combo?.fork ? [min + forkOffset, max - forkOffset] : [min, max];
+}
+
 /** 预览与实际投射共用中心角。临界角整组三路向内移动，不能把两路挤成同一路。 */
 export function comboAngles(weapon: string, angle: number, combo?: Combo): number[] {
   if (!combo?.fork) return [angle];
-  const [min, max] = angleRange(weapon);
-  const center = Math.max(min + 6, Math.min(max - 6, angle));
-  return [center, center + 6, center - 6];
+  const [min, max] = centerAngleRange(weapon, combo);
+  const center = Math.max(min, Math.min(max, angle));
+  return [center, center + forkOffset, center - forkOffset];
 }
 
 export const chargeCycleMs = 3200;
@@ -117,7 +123,6 @@ export function chargePower(ms: number): number {
 function startTurn(a: Arena, p: Player): void {
   a.active = p.id;
   a.turn++;
-  p.movement = p.rooted ? 0 : moveRange(p.agility);
   p.moved = 0;
   p.extraDelay=0;
   a.clock=p.readyAt;
@@ -144,7 +149,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     return {
       ...p, ...(p.skills ? { skills: p.skills.slice() } : {}), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
       x: dungeon.rule === 'dew-gallery' && stage === 1 ? [640, 550, 730, 820][i]! : 126 + i * 70,
-      movement: 0, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
+      facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
       hidden:false, extraDelay:0, hideAt:0, flyAt:0, readyAt:0, turns:0, poison:undefined, protection: 0, energy: 3, rage: 0, petEnergy: 30, spirit: 0, assisted: false,
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,
       cooldown: { fire: 0, heal: 0, dew: 0, pet: 0, shield: 0 },
@@ -239,7 +244,7 @@ function assist(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'assist
   if (p.assisted || p.spirit < cost) throw new Error('本轮已助战或精灵能量不足');
   switch (action.skill) {
     case 'guide':
-      if (ally.guide) throw new Error('已有完整预览');
+      if (ally.guide) throw new Error('已有落点预览');
       ally.guide = true;
       support(a, p, ally, 'assist', '引路', 0, 1);
       break;
@@ -361,7 +366,7 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
       contacts.get(t)!.push(record);
       hit = true;
     }
-    if (!hit) emit(a, { kind: 'miss', source, target: '', from, to, bullet, text: '落空' });
+    if (!hit) emit(a, { kind: 'miss', source, target: '', from, to, bullet });
   }
   let recovery=0;
   for (const [t, impacts] of contacts) {
@@ -426,15 +431,15 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   }
   if (skill === 'ultimate') p.rage = 0;
   p.lastAim = aim;
+  p.facing = direction;
   const weapon = weaponTraits(p.weapon);
   const range = (skill === 'fire' ? 125 : 35) + weapon.extraRange;
   const ratio = skill === 'fire' ? 46 / 36 : skill === 'ultimate' ? weapon.ultimate :
     perBullet(combo);
   const stars = p.petStars ?? 1;
   const modifier = !p.rooted ? 1 : stars >= 5 ? .9 : stars >= 3 ? .88 : .85;
-  const wanted = a.targets.find(t => t.id === a.recommended);
   const end = primary.path[primary.path.length - 1]!;
-  a.message = wanted ? ((end.x - wanted.x) * direction < 0 ? '再多蓄一会' : '提前松手') : '落空';
+  a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。
   const target = a.targets.find(t => t.id === primary.hit);
   const canCrit = bullets.length > 1 || !target || target.hp > 0;
@@ -443,7 +448,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
-  emit(a, { kind: 'shoot', source: p.id, target: shot.hit, from: shot.path[0], to: end,
+  emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
     duration: flightMs + extra * 140, text: skill === 'fire' ? '星火果' : skill === 'ultimate' ? '必杀' : '种子弹' });
   resolveHits(a, p, shot, a.targets.slice(), p.damage * ratio * modifier, range);
   if (shot.damage) {
@@ -486,17 +491,21 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       const flight = planeRoute(a,angle,power,direction);
       const x = flight.hit ? flight.path[flight.path.length-1]!.x : p.x;
       p.stamina -= toolsCost.fly;
+      p.facing = direction;
       p.extraDelay += toolsCost.delay;
       p.flyAt = p.turns + 2;
       const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
-      emit(a,{kind:'move',source:p.id,target:p.id,flight,text,from:{x:p.x,y:ground},to:{x,y:ground},
+      emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:ground},to:{x,y:ground},
         duration:Math.min(1400,Math.max(600,flight.path.length*18))});
       p.x = x;
       break;
     }
     case 'move': {
-      if (!Number.isSafeInteger(action.dx) || !action.dx || !p.movement) throw new Error('无法移动');
-      const dx = Math.sign(action.dx) * Math.min(Math.abs(action.dx), p.movement);
+      if (!Number.isSafeInteger(action.dx) || !action.dx || p.rooted) throw new Error('无法移动');
+      const available = availableWalk(p);
+      if (!available) throw new Error('移动体力不足');
+      const direction = action.dx < 0 ? -1 : 1;
+      const dx = direction * Math.min(Math.abs(action.dx), available);
       let x = Math.min(1220, Math.max(60, p.x + dx));
       for (const t of a.targets) {
         if (t.hp <= 0) continue;
@@ -506,12 +515,12 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       }
       // 来回、分段按累计实走距离计费。撞墙或被敌人拦下的路程不收费。
       const distance = Math.abs(x - p.x);
-      const cost = Math.ceil((p.moved + distance) / 3) - Math.ceil(p.moved / 3);
+      const cost = walkCost(p.moved + distance) - walkCost(p.moved);
       if (cost > p.stamina) throw new Error('移动体力不足');
       p.stamina -= cost;
       p.moved += distance;
-      p.movement -= distance;
-      if (distance) emit(a, { kind: 'move', source: p.id, target: p.id, from: { x: p.x, y: ground }, to: { x, y: ground } });
+      if (distance || p.facing !== direction) emit(a, { kind: 'move', source: p.id, target: p.id, from: { x: p.x, y: ground }, to: { x, y: ground } });
+      p.facing = direction;
       p.x = x;
       refresh(a);
       return;

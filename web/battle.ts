@@ -1,8 +1,9 @@
 import { planeRoute, wallTop, wallX } from '../assets/scripts/online/arena-aim';
-import { actionDelay, moveRange, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
-import { chargeCycleMs, nextActor, comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { actionDelay, availableWalk, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
+import { chargeCycleMs, nextActor, comboAngles, centerAngleRange, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
+import { dialAngle, drawAimFan, drawDial } from './aim-guide';
 import { tile } from './skill-art';
 import { BattleArt, type ArtCue } from './battle-art';
 import { artKey, impactMs, projectileStyle } from './projectile';
@@ -28,6 +29,9 @@ const cards = [
 ] as const;
 type Card = typeof cards[number][0];
 type Gesture = { frozen?: number; id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
+type Crawl = { id: string; from: number; to: number; start: number };
+const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / 230);
+const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
 type FloatText = Point & { start: number; text: string; color: string; id: string };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
@@ -78,7 +82,7 @@ const markup = `
     <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
     <button class="mb-item" hidden><img alt=""><span></span></button>
     <button class="mb-fly" title="调整角度后蓄力发射，落地后移动"></button>
-    <button class="mb-hide" title="躲避本轮单体点名，范围攻击仍能命中"></button>
+    <button class="mb-hide" title="隐身 · PVE 中仅变为半透明，敌人仍能锁定"></button>
     <button class="mb-refill"  hidden>练习满怒</button>
     <div class="mb-moves">
       <button data-step="-1" title="向左移动 (Q)" aria-label="向左移动">◀</button>
@@ -95,7 +99,7 @@ const markup = `
       </div>
       <div class="mb-power"><i></i><s></s><b></b><em></em></div>
     </div>
-    <div class="mb-vitals">${['生命', '体力', '移动', '能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
+    <div class="mb-vitals">${['生命', '体力', '能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
     <button class="mb-skip">跳过 ▶</button>
     <button class="mb-ultimate" title="必杀 (R)"><span>必杀</span><b></b></button>
     <button class="mb-shoot" aria-label="按住蓄力" title="按住蓄力，松开发射 (空格)"><b></b><span></span></button>
@@ -111,7 +115,7 @@ const markup = `
       <h2>战斗手册</h2>
       <p class="mb-rule"></p>
       <p class="mb-instructions"></p>
-      <p>Q / E 或 ← → 移动　A / D 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合<br>连发每多命中一拍削甲 65，三叉同拍只算一次。<br>隐身仅半透明，副本敌人可见，纸飞机消耗本次行动。D 越低越快。</p>
+      <p>移动与道具共用体力，每 3 单位消耗 1 点。<br>Q / E 或 ← → 移动　A / D 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合<br>连发每多命中一拍削甲 65，三叉同拍只算一次。<br>隐身仅半透明，副本敌人可见，纸飞机消耗本次行动。D 越低越快。</p>
       <div class="mb-switches"><button class="mb-sound"></button><button class="mb-motion"></button><button class="mb-auto"></button></div>
       <div class="mb-log"></div>
       <div class="mb-reminder"></div>
@@ -138,7 +142,6 @@ export class BattleView {
   private bubble?: Bubble;
   private speech = new Map<string, number>();
   private recap: string[] = [];
-  private sidePaths: Flight[] = [];
   private scenePath = '';
   private effects = new Map<string, { start: number; end: number; cue: ArtCue }>();
 
@@ -156,7 +159,7 @@ export class BattleView {
   private friend = '';
   private watch = '';
   private aim: Aim = { angle: 48, power: 50, direction: -1 };
-  private predicted: Flight = { path: [], hit: '' };
+  private predicted: Flight[] = [];
   private prediction = '';
   private auto = false;
   private assistAim = true;
@@ -171,7 +174,7 @@ export class BattleView {
   private audio?: AudioContext;
   private frame = 0;
   private replay?: Replay;
-  private move?: { id: string; from: number; to: number; start: number };
+  private move?: Crawl;
   private floats: FloatText[] = [];
   private noteUntil = 0;
   private previewPower = -1;
@@ -294,6 +297,7 @@ export class BattleView {
     this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
     if (first) this.prepare();
     if (next) {
+      this.move = undefined;
       this.soundedSeconds.clear();
       this.flying=false;
       this.gesture = undefined;
@@ -303,17 +307,29 @@ export class BattleView {
       this.mode = 'basic';
       this.friend = this.self.id;
       this.aid = this.active.guide ? 'shield' : 'guide';
-      this.choose(this.assistAim ? arena.recommended : '', false);
+      this.choose(this.assistAim && !this.active.moved ? arena.recommended : '', false);
       this.prediction = '';
       if (first || before.round !== arena.round) this.warn();
     } else {
       const oldX = before.players.find(p => p.id === this.active.id)?.x;
       if (oldX !== undefined && oldX !== this.active.x) {
-        this.move = { id: this.active.id, start: performance.now(), from: oldX, to: this.active.x };
-      }
-      if ((oldX !== this.active.x || before.recommended !== arena.recommended) && !this.gesture) {
-        if (this.assistAim || this.target) this.choose(this.assistAim ? arena.recommended : this.target, false);
-        this.prediction = '';
+        const start = performance.now();
+        const last = this.move;
+        const from = last && last.id === this.active.id && (last.to - last.from) * this.active.facing > 0
+          ? crawlX(last, crawlProgress(last, start)) : oldX;
+        this.move = { id: this.active.id, start, from, to: this.active.x };
+        // Refresh an existing lock only while the target is still ahead. Never turn back on a poll.
+        if (this.auto && this.target && !this.gesture) {
+          const current = this.aim;
+          this.choose(this.target, false);
+          if (!this.auto || this.aim.direction !== this.active.facing) {
+            this.aim = { ...current, direction: this.active.facing };
+            this.auto = false;
+            this.target = '';
+          }
+        }
+      } else if (before.recommended !== arena.recommended && this.auto && this.assistAim && !this.gesture) {
+        this.choose(arena.recommended, false);
       }
     }
     if (this.watch && !arena.players.some(p => p.id === this.watch && p.hp > 0)) this.watch = '';
@@ -398,6 +414,8 @@ export class BattleView {
     for (const e of events) {
       const from = cursor;
       cursor += e.duration;
+      // The next turn may already have refilled stamina in the latest snapshot.
+      if (e.source === this.active.id && e.staminaAfter !== undefined) this.active.stamina = e.staminaAfter;
       if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
         const shooter = previous.players.find(p => p.id === e.source);
         if (shooter) this.replay = { shot, player: shooter, start: from, impact: cursor, sounded: false };
@@ -418,7 +436,7 @@ export class BattleView {
 
   private record(events: BattleEvent[]) {
     for (const e of events) {
-      if ((e.kind === 'move' && !e.flight) || e.kind === 'shoot' || (e.kind === 'miss' && e.text === '已击败')) continue;
+      if ((e.kind === 'move' && !e.flight) || e.kind === 'shoot' || e.kind === 'miss') continue;
       const who = e.source === 'burn' ? '灼烧' : e.source==='poison'?'毒素':this.nameFor(e.source), whom = this.nameFor(e.target);
       const value = e.before !== undefined && e.after !== undefined ? ' ' + e.before + ' → ' + e.after : '';
       const line = [who, whom && whom !== who ? '→ ' + whom : '', e.text ?? e.bubble ?? '', value].filter(Boolean).join(' ');
@@ -532,13 +550,13 @@ export class BattleView {
         if (!this.bubble || this.bubble.until < now) this.say(e.source, this.line('hit'));
       }
     }
-    if (pos && (hit || heal || blocked || e.kind === 'miss' || e.kind === 'shield' || e.kind === 'skill' || e.kind === 'assist')) {
+    // Instant feedback belongs in the HUD, clear of the angle readout.
+    if (!this.playback && e.kind === 'skill' && e.target === this.selfId && e.text) return this.notice(e.text);
+    if (pos && (hit || heal || blocked || e.kind === 'shield' || e.kind === 'skill' || e.kind === 'assist')) {
       const volley = e.bullet !== undefined && this.replay?.shot.turn === e.turn ? this.replay : undefined;
-      if (e.kind === 'miss' && (e.text === '已击败' || (e.bullet !== undefined &&
-        (e.bullet !== 0 || volley?.shot.damage || volley?.shot.bullets.some(b => b.hit))))) return;
       const n = e.amount ?? Math.abs((e.after ?? 0) - (e.before ?? 0));
       const text = hit ? (e.source==='poison'?'毒 −':'−') + n : heal ? (e.text==='吸血'?'吸血 +':'+') + n :
-        blocked ? '抵挡' + (n || '') : e.kind === 'miss' ? '落空' : e.text || '护盾';
+        blocked ? '抵挡' + (n || '') : e.text || '护盾';
       const color = e.source==='poison'?'#e6a8ff':hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
         heal ? '#c5ff76' : '#b3faff';
       if (e.bullet !== undefined) {
@@ -655,8 +673,7 @@ export class BattleView {
     onClick('.mb-clear', () => this.changeCombo('clear'));
     onClick('.mb-hide',()=>{
       if(!this.ready) return;
-      this.flying=false;
-      if(this.self.stamina<toolsCost.hide+comboCost(this.combo)) return this.notice('请先减少组合消耗');
+      if (this.self.stamina - this.reserved < toolsCost.hide) return this.notice('请先减少道具消耗');
       this.commit({type:'hide'});
     });
     onClick('.mb-fly',()=>{
@@ -840,17 +857,24 @@ export class BattleView {
       if (!this.inside(e)) this.cancel();
       return;
     }
+    if (this.gesture.role === 'dial') {
+      const canvas = this.el<HTMLCanvasElement>('.mb-dial canvas');
+      const bounds = canvas.getBoundingClientRect();
+      const angle = dialAngle({
+        x: (e.clientX - bounds.left) * canvas.width / bounds.width,
+        y: (e.clientY - bounds.top) * canvas.height / bounds.height,
+      });
+      this.setAngle(angle, this.aim.direction);
+      return;
+    }
     const point = this.position(e);
-    const dial = this.gesture.role === 'dial';
-    const dx = point.x - (dial ? 164 : this.self.x);
-    const dy = (dial ? 652 : ground - 42) - point.y;
-    const direction = dial ? this.aim.direction : dx > 0 ? 1 : -1;
-    const value = Math.round(Math.atan2(Math.max(0, dy), dial ? Math.max(0, -dx) : Math.abs(dx)) / radians);
-    this.setAngle(value, direction);
+    const dx = point.x - this.self.x;
+    const dy = ground - 42 - point.y;
+    this.setAngle(Math.round(Math.atan2(Math.max(0, dy), Math.abs(dx)) / radians), dx > 0 ? 1 : -1);
   }
 
   private adjust(delta: number, direction = this.aim.direction) {
-    if (this.ready) this.setAngle(this.aim.angle + delta, direction);
+    if (this.ready) this.setAngle(this.centerAngle + delta, direction);
   }
 
   private setAngle(angle: number, direction: Direction) {
@@ -876,7 +900,7 @@ export class BattleView {
     }
     this.target = id;
     this.auto = !!predicted;
-    this.aim = predicted ?? this.active.lastAim ?? { angle: 48, power: 50, direction: 1 };
+    this.aim = predicted ?? { angle: 48, power: 50, ...this.active.lastAim, direction: this.active.facing };
     // The visible landing window is only a prediction. The server still times the hold.
     if (predicted) {
       const valid = (power: number) => trajectory(a, predicted.angle, power, predicted.direction).hit === id;
@@ -894,21 +918,25 @@ export class BattleView {
     }
   }
 
+  private get reserved() {
+    return this.flying ? toolsCost.fly : comboCost(this.combo);
+  }
+
   private step(dx: number) {
     if (!this.ready) return;
+    const direction = dx < 0 ? -1 : 1;
+    if (this.aim.direction !== direction) this.setAngle(this.aim.angle, direction);
     if (this.self.rooted > 0) return this.notice('扎根中，暂不能移动');
-    if (this.self.movement <= 0) return this.notice('本轮移动已用完');
-    const requested = clamp(dx, -this.self.movement, this.self.movement);
-    const nextCost = Math.ceil((this.self.moved + Math.abs(requested)) / 3) - Math.ceil(this.self.moved / 3);
-    if (comboCost(this.combo) + nextCost > this.self.stamina) this.notice('移动后体力可能不足，请调整组合');
-    this.commit({ type: 'move', dx: requested });
+    const distance = availableWalk(this.self, this.reserved);
+    if (!distance) return this.notice(this.reserved ? '体力不足，可取消已选道具' : '移动体力不足');
+    this.commit({ type: 'move', dx: clamp(dx, -distance, distance) });
   }
 
   private select(key: Move) {
     if (!this.ready) return;
-    this.flying = false;
     const reason = this.reason(key);
     if (reason) return this.notice(reason);
+    this.flying = false;
     if (key !== 'basic' && comboCost(this.combo)) {
       this.notice(skills[key] + ' 独立使用，已清空投射组合');
       this.combo = clearCombo();
@@ -991,7 +1019,7 @@ export class BattleView {
       used.append(tag);
     }
     const cost = comboCost(c);
-    const stamina = spectator || fired ? this.active.stamina : this.self.stamina;
+    const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina : this.self.stamina;
     const count = (1 + c.extra) * (c.fork ? 3 : 1);
     const info = [count+' 枚 × '+Number((perBullet(c)*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
       actionDelay(this.active,c)+' D'];
@@ -1016,10 +1044,10 @@ export class BattleView {
       const cd=(k==='fly'?p.flyAt:p.hideAt)-p.turns;
       btn.hidden=!this.mine;
       btn.classList.toggle('selected',k==='fly' ? this.flying : p.hidden);
-      btn.disabled=cd>0 || p.stamina<toolsCost[k] || (k==='fly'?!!p.rooted:p.hidden);
+      btn.disabled = cd > 0 || (k === 'fly' ? !!p.rooted || p.stamina < toolsCost.fly
+        : p.hidden || p.stamina - this.reserved < toolsCost.hide);
       const label=k==='fly'?(this.flying?'取消飞行':'纸飞机'):'隐身';
       btn.setAttribute('aria-label',label);
-      if(k==='hide') btn.title='隐身 · PVE 中仅变为半透明，敌人仍能锁定';
       btn.innerHTML=tile(k)+(cd>0?'<strong>'+cd+'</strong>':'');
       btn.dataset.cost=String(toolsCost[k]);
     }
@@ -1168,6 +1196,7 @@ export class BattleView {
     const ratio = boss ? boss.hp / boss.maxHp : fraction ? Number(fraction[1]) / Number(fraction[2]) : a.status === 'won' ? 1 : 0;
     this.root.classList.toggle('mb-wait', !this.mine);
     this.root.classList.toggle('mb-held', holding);
+    this.root.classList.toggle('mb-near-right', p.x > 1060);
     this.root.classList.toggle('mb-simple', this.reduced);
     this.el('.mb-live').hidden = p.hp <= 0;
     this.el('.mb-spirit').hidden = p.hp > 0;
@@ -1207,7 +1236,7 @@ export class BattleView {
     if (!p.hp) {
       const reason = this.assistReason(this.aid);
       this.write('.mb-energy b', '助力能量 ' + p.spirit + ' / 3');
-      this.write('.mb-energy small', reason || ({ guide: '显示完整弹道', shield: '增加 12 点护盾', heal: '恢复 18 点生命' })[this.aid]);
+      this.write('.mb-energy small', reason || ({ guide: '显示预计落点', shield: '增加 12 点护盾', heal: '恢复 18 点生命' })[this.aid]);
       this.write('.mb-give', '助力 ' + this.active.name);
       this.write('.mb-lock', this.watch ? '取消锁定 · ' + a.players.find(t => t.id === this.watch)?.name : '锁定视角');
       this.el('.mb-give').classList.toggle('dim', !!reason);
@@ -1229,18 +1258,20 @@ export class BattleView {
       btn.querySelector('i')!.textContent = cd ? '冷却 ' + cd : key === 'pet' ? p.petEnergy + '/60' :
         key === 'offhand' ? '×' + p.uses : key !== 'basic' && key !== 'ultimate' ? '◆' + costs[key] : '';
     });
-    const maxMove = moveRange(p.agility);
-    [p.hp, p.stamina, p.movement, p.energy].forEach((v, i) => {
-      const max = [p.maxHp, p.maxStamina, maxMove, 3][i]!;
+    const stamina = Math.max(0, p.stamina - this.reserved);
+    const canWalk = availableWalk(p, this.reserved) > 0;
+    [p.hp, stamina, p.energy].forEach((v, i) => {
+      const max = [p.maxHp, p.maxStamina, 3][i]!;
       this.write('.mb-v' + i + ' b', v + '/' + max);
       this.el('.mb-v' + i + ' i').style.width = clamp(v / max) * 100 + '%';
     });
     this.write('.mb-ultimate b', p.rage === 100 ? '可用' : p.rage + '%');
     this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100);
     this.el('.mb-ultimate').classList.toggle('chosen', this.mode === 'ultimate');
-    this.el('.mb-moves').classList.toggle('dim', !p.movement);
+    this.root.querySelectorAll('[data-step]').forEach(b => b.classList.toggle('dim', !canWalk));
     this.write('.mb-dial b', this.centerAngle + '°');
-    this.dial();
+    const dial = this.el<HTMLCanvasElement>('.mb-dial canvas');
+    drawDial(dial.getContext('2d')!, centerAngleRange(this.self.weapon, this.combo), this.centerAngle, p.lastAim?.angle);
     this.write('.mb-shoot span', !this.mine ? '等待中' : holding ? '松开发射' : this.flying ? '蓄力飞行' : this.instant ? '确认施放' : '按住蓄力');
     this.fire.setAttribute('aria-label', this.el('.mb-shoot span').textContent!);
     const marker = this.el('.mb-power b');
@@ -1260,8 +1291,8 @@ export class BattleView {
       : comboCost(this.combo) ? (this.auto ? '建议力度 ' + this.aim.power + ' · ' : '') +
         (holding ? this.auto ? '到青色刻线松手' : '看力度尺 · 松开发射' : '按住蓄力')
       : this.instant ? this.description(this.mode)
-      : stepNeeded ? p.movement ? ('先向' + (plate.x > p.x ? '右' : '左') + '移动到' + plate.name + ' · 移动键或 Q / E')
-        : '移动已用完 · 点击跳过，下回合继续移动'
+      : stepNeeded ? canWalk ? ('先向' + (plate.x > p.x ? '右' : '左') + '移动到' + plate.name + ' · 移动键或 Q / E')
+        : p.rooted ? '扎根中，暂不能移动' : '体力不足，下回合继续移动'
       : this.auto ? (this.mode === 'basic' ? '' : skills[this.mode] + ' · ') + (holding ? '到青色线松手' : '长按大圆键或空格') + ' · 建议力度 ' + this.aim.power
       : holding ? '观察力度尺 · 松开发射，滑出取消'
       : a.hint.includes('跳过') ? a.hint : '拖动调角 · 按住蓄力 · 点目标可辅助瞄准';
@@ -1290,46 +1321,6 @@ export class BattleView {
     this.el('.mb-power i').style.width = power + '%';
     this.write('.mb-shoot b', !this.mine || this.instant ? '' : this.gesture?.role === 'charge' || this.locked ? power + '%' : '');
     if (this.gesture?.role === 'charge' && this.auto && power === this.aim.power) this.chime(900, 1250, .075);
-  }
-
-  private dial() {
-    const c = this.el<HTMLCanvasElement>('.mb-dial canvas').getContext('2d')!;
-    c.clearRect(0, 0, 190, 145);
-    c.save();
-    c.translate(150, 125);
-    const [min, max] = angleRange(this.self.weapon);
-    c.fillStyle = '#3f291ecd';
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.arc(0, 0, 104, Math.PI, 1.5 * Math.PI);
-    c.fill();
-    c.lineWidth = 4;
-    c.strokeStyle = '#ffebba';
-    c.stroke();
-    c.fillStyle = '#85df00a8';
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.arc(0, 0, 101, Math.PI + min * radians, Math.PI + this.centerAngle * radians);
-    c.fill();
-    for (let i = 0; i <= 90; i += 5) {
-      c.strokeStyle = i >= min && i <= max ? '#fffade' : '#ba8f61';
-      c.lineWidth = i % 15 ? 2 : 4;
-      c.beginPath();
-      c.moveTo(-103, 0);
-      c.lineTo(i % 15 ? -97 : -89, 0);
-      c.stroke();
-      c.rotate(5 * radians);
-    }
-    c.restore();
-    for (const [index, angle] of [this.self.lastAim?.angle, this.centerAngle].entries()) {
-      if (angle == null) continue;
-      const x = 150 - Math.cos(angle * radians) * 94, y = 125 - Math.sin(angle * radians) * 94;
-      c.strokeStyle = index ? '#fffadd' : '#ffb970';
-      c.lineWidth = index ? 5 : 2;
-      c.beginPath(); c.moveTo(150, 125); c.lineTo(x, y); c.stroke();
-      c.fillStyle = index ? '#b7ff07' : '#593122';
-      c.beginPath(); c.arc(x, y, index ? 7 : 5, 0, 7); c.fill(); c.stroke();
-    }
   }
 
   private paint = (now: number) => {
@@ -1386,7 +1377,7 @@ export class BattleView {
       c.restore();
     }
     for (const t of scene.targets) this.drawTarget(t, now);
-    if (this.mine && !this.instant) this.preview(now);
+    if (this.mine && !this.instant && (this.flying || this.self.guide)) this.previewLandings();
     const actor = scene.players.find(p => p.id === scene.active);
     for (const p of scene.players) if (p !== actor) this.drawPlayer(p, false, now);
     if (actor) this.drawPlayer(actor, true, now);
@@ -1661,7 +1652,7 @@ export class BattleView {
     if (cue.kind === 'dead') {
       c.globalAlpha = 1 - cue.t;
       drawAvatar(c, p.look ?? presetLook(p.outfit), { x: clamp(p.x - 40, 55, 1190), y: ground,
-        pose: 'prone', height: 75, hurt: 1, right: p.lastAim?.direction !== -1 });
+        pose: 'prone', height: 75, hurt: 1, right: p.facing === 1 });
       c.restore();
       return;
     }
@@ -1676,11 +1667,11 @@ export class BattleView {
       return;
     }
     const crawling = this.move?.id === p.id && !this.reduced ? this.move : undefined;
-    const step = crawling ? clamp((now - crawling.start) / 280) : 1;
+    const step = crawling ? crawlProgress(crawling, now) : 1;
     const flight=this.playback?.actions.find(e=>e.action.source===p.id && e.action.flight);
     const route=flight?.action.flight;
     const u=flight ? clamp((now-flight.start)/(flight.end-flight.start)) : 0;
-    let x=crawling ? crawling.from + step * (crawling.to - crawling.from) : p.x;
+    let x = crawling ? crawlX(crawling, step) : p.x;
     let lift=0;
     if (route && flight) {
       const path=route.path, pos=u*(path.length-1);
@@ -1702,15 +1693,18 @@ export class BattleView {
         lift=ground-yy;
       }
     }
-    if(p.hidden) c.globalAlpha*=.52;
     const shot = this.replay?.shot;
     const currentShot = this.replay && shot?.playerId === p.id && now >= this.replay.start && now < this.replay.impact;
-    const dir = currentShot ? shot!.direction : actor ? this.aim.direction : p.lastAim?.direction ?? 1;
+    const dir = currentShot ? shot!.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 130;
     const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
     const y = ground - offset - lift;
     // Keep the face anchored to the hit point even at the arena edges.
+    const aiming = actor && this.mine;
+    if (aiming) drawAimFan(c, { x, y: y - 42 }, dir, centerAngleRange(this.self.weapon, this.combo), this.centerAngle);
+    c.save();
+    if (p.hidden) c.globalAlpha *= .52;
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
     if (p.shield || p.ward || p.barrier || p.rooted || p.protection) {
       this.oval(x + playerLayout(x, dir).center, y - 42, 85, 58, '#38affc54', '#bdffff', 3);
@@ -1726,7 +1720,6 @@ export class BattleView {
       this.artboard.pet(p, clamp(x - dir * 83, 34, 1246), y - 115,
         dir, actor ? 60 : 39, petCue, now, this.reduced);
     }
-    const handX = x + 26 * dir;
     const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
     weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
     this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
@@ -1736,68 +1729,49 @@ export class BattleView {
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
       victory: this.arena.status === 'won' ? 1 : 0,
     }, now, this.reduced);
+    c.restore();
     if (actor) {
-      this.label('▼', x, y - 124 + bob * 4, 24, '#32ceff', '#083f8a');
-      this.label(p.name + (p.guide ? ' ✧' : ''), x, y - 146, 20, '#eaffff', '#003858', 150);
-      if (this.mine && !this.instant) {
-        const cx = clamp(handX + dir * 54, 56, 1160);
-        this.label(this.centerAngle + '°', cx, y - 101, 26, '#ecffd4', '#264700');
-        if (p.lastAim) this.label('上次 ' + p.lastAim.angle + '°', cx, y - 127, 15, '#fff');
+      const liftTag = aiming ? 46 : 0;
+      this.label('▼', x, y - 124 - liftTag + bob * 4, 24, '#32ceff', '#083f8a');
+      this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, 1190), y - 146 - liftTag, 20, '#eaffff', '#003858', 150);
+      if (aiming) {
+        const cx = clamp(x - dir * 27, 48, 1232);
+        this.label('上回合 ' + (p.lastAim?.angle ?? 0) + '°', cx, y - 142, 16, '#fff', '#1d1518');
+        c.beginPath();
+        c.roundRect(cx - 35, y - 129, 70, 37, 8);
+        c.fillStyle = '#18141bd6'; c.fill();
+        this.label(this.centerAngle + '°', cx, y - 111, 27, '#fff', '#100e0e');
       }
-      if (p.poison) this.label('毒 −'+p.poison.amount+' ×'+p.poison.left,x,y-110,17,'#f4c6ff','#4a1869');
-      if (p.protection) this.label('反击盾 +' + p.protection + (this.arena.round > this.arena.phaseRound ? ' · 本轮' : ' · 下轮'), clamp(x + 128, 84, 1160), y - 153, 17, '#a5ffff', '#17416a');
+      if (p.poison) this.label('毒 −'+p.poison.amount+' ×'+p.poison.left,clamp(x + dir * 100, 50, 1158),y-164,17,'#f4c6ff','#4a1869');
+      if (p.protection) this.label('反击盾 +' + p.protection + (this.arena.round > this.arena.phaseRound ? ' · 本轮' : ' · 下轮'), clamp(x + 128, 84, 1160), y - 191, 17, '#a5ffff', '#17416a');
     }
     const focused = this.arena.intents.filter(i => threatens(p,i));
     if (focused.length && !this.playback && actor) {
-      this.label((focused.some(i => i.radius) ? '危险 −' : '锁定 −') + projectedLoss(this.arena,p,focused), clamp(x + 16, 68, 1158), y - (actor ? 173 : 90), 16, '#ffefa8', '#a72400');
+      this.label((focused.some(i => i.radius) ? '危险 −' : '锁定 −') + projectedLoss(this.arena,p,focused), clamp(x, 68, 1158), y - (aiming ? 219 : 173), 16, '#ffefa8', '#a72400');
     }
     c.restore();
   }
 
-  private preview(now: number) {
+  // Optional assistance marks destinations separately from the straight angle indicator.
+  private previewLandings() {
     const a = this.arena;
     const power = this.gesture?.role === 'charge' || this.locked ? this.power : this.aim.power;
-    const key = [a.turn, this.self.x, this.aim.angle, power, this.aim.direction, this.combo.fork, this.flying].join('-');
+    const { angle, direction } = this.aim;
+    const key = [a.turn, a.seq, this.self.x, angle, power, direction, this.combo.fork, this.flying].join('-');
     if (this.prediction !== key) {
       this.prediction = key;
-      const angles = comboAngles(this.self.weapon, this.aim.angle, this.combo);
-      this.predicted = this.flying ? planeRoute(a,this.aim.angle,power,this.aim.direction) : trajectory(a, angles[0]!, power, this.aim.direction);
-      this.sidePaths = angles.slice(1).map(angle => trajectory(a, angle, power, this.aim.direction));
+      this.predicted = this.flying ? [planeRoute(a, angle, power, direction)]
+        : comboAngles(this.self.weapon, angle, this.combo).map(value => trajectory(a, value, power, direction));
     }
-    const { path, hit } = this.predicted;
-    const count = this.flying || this.self.guide ? path.length : Math.min(path.length, Math.max(7, Math.floor(path.length * .54)));
-    const c = this.ctx;
-    if (count < 2) return;
-    c.save();
-    c.lineCap = 'round'; c.lineJoin = 'round'; c.setLineDash([3, 13]);
-    c.lineDashOffset = this.reduced ? 0 : -now / 60;
-    for (const route of this.sidePaths) {
-      c.beginPath();
-      c.moveTo(route.path[0]!.x, route.path[0]!.y);
-      for (const p of route.path.slice(1, this.self.guide ? undefined : count)) c.lineTo(p.x, p.y);
-      c.strokeStyle = '#256169b0'; c.lineWidth = 6; c.stroke();
-      c.strokeStyle = '#adfff9'; c.lineWidth = 3; c.stroke();
-    }
-    c.beginPath(); c.moveTo(path[0]!.x, path[0]!.y);
-    for (const p of path.slice(1, count)) c.lineTo(p.x, p.y);
-    c.strokeStyle = '#975300d9'; c.lineWidth = 7; c.stroke();
-    c.strokeStyle = '#fff84c'; c.lineWidth = 4; c.stroke();
-    const end = path[count - 1]!;
-    c.setLineDash([]);
-    if (count === path.length) {
+    for (const { path, hit } of this.predicted) {
+      const end = path[path.length - 1];
+      if (!end) continue;
       this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
       if (this.flying) {
-        this.label(hit==='wall'?'沿墙落地':hit?'可落地':'无法落地',clamp(end.x,84,1190),clamp(end.y-26,215,475),19,hit?'#acff8b':'#ffbe81');
+        this.label(hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
+          clamp(end.x, 84, 1190), clamp(end.y - 26, 215, 475), 19, hit ? '#acff8b' : '#ffbe81');
       }
-    } else {
-      const prev = path[count - 2]!;
-      c.translate(end.x, end.y);
-      c.rotate(Math.atan2(end.y - prev.y, end.x - prev.x));
-      c.beginPath(); c.moveTo(-9, -8); c.lineTo(9, 0); c.lineTo(-9, 8);
-      c.strokeStyle = '#713a00'; c.lineWidth = 8; c.stroke();
-      c.strokeStyle = '#fff65a'; c.lineWidth = 5; c.stroke();
     }
-    c.restore();
   }
 
   private drawShot(replay: Replay, now: number) {
@@ -1810,9 +1784,7 @@ export class BattleView {
     if (now < impact) return;
     if (!replay.sounded) {
       replay.sounded = true;
-      const landed = shot.damage > 0 || bullets.some(b => b.hit);
-      this.chime(landed ? 420 : 180, landed ? 970 : 82, .24);
-      if (!landed && shot.playerId === this.selfId && this.latest.message.includes('蓄')) this.notice(this.latest.message);
+      this.chime(420, 970, .24);
     }
     if (shot.critical && shot.damage) {
       const p = shot.path[shot.path.length - 1]!;
