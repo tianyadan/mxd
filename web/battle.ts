@@ -6,6 +6,7 @@ import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Pl
 import { tile } from './skill-art';
 import { BattleArt, type ArtCue } from './battle-art';
 import { drawAvatar } from './avatar';
+import { BattlePlayer, playerLayout } from './battle-player';
 import { presetLook } from '../assets/scripts/online/look';
 import { threatens, projectedLoss } from '../assets/scripts/online/arena-enemies';
 import type { Room, Input } from '../assets/scripts/online/protocol';
@@ -127,6 +128,7 @@ export class BattleView {
   private readonly board: HTMLCanvasElement;
   private readonly fire: HTMLButtonElement;
   private readonly artboard: BattleArt;
+  private readonly playerArt = new BattlePlayer(name => this.image(name));
   private arena!: Arena;
   private latest!: Arena;
   private room?: Room;
@@ -632,8 +634,20 @@ export class BattleView {
     } catch { /* Audio may be unavailable in an embedded WebView. */ }
   }
 
+  // Match screen pixels without changing the 1280 × 720 input coordinates.
+  private fitScene = () => {
+    const ratio = clamp(this.board.getBoundingClientRect().width * window.devicePixelRatio / 1280, 1, 2);
+    const width = Math.round(1280 * ratio);
+    if (this.board.width === width) return;
+    this.board.width = width;
+    this.board.height = Math.round(720 * ratio);
+    this.ctx.setTransform(width / 1280, 0, 0, this.board.height / 720, 0, 0);
+  };
+
   private bind() {
     const opts = { signal: this.listeners.signal };
+    this.fitScene();
+    window.addEventListener('resize', this.fitScene, opts);
     const onClick = (s: string, f: () => void) => this.el(s).addEventListener('click', f, opts);
     onClick('.mb-gear', () => this.toggleMenu(true));
     onClick('.mb-clear', () => this.changeCombo('clear'));
@@ -1688,40 +1702,38 @@ export class BattleView {
     }
     if(p.hidden) c.globalAlpha*=.52;
     const shot = this.replay?.shot;
-    const currentShot = this.replay && shot?.playerId === p.id && now < this.replay.impact;
+    const currentShot = this.replay && shot?.playerId === p.id && now >= this.replay.start && now < this.replay.impact;
     const dir = currentShot ? shot!.direction : actor ? this.aim.direction : p.lastAim?.direction ?? 1;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 130;
     const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
-    const y = ground - offset - Math.sin(step * Math.PI * 2) * 4 - lift;
+    const y = ground - offset - lift;
     // Keep the face anchored to the hit point even at the arena edges.
-    const width = 154;
-    const center = x - dir * 26;
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
-    this.oval(center, y, width * .46, 8, '#46260964');
-    if (actor) this.oval(x, y, 47, 7, '#14abfa44', '#80fcff', 3);
-    if (p.shield || p.ward || p.barrier || p.rooted || p.protection) this.oval(center, y - 42, width / 2 + 8, 58, '#38affc54', '#bdffff', 3);
+    if (p.shield || p.ward || p.barrier || p.rooted || p.protection) {
+      this.oval(x + playerLayout(x, dir).center, y - 42, 85, 58, '#38affc54', '#bdffff', 3);
+    }
     const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
+    // Pet spells can travel to world-space targets outside the player layer.
     if (p.pet) {
       const casting = this.playback?.actions.some(t => t.action.source === p.id && t.action.text === petTraits(p.pet).label &&
         now >= t.start && now < t.end);
       const petCue: ArtCue = casting || cue.kind === 'hit' || cue.kind === 'heal' ? cue :
         step < 1 ? { kind: 'move', t: step } : { kind: 'idle', t: 0 };
-      this.artboard.pet(p, clamp(center - dir * width * .34, 34, 1246), y - width * .61 - 12,
+      this.artboard.pet(p, clamp(x - dir * 83, 34, 1246), y - 115,
         dir, actor ? 60 : 39, petCue, now, this.reduced);
     }
     const handX = x + 26 * dir;
     const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
     weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
-    this.artboard.weapon(p, clamp(x-dir*49,38,1242), y-54, -dir as Direction, 81, weapon, now, this.reduced);
-    drawAvatar(c, p.look ?? presetLook(p.outfit), {
-      x: center, y: y + 3, width, height: width / 1.6, right: dir === 1, pose: 'prone',
+    this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
       time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: step < 1 ? step : 0,
-      hurt: cue.kind === 'hit' ? 1 - cue.t : 0, fire: currentShot ? 1 - cue.t : 0,
+      hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
+      fire: currentShot && !this.reduced ? clamp(1 - (now - this.replay!.start) / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
       victory: this.arena.status === 'won' ? 1 : 0,
-    });
+    }, now, this.reduced);
     if (actor) {
       this.label('▼', x, y - 124 + bob * 4, 24, '#32ceff', '#083f8a');
       this.label(p.name + (p.guide ? ' ✧' : ''), x, y - 146, 20, '#eaffff', '#003858', 150);

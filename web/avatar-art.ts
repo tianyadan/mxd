@@ -53,7 +53,6 @@ export function artwork(o: Look, pose: Pose) {
     bottom: pose === 'face' ? '' : body(o.dress || o.bottom),
     feet: pose === 'face' ? '' : body(o.shoes),
     wave: pose === 'stand' ? 'wave-' + o.skin : '',
-    reach: pose === 'prone' ? 'reach-' + o.skin : '',
   };
 }
 

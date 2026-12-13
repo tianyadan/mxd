@@ -1,5 +1,6 @@
 import { lookParts, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
+import { drawProneArm, drawProneBody, pronePose } from './prone';
 
 export type AvatarExpression = 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -100,24 +101,6 @@ function standing(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: n
   c.restore();
 }
 
-function prone(c: Ctx, layers: Layers, opts: Motion, breath: number, phase: number) {
-  const {top,bottom,feet,coat} = layers;
-  const crawl = Math.sin(unit(opts.walk)*Math.PI*2);
-  const pull = unit(opts.charge), kick = unit(opts.fire);
-  c.save();
-  c.translate(9,188);
-  c.scale(1.40,1.24);
-  // Foot, hip and shoulder seams are specific to the prone painting.
-  joint(c,100,100,.035*Math.sin(phase/390)+.09*crawl-.08*kick,()=>
-    cut(c,feet,400,150,[0,0,110,0,101,51,74,100,62,150,0,150]));
-  cut(c,bottom,400,150,[103,0,244,0,213,102,234,150,57,150,68,97,96,48]);
-  c.translate(-pull*3-kick*5, -breath + pull*3);
-  cut(c,top,400,150,[238,0,400,0,400,150,228,150,207,102]);
-  if (coat) joint(c,263,50,-.24,()=>sprite(c,coat,191,29,121,62));
-  if (unit(opts.guard)>.2) sprite(c,layers.reach,277,73,95,76);
-  c.restore();
-}
-
 function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
   const pose = opts.pose ?? 'stand';
   const [w,h] = windows[pose];
@@ -126,7 +109,9 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
   const sway = Math.sin(phase/435);
   const breath = 2.1*Math.sin(phase/390);
   const pull = unit(opts.charge), hurt = unit(opts.hurt), kick = unit(opts.fire), win = unit(opts.victory);
-  const low = pose === 'prone';
+  const low = pose === 'prone'
+    ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard))
+    : undefined;
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w);
   c.save();
   c.translate(opts.x,opts.y);
@@ -137,15 +122,20 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
     sprite(c,'back-05',-53,212,506,252);
   }
   if (a.back) {
-    if (low) joint(c,310,280,.04*Math.sin(phase/305),()=>sprite(c,a.back,119,97,336,212));
+    if (low) joint(c,252,281,low.tail,()=>sprite(c,a.back,60,88,312,214));
     else joint(c,200,362,.025*Math.sin(phase/360),()=>sprite(c,a.back,18,228,364,256));
   }
   // Neck joint, with a separate delayed motion for the rear hair.
   const neck = () => {
     c.save();
-    c.translate(low ? 414-8*pull-10*kick : w/2, (low ? 319 : pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
-    c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim));
-    if (low) c.scale(-1,1);
+    if (low) {
+      c.translate(low.chinX, low.chinY);
+      c.rotate(low.tilt);
+      c.scale(-1, 1);
+    } else {
+      c.translate(w/2, (pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
+      c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim));
+    }
     if (pose === 'face') c.scale(1.06,1.06);
     c.translate(0,-126);
   };
@@ -154,19 +144,25 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
   const rearWidth = [326,324,296,331,430,324,348][+o.backHair]!;
   joint(c,0,-60,.021*Math.sin((phase-130)/435),()=>{
     if (low && tail) {
-      joint(c,0,-88,-.48,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,332));
+      joint(c,0,-85,-.65 + low.tail,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,297));
     } else sprite(c,a.rear,-rearWidth/2,-148,rearWidth,tail ? 439 : 283);
   });
   c.restore();
   if (pose === 'stand') standing(c,a,opts,breath,phase);
-  if (low) prone(c,a,opts,breath,phase);
+  if (low) {
+    drawProneBody(c,o,a,low,sprite);
+    drawProneArm(c,o,low,false);
+  }
   neck();
   const blink = opts.action === 'blink' && !time ? 2 : blinkFrame(phase, opts.action === 'blink');
   const closed = blink === 2 || hurt > .32 || kick > .65 || win > .5;
-  const portrait = closed ? a.closed : (blink || pull > .35) ? a.focus : a.base;
+  const portrait = closed ? a.closed : (blink || pull > (low ? .8 : .35)) ? a.focus : a.base;
+  c.save();
+  if (low) c.translate(-10,0);
   sprite(c,portrait,-131,-118,262,245);
   if (a.mark) sprite(c,a.mark,62,77,25,24);
   if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
+  c.restore();
   const fw = [338,286,283,297,275,280,286][+o.frontHair]!;
   sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
   if (a.hat) {
@@ -175,6 +171,7 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
     sprite(c,a.hat,x!,y!-kick*5,bw!,bh!);
   }
   c.restore();
+  if (low) drawProneArm(c,o,low,true);
   c.restore();
 }
 
