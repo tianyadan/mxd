@@ -76,3 +76,15 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 16 关 × 6 把主手 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
 
 Linux Chromium 两个独立会话已实测创房、邀请加入、准备、换席、模拟触控和战局同步。单人实测了键盘蓄力、首个副本两关与奖励、困难夜桥连发、单件购买和换装保存。全关卡的通关覆盖来自规则测试，不能据此推算真人通关率。尚未验证 macOS 实机、跨设备 Wi-Fi 或微信环境。
+
+## 数据表与 MySQL 迁移准备
+
+[server/schema.ts](../server/schema.ts) 集中维护 SQLite 迁移和 MySQL 8 空库建表参考。现有字段保持名称、顺序、语义不变。新增字段请追加迁移并同步更新 MySQL 定义，运行 npm test。角色、房间和卡池的 JSON 内部结构仍由各业务模块管理。
+
+在仓库根目录可导出 MySQL 建表脚本。
+
+```sh
+node --import tsx -e "process.stdout.write(require('./server/schema.ts').mysqlSchema)" > mysql.sql
+```
+
+切换前需验证账号排序规则、字段长度、外键和 JSON 原文一致性。还需适配异步驱动、并发事务、冲突写入、备份及数据迁移。当前运行库仍为 SQLite。

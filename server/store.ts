@@ -1,3 +1,4 @@
+import { migrations } from './schema';
 import { isGender } from '../assets/scripts/online/look';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { closeSync, constants, fchmodSync, mkdirSync, openSync } from 'node:fs';
@@ -14,62 +15,6 @@ export class AuthError extends Error {
   }
 }
 
-// 迁移仅追加，索引 + 1 即 PRAGMA user_version。旧库先做一致性快照，再原子升级。
-const migrations = [`
-  CREATE TABLE users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
-    salt BLOB NOT NULL CHECK(length(salt) = 16),
-    password_hash BLOB NOT NULL CHECK(length(password_hash) = 32),
-    profile TEXT NOT NULL CHECK(json_valid(profile) AND json_type(profile) = 'object')
-  ) STRICT;
-  CREATE TABLE sessions (
-    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    token_hash BLOB NOT NULL UNIQUE CHECK(length(token_hash) = 32),
-    expires_at INTEGER NOT NULL
-  ) STRICT;
-`, `
-  CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body))) STRICT;
-  CREATE TABLE IF NOT EXISTS seats(
-    user TEXT PRIMARY KEY REFERENCES users(id), room TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS requests(
-    user TEXT REFERENCES users(id), nonce TEXT, fingerprint TEXT NOT NULL, created INTEGER NOT NULL,
-    PRIMARY KEY(user, nonce)
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS results(
-    user TEXT REFERENCES users(id), match TEXT, dungeon TEXT NOT NULL, won INTEGER NOT NULL,
-    stars INTEGER NOT NULL, rounds INTEGER NOT NULL, reward TEXT NOT NULL, created INTEGER NOT NULL,
-    PRIMARY KEY(user, match)
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS ledger(
-    user TEXT REFERENCES users(id), source TEXT, item TEXT NOT NULL,
-    previous TEXT NOT NULL, balance TEXT NOT NULL, created INTEGER NOT NULL,
-    PRIMARY KEY(user, source)
-  ) STRICT;
-
-  CREATE TABLE retired_rooms (
-    id INTEGER PRIMARY KEY, retired_at INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
-  ) STRICT;
-`, `
-  ALTER TABLE results ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'easy'
-    CHECK(difficulty IN ('easy','normal','hard'));
-`, `
-  -- V4 changes the JSON contract inside users.profile. Advance user_version to
-  -- snapshot the v3 database first and prevent older servers from opening v4.
-  -- Store.profile upgrades each record only after validating it.
-`, `
-  -- V5 adds equipment, stacked items, fragments and study progress to profile JSON.
-`, `
-  -- V6 assigns persistent accessory instances to existing inventories.
-`, `
-  CREATE TABLE IF NOT EXISTS loot_pools(
-    dungeon TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2)),
-    revision INTEGER NOT NULL, entries TEXT NOT NULL CHECK(json_valid(entries)),
-    updated INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 20,
-    duplicate INTEGER NOT NULL DEFAULT 5, PRIMARY KEY(dungeon,stage,revision)
-  ) STRICT;
-`];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
 function credentials(name: string, password: string): string {

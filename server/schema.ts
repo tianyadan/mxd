@@ -1,0 +1,139 @@
+// 迁移仅追加，索引 + 1 即 PRAGMA user_version。旧库先做一致性快照，再原子升级。
+export const migrations = [`
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    salt BLOB NOT NULL CHECK(length(salt) = 16),
+    password_hash BLOB NOT NULL CHECK(length(password_hash) = 32),
+    profile TEXT NOT NULL CHECK(json_valid(profile) AND json_type(profile) = 'object')
+  ) STRICT;
+  CREATE TABLE sessions (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token_hash BLOB NOT NULL UNIQUE CHECK(length(token_hash) = 32),
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+`, `
+  CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, body TEXT NOT NULL CHECK(json_valid(body))) STRICT;
+  CREATE TABLE IF NOT EXISTS seats(
+    user TEXT PRIMARY KEY REFERENCES users(id), room TEXT NOT NULL REFERENCES rooms(code) ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS requests(
+    user TEXT REFERENCES users(id), nonce TEXT, fingerprint TEXT NOT NULL, created INTEGER NOT NULL,
+    PRIMARY KEY(user, nonce)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS results(
+    user TEXT REFERENCES users(id), match TEXT, dungeon TEXT NOT NULL, won INTEGER NOT NULL,
+    stars INTEGER NOT NULL, rounds INTEGER NOT NULL, reward TEXT NOT NULL, created INTEGER NOT NULL,
+    PRIMARY KEY(user, match)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS ledger(
+    user TEXT REFERENCES users(id), source TEXT, item TEXT NOT NULL,
+    previous TEXT NOT NULL, balance TEXT NOT NULL, created INTEGER NOT NULL,
+    PRIMARY KEY(user, source)
+  ) STRICT;
+
+  CREATE TABLE retired_rooms (
+    id INTEGER PRIMARY KEY, retired_at INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
+  ) STRICT;
+`, `
+  ALTER TABLE results ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'easy'
+    CHECK(difficulty IN ('easy','normal','hard'));
+`, `
+  -- V4 changes the JSON contract inside users.profile. Advance user_version to
+  -- snapshot the v3 database first and prevent older servers from opening v4.
+  -- Store.profile upgrades each record only after validating it.
+`, `
+  -- V5 adds equipment, stacked items, fragments and study progress to profile JSON.
+`, `
+  -- V6 assigns persistent accessory instances to existing inventories.
+`, `
+  CREATE TABLE IF NOT EXISTS loot_pools(
+    dungeon TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2)),
+    revision INTEGER NOT NULL, entries TEXT NOT NULL CHECK(json_valid(entries)),
+    updated INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 20,
+    duplicate INTEGER NOT NULL DEFAULT 5, PRIMARY KEY(dungeon,stage,revision)
+  ) STRICT;
+`] as const;
+
+// MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
+// JSON 文本保持原始序列化，避免重排键影响资料摘要。账号切换排序规则前需检查重名。
+// 迁移时另行适配驱动、事务、占位符和 UPSERT，SQLite 服务不执行此脚本。
+export const mysqlSchema = `
+CREATE TABLE users (
+  id VARCHAR(36) PRIMARY KEY,
+  name VARCHAR(48) COLLATE utf8mb4_0900_as_ci NOT NULL UNIQUE,
+  salt VARBINARY(16) NOT NULL CHECK (LENGTH(salt)=16),
+  password_hash VARBINARY(32) NOT NULL CHECK (LENGTH(password_hash)=32),
+  profile LONGTEXT NOT NULL CHECK (JSON_VALID(profile) AND JSON_TYPE(profile)='OBJECT')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE sessions (
+  user_id VARCHAR(36) PRIMARY KEY,
+  token_hash VARBINARY(32) NOT NULL UNIQUE CHECK (LENGTH(token_hash)=32),
+  expires_at BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE rooms (
+  code VARCHAR(5) PRIMARY KEY,
+  body LONGTEXT NOT NULL CHECK (JSON_VALID(body))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE seats (
+  \`user\` VARCHAR(36) PRIMARY KEY,
+  room VARCHAR(5) NOT NULL,
+  FOREIGN KEY (\`user\`) REFERENCES users(id),
+  FOREIGN KEY (room) REFERENCES rooms(code) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE requests (
+  \`user\` VARCHAR(36) NOT NULL,
+  nonce VARCHAR(80) NOT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  created BIGINT NOT NULL,
+  PRIMARY KEY (\`user\`, nonce),
+  FOREIGN KEY (\`user\`) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE results (
+  \`user\` VARCHAR(36) NOT NULL,
+  \`match\` VARCHAR(36) NOT NULL,
+  dungeon VARCHAR(128) NOT NULL,
+  won BIGINT NOT NULL,
+  stars BIGINT NOT NULL,
+  rounds BIGINT NOT NULL,
+  reward LONGTEXT NOT NULL,
+  created BIGINT NOT NULL,
+  difficulty VARCHAR(16) NOT NULL DEFAULT 'easy' CHECK (difficulty IN ('easy','normal','hard')),
+  PRIMARY KEY (\`user\`, \`match\`),
+  FOREIGN KEY (\`user\`) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE ledger (
+  \`user\` VARCHAR(36) NOT NULL,
+  source VARCHAR(128) NOT NULL,
+  item LONGTEXT NOT NULL,
+  previous LONGTEXT NOT NULL,
+  balance LONGTEXT NOT NULL,
+  created BIGINT NOT NULL,
+  PRIMARY KEY (\`user\`, source),
+  FOREIGN KEY (\`user\`) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE retired_rooms (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  retired_at BIGINT NOT NULL,
+  body LONGTEXT NOT NULL CHECK (JSON_VALID(body))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE loot_pools (
+  dungeon VARCHAR(128) NOT NULL,
+  stage BIGINT NOT NULL CHECK (stage IN (1,2)),
+  revision BIGINT NOT NULL,
+  entries LONGTEXT NOT NULL CHECK (JSON_VALID(entries)),
+  updated BIGINT NOT NULL,
+  seconds BIGINT NOT NULL DEFAULT 20,
+  \`duplicate\` BIGINT NOT NULL DEFAULT 5,
+  PRIMARY KEY (dungeon, stage, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+`;

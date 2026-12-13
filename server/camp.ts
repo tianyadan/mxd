@@ -165,10 +165,10 @@ export class Camp {
     }
     r.revision++;
     this.db
-      .prepare('INSERT INTO rooms VALUES (?,?) ON CONFLICT(code) DO UPDATE SET body=excluded.body')
+      .prepare('INSERT INTO rooms(code,body) VALUES (?,?) ON CONFLICT(code) DO UPDATE SET body=excluded.body')
       .run(r.code, JSON.stringify(r));
     this.db.prepare('DELETE FROM seats WHERE room=?').run(r.code);
-    for (const s of r.seats) this.db.prepare('INSERT INTO seats VALUES (?,?)').run(s.id, r.code);
+    for (const s of r.seats) this.db.prepare('INSERT INTO seats(user,room) VALUES (?,?)').run(s.id, r.code);
   }
   private online(id: string) {
     return this.clock() - (this.seen.get(id) ?? 0) < 10_000;
@@ -190,7 +190,7 @@ export class Camp {
   private audit(id: string, source: string, action: unknown, before: ReturnType<typeof wallet>, p: Profile) {
     this.store.save(id, p);
     this.db
-      .prepare('INSERT INTO ledger VALUES (?,?,?,?,?,?)')
+      .prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES (?,?,?,?,?,?)')
       .run(id, source, JSON.stringify(action), JSON.stringify(before), JSON.stringify(wallet(p)), this.clock());
   }
   private nextTurn(r: RecordRoom, playback = 0) {
@@ -454,7 +454,7 @@ export class Camp {
         return;
       }
       this.apply(id, e);
-      this.db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(id, e.nonce, fingerprint, this.clock());
+      this.db.prepare('INSERT INTO requests(user,nonce,fingerprint,created) VALUES (?,?,?,?)').run(id, e.nonce, fingerprint, this.clock());
     });
     return this.state(id);
   }

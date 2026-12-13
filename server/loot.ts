@@ -62,7 +62,7 @@ export function savePool(store: Store, pool: Pool) {
   store.transaction(()=>{
     const current=store.db.prepare('SELECT max(revision) AS v FROM loot_pools WHERE dungeon=? AND stage=?').get(dungeon,stage);
     if(current?.v!==revision) throw new AuthError('该卡池已变更，请刷新后重试',409);
-    store.db.prepare('INSERT INTO loot_pools VALUES (?,?,?,?,?,?,?)').run(dungeon,stage,revision+1,JSON.stringify(clean),Date.now(),seconds,duplicate);
+    store.db.prepare('INSERT INTO loot_pools(dungeon,stage,revision,entries,updated,seconds,duplicate) VALUES (?,?,?,?,?,?,?)').run(dungeon,stage,revision+1,JSON.stringify(clean),Date.now(),seconds,duplicate);
   });
 }
 export function deal(store: Store, dungeon: string, stage: number, opens: number): Deck {
