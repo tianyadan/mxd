@@ -21,6 +21,7 @@ import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
 import { entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
 
+import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
 const view = document.querySelector<HTMLElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -42,6 +43,7 @@ let lastView = '',
   phaseTimer = 0,
   loadToken = '',
   finalToken = '';
+let receivedAt = 0;
 let syncPending = false,
   disconnected = false;
 let chain = Promise.resolve();
@@ -177,7 +179,11 @@ function render() {
     battle.update(r.arena, s.self, r.remainingMs, r.chargingId, r);
     return;
   }
-  if (battle && r?.phase==='result' && r.result?.won) {
+  const elapsed = performance.now()-receivedAt;
+  const intro = (r?.board?.introMs ?? 0)-elapsed;
+  if (r?.phase==='result' && r.result?.won && intro>0) {
+    phaseTimer = window.setTimeout(()=>{ phaseTimer=0; render(); },Math.ceil(intro));
+    if (!battle) { show(result(r,r.owner===s.self)); return; }
     if (!view.querySelector('.triumph')) {
       view.insertAdjacentHTML('beforeend',result(r,r.owner===s.self));
       view.querySelector<HTMLElement>('.triumph')!.style.backgroundImage='none';
@@ -191,6 +197,10 @@ function render() {
     lastView = '';
   }
   if (r?.phase === 'loading' || r?.phase === 'transition') loadStage(r);
+  else if (r?.board) {
+    lastView = '';
+    renderCards(view, r, s.self, Math.max(0,r.remainingMs-elapsed));
+  }
   else if (r?.phase === 'result') show(result(r, r.owner === s.self));
   else if (picking) show(atlas(s, selection));
   else if (r) show(team(s));
@@ -213,6 +223,7 @@ function receive(next: Snapshot) {
     disconnected = false;
     toast('已重新连接营地');
   }
+  receivedAt = performance.now();
   session = next;
   loading.hidden = true;
   if (lastKey !== next.profileKey) {
@@ -348,6 +359,9 @@ function controls() {
 }
 async function choose(key: string) {
   const [cmd, arg = ''] = key.split(':');
+  if (cmd === 'flip' && session?.room?.board) {
+    return send({type:'flip',token:session.room.token,index:Number(arg)});
+  }
   if (cmd === 'fullscreen') {
     if (document.fullscreenElement) await document.exitFullscreen();
     else {

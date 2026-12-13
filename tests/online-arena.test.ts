@@ -71,7 +71,7 @@ for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
 }
 
 test('蓄力曲线、越界输入、未装备技能与越权操作', () => {
-  assert.deepEqual([-1, 0, 15, 16, 400, 800, 1200, 1600, 5000].map(chargePower), [0, 0, 0, 1, 25, 50, 75, 100, 100]);
+  assert.deepEqual([-1, 0, 15, 16, 400, 800, 1200, 1600, 2400, 3199, 3200, 5000].map(chargePower), [0, 0, 0, 1, 25, 50, 75, 100, 50, 1, 0, 0]);
   const roster = team(2, '04');
   roster[0]!.skills = ['shield', 'heal', 'dew'];
   const a = createArena('first-seed', 1, roster);

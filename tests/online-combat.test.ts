@@ -44,7 +44,7 @@ test('体力门槛和行动延迟分开计算，快手可连动，爆发会把�
   assert.equal(b.players[0]!.stamina, 309);
 });
 
-test('隐身躲点名，范围照常命中，飞行消耗行动且非法参数不扣费', () => {
+test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非法参数不扣费', () => {
   const a = createArena('twilight-warden', 2, [hero, ally]);
   const p = a.players[0]!;
   act(a, 'a', { type: 'hide' });
@@ -55,8 +55,8 @@ test('隐身躲点名，范围照常命中，飞行消耗行动且非法参数�
   act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
   assert.deepEqual([p.x, p.stamina, p.readyAt], [419, 40, 2000]);
   act(a, 'b', { type: 'skip' });
-  assert.equal(p.hp, 160);
-  assert.ok(a.events.some((e) => e.text?.includes('隐身躲避')));
+  assert.ok(p.hp < 160);
+  assert.ok(a.events.some(e=>e.kind==='attack' && e.target===p.id));
   act(a, 'b', { type: 'skip' });
   assert.equal(p.hidden, false);
   assert.throws(() => act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 }), /冷却/);

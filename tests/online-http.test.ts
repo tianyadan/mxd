@@ -202,3 +202,28 @@ test('API 校验同源与请求类型，静态文件支持缓存并限制在站�
     assert.equal((await fetch(origin + '/link.html')).status, 404);
   }
 });
+
+test('管理接口独立授权，禁止跨站、无效物品、零权重与冲突版本',async t=>{
+  const {origin}=await fixture(t);
+  const key=randomUUID();
+  const old=process.env.MOSS_ADMIN_KEY;
+  t.after(()=>{if(old===undefined) delete process.env.MOSS_ADMIN_KEY; else process.env.MOSS_ADMIN_KEY=old;});
+  const request=(secret:string,body?:object,site=origin)=>fetch(origin+'/api/admin/pools',{
+    method:body?'POST':'GET',headers:{origin:site,'Content-Type':'application/json',authorization:'Bearer '+secret},
+    body:body?JSON.stringify(body):undefined,
+  });
+  delete process.env.MOSS_ADMIN_KEY;
+  assert.equal((await request(key)).status,503);
+  process.env.MOSS_ADMIN_KEY=key;
+  assert.equal((await request('')).status,403);
+  assert.equal((await request(key,{},'https://other.example')).status,403);
+  const data=await (await request(key)).json();
+  assert.equal(data.pools.length,data.maps.length*2);
+  const pool=data.pools[0];
+  for (const entries of [[],[{key:'gold',weight:0,count:1}],[{key:'weapon/04',count:2,weight:5}],[{key:'injected',count:1,weight:2}]]) {
+    assert.equal((await request(key,{...pool,entries})).status,400);
+  }
+  const update={...pool,entries:[{key:'gold',count:88,weight:100}]};
+  assert.equal((await request(key,update)).status,200);
+  assert.equal((await request(key,update)).status,409);
+});

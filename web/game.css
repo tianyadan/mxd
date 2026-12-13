@@ -1219,3 +1219,66 @@ moss-avatar, moss-avatar canvas {
 .room-tasks button {display:flex;justify-content:space-between}
 .room-tasks b {color:#8b5216}
 .expedition .team-footer .wood {min-width:116px;padding:0 23px}
+
+/* Stage settlement, drawn on the same 1280 × 720 stage as battle. */
+.spoils {
+  position:absolute; inset:0; color:#fff2cb; isolation:isolate; overflow:hidden;
+  background:linear-gradient(#1e0f24ec,#501e27c9 46%,#211021ed),var(--scene) center/cover;
+}
+.spoils::before {
+  content:""; position:absolute; inset:-300px; z-index:-1; opacity:.42;
+  background:repeating-conic-gradient(from 4deg at 50% 34%,#ffc34744 0 3deg,transparent 5deg 12deg);
+  mask-image:radial-gradient(#000,transparent 65%);
+}
+.spoils header,.spoils footer {
+  display:flex; align-items:center; justify-content:space-between; height:90px; padding:0 48px;
+}
+.spoils header div {width:310px}
+.spoils header div:last-child {display:flex; align-items:center; justify-content:flex-end; gap:24px}
+.spoils header small {display:block;color:#f4c48f;font-size:17px}
+.spoils time {font:bold italic 42px sans-serif; min-width:80px; color:white; text-shadow:0 4px #ba470a}
+.spoils h1 {
+  font:italic 1000 49px/1.2 system-ui; margin:0; color:#fffbcf; letter-spacing:5px;
+  -webkit-text-stroke:6px #cb5315; paint-order:stroke fill;
+  filter:drop-shadow(0 3px #a5300a) drop-shadow(0 0 12px #ffb32e);
+}
+.spoils h1::before,.spoils h1::after {content:"✦"; padding:0 24px; font-size:33px}
+.spoils footer {
+  position:absolute; bottom:0; width:100%; height:66px; justify-content:center;
+  gap:32px; font-size:19px; background:#281526ab; border-top:1px solid #ffc68273;
+}
+.spoils footer b {color:#ffdc75; font-size:24px}
+.loot-grid {display:grid; perspective:1400px; position:absolute; inset:95px 54px 83px; grid-template-columns:repeat(8,1fr); grid-template-rows:repeat(3,1fr); gap:14px}
+.trail .loot-grid {left:640px; right:123px; grid-template-columns:repeat(3,1fr); column-gap:22px}
+.spoils aside {position:absolute; left:54px; width:490px; height:535px; text-align:center; border-radius:40px;
+ background:radial-gradient(ellipse at 50% 33%,#ffeeb0,#ff9b35 50%,#ba3724 85%); border:4px solid #ffd586;box-shadow:inset 0 0 0 4px #bb421f}
+.loot-hero {display:block;width:252px;height:290px;margin:10px auto 0;filter:drop-shadow(0 8px 4px #a43b1e88)}
+.spoils h2 {font-size:24px;margin:0;background:linear-gradient(90deg,transparent,#af2d0c,transparent);padding:6px}
+.loot-list p {margin:5px 38px;display:flex;justify-content:space-between;font-size:21px;text-shadow:0 2px #a3340c}
+.loot-grid button {position:relative; padding:0; border:0; background:none;overflow:visible; border-radius:13px; min-height:0; opacity:1; filter:none}
+.loot-shell,.loot-back,.loot-front {position:absolute; inset:0; display:grid; place-items:center; border-radius:13px}
+.loot-shell {transform-style:preserve-3d;transition:transform .52s cubic-bezier(.22,.76,.31,1.14)}
+.turned .loot-shell {transform:rotateY(180deg)}
+.loot-back,.loot-front {
+  backface-visibility:hidden; border:3px solid #ffe29c;
+  box-shadow:inset 0 0 0 3px #bc4717, inset 0 0 0 5px #ffc74b,0 5px 0 #802d19,0 9px 10px #1a071c80;
+}
+.loot-back {
+  background:repeating-conic-gradient(#fff6b21c 0 25%, transparent 0 50%) 50%/24px 24px,
+    radial-gradient(ellipse,#ffcb57,#fa7d2b 56%,#c33727);
+}
+.loot-back i {position:absolute;inset:11px;border:2px solid #ffe69c;border-radius:30px 6px}
+.loot-back i::after {content:"";position:absolute;inset:50% auto auto 50%;width:67px;height:67px;
+  transform:translate(-50%,-50%) rotate(45deg);border:3px double #ffea95;background:linear-gradient(135deg,#a62320,#f47425);border-radius:17px;box-shadow:0 0 0 6px #fff2a340}
+.loot-back img {width:59px;z-index:1;filter:drop-shadow(0 4px 2px #821d09)}
+.loot-back em {position:absolute;bottom:11px;font-size:19px}
+.loot-grid button:enabled:hover .loot-shell,.loot-grid button:focus-visible .loot-shell {transform:translateY(-5px);box-shadow:0 0 19px #fff071}
+.loot-front {transform:rotateY(180deg); color:#773617; background:radial-gradient(ellipse,#fff,#ffebad 65%,#ffad40);grid-template-rows:32px 1fr 24px 31px; padding:6px;overflow:hidden}
+.loot-front img {width:74px;height:74px;position:absolute;top:36px;filter:drop-shadow(0 5px 3px #c2744488)}
+.loot-front b,.loot-front small,.loot-front strong {font-size:17px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.loot-front strong {grid-row:3;color:#b73b0c}
+.loot-front small {grid-row:4;background:#ac421d;color:white;width:100%;border-radius:6px;padding:3px;font-size:16px}
+.personal .loot-front {box-shadow:0 0 0 3px #ffac21,0 0 24px #fff25a,inset 0 0 0 3px #ffc100}
+.personal small {background:#0c826e}
+.unclaimed .loot-front {filter:brightness(.67) saturate(.62)}
+@media (prefers-reduced-motion:reduce) { .loot-shell {transition:none} }

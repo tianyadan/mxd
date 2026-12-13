@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { aim } from '../assets/scripts/online/arena';
 import { CONTENT_VERSION, type Command, type Envelope, type Input } from '../assets/scripts/online/protocol';
+import { savePool } from '../server/loot';
 import { Camp } from '../server/camp';
 import { AuthError, Store } from '../server/store';
 
@@ -19,6 +20,8 @@ function fixture(t: TestContext) {
   let time = 100_000;
   const clock = () => time;
   let store = new Store(path), camp = new Camp(store, clock);
+  // Fixed small-stage pool keeps progression assertions deterministic.
+  savePool(store,{dungeon:seed.dungeon,stage:1,revision:1,entries:[{key:'sand',count:1,weight:1}]});
   t.after(() => {
     store.close();
     rmSync(dir, { recursive: true, force: true });
@@ -36,7 +39,16 @@ function fixture(t: TestContext) {
     time += r.playbackMs;
     return send(id, { type: 'play', token: r.token, input });
   };
-  const load = (id: string) => send(id, { type: 'loaded', token: room(id).token });
+  const load = (id: string) => {
+    const board=room(id).board;
+    if(board?.picks===1) {
+      if(!board.revealed) { time+=room(id).remainingMs+room(id).playbackMs; camp.tick(); }
+      time+=3000;
+      camp.tick();
+      assert.equal(room(id).phase,'transition');
+    }
+    return send(id, { type:'loaded', token:room(id).token });
+  };
   function prepareShot(id: string) {
     const a = room(id).arena!;
     assert.equal(a.active, id);
@@ -186,13 +198,15 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   assert.notEqual(h.room(b).token, turn.token);
   assert.equal(h.room(b).chargingId, '');
   assert.deepEqual(h.room(a).arena, turn.arena);
-  assert.equal(h.finishStage(b).phase, 'transition');
+  assert.equal(h.finishStage(b).board?.picks, 1);
   assert.deepEqual(h.state(a).profile, beforeA);
   assert.deepEqual(h.state(b).profile, beforeB);
   assert.equal(h.db.prepare('SELECT * FROM results').get(), undefined);
   assert.throws(() => h.send(a, { type: 'loaded', token: loading.token }), /加载/);
   h.load(a);
   h.load(b);
+  beforeA.sand++;
+  beforeB.sand++;
   assert.equal(h.room(a).arena?.stage, 2);
   assert.equal(h.shoot(a).arena?.active, b);
   const ending = h.finishStage(b,true);
@@ -207,7 +221,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   assert.equal(h.room(b).phase, 'battle');
   assert.deepEqual(h.state(a).profile, beforeA);
   assert.deepEqual(h.state(b).profile, beforeB);
-  assert.equal(h.db.prepare('SELECT * FROM ledger').get(), undefined);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 2);
   h.db.exec('DROP TRIGGER reject_second');
   const final = h.execute(lastSeat, last);
   assert.equal(final.room?.phase, 'result');
@@ -226,7 +240,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
     assert.deepEqual(profile.cleared[seed.dungeon], { stars: room!.result!.stars, bestRounds: rounds });
   }
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM results').get()?.n, 2);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 2);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 4);
 });
 
 test('四人按席位行动，老玩家与新队员按个人历史结算，再练习不重复计奖', async t => {
@@ -268,11 +282,15 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
     assert.equal(h.state(guest).profile.gold, novice.gold + 120);
     assert.equal(h.state(guest).profile.pollen, novice.pollen + 60);
   }
-  const before = team.map(id => h.state(id).profile);
   assert.throws(()=>h.send(a,{ type:'return' }), /自动返回/);
   h.tick(h.room(a).playbackMs + 3699);
   assert.equal(h.room(b).phase,'result');
   h.tick(1);
+  assert.equal(h.room(a).board?.cards.length,24);
+  h.tick(20_000);
+  assert.ok(h.room(a).board?.revealed);
+  const before = team.map(id => h.state(id).profile);
+  h.tick(3000);
   for(const id of team) {
     assert.equal(h.room(id).phase,'lobby');
     assert.equal(h.room(id).code,code);
@@ -282,7 +300,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   h.send(a, { type: 'map', ...seed, practice: true });
   runTeam();
   assert.deepEqual(team.map(id => h.state(id).profile), before);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 5);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 18);
 });
 
 test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励资格', async t => {
@@ -302,7 +320,7 @@ test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励�
   assert.deepEqual(h.room(b).arena?.players.map(p => p.id), [b]);
   assert.equal(h.state(a).room, null);
   h.shoot(b);
-  assert.equal(h.finishStage(b).phase, 'transition');
+  assert.equal(h.finishStage(b).board?.picks, 1);
   h.load(b);
   h.shoot(b);
   assert.equal(h.finishStage(b).result?.won, true);
@@ -381,7 +399,7 @@ test('困难练习试装、单人计时、蓄力锁定与取消、重登后时�
   assert.throws(()=>h.send(id,{type:'pause',paused:true}),/不能暂停/);
   h.reconnect(id);
   assert.equal(h.room(id).chargingId,'');
-  assert.equal(h.room(id).remainingMs,8_500);
+  assert.equal(h.room(id).remainingMs,10_000);
   h.play(id,{type:'charge',combo});
   h.tick(800);
   const release = {type:'shoot', power:100, angle:45} as const;
@@ -495,4 +513,78 @@ test('两关共享 200 回合，首关耗尽预算时不再加载下一关', asy
   const stage2=h.room(id).arena!;
   assert.equal(stage2.roundOffset,used);
   assert.equal(stage2.limit,200-used);
+});
+
+test('最后一秒蓄力冻结倒计时，回程可发射，回零不发射则交权', async t=>{
+  const h=fixture(t), a=await h.player('流光'), b=await h.player('浮萍');
+  h.joinTeam(a,b);
+  h.start(a,b);
+  h.tick(9600);
+  h.play(a,{type:'charge'});
+  h.tick(2400);
+  assert.equal(h.room(b).remainingMs,400);
+  assert.equal(h.room(b).chargeMs,2400);
+  const shot=h.play(a,{type:'shoot',angle:45,power:100}).room!;
+  assert.equal(shot.arena!.lastShot!.power,50);
+  const plane=h.play(b,{type:'charge',plane:true}).room!;
+  h.tick(3199);
+  assert.equal(h.room(a).remainingMs,10000);
+  assert.equal(h.room(a).chargingId,b);
+  h.tick(1);
+  assert.notEqual(h.room(a).token,plane.token);
+  assert.equal(h.room(a).chargingId,'');
+  assert.equal(h.room(b).arena!.players[1]!.x,plane.arena!.players[1]!.x);
+  assert.throws(()=>h.send(b,{type:'play',token:plane.token,input:{type:'fly',angle:45,direction:1,power:90}}),/过期/);
+});
+
+test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首领两张，余额与房间战果一致', async t=>{
+  const h=fixture(t), a=await h.player('柳叶'), b=await h.player('半夏');
+  h.joinTeam(a,b);
+  h.start(a,b);
+  const small=h.finishStage(a);
+  assert.deepEqual(small.board!.cards,Array(9).fill(null));
+  assert.equal(small.result,undefined);
+  const flip=(id:string,index:number)=>h.packet(id,{type:'flip',token:h.room(id).token,index});
+  const pick=flip(a,3);
+  if (small.playbackMs) assert.throws(()=>h.execute(a,pick),/尚未/);
+  h.tick(small.playbackMs);
+  const old=h.state(a).profile;
+  h.db.exec("CREATE TEMP TRIGGER fault BEFORE INSERT ON ledger BEGIN SELECT RAISE(ABORT,'中断'); END");
+  assert.throws(()=>h.execute(a,pick),/中断/);
+  assert.deepEqual(h.state(a).profile,old);
+  assert.equal(h.room(b).board!.cards[3],null);
+  h.db.exec('DROP TRIGGER fault');
+  const rival=flip(b,3);
+  h.execute(a,pick);
+  assert.throws(()=>h.execute(b,rival),/未翻开/);
+  assert.throws(()=>h.execute(a,flip(a,6)),/次数/);
+  assert.throws(()=>h.execute(b,flip(b,9)),/未翻开/);
+  h.restart();
+  assert.equal(h.execute(a,pick).profile.sand,old.sand+1);
+  assert.equal(h.room(b).board!.cards[3]!.owner,a);
+  assert.equal(h.room(b).board!.cards.filter(Boolean).length,1);
+  h.execute(b,flip(b,0));
+  assert.ok(h.room(a).board!.revealed);
+  h.load(a);h.load(b);
+  const boss=h.finishStage(a);
+  assert.deepEqual(boss.board!.cards,Array(24).fill(null));
+  assert.throws(()=>h.execute(a,flip(a,3)),/尚未/);
+  h.tick(boss.board!.introMs);
+  assert.throws(()=>h.execute(a,{...pick,nonce:randomUUID()}),/结束/);
+  for (const index of [0,23]) h.execute(a,flip(a,index));
+  assert.throws(()=>h.execute(a,flip(a,5)),/次数/);
+  assert.equal(h.room(a).board!.cards.filter(Boolean).length,2);
+  h.tick(20_000);
+  const end=h.room(a);
+  assert.ok(end.board!.cards.every(Boolean));
+  for (const id of [a,b]) {
+    const owned=end.board!.cards.filter(c=>c?.owner===id);
+    assert.equal(owned.length,2);
+    for (const prize of owned) assert.ok(h.room(id).result!.reward.includes(prize!.name));
+    assert.equal(h.db.prepare("SELECT count(*) n FROM ledger WHERE user=? AND source LIKE 'flip:%'").get(id)?.n,3);
+  }
+  h.tick(3000);
+  assert.equal(h.room(a).phase,'lobby');
+  assert.equal(h.room(a).code,small.code);
+  assert.equal(h.room(a).board,undefined);
 });

@@ -30,6 +30,7 @@ export async function buildWeb() {
     minify: false,
     logLevel: 'warning',
   });
+  await cp(path.join(root,'web/admin'),path.join(out,'admin'),{recursive:true});
   await mkdir(path.join(out, 'character-studio'), { recursive: true });
   await build({
     entryPoints: [path.join(root, 'web/character-studio/main.ts')],

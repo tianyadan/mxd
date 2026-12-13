@@ -4,7 +4,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-2+combat-1';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-2+combat-2';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const victoryMs = 3700;
@@ -52,7 +52,23 @@ export interface Result {
   rounds: number;
   reward: string;
 }
+export interface Prize {
+  name: string;
+  art: string;
+  count: number;
+  owner?: string;
+  ownerName?: string;
+  converted?: number;
+}
+export interface CardBoard {
+  cards: (Prize | null)[];
+  picks: number;
+  revealed: boolean;
+  introMs: number;
+}
 export interface Room extends Selection {
+  board?: CardBoard;
+  chargeMs?: number;
   code: string;
   solo: boolean;
   locked: boolean;
@@ -93,6 +109,7 @@ export type Command =
   | { type: 'ready'; ready: boolean }
   | { type: 'skills'; skills: Tactic[] }
   | { type: 'start' | 'leave' | 'return' }
+  | { type: 'flip'; token: string; index: number }
   | { type: 'loaded'; token: string }
   | { type: 'pause'; paused: boolean }
   | { type: 'play'; token: string; input: Input }

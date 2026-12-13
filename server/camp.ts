@@ -1,6 +1,6 @@
 import { createHash, randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
-  act, abandon, validatePlane, dungeonRounds, chargePower, createArena, dungeons, playbackDuration, validateShot,
+  act, abandon, validatePlane, dungeonRounds, chargeCycleMs, chargePower, createArena, dungeons, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
@@ -24,6 +24,7 @@ import {
   type Snapshot,
   type Tactic,
 } from '../assets/scripts/online/protocol';
+import { seedPools, deal, face, grantCard, type Deck } from './loot';
 import { Store, AuthError } from './store';
 
 interface Member {
@@ -45,6 +46,10 @@ interface RecordRoom extends Selection {
   match: string;
   token: string;
   charge: number;
+  frozen?: number;
+  cancelled?: boolean;
+  deck?: Deck;
+  smallLoot?: Record<string,string>;
   chargingPlane?: boolean;
   lastMatch?: string;
   chargingCombo?: Combo;
@@ -116,6 +121,7 @@ export class Camp {
     private clock: () => number = Date.now,
   ) {
     this.store.transaction(() => {
+      seedPools(this.store);
       for (const r of this.rooms()) {
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
@@ -175,6 +181,7 @@ export class Camp {
     r.opensAt = 0;
     r.notice = notice;
     delete r.arena;
+    delete r.deck;
     for (const s of r.seats) {
       s.ready = false;
       s.loaded = false;
@@ -189,6 +196,7 @@ export class Camp {
   private nextTurn(r: RecordRoom, playback = 0) {
     r.token = randomUUID();
     r.charge = 0;
+    r.cancelled = false;
     r.opensAt = this.clock() + playback;
     r.deadline = r.opensAt + turnMs;
   }
@@ -205,6 +213,8 @@ export class Camp {
     if (r.seats.some((s) => s.id !== r.owner && !s.ready)) fail('请等待所有队员准备');
     r.match = randomUUID();
     r.firstRounds = 0;
+    delete r.lastMatch;
+    delete r.smallLoot;
     r.partySize = r.seats.length;
     this.loading(r, 'loading');
   }
@@ -245,14 +255,17 @@ export class Camp {
       a.message = '已达副本 200 回合上限';
     }
     const won = a.status === 'won';
-    if (won && a.stage === 1) {
-      r.firstRounds = a.round;
-      this.loading(r, 'transition');
-      return;
-    }
     r.phase = 'result';
+    r.token = randomUUID();
     r.charge = 0;
-    r.deadline = won ? r.opensAt + victoryMs : 0;
+    if (won) {
+      r.deck = deal(this.store, r.dungeon, a.stage, r.opensAt + (a.stage===2 ? victoryMs : 0));
+      r.deadline = r.deck.opens + r.deck.seconds*1000;
+      if (a.stage===1) {
+        r.firstRounds = a.round;
+        return;
+      }
+    } else r.deadline = 0;
     r.lastMatch = r.match;
     const rounds = r.firstRounds + a.round;
     const hp = a.players.reduce((sum, p) => sum + (r.seats.some((s) => s.id === p.id) ? p.hp : 0), 0);
@@ -266,10 +279,55 @@ export class Camp {
         reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
         this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket }, before, p);
       }
+      if (r.smallLoot?.[s.id]) reward += ' · 小关 '+r.smallLoot[s.id];
       this.db
         .prepare('INSERT INTO results(user,match,dungeon,won,stars,rounds,reward,created,difficulty) VALUES (?,?,?,?,?,?,?,?,?)')
         .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock(), r.difficulty ?? 'easy');
     }
+  }
+  private picksLeft(deck: Deck, id: string) {
+    return deck.picks - deck.cards.filter(card => card.owner===id).length;
+  }
+  private grant(r: RecordRoom, seat: Member, index: number) {
+    const deck = r.deck!, card = deck.cards[index]!;
+    card.owner = seat.id;
+    card.ownerName = seat.name;
+    if (r.practice) return;
+    const p = this.store.profile(seat.id), before = wallet(p);
+    card.converted = grantCard(p,card,deck.duplicate);
+    const stage = r.arena!.stage;
+    this.audit(seat.id, `flip:${r.match}:${stage}:${index}`,
+      {dungeon:r.dungeon,stage,revision:deck.revision,index,...card},before,p);
+    const reward = face(card);
+    const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
+    if (stage===2) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
+      .run(' · '+line,seat.id,r.match);
+    else (r.smallLoot ??= {})[seat.id] = line;
+  }
+  private reveal(r: RecordRoom) {
+    r.deck!.revealed = true;
+    r.deadline = this.clock()+3000;
+  }
+  private finishCards(r: RecordRoom) {
+    const deck=r.deck!;
+    if (!deck.revealed) {
+      const free=deck.cards.flatMap((c,i)=>c.owner?[]:[i]);
+      for (const s of r.seats) {
+        while (this.picksLeft(deck,s.id)>0) this.grant(r,s,free.splice(randomInt(free.length),1)[0]!);
+      }
+      this.reveal(r);
+      return;
+    }
+    delete r.deck;
+    if (r.arena!.stage===1) this.loading(r,'transition');
+    else this.reset(r,'远征胜利 · 已返回整备');
+  }
+  private cancelCharge(r: RecordRoom) {
+    if (!r.charge) return;
+    // Refund one cancelled gesture. Further cancellations cost the time held.
+    r.deadline = (r.cancelled ? r.charge : this.clock()) + r.frozen!;
+    r.cancelled = true;
+    r.charge = 0;
   }
   private play(r: RecordRoom, id: string, token: string, input: Input) {
     const a = r.arena;
@@ -281,7 +339,7 @@ export class Camp {
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {
-      r.charge = 0;
+      this.cancelCharge(r);
       r.token = randomUUID();
       return;
     }
@@ -296,6 +354,8 @@ export class Camp {
       r.chargingSkill = input.skill ?? 'basic';
       r.chargingCombo = input.combo;
       r.charge = Math.max(now, 1);
+      r.frozen = r.deadline-now;
+      r.deadline = now+chargeCycleMs;
       return;
     }
     if (r.charge && input.type !== 'shoot' && input.type !== 'fly') fail('请先取消蓄力');
@@ -343,8 +403,8 @@ export class Camp {
     this.store.transaction(() => {
       const r = this.mine(id);
       if (!r) return;
-      if (r.phase === 'battle' && r.arena!.active === id) {
-        r.charge = 0;
+      if (r.phase === 'battle' && r.arena!.active === id && this.clock()<r.deadline) {
+        this.cancelCharge(r);
         r.token = randomUUID();
       }
       this.resume(r);
@@ -361,20 +421,15 @@ export class Camp {
     const now = this.clock();
     for (const r of this.rooms()) {
       const expired = r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
-      const cancel = r.charge && !this.online(r.arena!.active);
-      if (!expired.length && !cancel && (!r.deadline || now < r.deadline)) continue;
+      if (!expired.length && (!r.deadline || now < r.deadline)) continue;
       this.store.transaction(() => {
-        if (cancel) {
-          r.charge = 0;
-          r.token = randomUUID();
-        }
         for (const s of expired) this.remove(r, s.id);
         if (r.seats.length && r.deadline && now >= r.deadline) {
           if (r.phase === 'battle') {
             const a = r.arena!, { turn, seq } = a;
             act(a, a.active, { type: 'skip' });
             this.check(r, turn, seq);
-          } else if (r.phase === 'result') this.reset(r, '远征胜利 · 已返回整备');
+          } else if (r.phase === 'result' && r.deck) this.finishCards(r);
           else if (r.phase === 'transition') this.launch(r);
           else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
         }
@@ -473,6 +528,15 @@ export class Camp {
     const me = r.seats.find((s) => s.id === id)!;
     if (c.type === 'leave') this.remove(r, id);
     else if (c.type === 'play') this.play(r, id, c.token, c.input);
+    else if (c.type === 'flip') {
+      const deck=r.deck, now=this.clock();
+      if (!deck || r.phase!=='result' || c.token!==r.token || deck.revealed ||
+          now<deck.opens || now>=r.deadline) return fail('翻卡尚未开始或已结束');
+      if (!Number.isInteger(c.index) || !deck.cards[c.index] || deck.cards[c.index]!.owner) fail('请选择未翻开的卡片');
+      if (this.picksLeft(deck,id)<=0) fail('翻卡次数已用完');
+      this.grant(r,me,c.index);
+      if (r.seats.every(s=>!this.picksLeft(deck,s.id))) this.reveal(r);
+    }
     else if (c.type === 'pause') fail('限时战斗不能暂停');
     else if (c.type === 'loaded') {
       if ((r.phase !== 'loading' && r.phase !== 'transition') || c.token !== r.token) fail('加载已结束');
@@ -566,7 +630,13 @@ export class Camp {
         chargingId: r.charge ? r.arena!.active : '',
         chargingCombo: r.charge ? r.chargingCombo : undefined,
         chargingSkill: r.charge ? r.chargingSkill : undefined,
-        remainingMs: Math.max(0, r.deadline - Math.max(now, r.opensAt)),
+        chargeMs: r.charge ? now-r.charge : undefined,
+        remainingMs: r.charge ? r.frozen! : Math.max(0, r.deadline - Math.max(now, r.opensAt)),
+        board: r.deck && {
+          introMs: Math.max(0,r.deck.opens-now),
+          picks: r.deck.picks, revealed: r.deck.revealed,
+          cards: r.deck.cards.map(card=>r.deck!.revealed || card.owner ? face(card) : null),
+        },
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);
           return {

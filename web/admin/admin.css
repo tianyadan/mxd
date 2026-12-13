@@ -1,0 +1,47 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f3f5f8;color:#1a303c;font:15px/1.55 system-ui,sans-serif}
+header,.bar,header div,td:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:68px;background:#152e3b;color:white;padding:0 5%;font-size:19px;font-weight:700}
+header img{width:43px}
+header span{font-size:14px;font-weight:500;color:#c9dce4;border-left:1px solid #55707a;padding-left:14px}
+main{max-width:1080px;margin:34px auto;padding:0 24px}
+button,input,select{border:1px solid #c8d5da;font:inherit;padding:9px 14px;border-radius:8px;background:white;color:inherit}
+button{font-weight:600;color:#13746a;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button:hover{background:#e0f3ec}
+button.primary{background:#067562;color:white;border-color:#067562;padding:11px 22px}
+button.primary:hover{background:#05584b}
+#exit{background:transparent;color:white;border-color:#769099}
+h1,h2{margin:4px 0}
+h1{font-size:30px}
+h2{font-size:19px}
+small,p{color:#5c7280;font-size:14px}
+.filters{justify-content:flex-start;margin:22px 0;flex-wrap:wrap}
+.filters select{font-weight:600;min-width:220px}
+#tabs{padding:4px;background:#e0e9ed;border-radius:9px}
+#tabs button{background:transparent;border:0;color:#496572;padding:7px 18px}
+#tabs .active{background:white;box-shadow:0 1px 4px #0e2d3522;color:#007563}
+#version{margin-left:auto}
+.sheet,form{border-radius:16px;background:white;box-shadow:0 5px 20px #13344309;border:1px solid #dee7ed;overflow:hidden}
+.sheet .bar{padding:20px 24px}
+.rules{display:flex;gap:20px;flex-wrap:wrap;padding:0 24px 18px;color:#526676}
+.rules input{width:86px;margin:0 5px}
+.scroll{overflow:auto}
+table{border-collapse:collapse;text-align:left;width:100%;white-space:nowrap}
+td,th{padding:10px 20px;border-top:1px solid #edf0f2}
+th{background:#f5f8fa;color:#607382;font-weight:500}
+td:first-child{justify-content:flex-start}
+td img{width:44px;height:44px;object-fit:contain}
+td input{width:114px}
+td select{width:205px}
+td button{color:#bd3d2c;border:0}
+td:nth-child(4){min-width:156px;font-variant-numeric:tabular-nums;font-weight:600}
+meter{display:block;width:100%;height:10px;accent-color:#089b80}
+p{margin:20px}
+form{width:min(420px,100%);margin:12vh auto;padding:36px;text-align:center}
+form h1{font-size:26px}
+form label{display:block;text-align:left;margin-top:22px}
+form img{width:85px}
+form input,form button{width:100%;margin:8px 0}
+output:not(:empty){position:fixed;bottom:32px;left:50%;transform:translateX(-50%);padding:12px 22px;background:#183c46;color:white;box-shadow:0 3px 16px #122b3b22;border-radius:10px}

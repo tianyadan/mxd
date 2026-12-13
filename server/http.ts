@@ -5,6 +5,8 @@ import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError } from './store';
+import { timingSafeEqual } from 'node:crypto';
+import { adminData, savePool } from './loot';
 import { Camp } from './camp';
 import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
 
@@ -97,6 +99,17 @@ export function gameServer(database: string, dist = 'dist') {
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
         const input = posted ? await body(req) : null;
+        if (url === '/api/admin/pools') {
+          const secret = process.env.MOSS_ADMIN_KEY;
+          if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
+          const header = Buffer.from(req.headers.authorization ?? '');
+          const expected = Buffer.from('Bearer '+secret);
+          if (header.length!==expected.length || !timingSafeEqual(header,expected))
+            throw new AuthError('管理密钥无效',403);
+          if (posted) savePool(store,input);
+          json(adminData(store));
+          return;
+        }
         const session = token(req);
         if (posted && (url === '/api/register' || url === '/api/login')) {
           const ip = req.socket.remoteAddress ?? '';
@@ -152,6 +165,7 @@ export function gameServer(database: string, dist = 'dist') {
       const key =
         url === '/'
           ? 'index.html'
+          : /^\/admin\/?$/.test(url) ? 'admin/index.html'
           : /^\/character-preview\/?$/.test(url)
             ? 'character-studio/index.html'
             : url.slice(1);

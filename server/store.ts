@@ -62,6 +62,13 @@ const migrations = [`
   -- V5 adds equipment, stacked items, fragments and study progress to profile JSON.
 `, `
   -- V6 assigns persistent accessory instances to existing inventories.
+`, `
+  CREATE TABLE IF NOT EXISTS loot_pools(
+    dungeon TEXT NOT NULL, stage INTEGER NOT NULL CHECK(stage IN (1,2)),
+    revision INTEGER NOT NULL, entries TEXT NOT NULL CHECK(json_valid(entries)),
+    updated INTEGER NOT NULL, seconds INTEGER NOT NULL DEFAULT 20,
+    duplicate INTEGER NOT NULL DEFAULT 5, PRIMARY KEY(dungeon,stage,revision)
+  ) STRICT;
 `];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 

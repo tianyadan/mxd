@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>苔光 · 副本奖励管理</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+<header><div><img src="/game-art/pack/phoenix.webp" alt="">苔光 <span>运营管理</span></div>
+<button id="exit" hidden>退出管理</button></header>
+<main>
+<form id="login">
+<img src="/game-art/pack/gift.webp" alt="">
+<h1>副本奖励管理</h1>
+<label>管理密钥<input name="secret" placeholder="输入服务端配置的密钥" type="password" required autocomplete="off"></label>
+<button class="primary">进入管理台</button>
+</form>
+<section id="editor" hidden>
+<div class="bar"><div><small>远征管理　/　掉落配置</small><h1>副本卡池</h1></div>
+<button class="primary" id="save">保存并生效</button></div>
+<div class="bar filters">
+<select id="map" aria-label="副本"></select>
+<div id="tabs"><button data-stage="1">小关 · 9 张</button><button data-stage="2">首领 · 24 张</button></div>
+<small id="version"></small>
+</div>
+<div class="sheet">
+<div class="bar"><div><h2 id="title"></h2><small id="summary"></small></div>
+<button id="add">＋ 添加奖励</button></div>
+<div class="rules">
+<label>选牌时间 <input type="number" min="5" max="45" required id="seconds"> 秒</label>
+<label>重复物品补偿 <input type="number" min="1" max="999" required id="duplicate"> 强化石</label>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>物品</th><th>每张数量</th><th>权重</th><th>单格概率</th><th>操作</th></tr></thead>
+<tbody></tbody></table></div>
+<p>每格独立抽取，概率为该行权重占总权重的比例。相同物品可以设置多档数量。保存后仅影响新生成的牌局。</p>
+</div>
+</section>
+<output role="status"></output>
+</main>
+</body></html>

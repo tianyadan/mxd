@@ -34,7 +34,6 @@ function warning(a: Arena): string {
   const name = a.targets.find(t => t.id === intent.source)?.name ?? '';
   const vehicle = intent.target === 'cart' || intent.target === 'ship';
   const victim=a.players.find(p=>p.id===intent.target);
-  if(victim?.hidden && !intent.radius && !intent.all) return name+' · '+intent.text+' 已被隐身躲避';
   const amount = vehicle ? intent.amount : victim && !intent.radius ? projectedLoss(a,victim,[intent])
     : Math.round(scaledDamage(a, intent.amount));
   if (victim && !amount && a.targets.find(t=>t.id===intent.source)?.behavior === 'melee')

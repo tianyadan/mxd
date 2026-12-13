@@ -1,8 +1,9 @@
 import { planeRoute, wallTop, wallX } from '../assets/scripts/online/arena-aim';
 import { actionDelay, moveRange, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
-import { nextActor, comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { chargeCycleMs, nextActor, comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
+import { tile } from './skill-art';
 import { BattleArt, type ArtCue } from './battle-art';
 import { drawAvatar } from './avatar';
 import { presetLook } from '../assets/scripts/online/look';
@@ -24,7 +25,7 @@ const cards = [
   ['fork', 'C', '⋔', '三叉', comboPrices.fork], ['boost', 'V', '↑', '增伤', 0],
 ] as const;
 type Card = typeof cards[number][0];
-type Gesture = { id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
+type Gesture = { frozen?: number; id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
 type FloatText = Point & { start: number; text: string; color: string; id: string };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
@@ -68,11 +69,11 @@ const markup = `
   <button class="mb-recap" hidden>跳过演出</button>
   <div class="mb-live">
     <div class="mb-cards">
-      ${cards.map(([key, hotkey, glyph, caption, cost]) => `<button data-combo="${key}" title="${caption} ${glyph}（${hotkey}）">
-        <em>${hotkey}</em><b>${glyph}</b><span>${caption}</span><small>${cost || '⌄'}</small></button>`).join('')}
+      ${cards.map(([key, hotkey, glyph, caption, cost]) => `<button data-combo="${key}" aria-label="${caption} ${glyph}" title="${caption} ${glyph}（${hotkey}）">
+        <b>${tile(key)}</b><em>${hotkey}</em><small>${cost || '⌄'}</small></button>`).join('')}
     </div>
     <div class="mb-boost" hidden>
-      ${boostLevels.map(boost => `<button data-boost="${boost}">+${boost}%<small>体力 ${comboCost({ ...clearCombo(), boost })}</small></button>`).join('')}
+      ${boostLevels.map(boost => `<button data-boost="${boost}" aria-label="增伤 ${boost}%">${tile('boost',boost)}<small>体力 ${comboCost({ ...clearCombo(), boost })}</small></button>`).join('')}
     </div>
     <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
     <button class="mb-item" hidden><img alt=""><span></span></button>
@@ -110,7 +111,7 @@ const markup = `
       <h2>战斗手册</h2>
       <p class="mb-rule"></p>
       <p class="mb-instructions"></p>
-      <p>Q / E 移动　← → 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合<br>连发每多命中一拍削甲 65，三叉同拍只算一次。<br>隐身躲点名，纸飞机消耗本次行动。D 越低越快。</p>
+      <p>Q / E 或 ← → 移动　A / D 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合<br>连发每多命中一拍削甲 65，三叉同拍只算一次。<br>隐身仅半透明，副本敌人可见，纸飞机消耗本次行动。D 越低越快。</p>
       <div class="mb-switches"><button class="mb-sound"></button><button class="mb-motion"></button><button class="mb-auto"></button></div>
       <div class="mb-log"></div>
       <div class="mb-reminder"></div>
@@ -238,8 +239,9 @@ export class BattleView {
     this.selfId = selfId;
     this.room = room;
     this.latest = arena;
-    this.deadline = remainingMs > 0 ? now + remainingMs + left : 0;
-    if (this.charging !== chargingId) this.chargeStart = now;
+    const actionableMs=chargingId ? chargeCycleMs-(room?.chargeMs ?? 0) : remainingMs;
+    this.deadline = actionableMs > 0 ? now + actionableMs + left : 0;
+    if (this.charging !== chargingId) this.chargeStart = now - (room?.chargeMs ?? 0);
     this.charging = chargingId;
     this.waitingUntil = left > 0 ? now + left : 0;
     if (first) {
@@ -719,7 +721,7 @@ export class BattleView {
     this.write('.mb-auto', this.assistAim ? '瞄准 · 自动' : '瞄准 · 手动');
     this.write('.mb-instructions',
       (this.assistAim ? '自动模式会预选目标。' : '手动模式请先拖动角度盘，再看力度尺选择松手时机。') +
-      '按住大圆键或空格蓄力，松开发射。点选目标可辅助瞄准，出现青色刻线时可参考它松手。滑出圆键或按 Esc 取消。');
+      '按住大圆键或空格蓄力，松开发射。点选目标可辅助瞄准，出现青色刻线时可参考它松手。蓄力暂停倒计时，回零跳过。滑出圆键或按 Esc 取消。');
     this.write('.mb-motion', this.reduced ? '动态效果 · 低' : '动态效果 · 高');
     this.write('.mb-sound', this.mute ? '音效 · 关' : '音效 · 开');
     this.write('.mb-reminder', '菜单不会暂停 10 秒倒计时');
@@ -752,12 +754,12 @@ export class BattleView {
     switch (e.code) {
       case 'Space': if (!this.instant) this.start('space'); break;
       case 'Enter': if (this.instant) this.cast(); break;
-      case 'KeyQ': this.step(-speed); break;
-      case 'KeyE': this.step(speed); break;
+      case 'ArrowLeft': case 'KeyQ': this.step(-speed); break;
+      case 'ArrowRight': case 'KeyE': this.step(speed); break;
       case 'ArrowUp': case 'KeyW': this.adjust(1); break;
       case 'ArrowDown': case 'KeyS': this.adjust(-1); break;
-      case 'ArrowLeft': case 'KeyA': this.adjust(0, -1); break;
-      case 'ArrowRight': case 'KeyD': this.adjust(0, 1); break;
+      case 'KeyA': this.adjust(0, -1); break;
+      case 'KeyD': this.adjust(0, 1); break;
       case 'KeyR': this.select('ultimate'); break;
       case 'KeyZ': this.changeCombo('plus1'); break;
       case 'KeyX': this.changeCombo('plus2'); break;
@@ -964,7 +966,11 @@ export class BattleView {
     used.replaceChildren();
     for (const label of badges) if (label) {
       const tag = document.createElement('b');
-      tag.textContent = label;
+      const icon = label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
+        label==='+1'?'plus1':label==='+2'?'plus2':label.endsWith('%')?'boost':undefined;
+      if (icon) tag.innerHTML=tile(icon, c.boost);
+      else tag.textContent = label;
+      tag.title=label;
       tag.className = label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
       used.append(tag);
     }
@@ -987,7 +993,7 @@ export class BattleView {
       button.classList.toggle('chosen', chosen);
       button.setAttribute('aria-pressed', String(chosen));
       button.classList.toggle('dim', !chosen && needed > this.self.stamina);
-      if (key === 'boost') button.querySelector('b')!.textContent = c.boost ? c.boost + '%' : '↑';
+      if (key === 'boost') button.querySelector('b')!.innerHTML = tile('boost',c.boost);
     });
     for(const k of ['fly','hide'] as const) {
       const btn=this.el<HTMLButtonElement>('.mb-'+k), p=this.self;
@@ -995,7 +1001,10 @@ export class BattleView {
       btn.hidden=!this.mine;
       btn.classList.toggle('selected',k==='fly' ? this.flying : p.hidden);
       btn.disabled=cd>0 || p.stamina<toolsCost[k] || (k==='fly'?!!p.rooted:p.hidden);
-      btn.textContent = cd > 0 ? '冷却 ' + cd : k === 'fly' ? (this.flying ? '取消飞行' : '纸飞机') : '隐身';
+      const label=k==='fly'?(this.flying?'取消飞行':'纸飞机'):'隐身';
+      btn.setAttribute('aria-label',label);
+      if(k==='hide') btn.title='隐身 · PVE 中仅变为半透明，敌人仍能锁定';
+      btn.innerHTML=tile(k)+(cd>0?'<strong>'+cd+'</strong>':'');
       btn.dataset.cost=String(toolsCost[k]);
     }
     this.el('.mb-refill').hidden = !a.practice || !this.mine || this.self.rage === 100;
@@ -1076,12 +1085,17 @@ export class BattleView {
     this.cardOpen = false;
     const hold: Gesture = { role: 'charge', id, started: performance.now() };
     this.gesture = hold;
+    // A release near the end of the ten-second window may precede the charge acknowledgement.
+    const originalDeadline=this.deadline;
+    hold.frozen=originalDeadline-hold.started;
+    this.deadline=hold.started+chargeCycleMs;
     this.currentPower = 0;
     this.chime(340, 600, .18);
     this.refresh();
     const skill = this.mode === 'ultimate' || this.mode === 'fire' ? this.mode : 'basic';
     void this.send(this.flying ? { type:'charge', plane:true } : { type: 'charge', skill, combo: skill === 'basic' ? this.combo : undefined }).catch(error => {
       if (this.disposed || hold !== this.gesture) return;
+      this.deadline=originalDeadline;
       this.gesture = undefined;
       this.notice(String(error));
       this.refresh();
@@ -1315,11 +1329,13 @@ export class BattleView {
       }
     }
     if (this.noteUntil < now && !this.el('.mb-note').hidden) this.el('.mb-note').hidden = true;
-    const remaining = this.deadline - now;
+    const frozen = this.charging ? this.room?.remainingMs : this.gesture?.frozen;
+    const remaining = frozen ?? (this.deadline - (this.gesture?.role==='charge'?this.gesture.started:now));
     const seconds = Math.max(0, Math.ceil(remaining / 1000));
     const visible = !this.waitingUntil && this.arena.status === 'playing' && seconds > 0;
     this.write('.mb-clock', visible ? String(seconds) : '');
     this.el('.mb-clock').classList.toggle('urgent', seconds <= 3);
+    this.el('.mb-clock').classList.toggle('frozen', !!this.charging || this.gesture?.role==='charge');
     if (visible && this.mine && seconds <= 3 && !this.soundedSeconds.has(seconds)) {
       this.soundedSeconds.add(seconds);
       this.chime(1320 - seconds * 150, 640, .24);
@@ -1354,6 +1370,7 @@ export class BattleView {
       c.restore();
     }
     for (const t of scene.targets) this.drawTarget(t, now);
+    if (this.mine && !this.instant) this.preview(now);
     const actor = scene.players.find(p => p.id === scene.active);
     for (const p of scene.players) if (p !== actor) this.drawPlayer(p, false, now);
     if (actor) this.drawPlayer(actor, true, now);
@@ -1363,7 +1380,6 @@ export class BattleView {
         this.label(t.name, t.x, t.y + 15, 17, t.lit ? '#fffd96' : '#adf5ff');
       }
     }
-    if (this.mine && !this.instant) this.preview(now);
     if (this.replay) this.drawShot(this.replay, now);
     this.floats = this.floats.filter(f => now - f.start < 850);
     for (const f of this.floats) {
@@ -1678,15 +1694,15 @@ export class BattleView {
     const nearby = Math.abs(this.active.x - p.x) < 130;
     const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
     const y = ground - offset - Math.sin(step * Math.PI * 2) * 4 - lift;
-    const width = Math.min(actor ? this.arena.players.length > 1 ? 145 : 187 : 111,
-      Math.max(92, (dir === 1 ? x : 1280 - x) + 9));
-    const center = clamp(x - dir * (width * .42 - 12), width / 2 + 1, 1279 - width / 2);
+    // Keep the face anchored to the hit point even at the arena edges.
+    const width = 154;
+    const center = x - dir * 26;
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
     this.oval(center, y, width * .46, 8, '#46260964');
     if (actor) this.oval(x, y, 47, 7, '#14abfa44', '#80fcff', 3);
     if (p.shield || p.ward || p.barrier || p.rooted || p.protection) this.oval(center, y - 42, width / 2 + 8, 58, '#38affc54', '#bdffff', 3);
-    const strength = this.gesture?.role === 'charge' ? this.power / 100 : clamp((now - this.chargeStart) / 1600);
-    if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha = .62;
+    const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
+    if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
     if (p.pet) {
       const casting = this.playback?.actions.some(t => t.action.source === p.id && t.action.text === petTraits(p.pet).label &&
         now >= t.start && now < t.end);
@@ -1695,6 +1711,10 @@ export class BattleView {
       this.artboard.pet(p, clamp(center - dir * width * .34, 34, 1246), y - width * .61 - 12,
         dir, actor ? 60 : 39, petCue, now, this.reduced);
     }
+    const handX = x + 26 * dir;
+    const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
+    weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
+    this.artboard.weapon(p, clamp(x-dir*49,38,1242), y-54, -dir as Direction, 81, weapon, now, this.reduced);
     drawAvatar(c, p.look ?? presetLook(p.outfit), {
       x: center, y: y + 3, width, height: width / 1.6, right: dir === 1, pose: 'prone',
       time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: step < 1 ? step : 0,
@@ -1702,10 +1722,6 @@ export class BattleView {
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
       victory: this.arena.status === 'won' ? 1 : 0,
     });
-    const handX = x + 26 * dir, handY = y - 42;
-    const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : cue;
-    weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
-    this.artboard.weapon(p, handX, handY + 8, dir, actor ? 59 : 36, weapon, now, this.reduced);
     if (actor) {
       this.label('▼', x, y - 124 + bob * 4, 24, '#32ceff', '#083f8a');
       this.label(p.name + (p.guide ? ' ✧' : ''), x, y - 146, 20, '#eaffff', '#003858', 150);

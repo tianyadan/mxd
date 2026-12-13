@@ -108,8 +108,10 @@ export function comboAngles(weapon: string, angle: number, combo?: Combo): numbe
   return [center, center + 6, center - 6];
 }
 
+export const chargeCycleMs = 3200;
 export function chargePower(ms: number): number {
-  return Math.min(100, Math.max(0, Math.floor(ms / 16)));
+  const step = Math.floor(ms / 16);
+  return Math.max(0, Math.min(step, 200 - step));
 }
 
 function startTurn(a: Arena, p: Player): void {
@@ -471,7 +473,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       p.stamina-=toolsCost.hide;
       p.extraDelay+=toolsCost.delay;
       p.hideAt=p.turns+3;
-      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 · 躲避本轮点名'});
+      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 · 副本敌人仍能看见你'});
       refresh(a);
       return;
     }

@@ -272,7 +272,7 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
 
 export function threatens(p:Player,i:Intent) {
   if(i.all) return true;
-  if(!i.radius) return i.target===p.id && !p.hidden;
+  if(!i.radius) return i.target===p.id;
   return i.radius===320 ? (p.x<640)===(i.x<640) : Math.abs(p.x-i.x)<=i.radius;
 }
 
@@ -329,9 +329,6 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   const to = { x: radius || !players.length ? x : players[0]!.x, y: ground - 48 };
   // 指名目标已离开战场则取消。地面攻击仍在原地落下，可打到后来走入区域的队员。
   if (!vehicle && !radius && !players.length) {
-    if(a.players.some(p=>p.id===target && p.hidden && p.hp)) {
-      emit(a,{kind:'miss',source,target,to,text:'隐身躲避 '+text,bubble:'咦？跑哪去了？',duration:250});
-    }
     return;
   }
   if (t.behavior === 'melee') {

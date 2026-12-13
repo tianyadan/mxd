@@ -73,7 +73,7 @@ export function equippedTraits(p:Profile) {
 export function accessoryFor(b:Pack,id:string|undefined) {
   return id ? accessories.find(a=>a.id===b.instances[id]?.template) : undefined;
 }
-function addOrnament(b:Pack,template:string) {
+export function addOrnament(b:Pack,template:string) {
   const count=b.owned.filter(id=>b.instances[id]!.template===template).length;
   const uid=count ? template+'-'+(count+1) : template;
   check(!b.owned.includes(uid));
