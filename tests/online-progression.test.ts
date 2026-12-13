@@ -15,13 +15,13 @@ function rejected(profile: Profile, action: unknown) {
 test('首通、升级、一次强化和换装在重载后保留，战局沿用开局资料', () => {
   const player = newProfile('苔苔');
   const before = fighter(player, 'a');
-  assert.equal(stats(player).power, 520);
+  assert.equal(stats(player).power, 930);
   assert.equal(before.damage, 36);
   assert.match(grantVictory(player, 'first-seed', 6, 2), /首通/);
   assert.equal(player.level, 2);
   editProfile(player, { type: 'enhance', id: '01' });
   const equipped = stats(player);
-  assert.equal(equipped.power, 557);
+  assert.equal(equipped.power, 999);
   assert.equal(equipped.shot, 39);
   const balance = player.pollen;
   editProfile(player, { type: 'buy', kind: 'outfit', id: '02' });

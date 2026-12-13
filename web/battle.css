@@ -430,3 +430,11 @@
   width:21px; height:21px; line-height:18px;
   border-radius:50%; background:#eb4015; border:2px solid #ffe990; color:white;
 }
+.mb-live .mb-fly,.mb-live .mb-hide {
+  position:absolute;left:179px;width:136px;height:38px;z-index:2;
+  border:2px solid #ffdd90;border-radius:9px;color:#fffceb;font-size:17px;
+  background:linear-gradient(#367a92,#194361);text-shadow:0 1px #163755;
+}
+.mb-live .mb-fly {top:-291px}
+.mb-live .mb-hide {top:-246px;background:linear-gradient(#9262b6,#4a3873)}
+.mb-live .mb-fly:disabled,.mb-live .mb-hide:disabled {filter:grayscale(.85);opacity:.75}

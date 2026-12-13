@@ -179,12 +179,12 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   first.close();
   const migrated = open();
   const p = migrated.profile(id);
-  assert.equal(p.version,5);
+  assert.equal(p.version,6);
   assert.equal(p.gold,1087);
   assert.equal(p.outfit,'04');
   assert.deepEqual(p.cleared,old.cleared);
   assert.equal(migrated.db.prepare('SELECT difficulty FROM results').get()!.difficulty,'easy');
-  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,5);
+  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,6);
   const backups = readdirSync(join(dir,'backups'));
   assert.equal(backups.length,1);
   const saved = new DatabaseSync(join(dir,'backups',backups[0]!),{readOnly:true});
@@ -240,7 +240,7 @@ test('v4 背包升级保留搭配和强化，重启后不再补礼盒，缺失 v
   store.close();
   const next=open();
   const migrated=next.profile(id);
-  assert.deepEqual(migrated,{...old,version:5,pack});
+  assert.deepEqual(migrated,{...old,version:6,pack});
   editProfile(migrated,{type:'use',id:'gift'});
   editProfile(migrated,{type:'craft',id:'pendant'});
   editProfile(migrated,{type:'wear',slot:'necklace',id:'pendant'});
@@ -251,4 +251,28 @@ test('v4 背包升级保留搭配和强化，重启后不再补礼盒，缺失 v
   assert.equal(readdirSync(join(dir,'backups')).length,1);
   restart.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify({...old,version:5}),id);
   assert.throws(()=>restart.profile(id),/不完整/);
+});
+
+test('v5 已穿戴饰品升级后原位保留，异纹与独立强化可跨 SQLite 重启', async t=>{
+  const {open,dir}=fixture(t);
+  const db=open();
+  const id=db.authenticate(await db.register('雾海','abc123','female'));
+  const old=db.profile(id);
+  editProfile(old,{type:'use',id:'gift'});
+  editProfile(old,{type:'wear',id:'ruby',slot:'ring1'});
+  const {instances,...pack}=old.pack;
+  db.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify({...old,version:5,pack}),id);
+  db.db.exec('PRAGMA user_version=5');
+  db.close();
+  const next=open();
+  const migrated=next.profile(id);
+  assert.deepEqual(migrated,old);
+  editProfile(migrated,{type:'craft',id:'ruby'});
+  editProfile(migrated,{type:'temper',id:'ruby-2'});
+  editProfile(migrated,{type:'wear',id:'ruby-2',slot:'ring2'});
+  next.save(id,migrated);
+  next.close();
+  const restart=open();
+  assert.deepEqual(restart.profile(id),migrated);
+  assert.equal(readdirSync(join(dir,'backups')).length,1);
 });

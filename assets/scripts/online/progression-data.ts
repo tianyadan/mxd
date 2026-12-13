@@ -62,7 +62,7 @@ export const weapons: Weapon[] = [
   { id: '05', name: '蔷薇魔典', description: '荆藤缠绕 · 蔷薇花窗', damage: 42,
     currency: 'gold', price: 450, activation: 60, bonus: '幸运 +2', attributes: { luck: 2 } },
   { id: '06', name: '星轨琴', description: '金弦拨动 · 星轨共鸣', damage: 44,
-    currency: 'gold', price: 600, activation: 80, bonus: '敏捷 +3', attributes: { agility: 3 } },
+    currency: 'gold', price: 600, activation: 80, bonus: '敏捷 +450', attributes: { agility: 3 } },
 ];
 
 export const offhands: Entry[] = [

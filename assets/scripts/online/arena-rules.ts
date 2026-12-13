@@ -2,7 +2,7 @@ import { ground } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { dungeonFor } from './arena-data';
-import { cancel, finish, mob, plates, scaledDamage, target } from './arena-enemies';
+import { cancel, finish, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
 export { beginRound, enemyPhase, finish, spawn, strike } from './arena-enemies';
 
 const sides = ['left', 'right'];
@@ -33,7 +33,10 @@ function warning(a: Arena): string {
   if (!intent) return a.restUntil >= a.round ? '首领休整' : '';
   const name = a.targets.find(t => t.id === intent.source)?.name ?? '';
   const vehicle = intent.target === 'cart' || intent.target === 'ship';
-  const amount = vehicle ? intent.amount : Math.round(scaledDamage(a, intent.amount));
+  const victim=a.players.find(p=>p.id===intent.target);
+  if(victim?.hidden && !intent.radius && !intent.all) return name+' · '+intent.text+' 已被隐身躲避';
+  const amount = vehicle ? intent.amount : victim && !intent.radius ? projectedLoss(a,victim,[intent])
+    : Math.round(scaledDamage(a, intent.amount));
   const who = intent.all ? '全队' : intent.radius ? (intent.radius === 320 ? side(a.threat) + '半场' : '躲开标记') :
     a.players.find(p => p.id === intent.target)?.name ?? '';
   return name + '·' + intent.text + ' −' + amount + ' ' + who;

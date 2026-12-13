@@ -22,7 +22,7 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
     cleared: { 'first-seed': { stars: 3, bestRounds: 8 } },
   };
   const p = upgradeProfile(saved);
-  assert.equal(p.version, 5);
+  assert.equal(p.version, 6);
   assert.deepEqual(p.look, presetLook('04'));
   assert.deepEqual(p.looks, [p.look, null, null]);
   assert.deepEqual(p.wardrobe, ownedPieces(saved.outfits));

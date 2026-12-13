@@ -1,11 +1,13 @@
+import { type Line, traitNames, agilityScale } from '../assets/scripts/online/combat';
+import { comboCost } from '../assets/scripts/online/arena';
 import {
-  type Recipe, type Slot, type Study, accessories, aura, bubbles, craftBlock, ingredientCount, ingredientName,
+  type Recipe, type Slot, type Study, accessoryFor, gearLines, ornamentLines, aura, bubbles, craftBlock, ingredientCount, ingredientName,
   fragments, recipes, slots, studies,
 } from '../assets/scripts/online/pack';
 import { petTraits, petSkill, dungeons } from '../assets/scripts/online/arena-data';
 import { rewards } from '../assets/scripts/online/progression-data';
 import {
-  type Profile, type ProfileAction, advanceCost, enhanceCost, offhandUses, petStats, starCost,
+  type Profile, type ProfileAction, editProfile, advanceCost, enhanceCost, offhandUses, petStats, starCost,
   stats, weaponDamage, weaponForm, xpNeeded,
 } from '../assets/scripts/online/progression';
 import {
@@ -95,6 +97,8 @@ export class Inventory {
   private details: '' | 'stats' | 'medals' = '';
   private filter: Filter = 'all';
   private genderFilter: Profile['gender'] | '' = '';
+  private compareSpare=false;
+  private replaceSlot?: Slot;
   private recipe = 'pendant';
   private pageIndex = 0;
   private shop: ItemKind = 'weapon';
@@ -256,7 +260,7 @@ export class Inventory {
       if (action.type === 'saveLook' || (action.type === 'equip' && action.kind === 'outfit')) this.resetDraft();
       this.notify({
         wear: action.type==='wear' && !action.id ? '已卸下' : '已穿戴',
-        bubble: '泡泡已更新', study:'培养成功',
+        swapGear:'已换装', duplicate:'异纹装备已收入背包', temper:'饰品强化成功', bubble: '泡泡已更新', study:'培养成功',
         craft: action.type==='craft' ? '合成成功 · '+recipes.find(r=>r.id===action.id)?.name : '',
         use: action.type==='use' && action.id==='gift' ? '已获得 7 件装备和 4 种碎片' : '已孵化，请查看宠物和碎片',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
@@ -441,13 +445,17 @@ export class Inventory {
       color === 'gold' ? 12 : color === 'red' ? 8 : color === 'purple' ? 6 : 0)}</div>` : '';
   }
 
-  private gearPopup(slot: Gear, id: string) {
+  private gearPopup(slot: Gear, id: string, spare=false) {
+    this.flash='';
+    this.compareSpare=spare;
     this.selected[slot] = id;
     this.popup = { kind:'gear', slot, id };
     this.render();
   }
 
-  private accessoryPopup(id: string) {
+  private accessoryPopup(id: string,slot?:Slot) {
+    this.flash='';
+    this.replaceSlot=slot;
     this.popup = { kind:'pack', id };
     this.render();
   }
@@ -460,13 +468,13 @@ export class Inventory {
       this.button(art || label, click, 'pack-slot', label);
     const slot = (key: Slot) => {
       const id = p.pack.worn[key];
-      const item = accessories.find(a => a.id === id);
+      const item = accessoryFor(p.pack,id);
       const name = slots[key];
-      return tile(name, id ? packArt(id) : '', () => {
-        if (item) return this.accessoryPopup(item.id);
-        const available = accessories.find(a => a.fits.includes(key) && p.pack.owned.includes(a.id)
-          && !Object.values(p.pack.worn).includes(a.id));
-        if (available) return this.accessoryPopup(available.id);
+      return tile(name, item ? packArt(item.id) : '', () => {
+        if (item && id) return this.accessoryPopup(id);
+        const available = p.pack.owned.find(uid=>accessoryFor(p.pack,uid)?.fits.includes(key)
+          && !Object.values(p.pack.worn).includes(uid));
+        if (available) return this.accessoryPopup(available,key);
         if (key === 'necklace') return this.openCraft('pendant');
         this.switchBag('items');
         this.accessoryPopup('gift');
@@ -561,10 +569,19 @@ export class Inventory {
     if (this.bag === 'gear') {
       for (const kind of ['weapon','offhand'] as const) for (const { id,name } of catalog[kind]) {
         const gear = kind === 'weapon' ? p.weapons[id] : p.offhands[id];
-        if (gear) add(name,img(this.picture(kind,id)),() => this.gearPopup(kind,id),p[kind] === id,'+' + gear.level);
+        if (gear) {
+          add(name,img(this.picture(kind,id)),() => this.gearPopup(kind,id),p[kind] === id,(gear.alternate?'异纹 ':'')+'+' + gear.level);
+          if(gear.spare) {
+            const pic=kind==='weapon'?mainArt(id,weaponForm(gear.spare)):this.picture(kind,id);
+            add(name+(gear.alternate?'·原纹':'·异纹'),img(pic),()=>this.gearPopup(kind,id,true),false,
+              (gear.alternate?'':'异纹 ')+'+'+gear.spare.level);
+          }
+        }
       }
-      for (const a of accessories) if (b.owned.includes(a.id)) {
-        add(a.name,packArt(a.id),() => this.accessoryPopup(a.id),Object.values(b.worn).includes(a.id));
+      for (const uid of b.owned) {
+        const a=accessoryFor(b,uid)!;
+        add(a.name+(uid===a.id?'':'·异纹'),packArt(a.id),()=>this.accessoryPopup(uid),Object.values(b.worn).includes(uid),
+          (uid===a.id?'':'异纹 ')+'+'+b.instances[uid]!.level);
       }
     } else if (this.bag === 'items') {
       if (b.gift) add('冒险补给礼盒',packArt('gift'),() => this.accessoryPopup('gift'),false,String(b.gift));
@@ -633,7 +650,7 @@ export class Inventory {
       const sources = pet ? dungeons.filter(d=>rewards[d.id]?.shards?.[key]).map(d=>d.name).join('、')+'掉落。也可用于升星。' :
         '通关副本或开启冒险补给礼盒获得。';
       return detail(ingredientName(key)+' × '+ingredientCount(p,key),this.fragmentArt(key),
-        sources + (recipe ? '在铁匠铺合成'+(key==='metal'?'三款武器之一':recipe.name)+'。' : '用于宝珠、修炼、卡牌、圣核和刻印。'),
+        sources + (recipe ? '在铁匠铺合成'+(key==='metal'?'三款武器之一':key==='gem'?'项链、戒指或手镯':recipe.name)+'。' : '用于宝珠、修炼、卡牌、圣核和刻印。'),
         (pet ? this.action('宠物升星',()=>this.route('pet',key),'teal') : '') +
         (recipe ? this.action('前往合成',()=>this.openCraft(recipe.id)) : this.action('前往培养',()=>{
           this.section='jewel'; this.popup=null; this.render();
@@ -644,24 +661,20 @@ export class Inventory {
       return detail(bubbles[id],packArt(id),'改变组队房间和战斗中的角色发言气泡。',this.action(worn?'卸下':'穿戴',
         ()=>this.perform({type:'bubble',id:worn?'':id})));
     }
-    const a = accessories.find(entry=>entry.id===id)!;
-    const worn = a.fits.find(key=>b.worn[key]===id);
-    const bonus = (Object.keys(a.bonus) as (keyof Attributes)[]).map(key=>statNames[key]+' +'+a.bonus[key]).join('　');
-    return detail(a.name,packArt(id),bonus+'<br>'+(worn?'已装备 · '+slots[worn]:'穿戴后生效，替换的装备保留在背包。'),
-      (worn ? [worn] : a.fits).map(slot => this.action(worn?'卸下':(b.worn[slot]?'替换':'穿戴')+slots[slot],
-        ()=>this.perform({type:'wear',slot,id:worn?'':id}),worn?'cream':'teal')).join(''));
+    return this.ornamentDetail(id);
   }
 
   private studyPage(): string {
     const s = studies.find(t=>t.id===this.section)!;
     const b = this.player.pack, lv = b.studies[s.id], need = lv+1;
     const stat = statNames[s.attribute];
+    const value=s.value*(s.attribute==='agility'?agilityScale:1);
     return `<div class="inv-title">${s.title}</div>
       <div class="pack-study">${packArt(s.art)}${stars(lv)}<strong>${s.name} Lv.${lv}</strong></div>
-      <div class="inv-info">当前加成　${stat} +${lv*s.value}　${lv<5?'→　'+stat+' +'+need*s.value:'已满级'}<br>
+      <div class="inv-info">当前加成　${stat} +${lv*value}　${lv<5?'→　'+stat+' +'+need*value:'已满级'}<br>
         星辉碎片由副本通关和冒险补给礼盒获得，五类培养共用。</div>
       <div class="inv-actions">${this.action(lv<5?'提升 · 星辉碎片 '+b.fragments.spirit+' / '+need:'已满级',
-        ()=>this.order('提升'+s.name,s.title+'　'+stat+' +'+s.value,{type:'study',id:s.id},
+        ()=>this.order('提升'+s.name,s.title+'　'+stat+' +'+value,{type:'study',id:s.id},
           [['星辉碎片',b.fragments.spirit,need]]),'orange',lv>=5||b.fragments.spirit<need)}</div>`;
   }
 
@@ -689,36 +702,97 @@ export class Inventory {
         '夜班车票章 · 困难铃桥矿谷通关时，保留至少 70 点车体耐久。'}</div>`;
   }
 
+  private gearCard(label:string, art:string, name:string, base:string, lines:Line[], note:string) {
+    const grade=lines.length>=4?'传说':lines.length>=3?'史诗':lines.length>=2?'精良':'普通';
+    return `<article class="gear-paper"><header>${art}<div><small>${label} · ${grade}</small><b>${name}</b></div></header>
+      <div class="gear-main">${base}</div>
+      <div class="gear-lines">${lines.map(([k,v])=>`<div>${traitNames[k]}<b>+${v}</b></div>`).join('')}</div>
+      <footer>${note}</footer></article>`;
+  }
+
+  private compare(cards:string, preview:Profile, actions:string, select='') {
+    const before=stats(this.player), after=stats(preview);
+    const diff=([['战力','power'],['投射','shot'],['体力','maxStamina'],['延迟','delay']] as const).map(([label,k])=>{
+      const x=before[k], y=after[k];
+      const cls=x===y?'':(y>x)===(k!=='delay')?'higher':'lower';
+      return `<span>${label} <b class="${cls}">${x===y?x:x+' → '+y}</b></span>`;
+    }).join('');
+    const boost=[0,10,20,30,40,50].filter(boost=>comboCost({extra:2,fork:true,boost})<=after.maxStamina).pop()!;
+    return `<div class="gear-pair">${cards}</div>${select}
+      <div class="gear-diff">${diff}</div>
+      <div class="gear-note">满体力可用　+2 · 三叉${boost?' · 增伤 '+boost+'%':''}　／　行动延迟越低越快</div>
+      <div class="inv-actions">${actions}</div>`;
+  }
+
+  private ornamentDetail(id:string) {
+    const p=this.player, b=p.pack, a=accessoryFor(b,id)!;
+    const item=b.instances[id]!, worn=a.fits.find(k=>b.worn[k]===id);
+    const slot=worn??this.replaceSlot??a.fits.find(k=>!b.worn[k])??a.fits[0]!;
+    const card=(uid:string,label:string)=>{
+      const piece=b.instances[uid]!, def=accessoryFor(b,uid)!;
+      const bonus=(Object.keys(def.bonus) as (keyof Attributes)[]).map(k=>statNames[k]+' +'+def.bonus[k]!*(k==='agility'?agilityScale:1)).join('　');
+      const second=uid!==def.id;
+      return this.gearCard(label,packArt(def.id),def.name+' +'+piece.level,bonus,ornamentLines(piece),
+        (second?'异纹':'原纹')+' · '+slots[slot]+'　'+(piece.level===5?'强化已满':'强化提升附加属性'));
+    };
+    const select=!worn && a.fits.length>1 ? '<div class="gear-select">'+a.fits.map(k=>this.button(slots[k],
+      ()=>{this.replaceSlot=k;this.render();},'inv-sub','比较'+slots[k],false,k===slot)).join('')+'</div>':'';
+    const preview={...p,pack:{...b,worn:{...b.worn}}};
+    if(worn) delete preview.pack.worn[slot];
+    else preview.pack.worn[slot]=id;
+    const old=b.worn[slot];
+    const cards=(!worn && old ? card(old,'当前装备'):'')+card(id,worn?'已装备 · 卸下预览':'候选装备');
+    const cost=item.level+1;
+    const actions=this.action(worn?'卸下':(old?'替换':'穿戴')+slots[slot],
+      ()=>this.perform({type:'wear',slot,id:worn?'':id}),'teal')+
+      (item.level<5?this.action('强化 · '+cost+' 强化石',()=>this.order('强化饰品',a.name+' +'+item.level+' → +'+cost,
+        {type:'temper',id},[['强化石',p.sand,cost]]),'orange',p.sand<cost):'');
+    return this.compare(cards,preview,actions,select);
+  }
+
   private gearDetail(slot: Gear, id: string): string {
-    const p = this.player;
-    const item = catalog[slot].find(i => i.id === id)!;
-    const state = slot === 'weapon' ? p.weapons[id] : p.offhands[id];
-    const level = state?.level ?? 0;
-    const [min, max] = angleRange(id);
-    const detail = slot === 'weapon'
-      ? `伤害 ${weaponDamage(id, level)}　·　角度 ${min}°–${max}°<br>大招倍率 ${id === '04' ? '1.60' : '1.50'}　·　${steps[this.step(id)]}`
-      : `每关可用 ${offhandUses(level)} 次　·　+5、+10 各增加 1 次`;
-    return `<div class="inv-title">${item.name} +${level}</div>
-      <div class="inv-line">${img(this.picture(slot, id))}<span>${detail}</span></div>
-      <p>${item.description}</p>
-      <div class="inv-info">图鉴　${item.bonus}　·　${state?.active ? '已激活' :
-        item.activation ? '激活需 ' + item.activation + ' ' + currencies[item.currency].name : '可免费激活'}</div>
-      <div class="inv-actions">${this.equipButton(slot, id)}
-        ${this.activateButton(slot,id)}
-        ${slot === 'weapon' ? this.action('形态预览', () => this.showGallery(id)) : ''}
-        ${this.action('强化', () => { this.gear = slot; this.go('forge'); },'red')}</div>`;
+    const p=this.player, current=p[slot];
+    const card=(key:string,label:string,spare=false)=>{
+      const item=catalog[slot].find(i=>i.id===key)!;
+      const state=slot==='weapon'?p.weapons[key]:p.offhands[key];
+      const instance=spare?state?.spare:state;
+      const alternate=spare?!state?.alternate:state?.alternate;
+      const level=instance?.level??0;
+      const step=spare && slot==='weapon'?weaponForm(state!.spare!):this.step(key);
+      const picture=slot==='weapon'?mainArt(key,step):this.picture(slot,key);
+      const [lo,hi]=angleRange(key);
+      const detail=slot==='weapon' ?
+        `伤害 ${weaponDamage(key,0)} <b>(+${level*2})</b>　${lo}°～${hi}°<br>${steps[step]} · 必杀 ×${key==='04'?'1.60':'1.50'}` :
+        '每关可用 '+offhandUses(level)+' 次<br>'+item.description.split(' · ')[0];
+      return this.gearCard(label+' · '+names[slot]+(alternate?' · 异纹':' · 原纹'),img(picture),item.name+' +'+level,detail,gearLines(slot,key,level,alternate),
+        '图鉴 '+item.bonus+' · '+(state?.active?'已激活':'未激活'));
+    };
+    const selected=slot==='weapon'?p.weapons[id]:p.offhands[id];
+    if(this.compareSpare && selected?.spare) {
+      const preview=JSON.parse(JSON.stringify(p)) as Profile;
+      const action={type:'swapGear',kind:slot,id} as const;
+      editProfile(preview,action);
+      return this.compare((current?card(current,'当前装备'):'')+card(id,'候选装备',true),preview,
+        this.action('装备并切换培养目标',()=>this.perform(action),'teal'));
+    }
+    const cards=(current && current!==id ? card(current,'当前装备'):'')+
+      card(id,current!==id?'候选装备':slot==='weapon'?'已装备':'已装备 · 卸下预览');
+    const actions=this.equipButton(slot,id)+this.activateButton(slot,id)+
+      (slot==='weapon'?this.action('形态预览',()=>this.showGallery(id)):'')+
+      this.action('强化',()=>{this.gear=slot;this.go('forge');},'red');
+    const next=current===id && slot==='offhand'?'':id;
+    const duplicate=selected?.spare?this.action('另一件',()=>this.gearPopup(slot,id,true),'teal'):
+      this.action('合成异纹',()=>this.order('合成第二件','异纹拥有独立强化等级和附加属性，同款图鉴共用。',
+        {type:'duplicate',kind:slot,id},[['武器碎片',p.pack.fragments.metal,10]]),'teal');
+    return this.compare(cards,{...p,[slot]:next},actions+duplicate);
   }
 
   private attributes(): string {
-    const p = this.player;
-    const values = stats(p);
-    const fields = { ...statNames, shot: '投射伤害', uses: '副手次数' };
-    const activated = [...Object.values(p.weapons), ...Object.values(p.offhands)].filter(s => s.active).length;
+    const values=stats(this.player);
+    const fields={...statNames, ...traitNames, shot:'投射',maxStamina:'体力',delay:'延迟',uses:'副手次数',power:'战力'};
     return `<div class="inv-title">角色属性</div>
-      <div class="inv-stats">${keys(fields).map(key => `<div><span>${fields[key]}</span><b>${values[key]}</b></div>`).join('')}</div>
-      <div class="inv-info"><div class="inv-row"><b>装备图鉴　${activated} / ${weapons.length + offhands.length}</b>
-        <b>宠物图鉴　${Object.values(p.pets).reduce((n, v) => n + v.active, 0)} / ${pets.length * limits.stars} 星</b></div>
-        <span>图鉴加成永久生效，出战宠物另有属性加成。</span></div>`;
+      <div class="inv-stats">${keys(fields).map(key=>`<div><span>${fields[key]}</span><b>${values[key]??0}</b></div>`).join('')}</div>
+      <div class="gear-guide">每 30 敏捷提升 1 体力，每次行动回满。<br>暴击、吸血、减伤等为评级，战力按三种模拟对手估算。</div>`;
   }
 
   private tryLook(look: Look, slot: LookSlot = this.slot): void {
@@ -907,7 +981,7 @@ export class Inventory {
     const cards = recipes.map(entry => {
       const status = craftBlock(p,entry);
       return this.button(`${icon(entry)}<b>${entry.name}</b>
-        <small class="${!status?'inv-green':''}">${status==='已拥有'?status:ingredientCount(p,entry.ingredient)+' / '+entry.cost}</small>`,
+        <small class="${!status?'inv-green':''}">${status && status!=='碎片不足'?status:ingredientCount(p,entry.ingredient)+' / '+entry.cost}</small>`,
         () => this.openCraft(entry.id),'pack-recipe',entry.name,false,entry===r);
     }).join('');
     return `<div class="inv-lead inv-forge">
@@ -920,7 +994,7 @@ export class Inventory {
       <div class="inv-actions">${this.action('查看'+categories[target].label,()=>{ this.tab='bag'; this.switchBag(target); },'teal')}
         ${this.action(reason||'立即合成',confirm,'orange',!!reason)}</div></div>
       <div class="inv-panel">${this.forgeTabs()}<div class="pack-recipes">${cards}</div>
-      <div class="inv-info">选择配方查看用量。已拥有的武器、项链和宠物不会重复合成。</div></div>`;
+      <div class="inv-info">同名戒指和手镯可合成第二件异纹，拥有独立词条。</div></div>`;
   }
 
   private forgePage(): string {
@@ -960,7 +1034,7 @@ export class Inventory {
       [cost.sand > p.sand ? `强化石还差 ${cost.sand - p.sand} 份` : '',
         cost.gold > p.gold ? `金币还差 ${cost.gold - p.gold} 枚` : ''].filter(Boolean).join('，');
     return `<div class="inv-lead inv-forge">
-      <div class="inv-title">${item.name}${gear && tier ? ' · ' + steps[tier + 3] : ''}</div>
+      <div class="inv-title">${item.name}${gear?.alternate?' · 异纹':''}${gear && tier ? ' · ' + steps[tier + 3] : ''}</div>
       <div class="inv-comparison">${comparison(false)}${!capped ? '<b>➜</b>' + comparison(true) : ''}</div>
       <div class="inv-rule">${gear && shortage ? missing : reason}</div>
       <div class="inv-info inv-need">${info}</div>
@@ -1041,7 +1115,7 @@ export class Inventory {
           <div><b>属性</b><b>总值</b><b>资质</b><b>带入</b></div>
           ${keys(totals).map(key => `<div><span>${statNames[key]}</span><b>${totals[key]}</b>
             <span>${(item.growth[key] * (9 + preview) / 10).toFixed(2)}</span>
-            <strong>+${Math.floor(totals[key] / 5)}</strong></div>`).join('')}</div>
+            <strong>+${Math.floor(totals[key] / 5)*(key==='agility'?agilityScale:1)}</strong></div>`).join('')}</div>
           ${this.button(`<strong>${activeEffect}</strong>
             <span>${petSkill(id) === 'root' ? '持续两轮，定身且降低输出' : '为自己恢复生命'}</span>
             <strong>${passiveEffect}</strong>
@@ -1157,7 +1231,7 @@ export class Inventory {
           this.gear='weapon'; this.selected.weapon=this.player.weapon; this.popup=null; this.go('forge');
         }):this.action('知道了', () => this.back())}</div>`;
     }
-    return `<div class="inv-overlay"><div role="dialog" aria-modal="true" class="inv-dialog inv-${view.kind}">
+    return `<div class="inv-overlay"><div role="dialog" aria-modal="true" class="inv-dialog inv-${view.kind}${body.includes('gear-pair')?' gear-window':''}">
       ${this.closeButton()}${body}</div></div>`;
   }
 }

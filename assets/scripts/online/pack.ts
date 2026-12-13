@@ -1,3 +1,4 @@
+import { type Traits, type Line, traits } from './combat';
 import type { Profile } from './progression';
 import { pets, weapons, type Attributes } from './progression-data';
 
@@ -18,6 +19,68 @@ export const accessories: Accessory[] = [
   { id:'rank', name:'晨星军衔', fits:['rank'], bonus:{ defense:1 } },
   { id:'phoenix', name:'流金火凤', fits:['flight'], bonus:{ attack:1, agility:1 } },
 ];
+export interface Ornament {
+  template:string;
+  level:number;
+  lines:Line[];
+}
+const engraving: Record<string,Line[]> = {
+  ruby:[['crit',110],['surge',150],['crit',35]],
+  sapphire:[['drain',53],['pierce',8],['shred',40]],
+  violet:[['armor',45],['resist',100]],
+  jade:[['speed',45],['antidote',105]],
+  pendant:[['absorb',2],['antidote',65]],
+  wedding:[['drain',28],['resist',60]],
+  rank:[['shred',30],['armor',25]],
+  phoenix:[['speed',35],['surge',85]],
+};
+export function ornament(template:string, alternate=false):Ornament {
+  const variant:Record<string,Line[]> = {
+    ruby:[['pierce',14],['surge',125],['shred',50],['drain',53]],
+    jade:[['venom',65],['armor',35],['resist',75]],
+  };
+  const lines=(alternate && variant[template]) || engraving[template]!;
+  return {template,level:0,lines:lines.map(([k,v])=>[k,v])};
+}
+export function ornamentLines(item:Ornament):Line[] {
+  return item.lines.map(([k,v])=>[k,Math.round(v*(1+item.level*.1))]);
+}
+export function gearLines(kind:'weapon'|'offhand',id:string,level:number,alternate=false):Line[] {
+  if(alternate) return kind==='offhand'
+    ? [['reduction',30+level*5],['speed',80],['antidote',80]]
+    : [['pierce',10],['crit',120],['shred',40],['drain',45]];
+  if(kind==='offhand') return id==='01'
+    ? [['reduction',25+level*4],['antidote',117],['drain',35]]
+    : [['reduction',40+level*6],['armor',45],['resist',125]];
+  const table:Record<string,Line[]> = {
+    '01':[['shred',20],['antidote',30]],
+    '02':[['pierce',12],['venom',60]],
+    '03':[['crit',125],['surge',165]],
+    '04':[['speed',90],['shred',75]],
+    '05':[['pierce',10],['resist',123],['antidote',98],['pierce',9]],
+    '06':[['drain',65],['crit',170],['surge',196],['venom',58]],
+  };
+  return table[id]??[];
+}
+export function equippedTraits(p:Profile) {
+  const lines=gearLines('weapon',p.weapon,p.weapons[p.weapon]!.level,p.weapons[p.weapon]!.alternate);
+  if(p.offhand) lines.push(...gearLines('offhand',p.offhand,p.offhands[p.offhand]!.level,p.offhands[p.offhand]!.alternate));
+  for(const id of Object.values(p.pack.worn)) lines.push(...ornamentLines(p.pack.instances[id]!));
+  const total:Traits={};
+  for(const [key,value] of lines) total[key]=(total[key]??0)+value;
+  return total;
+}
+export function accessoryFor(b:Pack,id:string|undefined) {
+  return id ? accessories.find(a=>a.id===b.instances[id]?.template) : undefined;
+}
+function addOrnament(b:Pack,template:string) {
+  const count=b.owned.filter(id=>b.instances[id]!.template===template).length;
+  const uid=count ? template+'-'+(count+1) : template;
+  check(!b.owned.includes(uid));
+  b.owned.push(uid);
+  b.instances[uid]=ornament(template,count%2===1);
+}
+
 export const studies = [
   { id:'jewel', name:'宝珠', art:'ruby', title:'赤焰宝珠', attribute:'attack', value:1 },
   { id:'train', name:'修炼', art:'jade', title:'疾风步法', attribute:'agility', value:1 },
@@ -35,6 +98,7 @@ export const bubbles = { pink: '桃心泡泡', blue: '星语泡泡' } as const;
 export type Bubble = keyof typeof bubbles | '';
 export interface Pack {
   owned: string[];
+  instances:Record<string,Ornament>;
   worn: Partial<Record<Slot, string>>;
   gift: number;
   bubble: Bubble;
@@ -45,9 +109,9 @@ export interface Pack {
 export type PackAction =
   | { type:'wear'; slot:Slot; id:string }
   | { type:'bubble'; id:Bubble }
-  | { type:'craft' | 'use' | 'study'; id:string };
+  | { type:'temper' | 'craft' | 'use' | 'study'; id:string };
 export function newPack(): Pack {
-  return { owned:[], worn:{}, gift:1, bubble:'', eggs:{},
+  return { owned:[], instances:{}, worn:{}, gift:1, bubble:'', eggs:{},
     fragments:{ metal:0, gem:0, dust:0, spirit:0 },
     studies:{ jewel:0, train:0, card:0, core:0, etch:0 } };
 }
@@ -62,6 +126,8 @@ export interface Recipe {
 }
 export const recipes: Recipe[] = [
   { id:'pendant', name:'碧泉项链', ingredient:'gem', cost:6, kind:'accessory', output:'pendant' },
+  { id:'ruby', name:'绯红戒指', ingredient:'gem', cost:4, kind:'accessory', output:'ruby' },
+  { id:'jade', name:'翡翠手镯', ingredient:'gem', cost:4, kind:'accessory', output:'jade' },
   { id:'sand', name:'强化石 × 3', ingredient:'dust', cost:4, kind:'sand', output:'sand' },
   ...weapons.filter(w=>w.price).map((w,i) => ({
     id:'weapon'+w.id, name:w.name, ingredient:'metal', cost:10+i*3, kind:'weapon', output:w.id,
@@ -77,7 +143,9 @@ export function ingredientName(key: Ingredient): string {
   return key === '01' || key === '02' ? pets.find(p=>p.id===key)!.name+'碎片' : fragments[key];
 }
 export function craftBlock(p: Profile, r:Recipe): string {
-  if (r.kind==='weapon' && p.weapons[r.output] || r.kind==='accessory' && p.pack.owned.includes(r.output)) return '已拥有';
+  if (r.kind==='weapon' && p.weapons[r.output]) return '已拥有';
+  if (r.kind==='accessory' && p.pack.owned.filter(id=>p.pack.instances[id]!.template===r.output).length >=
+    (r.output==='pendant'?1:2)) return '已集齐';
   if (r.kind==='egg' && (p.pets[r.output] || p.pack.eggs[r.output])) return '已拥有';
   return ingredientCount(p,r.ingredient)<r.cost ? '碎片不足' : '';
 }
@@ -95,11 +163,19 @@ export function validatePack(b:Pack) {
   check(dictionary(b) && Array.isArray(b.owned) && dictionary(b.worn) && dictionary(b.studies) &&
     dictionary(b.eggs) && dictionary(b.fragments) && validCount(b.gift) && b.gift<=1);
   check(b.bubble==='' || b.bubble==='pink' || b.bubble==='blue');
-  check(b.owned.every(id=>accessories.some(a=>a.id===id)) && new Set(b.owned).size===b.owned.length);
+  check(dictionary(b.instances) && Object.keys(b.instances).length===b.owned.length && new Set(b.owned).size===b.owned.length);
+  for (const uid of b.owned) {
+    const instance=b.instances[uid], item=accessoryFor(b,uid);
+    check(item && instance && (uid===item.id || (uid===item.id+'-2' && ['ruby','jade'].includes(item.id) && b.owned.includes(item.id))));
+    check(validCount(instance.level) && instance.level<=5 && Array.isArray(instance.lines));
+    const expected=ornament(item.id,uid!==item.id).lines;
+    check(instance.lines.length===expected.length && instance.lines.every((line,i)=>Array.isArray(line) &&
+      line.length===2 && traits.includes(line[0]) && line[0]===expected[i]![0] && line[1]===expected[i]![1]));
+  }
   const worn=Object.values(b.worn);
   check(new Set(worn).size===worn.length);
   for(const [slot,id] of Object.entries(b.worn)) {
-    check(b.owned.includes(id) && accessories.find(a=>a.id===id)?.fits.includes(slot as Slot));
+    check(b.owned.includes(id) && accessoryFor(b,id)?.fits.includes(slot as Slot));
   }
   check(Object.keys(b.studies).length===studies.length && studies.every(s=>validCount(b.studies[s.id]) && b.studies[s.id]<=5));
   check(Object.keys(b.fragments).length===Object.keys(fragments).length &&
@@ -108,7 +184,8 @@ export function validatePack(b:Pack) {
 }
 export function packBonus(pack:Pack): Attributes {
   const total:Attributes = { hp:0, attack:0, defense:0, damage:0, luck:0, agility:0 };
-  for (const item of accessories) if (Object.values(pack.worn).includes(item.id)) {
+  for (const uid of Object.values(pack.worn)) {
+    const item=accessoryFor(pack,uid)!;
     for (const key of Object.keys(item.bonus) as (keyof Attributes)[]) total[key]+=item.bonus[key]!;
   }
   for (const s of studies) total[s.attribute]+=pack.studies[s.id]*s.value;
@@ -126,7 +203,7 @@ export function editPack(p:Profile, action:PackAction) {
         delete b.worn[slot];
         return;
       }
-      check(b.owned.includes(id) && accessories.find(a=>a.id===id)?.fits.includes(slot),'未持有或栏位不符');
+      check(b.owned.includes(id) && accessoryFor(b,id)?.fits.includes(slot),'未持有或栏位不符');
       check(!Object.values(b.worn).includes(id),'已经穿戴');
       b.worn[slot]=id;
       return;
@@ -144,6 +221,15 @@ export function editPack(p:Profile, action:PackAction) {
       b.studies[s.id]++;
       return;
     }
+    case 'temper': {
+      const piece=b.instances[id];
+      check(b.owned.includes(id) && piece && piece.level<5,'未持有或已满级');
+      const cost=piece.level+1;
+      check(p.sand>=cost,'强化石不足');
+      p.sand-=cost;
+      piece.level++;
+      return;
+    }
     case 'craft': {
       const r=recipes.find(entry=>entry.id===id);
       check(r,'配方无效');
@@ -154,7 +240,7 @@ export function editPack(p:Profile, action:PackAction) {
       else b.fragments[key]-=r.cost;
       if(r.kind==='weapon') p.weapons[r.output]={level:0,tier:0,active:false};
       if(r.kind==='egg') b.eggs[r.output]=1;
-      if(r.kind==='accessory') b.owned.push(r.output);
+      if(r.kind==='accessory') addOrnament(b,r.output);
       if(r.kind==='sand') p.sand+=3;
       return;
     }
@@ -162,7 +248,7 @@ export function editPack(p:Profile, action:PackAction) {
       if(id==='gift') {
         check(b.gift===1,'礼盒已领取');
         b.gift=0;
-        b.owned=[...new Set([...b.owned,...accessories.filter(a=>a.id!=='pendant').map(a=>a.id)])];
+        for(const a of accessories) if(a.id!=='pendant' && !b.owned.includes(a.id)) addOrnament(b,a.id);
         awardFragments(b,supply);
         return;
       }

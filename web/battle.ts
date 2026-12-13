@@ -1,10 +1,11 @@
-import { comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { actionDelay, moveRange, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
+import { nextActor, comboAngles, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
 import { BattleArt, type ArtCue } from './battle-art';
 import { drawAvatar } from './avatar';
 import { presetLook } from '../assets/scripts/online/look';
-import { scaledDamage } from '../assets/scripts/online/arena-enemies';
+import { threatens, projectedLoss } from '../assets/scripts/online/arena-enemies';
 import type { Room, Input } from '../assets/scripts/online/protocol';
 
 type Command = Input;
@@ -18,8 +19,8 @@ const clearCombo = (): Combo => ({ extra: 0, fork: false, boost: 0 });
 const difficultyTitles = { easy: '简单', normal: '普通', hard: '困难' };
 const boostLevels = [10, 20, 30, 40, 50];
 const cards = [
-  ['plus1', 'Z', '+1', '追加', 20], ['plus2', 'X', '+2', '追加', 36],
-  ['fork', 'C', '⋔', '三叉', 28], ['boost', 'V', '↑', '增伤', 0],
+  ['plus1', 'Z', '+1', '追加', comboPrices.extra[1]!], ['plus2', 'X', '+2', '追加', comboPrices.extra[2]!],
+  ['fork', 'C', '⋔', '三叉', comboPrices.fork], ['boost', 'V', '↑', '增伤', 0],
 ] as const;
 type Card = typeof cards[number][0];
 type Gesture = { id: number | 'space'; started: number; role: 'charge' | 'dial' | 'field' };
@@ -72,7 +73,9 @@ const markup = `
     </div>
     <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
     <button class="mb-item" hidden><img alt=""><span></span></button>
-    <button class="mb-refill" hidden>练习满怒</button>
+    <button class="mb-fly" title="选落点后飞行，结束本次行动"></button>
+    <button class="mb-hide" title="躲避本轮单体点名，范围攻击仍能命中"></button>
+    <button class="mb-refill"  hidden>练习满怒</button>
     <div class="mb-moves">
       <button data-step="-1" title="向左移动 (Q)" aria-label="向左移动">◀</button>
       <button class="mb-face" title="切换朝向 (A / D)">转向</button>
@@ -104,7 +107,7 @@ const markup = `
       <h2>战斗手册</h2>
       <p class="mb-rule"></p>
       <p class="mb-instructions"></p>
-      <p>Q / E 移动　← → 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合</p>
+      <p>Q / E 移动　← → 转向　↑ ↓ 调角　T 切换目标<br>数字键选技能　R 必杀　Enter 确认即时技能<br>Z / X 追加　C 三叉　V 增伤　退格清空组合<br>连发每多命中一拍削甲 65，三叉同拍只算一次。<br>隐身躲点名，纸飞机消耗本次行动。D 越低越快。</p>
       <div class="mb-switches"><button class="mb-sound"></button><button class="mb-motion"></button><button class="mb-auto"></button></div>
       <div class="mb-log"></div>
       <div class="mb-reminder"></div>
@@ -136,6 +139,7 @@ export class BattleView {
   private scenePath = '';
   private effects = new Map<string, { start: number; end: number; cue: ArtCue }>();
 
+  private flying=false;
   private cardOpen = false;
   private chargeStart = 0;
   private self!: Player;
@@ -287,6 +291,7 @@ export class BattleView {
     this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
     if (first) this.prepare();
     if (next) {
+      this.flying=false;
       this.gesture = undefined;
       this.currentPower = 0;
       this.combo = clearCombo();
@@ -377,6 +382,7 @@ export class BattleView {
 
   private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number) {
     this.gesture = undefined;
+    this.flying=false;
     this.cardOpen = false;
     this.currentPower = 0;
     this.arena = { ...previous, players: previous.players.map(p => ({ ...p })), targets: previous.targets.map(t => ({ ...t })) };
@@ -412,7 +418,7 @@ export class BattleView {
   private record(events: BattleEvent[]) {
     for (const e of events) {
       if (e.kind === 'move' || e.kind === 'shoot' || (e.kind === 'miss' && e.text === '已击败')) continue;
-      const who = e.source === 'burn' ? '灼烧' : this.nameFor(e.source), whom = this.nameFor(e.target);
+      const who = e.source === 'burn' ? '灼烧' : e.source==='poison'?'毒素':this.nameFor(e.source), whom = this.nameFor(e.target);
       const value = e.before !== undefined && e.after !== undefined ? ' ' + e.before + ' → ' + e.after : '';
       const line = [who, whom && whom !== who ? '→ ' + whom : '', e.text ?? e.bubble ?? '', value].filter(Boolean).join(' ');
       if (line) this.recap.push('第' + e.round + '轮　' + line);
@@ -526,9 +532,9 @@ export class BattleView {
     if (pos && (hit || heal || blocked || e.kind === 'miss' || e.kind === 'shield' || e.kind === 'skill' || e.kind === 'assist')) {
       if (e.kind === 'miss' && (e.text === '已击败' || e.bullet !== undefined && e.bullet !== 0)) return;
       const n = e.amount ?? Math.abs((e.after ?? 0) - (e.before ?? 0));
-      const text = hit ? '−' + n : heal ? '+' + n :
+      const text = hit ? (e.source==='poison'?'毒 −':'−') + n : heal ? (e.text==='吸血'?'吸血 +':'+') + n :
         blocked ? '抵挡' + (n || '') : e.kind === 'miss' ? '落空' : e.text || '护盾';
-      const color = hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
+      const color = e.source==='poison'?'#e6a8ff':hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
         heal ? '#c5ff76' : '#b3faff';
       if (e.bullet !== undefined) {
         const simultaneous = this.floats.find(f => f.id === e.target && f.start === now && f.color === color);
@@ -629,6 +635,18 @@ export class BattleView {
     const onClick = (s: string, f: () => void) => this.el(s).addEventListener('click', f, opts);
     onClick('.mb-gear', () => this.toggleMenu(true));
     onClick('.mb-clear', () => this.changeCombo('clear'));
+    onClick('.mb-hide',()=>{
+      if(!this.ready) return;
+      this.flying=false;
+      if(this.self.stamina<toolsCost.hide+comboCost(this.combo)) return this.notice('请先减少组合消耗');
+      this.commit({type:'hide'});
+    });
+    onClick('.mb-fly',()=>{
+      if(!this.ready) return;
+      if(this.mode!=='basic' || comboCost(this.combo)) return this.notice('请先选择普通投射并清空组合');
+      this.flying=!this.flying;
+      this.refresh();
+    });
     onClick('.mb-refill', () => {
       if (this.ready && this.arena.practice) this.commit({ type: 'rage' });
     });
@@ -740,6 +758,7 @@ export class BattleView {
       return;
     }
     if (!this.ready) return;
+    this.flying=false;
     switch (e.code) {
       case 'Space': if (!this.instant) this.start('space'); break;
       case 'Enter': if (this.instant) this.cast(); break;
@@ -778,6 +797,15 @@ export class BattleView {
 
   private down(e: PointerEvent) {
     if (!this.ready || e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return;
+    if(this.flying && !e.target.closest('.mb-fly')) {
+      this.flying=false;
+      this.refresh();
+      if(e.target===this.board){
+        e.preventDefault();
+        this.commit({type:'fly',x:Math.round(this.position(e).x)});
+        return;
+      }
+    }
     if (this.cardOpen && !e.target.closest('.mb-boost, .mb-cards')) {
       this.cardOpen = false;
       this.el('.mb-boost').hidden = true;
@@ -945,8 +973,8 @@ export class BattleView {
     const cost = comboCost(c);
     const stamina = spectator ? this.active.stamina : this.self.stamina;
     const count = (1 + c.extra) * (c.fork ? 3 : 1);
-    const info = [c.extra ? '追加 ' + c.extra + ' 发' : '', c.fork ? '三叉' : '', '共 ' + count + ' 枚',
-      c.boost ? '增伤 ' + c.boost + '%' : '', '体力 ' + stamina + ' → ' + (stamina - cost)].filter(Boolean);
+    const info = [count+' 枚 × '+Number((perBullet(c)*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
+      actionDelay(this.active,c)+' D'];
     this.write('.mb-load span', info.join(' · '));
     this.el('.mb-load').hidden = !cost;
     this.el('.mb-clear').hidden = !this.mine || !!this.gesture;
@@ -963,6 +991,14 @@ export class BattleView {
       button.classList.toggle('dim', !chosen && needed > this.self.stamina);
       if (key === 'boost') button.querySelector('b')!.textContent = c.boost ? c.boost + '%' : '↑';
     });
+    for(const k of ['fly','hide'] as const) {
+      const btn=this.el<HTMLButtonElement>('.mb-'+k), p=this.self;
+      const cd=(k==='fly'?p.flyAt:p.hideAt)-p.turns;
+      btn.hidden=!this.mine;
+      btn.disabled=cd>0 || p.stamina<toolsCost[k] || (k==='fly'?!!p.rooted:p.hidden);
+      btn.textContent=k==='fly' && this.flying?'取消飞行':k==='hide' && p.hidden?'隐身中':
+        (k==='fly'?'纸飞机':'隐身')+' · '+(cd>0?'冷却 '+cd:toolsCost[k]);
+    }
     this.el('.mb-refill').hidden = !a.practice || !this.mine || this.self.rage === 100;
     this.el('.mb-item').hidden = !a.relic || a.relicUsed || !this.mine;
     if (a.relic) {
@@ -1115,7 +1151,7 @@ export class BattleView {
     this.write('.mb-wind', a.wind ? '风力 ' + (a.wind < 0 ? '◀ ' : '▶ ') + Math.abs(a.wind) : '无风');
     this.write('.mb-wind-old', a.round > 1 ? '上轮 ' + (a.prevWind < 0 ? '◀ ' : a.prevWind ? '▶ ' : '') + Math.abs(a.prevWind) : '');
     this.write('.mb-next', this.waitingUntil ? '战斗演出中' : a.status === 'won' ? '关卡完成' : a.status === 'lost' ? '挑战结束'
-      : this.mine ? '你的回合' : this.active.name + (this.charging ? ' 蓄力中' : ' 行动中'));
+      : this.mine ? '你行动 → '+nextActor(a,this.combo) : this.active.name + (this.charging ? ' 蓄力中' : ' 行动中'));
     this.write('.mb-round', '回合  ' + a.round + ' / ' + a.limit);
     this.write('.mb-stage', '第 ' + a.stage + ' 关');
     this.write('.mb-goal', boss ? a.objective.replace(boss.name + ' ' + boss.hp + '/' + boss.maxHp, '击败' + boss.name) : '');
@@ -1160,9 +1196,9 @@ export class BattleView {
       btn.querySelector('i')!.textContent = cd ? '冷却 ' + cd : key === 'pet' ? p.petEnergy + '/60' :
         key === 'offhand' ? '×' + p.uses : key !== 'basic' && key !== 'ultimate' ? '◆' + costs[key] : '';
     });
-    const maxMove = 90 + Math.min(30, p.agility ?? 0);
+    const maxMove = moveRange(p.agility);
     [p.hp, p.stamina, p.movement, p.energy].forEach((v, i) => {
-      const max = [p.maxHp, 100, maxMove, 3][i]!;
+      const max = [p.maxHp, p.maxStamina, maxMove, 3][i]!;
       this.write('.mb-v' + i + ' b', v + '/' + max);
       this.el('.mb-v' + i + ' i').style.width = clamp(v / max) * 100 + '%';
     });
@@ -1196,7 +1232,7 @@ export class BattleView {
       : this.auto ? (this.mode === 'basic' ? '' : skills[this.mode] + ' · ') + (holding ? '到青色线松手' : '长按大圆键或空格') + ' · 建议力度 ' + this.aim.power
       : holding ? '观察力度尺 · 松开发射，滑出取消'
       : a.hint.includes('跳过') ? a.hint : '拖动调角 · 按住蓄力 · 点目标可辅助瞄准';
-    this.write('.mb-prompt', tip);
+    this.write('.mb-prompt',this.flying?'点击左右 320 内空地飞行 · 结束本次行动':tip);
     this.el('.mb-prompt').classList.toggle('with-combo', comboCost(this.combo) > 0 || !!(this.charging && comboCost(this.room?.chargingCombo)));
   }
 
@@ -1467,6 +1503,7 @@ export class BattleView {
     c.save();
     if (unit) {
       const cue = this.cue(t.id, now);
+      if(t.poison && t.hp>0) this.label('毒 −'+t.poison.amount+' ×'+t.poison.left,t.x,this.tagY(t)+28,17,'#ffd4ff','#481061');
       if (!t.hp && t.maxHp > 0 && cue.kind !== 'dead' && cue.kind !== 'hit') { c.restore(); return; }
       const artTarget = boss && t.stance !== undefined ? { ...t, x: 1142 } : t;
       this.artboard.enemy(this.arena, artTarget, this.art, cue, now, this.reduced);
@@ -1582,14 +1619,22 @@ export class BattleView {
     }
     const crawling = this.move?.id === p.id && !this.reduced ? this.move : undefined;
     const step = crawling ? clamp((now - crawling.start) / 280) : 1;
-    const x = crawling ? crawling.from + step * (crawling.to - crawling.from) : p.x;
+    const flight=this.playback?.actions.find(e=>e.action.source===p.id && e.action.kind==='move' && e.action.duration>0);
+    const u=flight ? clamp((now-flight.start)/(flight.end-flight.start)) : 0;
+    const x=flight?flight.action.from!.x+u*(flight.action.to!.x-flight.action.from!.x):
+      crawling ? crawling.from + step * (crawling.to - crawling.from) : p.x;
+    if(p.hidden) c.globalAlpha*=.52;
+    if(this.flying && actor && this.mine) {
+      c.fillStyle='#5bfbea99';
+      c.fillRect(Math.max(60,x-toolsCost.range),ground-5,Math.min(1220,x+toolsCost.range)-Math.max(60,x-toolsCost.range),6);
+    }
     const shot = this.replay?.shot;
     const currentShot = this.replay && shot?.playerId === p.id && now < this.replay.impact;
     const dir = currentShot ? shot!.direction : actor ? this.aim.direction : p.lastAim?.direction ?? 1;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 130;
     const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
-    const y = ground - offset - Math.sin(step * Math.PI * 2) * 4;
+    const y = ground - offset - Math.sin(step * Math.PI * 2) * 4 - (this.reduced?0:4*u*(1-u)*125);
     const width = Math.min(actor ? this.arena.players.length > 1 ? 145 : 187 : 111,
       Math.max(92, (dir === 1 ? x : 1280 - x) + 9));
     const center = clamp(x - dir * (width * .42 - 12), width / 2 + 1, 1279 - width / 2);
@@ -1626,11 +1671,12 @@ export class BattleView {
         this.label(this.centerAngle + '°', cx, y - 101, 26, '#ecffd4', '#264700');
         if (p.lastAim) this.label('上次 ' + p.lastAim.angle + '°', cx, y - 127, 15, '#fff');
       }
+      if (p.poison) this.label('毒 −'+p.poison.amount+' ×'+p.poison.left,x,y-110,17,'#f4c6ff','#4a1869');
       if (p.protection) this.label('反击盾 +' + p.protection + (this.arena.round > this.arena.phaseRound ? ' · 本轮' : ' · 下轮'), clamp(x + 128, 84, 1160), y - 153, 17, '#a5ffff', '#17416a');
     }
-    const focused = this.arena.intents.filter(i => i.radius ? Math.abs(i.x - p.x) <= i.radius : i.target === p.id || i.all);
+    const focused = this.arena.intents.filter(i => threatens(p,i));
     if (focused.length && !this.playback && actor) {
-      this.label((focused.some(i => i.radius) ? '危险 −' : '锁定 −') + focused.reduce((n, i) => n + Math.round(scaledDamage(this.arena, i.amount)), 0), clamp(x + 16, 68, 1158), y - (actor ? 173 : 90), 16, '#ffefa8', '#a72400');
+      this.label((focused.some(i => i.radius) ? '危险 −' : '锁定 −') + projectedLoss(this.arena,p,focused), clamp(x + 16, 68, 1158), y - (actor ? 173 : 90), 16, '#ffefa8', '#a72400');
     }
     c.restore();
   }

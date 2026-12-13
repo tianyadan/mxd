@@ -69,7 +69,7 @@ test('合成根据服务器配方扣料，禁止恶意传价、超支、重复�
   assert.equal(p.sand,was+3);
   assert.equal(p.pack.fragments.dust,0);
   reject(p,craft('sand'));
-  assert.equal(new Set(recipes.map(r=>r.id)).size,7);
+  assert.equal(new Set(recipes.map(r=>r.id)).size,9);
 });
 
 test('宠物蛋共用升星碎片，孵化前取得同种宠物时返还原料且不覆盖成长', () => {
@@ -103,7 +103,7 @@ test('结算奖励可持续补充碎片，五类培养共享星辉，封顶时�
   for (const study of studies) {
     const action = {type:'study',id:study.id} as const;
     for (let i=0;i<5;i++) editProfile(p,action);
-    assert.equal(stats(p)[study.attribute],before[study.attribute]+study.value*5);
+    assert.equal(stats(p)[study.attribute],before[study.attribute]+study.value*5*(study.attribute==="agility"?150:1));
     reject(p,action);
   }
   assert.equal(p.pack.fragments.spirit,0);

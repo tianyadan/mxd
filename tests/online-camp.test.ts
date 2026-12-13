@@ -44,7 +44,7 @@ function fixture(t: TestContext) {
     assert(solution, a.hint);
     const { angle, direction, power } = solution;
     // A survivor keeps the original party's boss scaling. Spend stamina on focused bursts.
-    const combo = a.recommended === 'boss' && a.players.length < room(id).partySize ?
+    const combo = a.recommended === 'boss' && (a.players.length < room(id).partySize || a.difficulty==='hard') ?
       { extra: 2 as const, fork:false, boost:50 } : undefined;
     play(id, { type: 'charge', combo });
     time += 16 * power;
@@ -358,7 +358,8 @@ test('困难练习试装、单人暂停、蓄力锁定与取消、重登后时�
   assert.equal(snapshot.arena!.targets.find(x=>x.id==='boss')!.hp,240);
   h.play(id,{type:'rage'});
   assert.equal(h.room(id).arena!.players[0]!.rage,100);
-  const combo = { extra:2, fork:true, boost:50 } as const;
+  assert.throws(()=>h.play(id,{type:'charge',combo:{extra:2,fork:true,boost:50}}),/差 65/);
+  const combo = { extra:2, fork:true, boost:0 } as const;
   h.play(id,{type:'charge',combo});
   h.tick(1500);
   const paused = h.send(id,{type:'pause',paused:true}).room!;
@@ -396,12 +397,12 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   h.start(a,b);
   assert.deepEqual(h.room(a).arena!.players[1]!.look,look);
   assert.throws(()=>h.send(a,{type:'pause',paused:true}),/单人/);
-  const combo = { extra:1, fork:true, boost:30 } as const;
+  const combo = { extra:1, fork:true, boost:0 } as const;
   h.play(a,{type:'charge',combo});
   assert.deepEqual(h.room(b).chargingCombo,combo);
   h.play(a,{type:'cancel'});
   assert.equal(h.room(b).chargingCombo,undefined);
-  assert.equal(h.room(b).arena!.players[0]!.stamina,100);
+  assert.equal(h.room(b).arena!.players[0]!.stamina,240);
 });
 
 test('正式挑战逐档解锁，两关结算按难度保存且重启后不重复发首通资源', async t => {

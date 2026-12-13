@@ -1,3 +1,4 @@
+import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
 import { emit } from './arena';
 import { ground } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
@@ -23,6 +24,7 @@ export function target(id: string, name: string, x: number, y: number, kind: Tar
 
 export function mob(a: Arena, index: number, name: string, x: number, hp: number): void {
   const t = target('mob' + index, name, x, ground - 52, 'enemy', 43, hp);
+  Object.assign(t,enemyRatings(dungeonFor(a.dungeonId).rule,a.difficulty,false));
   a.targets.push(t);
   if (a.turn) emit(a, { kind: 'summon', source: 'boss', target: t.id, text: name + '加入，下轮行动', to: pos(t), duration: 240 });
 }
@@ -42,6 +44,7 @@ export function spawn(a: Arena, count: number): void {
     // 架势敌人可以被压制或干扰，不参与血量、范围伤害或击杀胜负判定。
     a.targets.push({ ...target('boss', boss, 1180, 422, 'boss', 65), stance: 1 });
   }
+  Object.assign(a.targets[0]!, enemyRatings(rule,a.difficulty,true));
   if (rule === 'mushroom-crossing') {
     a.durability = 90;
     a.relic = '缚藤夹';
@@ -221,8 +224,9 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
   const threshold = profile ? Math.round(t.maxHp * profile.gate) : 0;
   if (profile && a.phase === 1 && t.hp <= threshold) {
     const protection = Math.min(12, Math.floor((amount - (hp - threshold)) / 10));
-    t.hp = threshold;
+    t.hp = Math.min(hp,threshold);
     t.burn = 0;
+    delete t.poison;
     a.phase = 2;
     a.phaseRound = a.round;
     a.interrupt = a.threat = '';
@@ -249,13 +253,33 @@ export function scaledDamage(a: Arena, amount: number): number {
   return amount * { easy: 1, normal: 1.1, hard: 1.2 }[a.difficulty];
 }
 
-function hurt(a: Arena, player: Player, intent: Intent): void {
+// 敌方使用可预告的固定暴击序列，预览、回放和重连共用同一个结果。
+export function incoming(a:Arena,player:Player,intent:Intent) {
+  const t=a.targets.find(x=>x.id===intent.source);
+  if(!t) return 0;
+  const critical=((a.round*37+11)%100)/100 < critRate(t,player);
+  const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*multiplier(t,player)*(critical?1+critBonus(t):1)
+    - (player.absorb??0) - (player.ward?4:0));
+  const petRate = player.rooted > 0 ? ((player.petStars ?? 1) >= 5 ? .65 : (player.petStars ?? 1) >= 3 ? .75 : .85) : 1;
+  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1) * petRate));
+}
+
+export function threatens(p:Player,i:Intent) {
+  if(i.all) return true;
+  if(!i.radius) return i.target===p.id && !p.hidden;
+  return i.radius===320 ? (p.x<640)===(i.x<640) : Math.abs(p.x-i.x)<=i.radius;
+}
+
+export function projectedLoss(a:Arena,p:Player,intents:Intent[]) {
+  const defense=p.barrier+(a.phaseRound+1===a.round?p.protection:0);
+  const total=intents.reduce((n,i)=>n+(threatens(p,i)?incoming(a,p,i):0),0);
+  return Math.max(0,total-defense);
+}
+
+function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   const { source, text } = intent;
   const target = player.id, to = { x: player.x, y: ground - 48 };
-  const afterArmor = scaledDamage(a, intent.amount) * 100 / (100 + (player.defense ?? 0))
-    - (player.armor ?? 0) - (player.ward ? 4 : 0);
-  const petRate = player.rooted > 0 ? ((player.petStars ?? 1) >= 5 ? .65 : (player.petStars ?? 1) >= 3 ? .75 : .85) : 1;
-  let damage = Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1) * petRate));
+  let damage = incoming(a,player,intent);
   for (const key of ['protection', 'barrier'] as const) {
     if (key === 'protection' && a.phaseRound + 1 !== a.round) continue;
     const absorbed = Math.min(damage, player[key]);
@@ -269,6 +293,8 @@ function hurt(a: Arena, player: Player, intent: Intent): void {
   if (!damage) return;
   const before = player.hp;
   player.hp = Math.max(0, before - damage);
+  const dot=poisonTick(t,player);
+  if (player.hp && dot) player.poison={amount:Math.max(dot,player.poison?.amount??0),left:2};
   player.rage = Math.min(100, player.rage + 15);
   emit(a, { kind: 'hit', source, target, to, text, before, after: player.hp, amount: before - player.hp });
   if (!player.hp) {
@@ -285,15 +311,15 @@ function hurt(a: Arena, player: Player, intent: Intent): void {
 function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   const { source, target, radius, amount, text, x } = intent;
   const vehicle = target === 'cart' || target === 'ship';
-  const players = living(a).filter(p => {
-    if (intent.all) return true;
-    if (!radius) return p.id === target;
-    if (radius === 320) return (p.x < 640) === (x < 640);
-    return Math.abs(p.x - x) <= radius;
-  });
+  const players = living(a).filter(p=>threatens(p,intent));
   const to = { x: radius || !players.length ? x : players[0]!.x, y: ground - 48 };
   // 指名目标已离开战场则取消。地面攻击仍在原地落下，可打到后来走入区域的队员。
-  if (!vehicle && !radius && !players.length) return;
+  if (!vehicle && !radius && !players.length) {
+    if(a.players.some(p=>p.id===target && p.hidden && p.hp)) {
+      emit(a,{kind:'miss',source,target,to,text:'隐身躲避 '+text,bubble:'咦？跑哪去了？',duration:250});
+    }
+    return;
+  }
   emit(a, { kind: 'attack', source, target, from: pos(t), to, text, duration: source === 'boss' ? 1000 : 620 });
   if (vehicle) {
     const before = a.durability;
@@ -303,7 +329,7 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   } else if (!players.length) {
     emit(a, { kind: 'miss', source, target, to, text: text + '落空', bubble: '咦？刚还在那儿！' });
   } else {
-    for (const p of players) hurt(a, p, intent);
+    for (const p of players) hurt(a, p, intent,t);
   }
 }
 
@@ -335,6 +361,14 @@ export function enemyPhase(a: Arena): void {
   }
   resolveEnemies(a);
   if (a.status !== 'playing') return;
+  for(const t of a.targets) if(t.hp && t.poison) {
+    const dot=t.poison;
+    if(!--dot.left) delete t.poison;
+    const event=emit(a,{kind:'hit',source:'poison',target:t.id,before:t.hp,to:pos(t),text:'毒素'});
+    event.amount=strike(a,t,dot.amount,false,'poison');
+    event.after=t.hp;
+    if(a.status!=='playing') return;
+  }
   if (a.stage === 1) {
     if (rule === 'mushroom-crossing' && a.targets.find(t => t.id === 'mob0')?.stance) a.flags[0] = 1 - a.flags[0]!;
     if (rule === 'snow-observatory' && a.threat) {

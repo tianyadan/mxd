@@ -43,8 +43,8 @@ function play(a: Arena): Arena {
     } else if (a.recommended === 'boss' || a.recommended.startsWith('mob')) {
       const hint = aim(a);
       assert.ok(hint, [a.dungeonId, a.stage, a.round, a.active, a.recommended, a.wind, a.hint].join(' '));
-      if (p.stamina >= 56) {
-        act(a, a.active, { type: 'shoot', ...hint, combo: { extra: 2, fork: false, boost: p.stamina >= 70 ? 50 : 30 } });
+      if (p.stamina >= 180) {
+        act(a, a.active, { type: 'shoot', ...hint, combo: { extra: 2, fork: false, boost: p.stamina >= 195 ? 50 : 30 } });
       } else shot(a, a.recommended, p.rage === 100 ? 'ultimate' : 'basic');
     } else shot(a);
   }
@@ -334,7 +334,7 @@ test('武器和宠物按配置复用招式，新增普通武器与治疗伙伴�
   assert.equal(petTraits('future-companion').passive, 'none');
   const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, pet: 'future-companion', weapon: 'future-weapon' })));
   shot(a);
-  assert.equal(a.lastShot?.damage, 36);
+  assert.equal(a.lastShot?.damage, 28);
   act(a, '1', { type: 'skill', skill: 'pet' });
   assert.equal(a.players[0]?.hp, 160 - 24 + 20 - 24);
 });
@@ -395,10 +395,10 @@ test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () =>
   assert.equal(a.phase, 2);
   assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 80);
   assert.equal(p.hp, 120); // 只承受两只花芽卫的攻击，不消耗下一轮的保护。
-  assert.equal(p.protection, 10);
+  assert.equal(p.protection, 9);
   assert.equal(a.intents[0]!.amount, 16);
   shot(a);
-  assert.equal(p.hp, 118);
+  assert.equal(p.hp, 117);
   assert.equal(p.protection, 0);
   assert.equal(a.phase, 3);
   shot(a, 'boss');
@@ -475,7 +475,7 @@ test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不�
 test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
   const a = createArena('twilight-warden', 2, team());
   const boss = a.targets.find(t => t.id === 'boss')!;
-  boss.hp = 193;
+  boss.hp = 183;
   shot(a, 'boss', 'fire');
   assert.equal(boss.hp, 144);
   assert.equal(boss.burn, 0);
@@ -486,7 +486,7 @@ test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
 });
 
 test('复现旧版霜羽领主 140 点暴击，新版停在 192 并产生 1 点保护，暖灯不能挡俯冲', () => {
-  const a = createArena('snow-observatory', 2, team().map(p => ({ ...p, damage: 73, luck: 4 })));
+  const a = createArena('snow-observatory', 2, team().map(p => ({ ...p, damage: 73, luck: 4, pierce:8, shred:100, crit:180 })));
   for (let i = 0; i < 4; i++) shot(a);
   a.critSeed = 1972;
   shot(a, 'boss', 'fire');

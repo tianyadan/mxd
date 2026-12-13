@@ -1,3 +1,4 @@
+import { enemyRatings, meanHit, critRate } from '../assets/scripts/online/combat';
 import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, xpNeeded } from '../assets/scripts/online/progression';
@@ -139,6 +140,12 @@ export function atlas(state: Snapshot, s: Selection) {
   const reward = difficulty === 'easy' ? '首通　金币 ×120　强化石 ×2　花粉 ×' + d.pollen :
     '首通 · ' + medal + (difficulty === 'hard' && d.art === '02' ? '　耐久 ≥70 另获夜班车票章' : '');
   const trial = trials.find(t => t.id === s.trial);
+  const enemy=enemyRatings(d.rule,difficulty,true);
+  const sheet=stats(p);
+  const prediction=['first-seed','twilight-warden','snow-observatory','star-tide-court'].includes(d.rule)
+    ? '均伤 '+Math.round(meanHit(sheet,enemy,sheet.shot))+' · 暴击 '+(critRate(sheet,enemy)*100).toFixed(1)+'%'
+    : '机关压制 · 无血条';
+
   return `<section class="map-view">
     ${back('back')}${banner(state.room ? '切换副本' : '远征手册')}
     <div class="routes">${cards}</div>
@@ -146,6 +153,7 @@ export function atlas(state: Snapshot, s: Selection) {
       <section class="chapter-info">
         <div class="cover" style="background-image:url(${art(stageArt(s,s.stage))})">
           ${pic(bossArt(d))}<h2>${d.name}</h2><span>推荐等级 ${Math.min(10,d.level+({easy:0,normal:2,hard:4})[difficulty])}　·　${d.boss}</span>
+          <div class="match-info">首领　防 ${enemy.defense??0}　甲 ${enemy.armor??0}　抗暴 ${enemy.resist??0}<br>当前装备　${prediction}</div>
         </div>
         <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
           `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!s.practice && !canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>

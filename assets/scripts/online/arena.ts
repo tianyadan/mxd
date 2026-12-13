@@ -1,3 +1,5 @@
+import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina, moveRange,
+  toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { dungeonFor, petTraits, weaponTraits } from './arena-data';
 import { aim, angleRange, ground, trajectory, volumes } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, spawn, strike, useRelic } from './arena-rules';
@@ -28,20 +30,23 @@ export interface BattleEvent {
   text?: string; bubble?: string; bullet?: number;
 }
 export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
-export interface Fighter {
+export interface Fighter extends Ratings {
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
   hp: number; damage: number; form: number;
-  offhand?: string; uses?: number; petStars?: number; skills?: string[]; defense?: number; agility?: number; luck?: number; armor?: number;
+  offhand?: string; uses?: number; petStars?: number; skills?: string[];
 }
 export interface Player extends Fighter {
   maxHp: number; x: number; movement: number; energy: number; rage: number; petEnergy: number;
-  stamina: number; moved: number; protection: number;
+  hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
+  stamina: number; maxStamina:number; readyAt:number; turns:number; poison?:Poison; moved: number; protection: number;
   uses: number; ward: boolean; bloom: boolean;
   spirit: number; assisted: boolean; guide: boolean; barrier: number; warmed: boolean;
   shield: number; rooted: number; cooldown: Record<Skill, number>; lastAim: Aim | null;
 }
-export interface Target extends Point {
+export interface Poison { amount:number; left:number }
+export interface Target extends Point, Ratings {
+  poison?:Poison;
   id: string; name: string; kind: 'enemy' | 'boss' | 'mechanism' | 'ground' | 'plate';
   radius: number; hp: number; maxHp: number; lit: boolean; burn: number;
   stance?: number;
@@ -52,6 +57,8 @@ export interface Intent {
 export type ArenaAction =
   | { type: 'shoot'; power: number; angle: number; direction?: Direction; skill?: ShotSkill; combo?: Combo }
   | { type: 'move'; dx: number }
+  | { type:'fly'; x:number }
+  | { type:'hide' }
   | { type: 'item'; target?: string }
   | { type: 'rage' }
   | { type: 'skip' }
@@ -66,7 +73,7 @@ export interface Arena {
   objective: string; hint: string; warning: string; message: string; lastShot: Shot | null;
   progress: number; phase: number; durability: number; sand: number; flags: number[];
   interrupt: string; waiting: boolean; recommended: string; threat: string;
-  windSeed: number; critSeed: number;
+  clock:number; enemyAt:number; windSeed: number; critSeed: number;
 }
 
 type EventInput = Omit<BattleEvent, 'seq' | 'round' | 'turn' | 'duration' | 'stage'> & { duration?: number };
@@ -88,7 +95,7 @@ export function comboCost(combo?: Combo): number {
     || Object.keys(combo).some(key => !['extra', 'fork', 'boost'].includes(key))
     || ![0, 1, 2].includes(combo.extra) || typeof combo.fork !== 'boolean'
     || ![0, 10, 20, 30, 40, 50].includes(combo.boost)) throw new Error('投射组合无效');
-  return [0, 20, 36][combo.extra]! + (combo.fork ? 28 : 0) + [0, 8, 14, 20, 26, 34][combo.boost / 10]!;
+  return tally(combo);
 }
 
 /** 预览与实际投射共用中心角。临界角整组三路向内移动，不能把两路挤成同一路。 */
@@ -106,10 +113,12 @@ export function chargePower(ms: number): number {
 function startTurn(a: Arena, p: Player): void {
   a.active = p.id;
   a.turn++;
-  p.movement = p.rooted ? 0 : 90 + Math.min(30, p.agility ?? 0);
+  p.movement = p.rooted ? 0 : moveRange(p.agility);
   p.moved = 0;
-  if (a.round > 1) {
-    p.stamina = Math.min(100, p.stamina + 60);
+  p.extraDelay=0;
+  a.clock=p.readyAt;
+  p.stamina=p.maxStamina;
+  if (p.turns++ > 0) {
     p.energy = Math.min(3, p.energy + 1);
     p.petEnergy = Math.min(60, p.petEnergy + 10);
     for (const key of Object.keys(p.cooldown) as Skill[]) p.cooldown[key] = Math.max(0, p.cooldown[key] - 1);
@@ -131,7 +140,8 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     return {
       ...p, ...(p.skills ? { skills: p.skills.slice() } : {}), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
       x: dungeon.rule === 'dew-gallery' && stage === 1 ? [640, 550, 730, 820][i]! : 126 + i * 70,
-      movement: 0, moved: 0, stamina: 100, protection: 0, energy: 3, rage: 0, petEnergy: 30, spirit: 0, assisted: false,
+      movement: 0, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
+      hidden:false, extraDelay:0, hideAt:0, flyAt:0, readyAt:0, turns:0, poison:undefined, protection: 0, energy: 3, rage: 0, petEnergy: 30, spirit: 0, assisted: false,
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,
       cooldown: { fire: 0, heal: 0, dew: 0, pet: 0, shield: 0 },
       uses: p.uses ?? (p.offhand ? 1 : 0), ward: false, bloom: false,
@@ -139,7 +149,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
   });
   const a: Arena = {
     dungeonId, stage, players: seats, status: 'playing', round: 1, active: '', turn: 0,
-    difficulty, practice: false, seq: 0, events: [], prevWind: 0,
+    clock:0,enemyAt:enemyPeriod,difficulty, practice: false, seq: 0, events: [], prevWind: 0,
     intents: [], phaseRound: 0, restUntil: 0, relic: '', relicUsed: false,
     limit: dungeon.limits[stage - 1]!, wind: 0, targets: [], objective: '', hint: '', warning: '',
     message: '', lastShot: null, progress: 0, phase: 1, durability: 0, sand: 0, flags: [0, 0, 0],
@@ -152,10 +162,22 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
   return a;
 }
 
-function advanceTurn(a: Arena, index: number): void {
+// 同刻按稳定座次，敌方时钟优先。一个敌方阶段只结算一次地图机关。
+function soonest(a:Arena, ready=(p:Player)=>p.readyAt):Player {
+  return a.players.filter(p=>p.hp>0).reduce((x,y)=>ready(x)<=ready(y)?x:y);
+}
+export function nextActor(a:Arena, combo?:Combo):string {
+  const current=a.players.find(p=>p.id===a.active);
+  if(!current || a.status!=='playing') return '';
+  const nextTime=a.clock+actionDelay(current,combo);
+  const ready=(p:Player)=>p===current?nextTime:p.readyAt;
+  const next=soonest(a,ready);
+  return ready(next)>=a.enemyAt?'敌方':next===current?'自己':next.name;
+}
+function advanceTurn(a: Arena): void {
   if (a.status !== 'playing') return;
-  const next = a.players.slice(index).find(p => p.hp > 0);
-  if (next) { startTurn(a, next); return; }
+  const next=soonest(a);
+  if (next.readyAt<a.enemyAt) { startTurn(a, next); return; }
   const before = a.seq;
   enemyPhase(a);
   const duration = playbackDuration(a, before);
@@ -167,6 +189,7 @@ function advanceTurn(a: Arena, index: number): void {
   if (a.status !== 'playing') return;
   if (a.round >= a.limit) { finish(a, false, '已达轮数上限'); return; }
   for (const p of a.players) {
+    p.hidden=false;
     p.shield = Math.max(0, p.shield - 1);
     p.rooted = Math.max(0, p.rooted - 1);
   }
@@ -174,7 +197,10 @@ function advanceTurn(a: Arena, index: number): void {
   a.round++;
   a.events = a.events.filter(event => event.round >= a.round - 1);
   beginRound(a);
-  startTurn(a, a.players.find(p => p.hp > 0)!);
+  // 若全队都处于长延迟，保留一次响应预警的机会，禁止连续跳过敌方预告。
+  const first=soonest(a);
+  a.enemyAt=Math.max(a.enemyAt+enemyPeriod,first.readyAt+1);
+  startTurn(a, first);
 }
 
 export function abandon(a: Arena, id: string): void {
@@ -182,7 +208,7 @@ export function abandon(a: Arena, id: string): void {
   if (index < 0 || a.status !== 'playing') return;
   a.players.splice(index, 1);
   if (!a.players.some(p => p.hp > 0)) finish(a, false, '没有可继续行动的队员');
-  else if (id === a.active) advanceTurn(a, index);
+  else if (id === a.active) advanceTurn(a);
   else refresh(a);
 }
 
@@ -306,7 +332,7 @@ function volley(a: Arena, aim: Aim, angles: number[], repeats: number): Bullet[]
 }
 
 // 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
-function resolveHits(a: Arena, shot: Shot, targets: Target[], unit: number, range: number): void {
+function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number): void {
   const source = shot.playerId;
   const contacts = new Map<Target, BattleEvent[]>();
   for (const [bullet, projectile] of shot.bullets.entries()) {
@@ -333,14 +359,34 @@ function resolveHits(a: Arena, shot: Shot, targets: Target[], unit: number, rang
     }
     if (!hit) emit(a, { kind: 'miss', source, target: '', from, to, bullet, text: '落空' });
   }
+  let recovery=0;
   for (const [t, impacts] of contacts) {
     let hp = t.hp;
-    const total = Math.round(unit * impacts.length);
+    // 一次行动共用一次随机数，各目标按自己的抗暴判断。护甲按整组结算。
+    const crit=a.critSeed/4294967296 < critRate(p,t);
+    const waves=new Set<number>();
+    let sum=0;
+    const amounts=impacts.map(hit=>{
+      waves.add(shot.bullets[hit.bullet!]!.delay);
+      const before=Math.round(sum);
+      sum+=unit*waveMultiplier(p,t,waves.size-1)*(crit?1+critBonus(p):1);
+      return Math.round(sum)-before;
+    });
+    const total=Math.round(sum);
     let remaining = a.status === 'playing' ? strike(a, t, total, shot.skill === 'fire') : 0;
     shot.damage += remaining;
+    if(remaining>0) {
+      shot.critical ||= crit;
+      recovery+=stolen(p,t,remaining);
+      const dot=poisonTick(p,t);
+      if(dot && t.hp>0 && !(t.kind==='boss' && a.phase===2)) {
+        t.poison={amount:Math.max(dot,t.poison?.amount??0),left:2};
+        emit(a,{kind:'skill',source:p.id,target:t.id,text:'中毒 · 2 轮'});
+      }
+    }
     for (const [index, impact] of impacts.entries()) {
-      // 累计后相减，避免九枚分别取整将 87 点变成 90 点。锁血后的余弹不再扣血。
-      const nominal = Math.round(unit * (index + 1)) - Math.round(unit * index);
+      // 累计后相减，避免九枚各自取整失真。锁血后的余弹不再扣血。
+      const nominal = amounts[index]!;
       const dealt = Math.min(remaining, nominal);
       const projectile = shot.bullets[impact.bullet!]!;
       projectile.damage += dealt;
@@ -355,6 +401,7 @@ function resolveHits(a: Arena, shot: Shot, targets: Target[], unit: number, rang
       }
     }
   }
+  if (Math.round(recovery)>0 && p.hp<p.maxHp) heal(a,p,p,Math.round(recovery),'吸血');
 }
 
 function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}>): void {
@@ -378,7 +425,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const weapon = weaponTraits(p.weapon);
   const range = (skill === 'fire' ? 125 : 35) + weapon.extraRange;
   const ratio = skill === 'fire' ? 46 / 36 : skill === 'ultimate' ? weapon.ultimate :
-    [1, .6, .45][extra]! * (combo?.fork ? .4 : 1) * (100 + (combo?.boost ?? 0)) / 100;
+    perBullet(combo);
   const stars = p.petStars ?? 1;
   const modifier = !p.rooted ? 1 : stars >= 5 ? .9 : stars >= 3 ? .88 : .85;
   const wanted = a.targets.find(t => t.id === a.recommended);
@@ -388,13 +435,13 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const target = a.targets.find(t => t.id === primary.hit);
   const canCrit = bullets.length > 1 || !target || target.hp > 0;
   if (canCrit) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
-  const critical = canCrit && a.critSeed / 4294967296 < Math.min(.2, (p.luck ?? 0) * .005);
-  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, bullets, critical };
+
+  const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, damage: 0, turn: a.turn, playerId: p.id, skill, bullets, critical:false };
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, from: shot.path[0], to: end,
     duration: flightMs + extra * 140, text: skill === 'fire' ? '星火果' : skill === 'ultimate' ? '必杀' : '种子弹' });
-  resolveHits(a, shot, a.targets.slice(), p.damage * ratio * (critical ? 1.5 : 1) * modifier, range);
+  resolveHits(a, p, shot, a.targets.slice(), p.damage * ratio * modifier, range);
   if (shot.damage) {
     if (skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
     if (petTraits(p.pet).passive === 'light' && stars >= 2) {
@@ -412,6 +459,28 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
   switch (action.type) {
+    case 'hide': {
+      if(p.hidden || p.turns<p.hideAt || p.stamina<toolsCost.hide) throw new Error('隐身冷却中或体力不足');
+      p.hidden=true;
+      p.stamina-=toolsCost.hide;
+      p.extraDelay+=toolsCost.delay;
+      p.hideAt=p.turns+3;
+      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 · 躲避本轮点名'});
+      refresh(a);
+      return;
+    }
+    case 'fly': {
+      const x=action.x;
+      if(p.rooted || p.turns<p.flyAt || p.stamina<toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
+      if(!Number.isInteger(x) || x===p.x || x<60 || x>1220 || Math.abs(x-p.x)>toolsCost.range ||
+        a.targets.some(t=>t.hp>0 && Math.abs(t.x-x)<t.radius+26)) throw new Error('请在范围内选择空地');
+      p.stamina-=toolsCost.fly;
+      p.extraDelay+=toolsCost.delay;
+      p.flyAt=p.turns+2;
+      emit(a,{kind:'move',source:p.id,target:p.id,text:'纸飞机',from:{x:p.x,y:ground},to:{x,y:ground},duration:540});
+      p.x=x;
+      break;
+    }
     case 'move': {
       if (!Number.isSafeInteger(action.dx) || !action.dx || !p.movement) throw new Error('无法移动');
       const dx = Math.sign(action.dx) * Math.min(Math.abs(action.dx), p.movement);
@@ -449,5 +518,16 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       break;
     default: throw new Error('不支持的行动');
   }
-  advanceTurn(a, index + 1);
+  p.readyAt=a.clock+actionDelay(p,action.type==='shoot'?action.combo:undefined);
+  if(p.poison && a.status==='playing') {
+    const before=p.hp;
+    p.hp=Math.max(0,before-p.poison.amount);
+    emit(a,{kind:'hit',source:'poison',target:p.id,before,after:p.hp,amount:before-p.hp,text:'毒素'});
+    if(!--p.poison.left) delete p.poison;
+    if(!p.hp) {
+      emit(a,{kind:'death',source:'poison',target:p.id,text:'中毒倒下'});
+      if(!a.players.some(u=>u.hp>0)) finish(a,false,'所有队员都已倒下');
+    }
+  }
+  advanceTurn(a);
 }

@@ -1,4 +1,5 @@
-import { type Pack, type PackAction, newPack, packBonus, validatePack, editPack, awardFragments, victoryDrop } from './pack';
+import { actionDelay, agilityScale, maxStamina, rating } from './combat';
+import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack, awardFragments, victoryDrop } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
   type Gender, isGender, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
@@ -13,6 +14,9 @@ export { catalog, currencies, extensions, limits, offhands, outfits, pets, weapo
 export type { Currency, ItemKind, Wallet } from './progression-data';
 
 export interface GearState {
+  // 唯一键由类别、模板和原纹/异纹构成。图鉴只激活一次。
+  alternate?: boolean;
+  spare?: {level:number;tier:number};
   level: number;
   active: boolean;
 }
@@ -61,6 +65,7 @@ export type ProfileAction = PackAction
   | { type: 'saveLook'; slot: LookSlot; look: Look }
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
+  | { type: 'duplicate'|'swapGear'; kind:'weapon'|'offhand'; id:string }
   | { type: 'enhance'; kind?: 'weapon' | 'offhand'; id: string }
   | { type: 'advance' | 'star'; id: string };
 
@@ -123,7 +128,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 5;
+const profileVersion = 6;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -176,6 +181,17 @@ function validateProgress(profile: Profile): void {
   for (const [id, gear] of Object.entries(profile.offhands)) {
     item(offhands, id);
     check(record(gear) && integer(gear.level, 0, limits.offhand) && typeof gear.active === 'boolean', error);
+  }
+  for(const kind of ['weapon','offhand'] as const) {
+    for(const gear of Object.values(kind==='weapon'?profile.weapons:profile.offhands)) {
+      if(gear.spare===undefined) check(gear.alternate===undefined,error);
+      else {
+        const extra=gear.spare;
+        check(typeof gear.alternate==='boolean' && record(extra) &&
+          integer(extra.level,0,kind==='weapon'?limits.enhance:limits.offhand) &&
+          integer(extra.tier,0,kind==='weapon'?limits.tier:0) && (!extra.tier || extra.level===limits.enhance),error);
+      }
+    }
   }
   for (const [id, pet] of Object.entries(profile.pets)) {
     item(pets, id);
@@ -258,7 +274,7 @@ export function upgradeProfile(value: unknown): Profile {
   if (typeof value.version === 'number' && value.version >= 2) {
     const added = Object.keys(wardrobeState('01', ['01']));
     check(Object.keys(defaults).every(key => value[key] !== undefined ||
-      (value.version !== profileVersion && key === 'pack') ||
+      (Number(value.version) < 5 && key === 'pack') ||
       ((value.version === 2 || value.version === 3) && key === 'gender') || (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
   }
   const profile = { ...defaults, ...value, name: defaults.name, version: profileVersion } as Profile;
@@ -280,9 +296,14 @@ export function upgradeProfile(value: unknown): Profile {
     profile.wardrobe = upgradeWardrobe(value.wardrobe);
     profile.look = mergeFace(value.look);
     profile.looks = value.looks.map(look => look === null ? null : mergeFace(look)) as Profile['looks'];
-  } else if (value.version !== profileVersion && value.version !== 4) {
+  } else if (value.version === undefined || value.version === 1 || value.version === 2) {
     check(Array.isArray(profile.outfits), '玩家衣橱存档损坏，请恢复备份');
     Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
+  }
+  if (value.version !== profileVersion) {
+    const b=profile.pack;
+    check(b && Array.isArray(b.owned) && b.owned.every(id=>accessories.some(a=>a.id===id)), '旧背包数据无效');
+    profile.pack={ ...b, instances:Object.fromEntries(b.owned.map(id=>[id,ornament(id)])) };
   }
   validateProgress(profile);
   return profile;
@@ -326,18 +347,19 @@ export function stats(profile: Profile) {
       attributes[key] += Math.floor(total[key] / 5);
     }
   }
-  const { hp, damage, attack, defense, agility, luck } = attributes;
-  const power = hp + damage * 10 + (attack + defense) * 3 + (agility + luck) * 2;
-  const uses = profile.offhand ? offhandUses(profile.offhands[profile.offhand]!.level) : 0;
-  return { ...attributes, power, uses, shot: Math.round(damage * (100 + attack) / 100) };
+  const {damage,attack}=attributes;
+  const uses=profile.offhand ? offhandUses(profile.offhands[profile.offhand]!.level) : 0;
+  const sheet={...attributes,agility:attributes.agility*agilityScale,...equippedTraits(profile),uses,
+    shot:Math.round(damage*(100+attack)/100)};
+  return {...sheet,maxStamina:maxStamina(sheet.agility),delay:actionDelay(sheet),power:rating(sheet)};
 }
 
 export function fighter(profile: Profile, id: string): Fighter {
   const { name, weapon, pet, outfit, offhand } = profile;
-  const { hp, shot, defense, agility, luck, uses } = stats(profile);
+  const { shot, power, delay, ...sheet } = stats(profile);
   return {
-    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, hp, damage: shot, form: weaponForm(profile.weapons[weapon]!),
-    defense, agility, luck, uses, petStars: profile.pets[pet]?.stars ?? 0,
+    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot, form: weaponForm(profile.weapons[weapon]!),
+    petStars: profile.pets[pet]?.stars ?? 0,
   };
 }
 
@@ -404,7 +426,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
   }
   check(typeof action.id === 'string', '物品操作无效');
   if (action.type === 'wear' || action.type === 'bubble' || action.type === 'study' ||
-    action.type === 'craft' || action.type === 'use') return editPack(profile, action);
+    action.type === 'temper' || action.type === 'craft' || action.type === 'use') return editPack(profile, action);
   if (action.type === 'buyPart') {
     check(Object.keys(action).every(key => ['type', 'part', 'id'].includes(key)), '单件购买参数无效');
     const piece = pieces.find(entry => entry.part === action.part && entry.id === action.id);
@@ -442,6 +464,29 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
         profile.look = applyPreset(profile.look, id, new Set());
         profile.looks[profile.activeLook] = { ...profile.look };
       }
+      return;
+    }
+    case 'duplicate':
+    case 'swapGear': {
+      const kind=action.kind;
+      check(kind==='weapon'||kind==='offhand','装备类型无效');
+      item(catalog[kind],id);
+      const state=kind==='weapon'?profile.weapons[id]:profile.offhands[id];
+      check(state,'未获得该装备');
+      if(action.type==='duplicate') {
+        check(!state.spare && profile.pack.fragments.metal>=10,'已合成或武器碎片不足');
+        profile.pack.fragments.metal-=10;
+        state.spare={level:0,tier:0};
+        state.alternate=false;
+        return;
+      }
+      const spare=state.spare;
+      check(spare,'尚未获得第二件装备');
+      state.spare={level:state.level,tier:kind==='weapon'?profile.weapons[id]!.tier:0};
+      state.alternate=!state.alternate;
+      state.level=spare.level;
+      if(kind==='weapon') profile.weapons[id]!.tier=spare.tier;
+      profile[kind]=id;
       return;
     }
     case 'enhance': {

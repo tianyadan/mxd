@@ -276,7 +276,7 @@ export class Camp {
     if (r.pausedMs !== undefined) fail('战斗已暂停');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
-    if (!input || !['cancel', 'charge', 'shoot', 'move', 'skill', 'skip', 'assist', 'item', 'rage'].includes(input.type))
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item', 'rage'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {

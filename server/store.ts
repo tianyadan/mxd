@@ -60,6 +60,8 @@ const migrations = [`
   -- Store.profile upgrades each record only after validating it.
 `, `
   -- V5 adds equipment, stacked items, fragments and study progress to profile JSON.
+`, `
+  -- V6 assigns persistent accessory instances to existing inventories.
 `];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
