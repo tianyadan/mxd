@@ -1,8 +1,8 @@
 import { outfits } from './progression-data';
 
 export const lookLabels = {
-  frontHair: '前发', backHair: '后发', hairColor: '发色', eyes: '眼型', eyeColor: '瞳色',
-  brows: '眉形', mouth: '嘴型', skin: '肤色', hat: '帽饰', glasses: '眼镜', face: '脸饰',
+  frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: '脸型',
+  skin: '肤色', hat: '帽饰', glasses: '眼镜', face: '脸饰',
   top: '上衣', bottom: '下装', dress: '连衣裙', coat: '外套', shoes: '鞋子', back: '背饰',
 } as const;
 export type LookPart = keyof typeof lookLabels;
@@ -13,25 +13,33 @@ export const removable: LookPart[] = ['hat', 'glasses', 'face', 'dress', 'coat',
 // Base layers are intrinsic to the avatar. They are never purchased, recorded
 // as collectibles, or counted toward the price of a set.
 export const baseParts: readonly LookPart[] = ['frontHair', 'backHair', 'top', 'bottom', 'shoes'];
-export function starterLook(): Look {
+export const starterSets = {
+  male: { label: '男', name: '青林探险家' },
+  female: { label: '女', name: '橘花旅人' },
+} as const;
+export type Gender = keyof typeof starterSets;
+export const isGender = (value: unknown): value is Gender => value === 'male' || value === 'female';
+
+// Both outfits are available for mixing later. Gender only chooses the initial loadout.
+export function starterLook(gender: Gender | null = null): Look {
+  const male = gender === 'male';
+  const style = male ? '01' : '00';
   return {
-    frontHair: '00', backHair: '00', hairColor: '01', eyes: '01', eyeColor: '04',
-    brows: '01', mouth: '01', skin: '01', hat: '', glasses: '', face: '',
-    top: '00', bottom: '00', dress: '', coat: '', shoes: '00', back: '',
+    frontHair: style, backHair: style, hairColor: '01', faceType: male ? '02' : '01',
+    skin: '01', hat: '', glasses: '', face: '',
+    top: style, bottom: style, dress: '', coat: '', shoes: style, back: '',
     hideHat: false, hideBack: false,
   };
 }
 const dressSets = ['02', '04', '05', '06'];
-const free: LookPart[] = ['hairColor', 'eyeColor', 'skin', 'brows', 'mouth'];
-const starters: LookPart[] = ['frontHair', 'backHair', 'eyes', 'top', 'bottom'];
+const free: LookPart[] = ['hairColor', 'skin'];
+const starters: LookPart[] = ['frontHair', 'backHair', 'faceType', 'top', 'bottom'];
 
 const labels: Partial<Record<LookPart, string[]>> = {
   frontHair: ['碎刘海', '侧卷发', '斜刘海', '齐刘海', '空气刘海', '星弧刘海'],
   backHair: ['短发', '长卷发', '蓬松短发', '双马尾', '短卷发', '波浪长发'],
   hairColor: ['栗棕', '丁香紫', '蜂蜜金', '银白', '冰蓝', '深紫'],
-  eyes: ['圆眼', '杏眼', '猫眼', '星瞳', '月牙眼', '丹凤眼'],
-  eyeColor: ['琥珀', '紫晶', '天蓝', '翡翠', '冰蓝', '深海'],
-  brows: ['平眉', '挑眉', '弯眉'], mouth: ['微笑', '惊讶', '猫嘴'],
+  faceType: ['星眸', '朝阳', '凛风', '青柠', '猫咪', '晴空'],
   skin: ['乳白', '蜜桃', '浅杏', '小麦', '焦糖', '可可'],
   glasses: ['圆框', '半月', '护目镜', '心形', '雪镜', '星形'],
   face: ['小叶', '弯月', '闪电', '樱花', '雪花', '星星'],
@@ -72,8 +80,8 @@ export function presetLook(id: string): Look {
   if (!outfits.some(set => set.id === id)) throw new Error('套装编号无效');
   const dress = dressSets.includes(id) ? id : '';
   return {
-    frontHair: id, backHair: id, hairColor: id, eyes: id, eyeColor: id,
-    brows: '01', mouth: '01', skin: '01', hat: id, glasses: '', face: '',
+    frontHair: id, backHair: id, hairColor: id, faceType: id,
+    skin: '01', hat: id, glasses: '', face: '',
     top: dress ? '01' : id, bottom: dress ? '01' : id, dress, coat: id, shoes: id, back: '',
     hideHat: false, hideBack: false,
   };

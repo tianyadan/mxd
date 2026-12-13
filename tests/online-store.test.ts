@@ -33,20 +33,20 @@ test('账号校验、重名竞态、独立盐、单端登录与令牌过期', as
   const { open } = fixture(t);
   const store = open(':memory:');
   for (const name of [' ', '<script>', '超'.repeat(13)]) {
-    await assert.rejects(store.register(name, 'abc123'), status(400));
+    await assert.rejects(store.register(name, 'abc123', 'female'), status(400));
   }
   for (const pass of ['12345', '      ', 'a'.repeat(129)]) {
-    await assert.rejects(store.register('小苔', pass), status(400));
+    await assert.rejects(store.register('小苔', pass, 'female'), status(400));
   }
   const pass = '绿叶-123456';
   const registrations = await Promise.allSettled([
-    store.register(' 林间Ａ ', pass), store.register('林间a', pass),
+    store.register(' 林间Ａ ', pass, 'female'), store.register('林间a', pass, 'female'),
   ]);
   const ok = registrations.find(entry => entry.status === 'fulfilled');
   const duplicate = registrations.find(entry => entry.status === 'rejected');
   assert(ok && duplicate && status(409)(duplicate.reason));
   const first = ok.value, id = store.authenticate(first);
-  const second = await store.register('星萤', pass);
+  const second = await store.register('星萤', pass, 'female');
   const other = store.authenticate(second);
   assert.notEqual(id, other);
   const users = store.db.prepare('SELECT salt, password_hash FROM users').all();
@@ -73,7 +73,7 @@ test('账号校验、重名竞态、独立盐、单端登录与令牌过期', as
 test('多人档案与回执同事务回滚，拒绝无效存档，重开后仍按用户隔离', async t => {
   const { open } = fixture(t);
   const store = open();
-  const tokenA = await store.register('甲', '123456'), tokenB = await store.register('乙', '123456');
+  const tokenA = await store.register('甲', '123456', 'female'), tokenB = await store.register('乙', '123456', 'female');
   const a = store.authenticate(tokenA), b = store.authenticate(tokenB);
   const before = store.profile(a), after = { ...before, gold: before.gold + 33 };
   const other = store.profile(b);
@@ -115,7 +115,7 @@ test('热备脚本从 WAL 恢复已提交的数据，不读取进行中的事务
   assert.equal(live.db.prepare('PRAGMA journal_mode').get()?.journal_mode, 'wal');
   live.db.exec('PRAGMA wal_autocheckpoint = 0');
   const pass = '1234abcd', account = '暖灯';
-  const token = await live.register(account, pass);
+  const token = await live.register(account, pass, 'female');
   const id = live.authenticate(token), profile = live.profile(id);
   const backup = join(dir, '快照.sqlite');
   live.transaction(() => {
@@ -164,7 +164,7 @@ test('版本过高拒绝打开，迁移前备份，迁移失败保留原库', t 
 test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登录不重发', async t => {
   const { open, dir, file } = fixture(t);
   const first = open();
-  const id = first.authenticate(await first.register('橘猫','abc123'));
+  const id = first.authenticate(await first.register('橘猫','abc123', 'female'));
   const old = {
     ...first.profile(id), version:2, gold:1087, outfits:['01','04'], outfit:'04',
     cleared:{ 'first-seed': { stars:2, bestRounds:11 } },
@@ -178,12 +178,12 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   first.close();
   const migrated = open();
   const p = migrated.profile(id);
-  assert.equal(p.version,3);
+  assert.equal(p.version,4);
   assert.equal(p.gold,1087);
   assert.equal(p.outfit,'04');
   assert.deepEqual(p.cleared,old.cleared);
   assert.equal(migrated.db.prepare('SELECT difficulty FROM results').get()!.difficulty,'easy');
-  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,3);
+  assert.equal(migrated.db.prepare("SELECT json_extract(profile,'$.version') AS n FROM users").get()!.n,4);
   const backups = readdirSync(join(dir,'backups'));
   assert.equal(backups.length,1);
   const saved = new DatabaseSync(join(dir,'backups',backups[0]!),{readOnly:true});
@@ -194,4 +194,33 @@ test('1.5 升级前自动备份，v2 套装与成绩迁入简单档，重复登�
   const again = open(file);
   assert.deepEqual(again.profile(id),p);
   assert.equal(again.db.prepare('SELECT count(*) AS n FROM ledger').get()!.n,0);
+});
+
+test('v3 角色升级前备份原库，v4 读取后保留已购脸型和原有属性，重启不重复迁移', async t => {
+  const { open, dir } = fixture(t);
+  const first = open();
+  const id = first.authenticate(await first.register('飞羽', 'abc123', 'female'));
+  const { gender, ...p } = first.profile(id);
+  const { faceType, ...appearance } = p.look;
+  const look = { ...appearance, eyes:'05', brows:'02', mouth:'01', eyeColor:'06' };
+  const old = { ...p, version:3, look, looks:[look,null,null], pollen:347,
+    wardrobe:[...p.wardrobe.map(k=>k.replace('faceType:', 'eyes:')), 'eyes:05', 'brows:02','mouth:01','eyeColor:06'] };
+  first.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(old), id);
+  first.db.exec('PRAGMA user_version=3');
+  first.close();
+  const current = open();
+  const after = current.profile(id);
+  assert.equal(after.gender, null);
+  assert.equal(after.look.faceType, '05');
+  assert.equal(after.pollen, 347);
+  assert(after.wardrobe.includes('faceType:05'));
+  current.close();
+  assert.deepEqual(open().profile(id),after);
+  const files = readdirSync(join(dir,'backups'));
+  assert.equal(files.length,1);
+  const backup = new DatabaseSync(join(dir,'backups',files[0]!),{readOnly:true});
+  try {
+    assert.equal(backup.prepare('PRAGMA user_version').get()?.user_version,3);
+    assert.deepEqual(JSON.parse(backup.prepare('SELECT profile FROM users WHERE id=?').get(id)?.profile as string),old);
+  } finally { backup.close(); }
 });

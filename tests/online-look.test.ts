@@ -22,7 +22,7 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
     cleared: { 'first-seed': { stars: 3, bestRounds: 8 } },
   };
   const p = upgradeProfile(saved);
-  assert.equal(p.version, 3);
+  assert.equal(p.version, 4);
   assert.deepEqual(p.look, presetLook('04'));
   assert.deepEqual(p.looks, [p.look, null, null]);
   assert.deepEqual(p.wardrobe, ownedPieces(saved.outfits));
@@ -43,11 +43,11 @@ test('v2 展开旧套装为散件和第一方案，原有进度不变，损坏�
   assert.throws(() => upgradeProfile({ ...p, activeLook: 1 }));
 });
 
-test('前后发、眼型、衣装共 1296 种搭配均通过部位和归属校验，分装、锁定与显隐可逆', () => {
+test('前后发、脸型、衣装共 1296 种搭配均通过部位和归属校验，分装、锁定与显隐可逆', () => {
   const owned = ownedPieces(outfits.map(set => set.id));
   let count = 0;
-  for (const { id } of outfits) for (const front of outfits) for (const back of outfits) for (const eyes of outfits) {
-    const look = { ...presetLook(id), frontHair: front.id, backHair: back.id, eyes: eyes.id };
+  for (const { id } of outfits) for (const front of outfits) for (const back of outfits) for (const faceType of outfits) {
+    const look = { ...presetLook(id), frontHair: front.id, backHair: back.id, faceType: faceType.id };
     assert.deepEqual(missingPieces(look, owned), []);
     count++;
   }
@@ -57,8 +57,8 @@ test('前后发、眼型、衣装共 1296 种搭配均通过部位和归属校�
   assert.deepEqual(changePart(dress, 'dress', ''), base);
   assert.equal(changePart(dress, 'bottom', '02').dress, '');
   assert.equal(changePart(applyPreset(base, '05', new Set()), 'dress', '').top, base.top);
-  const locked = applyPreset({ ...dress, hideHat: true }, '05', new Set(['hat', 'eyes', 'top']));
-  assert.equal(locked.eyes, base.eyes);
+  const locked = applyPreset({ ...dress, hideHat: true }, '05', new Set(['hat', 'faceType', 'top']));
+  assert.equal(locked.faceType, base.faceType);
   assert.equal(locked.top, base.top);
   assert.equal(locked.hat, base.hat);
   assert.equal(locked.hideHat, true);
@@ -93,7 +93,7 @@ test('单件与补齐套装同价，收齐单件自动拥有整套，重复购�
     assert.deepEqual(single, before);
   }
   const p = newProfile('新芽');
-  for (const part of ['frontHair', 'backHair', 'eyes', 'top', 'bottom']) {
+  for (const part of ['frontHair', 'backHair', 'faceType', 'top', 'bottom']) {
     assert(p.wardrobe.includes(part + ':01') && p.wardrobe.includes(part + ':02'));
   }
   const action = { type: 'buyPart', part: 'hat', id: '06' } as const;
@@ -111,7 +111,7 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
   const current = fighter(p, 'id');
   const invalid = [
     { ...p.look, dress: '04' }, { ...p.look, hat: '04', hideHat: true },
-    { ...p.look, eyes: '' }, { ...p.look, top: '05' }, { ...p.look, hideBack: true },
+    { ...p.look, faceType: '' }, { ...p.look, top: '05' }, { ...p.look, hideBack: true },
     { ...p.look, bad: 1 }, { ...p.look, hideHat: 'true' }, { ...p.look, hairColor: '__proto__' },
   ];
   const original = structuredClone(p);
@@ -120,10 +120,10 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
     assert.deepEqual(p, original);
   }
   assert.throws(() => editProfile(p, { type: 'saveLook', slot: 3, look: p.look } as unknown as ProfileAction));
-  for (const [part, id] of [['frontHair', '04'], ['backHair', '04'], ['eyes', '05'], ['top', '03'], ['shoes', '05']] as const) {
+  for (const [part, id] of [['frontHair', '04'], ['backHair', '04'], ['faceType', '05'], ['top', '03'], ['shoes', '05']] as const) {
     editProfile(p, { type: 'buyPart', part, id });
   }
-  const custom = { ...p.look, hat: '01', frontHair: '04', backHair: '04', hairColor: '04', eyes: '05', top: '03', shoes: '05' };
+  const custom = { ...p.look, hat: '01', frontHair: '04', backHair: '04', hairColor: '04', faceType: '05', top: '03', shoes: '05' };
   editProfile(p, { type: 'saveLook', slot: 1, look: custom });
   const dressed = fighter(p, 'id');
   editProfile(p, { type: 'saveLook', slot: 2, look: { ...custom, hideHat: true } });
@@ -164,8 +164,8 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   const store = new Store(':memory:');
   t.after(() => store.close());
   const camp = new Camp(store);
-  const host = store.authenticate(await store.register('月', 'moonlight'));
-  const guest = store.authenticate(await store.register('星', 'starlight'));
+  const host = store.authenticate(await store.register('月', 'moonlight', 'female'));
+  const guest = store.authenticate(await store.register('星', 'starlight', 'female'));
   function packet(id: string, command: Command): Envelope {
     const s = camp.state(id);
     return { command, version: s.version, nonce: randomUUID(), revision: s.room?.revision ?? 0, room: s.room?.code ?? '' };
@@ -174,13 +174,13 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   const room = send(host, { type: 'create', dungeon: 'first-seed', stage: 1, solo: false, password: '', practice: false }).room!;
   const joined = send(guest, { type: 'join', code: room.code, password: '' });
   const purchase = packet(guest, { type: 'edit', profileKey: joined.profileKey,
-    action: { type: 'buyPart', part: 'eyes', id: '05' } });
+    action: { type: 'buyPart', part: 'faceType', id: '05' } });
   const paid = camp.execute(guest, purchase);
   assert.equal(paid.profile.pollen, camp.execute(guest, purchase).profile.pollen);
   assert(paid.profile.pollen < joined.profile.pollen);
   send(guest, { type: 'ready', ready: true });
-  assert.equal(camp.state(host).room!.seats[1]?.look.eyes, '01');
-  const look = changePart(paid.profile.look, 'eyes', '05');
+  assert.equal(camp.state(host).room!.seats[1]?.look.faceType, '01');
+  const look = changePart(paid.profile.look, 'faceType', '05');
   const save = { type: 'saveLook', slot: 1, look } as const;
   assert.throws(() => send(guest, { type: 'edit', profileKey: joined.profileKey, action: save }), /资料已变更/);
   const dressed = send(guest, { type: 'edit', profileKey: paid.profileKey, action: save });
@@ -189,7 +189,7 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   assert.equal(seat.ready, false);
   assert.deepEqual(seat.look, look);
   assert(!('looks' in seat) && !('wardrobe' in seat) && !('pollen' in seat));
-  assert.notEqual(camp.state(host).profile.look.eyes, look.eyes);
+  assert.notEqual(camp.state(host).profile.look.faceType, look.faceType);
   send(guest, { type: 'ready', ready: true });
   const loading = send(host, { type: 'start' }).room!;
   assert.throws(() => send(guest, { type: 'edit', profileKey: dressed.profileKey, action: save }), /战局中/);
@@ -205,7 +205,7 @@ test('初始款仅开放五个基础部位，老角色可免费另存初始形�
   assert.deepEqual(missingPieces(p.look, p.wardrobe), []);
   assert.equal(p.wardrobe.some(key => key.endsWith(':00')), false);
   for (const part of baseParts) assert.equal(p.look[part], '00');
-  for (const part of ['eyes','skin','hat','dress','coat','back'] as const) {
+  for (const part of ['faceType','skin','hat','dress','coat','back'] as const) {
     assert.throws(() => missingPieces({ ...p.look, [part]:'00' }, p.wardrobe));
   }
   const old = presetLook('01');
@@ -217,4 +217,55 @@ test('初始款仅开放五个基础部位，老角色可免费另存初始形�
   assert.deepEqual(restored.looks, [old, starterLook(), null]);
   assert.deepEqual(walletSnapshot(restored), walletSnapshot(p));
   assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(restored))), restored);
+});
+
+test('v3 已购眼型按编号迁移，三套搭配及补齐价格保留，退役五官不能单独购买或存入', () => {
+  const p = newProfile('初夏');
+  editProfile(p, { type: 'buyPart', part: 'faceType', id: '05' });
+  editProfile(p, { type: 'saveLook', slot: 1, look: { ...p.look, faceType: '02', hat:'01' } });
+  editProfile(p, { type: 'saveLook', slot: 2, look: { ...p.look, faceType: '05', skin:'04', face:'01' } });
+  function oldFace(look: Look) {
+    const { faceType, ...rest } = look;
+    return { ...rest, eyes: faceType, eyeColor:'03', mouth:'02', brows:'01' };
+  }
+  const { gender, ...base } = p;
+  const v3 = {
+    ...base, version:3, look:oldFace(p.look), looks:p.looks.map(l => oldFace(l!)),
+    wardrobe: p.wardrobe.map(k => k.replace('faceType:', 'eyes:')).concat('eyeColor:03', 'mouth:02', 'brows:01'),
+  };
+  const upgraded = upgradeProfile(v3);
+  assert.deepEqual(upgraded, p);
+  assert.deepEqual(upgradeProfile(upgraded), p);
+  assert.throws(() => upgradeProfile({ ...v3, wardrobe: v3.wardrobe.filter(k=>k!=='eyes:05') }));
+  assert.throws(() => upgradeProfile({ ...v3, look: { ...v3.look, eyes: '09' } }));
+  assert.throws(() => upgradeProfile({ ...upgraded, gender: 'other' }));
+  for (const part of ['eyes','eyeColor','mouth','brows']) {
+    assert.throws(() => editProfile(upgraded, { type:'buyPart', part, id:'01' } as ProfileAction));
+    assert.throws(() => editProfile(upgraded, { type:'saveLook', slot:1, look:{ ...p.look, [part]:'01' } }));
+  }
+});
+
+test('男女角色都穿戴完整的免费新手装，战力一致，重登不补发或强制换回', () => {
+  const a = newProfile('甲','male'), b = newProfile('乙','female');
+  assert.deepEqual(stats(a),stats(b));
+  for (const p of [a,b]) {
+    assert.deepEqual(p.look, starterLook(p.gender));
+    assert.deepEqual(p.looks[0], p.look);
+    assert.ok(p.look.top && p.look.bottom && p.look.shoes && p.weapons[p.weapon]);
+    assert.deepEqual(missingPieces(p.look, p.wardrobe), []);
+    const other = starterLook(p.gender === 'male' ? 'female' : 'male');
+    editProfile(p, {type:'saveLook', slot:1, look:other});
+    editProfile(p, {type:'enhance', id:p.weapon});
+    assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))),p);
+  }
+});
+
+test('旧角色补选性别不覆盖穿搭、装备与进度，重复选择和额外字段均拒绝', () => {
+  const p = newProfile('橘花');
+  const before = structuredClone(p);
+  assert.throws(() => editProfile(p,{type:'chooseGender',gender:'other'} as unknown as ProfileAction));
+  assert.throws(() => editProfile(p,{type:'chooseGender',gender:'male',gold:9000} as ProfileAction));
+  editProfile(p,{type:'chooseGender',gender:'male'});
+  assert.throws(() => editProfile(p,{type:'chooseGender',gender:'female'}));
+  assert.deepEqual(upgradeProfile(p), {...before,gender:'male'});
 });

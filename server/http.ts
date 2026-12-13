@@ -108,7 +108,7 @@ export function gameServer(database: string, dist = 'dist') {
           if (++bucket.count > 30) throw new AuthError('尝试过于频繁，请稍后重试', 429);
           const key = await (url === '/api/login'
             ? store.login(input.name, input.password)
-            : store.register(input.name, input.password));
+            : store.register(input.name, input.password, input.gender));
           const id = store.authenticate(key);
           camp.reconnect(id);
           push(id);

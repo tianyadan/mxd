@@ -1,10 +1,10 @@
 import { arenaPacks } from './arena-data';
 import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill } from './arena';
-import type { Look } from './look';
+import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+');
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4';
 export const tactics = { fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴' };
 export type Tactic = keyof typeof tactics;
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
@@ -27,6 +27,7 @@ export interface Listing extends Selection {
   locked: boolean;
 }
 export interface Seat {
+  gender: Gender | null;
   id: string;
   name: string;
   outfit: string;
@@ -99,7 +100,7 @@ export interface Envelope {
 }
 export interface CampTransport {
   status(): Promise<{ urls: string[]; authenticated: boolean }>;
-  enter(type: 'register' | 'login', name: string, password: string): Promise<Snapshot>;
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender): Promise<Snapshot>;
   resume(): Promise<Snapshot>;
   logout(): Promise<{ ok: boolean }>;
   state(): Promise<Snapshot>;

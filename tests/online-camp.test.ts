@@ -71,7 +71,7 @@ function fixture(t: TestContext) {
     finishStage, state, room, packet, execute, send, play, load, prepareShot,
     shoot(id: string) { return execute(id, prepareShot(id).release).room!; },
     get db() { return store.db; },
-    async player(name: string) { return store.authenticate(await store.register(name, '123456')); },
+    async player(name: string) { return store.authenticate(await store.register(name, '123456', 'female')); },
     reconnect(id: string) { camp.reconnect(id); },
     tick(ms: number) { time += ms; return camp.tick(); },
     restart() { store.close(); store = new Store(path); camp = new Camp(store, clock); },

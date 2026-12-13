@@ -1,3 +1,4 @@
+import { isGender } from '../assets/scripts/online/look';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { closeSync, constants, fchmodSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -53,6 +54,10 @@ const migrations = [`
 `, `
   ALTER TABLE results ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'easy'
     CHECK(difficulty IN ('easy','normal','hard'));
+`, `
+  -- V4 changes the JSON contract inside users.profile. Advance user_version to
+  -- snapshot the v3 database first and prevent older servers from opening v4.
+  -- Store.profile upgrades each record only after validating it.
 `];
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
@@ -151,7 +156,8 @@ export class Store {
     return token;
   }
 
-  async register(name: string, password: string): Promise<string> {
+  async register(name: string, password: string, gender: unknown): Promise<string> {
+    if (!isGender(gender)) throw new AuthError('请选择男角色或女角色');
     const account = credentials(name, password);
     const id = randomUUID(), salt = randomBytes(16);
     const hash = await derive(password, salt);
@@ -159,7 +165,7 @@ export class Store {
       const result = this.db.prepare(`
         INSERT INTO users (id, name, salt, password_hash, profile) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(name) DO NOTHING
-      `).run(id, account, salt, hash, JSON.stringify(newProfile(account)));
+      `).run(id, account, salt, hash, JSON.stringify(newProfile(account, gender)));
       if (!result.changes) throw new AuthError('账号已存在，请登录或更换账号', 409);
       return this.issue(id);
     });

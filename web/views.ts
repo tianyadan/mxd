@@ -1,3 +1,4 @@
+import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, xpNeeded } from '../assets/scripts/online/progression';
 import { difficultyNames, tactics, trials, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
@@ -35,16 +36,36 @@ export const story: Record<string, [string, string]> = {
   'star-tide-court': ['按左、右、右、左重奏钟声', '清除回声灵，破除双封印，平息逆潮'],
 };
 export const goal = (d: Dungeon, n: 1 | 2) => story[d.id]?.[n - 1] ?? story[d.rule]?.[n - 1] ?? d.stages[n - 1];
+function chooseCharacter() {
+  const cards = (['male','female'] as const).map(gender => {
+    const { label, name } = starterSets[gender];
+    return `<label class="newcomer ${gender}">
+      <input type="radio" name="gender" value="${gender}" required aria-label="${label}角色">
+      <span class="newcomer-card">
+        ${avatarHtml(starterLook(gender))}
+        <span><strong>${label}角色</strong><small>${name}</small></span>
+        <i aria-hidden="true"></i>
+      </span>
+    </label>`;
+  });
+  return `<fieldset class="choose-character">
+    <legend>选择角色性别</legend>
+    <div>${cards.join('')}</div>
+    <p>${pic('weapon/01-01')}赠送新手装和${weapons[0]!.name} · 属性相同</p>
+  </fieldset>`;
+}
+
 export function entrance(register: boolean, invite: string) {
   return `<div class="entrance">
     <img src="${art('logo')}" alt="苔光投手" class="brand">
     <div class="pollen">${['✦', '✧', '✦', '✦', '✧', '✦', '✦', '✧'].map((s, i) => `<i style="--x:${i}">${s}</i>`).join('')}</div>
-    <form class="paper passport" id="account">
+    <form class="paper passport${register ? ' creating' : ''}" id="account">
       ${banner(invite ? '加入房间 ' + invite : '浮岛营地')}
       <div class="account-tabs">
         <button type="button" data-go="login" class="${register ? '' : 'active'}">账号登录</button>
         <button type="button" data-go="register" class="${register ? 'active' : ''}">创建角色</button>
       </div>
+      ${register ? chooseCharacter() : ''}
       <label>冒险家账号<input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
       <label>密码<input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
       <button class="wood enter-btn">${register ? '创建并进入' : '进入游戏'}</button>
@@ -169,7 +190,7 @@ export function team(s: Snapshot) {
           : m.ready
             ? '已准备'
             : '整备中';
-    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}</small><span class="${m.ready ? 'ready' : ''}">${status}</span>
+    return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>Lv.${m.level}${m.gender ? ' · ' + starterSets[m.gender].label : ''}</small><span class="${m.ready ? 'ready' : ''}">${status}</span>
       ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic('pet/' + m.pet, 'sidekick pet-' + m.pet) : ''}${pic(trial ? 'relic/'+trial.id : 'weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };

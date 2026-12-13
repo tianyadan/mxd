@@ -9,10 +9,12 @@ test('初始造型和六套时装在头像、站姿、趴姿间保留染色与�
   for (const look of looks) {
     for (const { id } of outfits) {
       for (const pose of ['face', 'stand', 'prone'] as Pose[]) {
-        const a = artwork({ ...look, hairColor:id, eyeColor:id, back:'05' }, pose);
+        const a = artwork({ ...look, hairColor:id, skin:id, back:'05' }, pose);
         assert.equal(a.fringe, 'bangs-' + look.frontHair + '-' + id);
         assert.equal(a.rear, 'rear-' + look.backHair + '-' + id);
-        assert.equal(a.eyes, 'eyes-' + look.eyes + '-' + id);
+        assert.equal(a.base, 'portraits-' + look.faceType + '-' + id);
+        assert.equal(a.focus, 'portraits-aim-' + look.faceType + '-' + id);
+        assert.equal(a.closed, 'portraits-blink-' + look.faceType + '-' + id);
         assert.equal(a.hat, look.hat ? 'hats-' + look.hat : '');
         assert.equal(a.back, pose === 'face' ? '' : 'back-05');
         assert.doesNotMatch(JSON.stringify(a), /NaN|undefined/);
@@ -44,13 +46,10 @@ test('连衣裙遮盖上下装，切换下装恢复上衣，趴姿独立使用�
   }
 });
 
-test('眨眼经过三张过渡帧后闭眼，睁眼反向播放', () => {
-  const frames = artwork(starterLook(), 'face').eyelids;
-  assert.deepEqual(frames.slice(0,4), ['blink-01-04','blink-02-04','blink-03-04','blink-04']);
+test('整张脸型在睁眼、半闭和闭眼三帧间切换', () => {
   for (const preview of [true, false]) {
     const t = preview ? 720 : 3320;
     const step = preview ? 3 : 1;
-    assert.deepEqual([-110,-90,-66,-40,0,40,66,90,110].map(d => blinkFrame(t+d*step,preview)),
-      [0,1,2,3,4,3,2,1,0]);
+    assert.deepEqual([-110,-66,0,66,110].map(d => blinkFrame(t+d*step,preview)), [0,1,2,1,0]);
   }
 });

@@ -1,6 +1,6 @@
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import {
-  type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
+  type Gender, isGender, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
   sameLook, setPrice, wearsPreset,
 } from './look';
 import {
@@ -32,6 +32,7 @@ type Clears = Record<string, Clear>;
 
 export interface Profile extends Wallet {
   version: number;
+  gender: Gender | null;
   name: string;
   level: number;
   xp: number;
@@ -53,6 +54,7 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction =
+  | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
@@ -119,7 +121,7 @@ function starterPet(): PetState {
   return { level: 1, xp: 0, stars: 1, active: 0 };
 }
 
-const profileVersion = 3;
+const profileVersion = 4;
 const currencyIds = Object.keys(currencies) as Currency[];
 const openingWallet = Object.fromEntries(currencyIds.map(key => [key, currencies[key].initial])) as Wallet;
 
@@ -127,21 +129,22 @@ export function walletSnapshot(profile: Profile): Wallet {
   return Object.fromEntries(currencyIds.map(key => [key, profile[key]])) as Wallet;
 }
 
-function wardrobeState(id: string | null, sets: string[]): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
-  const look = id === null ? starterLook() : presetLook(id);
+function wardrobeState(id: string | null, sets: string[], gender: Gender | null = null): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
+  const look = id === null ? starterLook(gender) : presetLook(id);
   return { look, looks: [{ ...look }, null, null], activeLook: 0, wardrobe: ownedPieces(sets), records: { normal: {}, hard: {} } };
 }
 
-export function newProfile(name: string): Profile {
+export function newProfile(name: string, gender: Gender | null = null): Profile {
+  check(gender === null || isGender(gender), '角色性别无效');
   check(typeof name === 'string' && name.trim() && [...name.trim()].length <= 12, '昵称需要 1–12 个字符');
   const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
   // 试玩初始物资足够体验一把主手从原形到进阶三。读档不会再发放。
   return {
-    version: profileVersion, name: name.trim(), level: 1, xp: 0,
+    version: profileVersion, gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
     weapon: '01', offhand: '', outfit: '01', pet: '',
     weapons: Object.fromEntries(weapons.filter(entry => !entry.price).map(entry => [entry.id, starterWeapon()])),
-    offhands: {}, outfits: sets, ...wardrobeState(null, sets),
+    offhands: {}, outfits: sets, ...wardrobeState(null, sets, gender),
     pets: {}, shards: Object.fromEntries(pets.map(entry => [entry.id, 10])), cleared: {},
   };
 }
@@ -157,6 +160,7 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
 
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
+  check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
   check(currencyIds.every(key => integer(profile[key])), error);
   check(record(profile.weapons) && record(profile.pets) && record(profile.offhands)
@@ -220,6 +224,25 @@ function upgradeItems<T extends object>(value: unknown, defaults: T): Record<str
   return Object.fromEntries(entries);
 }
 
+// v3 only charged for eye shapes. Preserve their ownership, prices and ordering.
+// All three slots and the current outfit must use the same conversion.
+function mergeFace(value: unknown): Look {
+  check(record(value), '旧搭配数据损坏');
+  const { eyes, eyeColor, brows, mouth, ...rest } = value;
+  check(!('faceType' in rest) && typeof eyes === 'string' &&
+    typeof eyeColor === 'string' && /^0[1-6]$/.test(eyeColor) &&
+    typeof brows === 'string' && /^0[1-3]$/.test(brows) &&
+    typeof mouth === 'string' && /^0[1-3]$/.test(mouth), '旧脸型数据损坏');
+  return { ...rest, faceType: eyes } as Look;
+}
+
+function upgradeWardrobe(value: unknown): string[] {
+  check(Array.isArray(value) && value.every(k => typeof k === 'string') &&
+    new Set(value).size === value.length, '旧衣橱数据损坏');
+  return value.filter(key => !/^(eyeColor:0[1-6]|(?:brows|mouth):0[1-3])$/.test(key))
+    .map(key => key.replace(/^eyes:/, 'faceType:'));
+}
+
 /** 仅升级服务端读取的 JSON。旧单机档的附加字段留存，禁止把读取失败当作新建角色。 */
 export function upgradeProfile(value: unknown): Profile {
   check(record(value), '玩家存档无法读取');
@@ -229,10 +252,10 @@ export function upgradeProfile(value: unknown): Profile {
   const name = legacy ? '苔苔' : value.name;
   check(typeof name === 'string', '玩家存档缺少昵称');
   const defaults = newProfile(name);
-  if (value.version === profileVersion || value.version === 2) {
+  if (value.version === profileVersion || value.version === 3 || value.version === 2) {
     const added = Object.keys(wardrobeState('01', ['01']));
     check(Object.keys(defaults).every(key => value[key] !== undefined ||
-      (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
+      (value.version !== profileVersion && key === 'gender') || (value.version === 2 && added.includes(key))), '玩家存档不完整，请恢复备份');
   }
   const profile = { ...defaults, ...value, name: defaults.name, version: profileVersion } as Profile;
   if (value.version === undefined || value.version === 1) {
@@ -248,7 +271,12 @@ export function upgradeProfile(value: unknown): Profile {
     if (old.clothes === 'sky-captain') profile.outfit = '03';
     profile.outfits = ['01', '02', '03'];
   }
-  if (value.version !== profileVersion) {
+  if (value.version === 3) {
+    check(Array.isArray(value.looks) && value.looks.length === 3, '旧搭配方案损坏');
+    profile.wardrobe = upgradeWardrobe(value.wardrobe);
+    profile.look = mergeFace(value.look);
+    profile.looks = value.looks.map(look => look === null ? null : mergeFace(look)) as Profile['looks'];
+  } else if (value.version !== profileVersion) {
     check(Array.isArray(profile.outfits), '玩家衣橱存档损坏，请恢复备份');
     Object.assign(profile, wardrobeState(profile.outfit, profile.outfits));
   }
@@ -351,6 +379,12 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
+  if (action.type === 'chooseGender') {
+    check(profile.gender === null, '已设置角色性别');
+    check(Object.keys(action).length === 2 && isGender(action.gender), '角色性别无效');
+    profile.gender = action.gender;
+    return;
+  }
   if (action.type === 'saveLook') {
     check(Object.keys(action).every(key => ['type', 'slot', 'look'].includes(key)) &&
       integer(action.slot, 0, 2), '搭配方案无效');

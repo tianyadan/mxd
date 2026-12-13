@@ -14,10 +14,8 @@ export function pieceTexture(part: LookPart, o: Look): string {
     case 'frontHair': return 'bangs-' + id + '-' + o.hairColor;
     case 'backHair': return 'rear-' + id + '-' + o.hairColor;
     case 'hairColor': return 'bangs-00-' + id;
-    case 'eyes': return 'eyes-' + id + '-' + o.eyeColor;
-    case 'eyeColor': return 'eyes-01-' + id;
-    case 'skin': return 'base-' + id;
-    case 'brows': return 'brow-' + id;
+    case 'faceType': return 'portraits-' + id + '-' + o.skin;
+    case 'skin': return 'portraits-' + o.faceType + '-' + id;
     case 'hat': return 'hats-' + id;
     case 'shoes': return 'boots-' + id;
     case 'dress': case 'top': case 'bottom': return 'clothing-' + id;
@@ -29,14 +27,9 @@ export function pieceIcon(part: LookPart, look: Look): string {
   const img = (key: string, cls = '') =>
     `<img class="${cls}" draggable="false" alt="" src="${textureURL(key)}">`;
   const key = pieceTexture(part, look);
-  // Give facial parts a common scale and placement in the inventory grid.
-  if (['eyes','brows','mouth','eyeColor','face'].includes(part)) {
+  if (part === 'face') {
     return `<span class="doll-piece"><span class="doll-head">
-      ${img(pieceTexture('skin', look))}
-      ${img(part === 'brows' ? key : 'brow-01', 'brow')}
-      ${img(part === 'eyes' || part === 'eyeColor' ? key : 'eyes-01-' + look.eyeColor, 'eyes')}
-      ${img(part === 'mouth' ? key : 'mouth-01', 'mouth')}
-      ${part === 'face' ? img(key,'mark') : ''}
+      ${img(pieceTexture('faceType', look))}${img(key,'mark')}
     </span></span>`;
   }
   return `<span class="doll-piece piece-${part}">${img(key)}</span>`;
@@ -48,11 +41,9 @@ export function artwork(o: Look, pose: Pose) {
   const body = (id: string) => (pose === 'prone' ? 'low-' : 'stand-') + id + '-' + o.skin;
   return {
     rear: pieceTexture('backHair', o), fringe: pieceTexture('frontHair', o),
-    base: pieceTexture('skin', o), eyes: pieceTexture('eyes', o),
-    brow: pieceTexture('brows', o), mouth: pieceTexture('mouth', o),
-    startled: 'mouth-02', determined: 'brow-03',
-    eyelids: ['01','02','03'].map(n => 'blink-' + n + '-' + o.eyeColor)
-      .concat(['blink-04','blink-05','blink-06']),
+    base: pieceTexture('faceType', o),
+    focus: 'portraits-aim-' + o.faceType + '-' + o.skin,
+    closed: 'portraits-blink-' + o.faceType + '-' + o.skin,
     glasses: o.glasses && pieceTexture('glasses', o),
     mark: o.face && pieceTexture('face', o),
     hat: !o.hideHat && o.hat ? pieceTexture('hat', o) : '',
@@ -71,6 +62,5 @@ export function blinkFrame(ms: number, preview = false): number {
   const t = ms % (preview ? 1550 : 3820);
   const distance = Math.abs(t - (preview ? 720 : 3320));
   const speed = preview ? 3 : 1;
-  return distance < 30*speed ? 4 : distance < 54*speed ? 3 :
-    distance < 78*speed ? 2 : distance < 106*speed ? 1 : 0;
+  return distance < 36*speed ? 2 : distance < 88*speed ? 1 : 0;
 }

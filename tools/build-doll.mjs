@@ -12,14 +12,6 @@ function tone(p, i, shade, face) {
   if (!face && (r < 177 || g < 105 || r-g < 9 || g-b < 2 || g-b > 65 || r-g > 85)) return;
   for (let j=0; j<3; j++) p[i+j] *= skin[shade][j];
 }
-const iris = [[1.54,.72,.42],[1.33,.55,1.75],[.58,.84,1.85],[1,1,1],[.65,1.09,1.8],[.64,.55,1.56]];
-function tintEye(p,i,shade) {
-  const r=p[i], g=p[i+1], b=p[i+2];
-  if (shade===3 || g<=r || g<=b) return;
-  const y = g*.83 + r*.17;
-  for (let j=0;j<3;j++) p[i+j] = y*iris[shade][j];
-}
-
 export async function buildDoll(source, target, timestamp, modified, sprite, dyes) {
   const time = Math.max(timestamp, await modified(fileURLToPath(import.meta.url)));
   await mkdir(target, {recursive:true});
@@ -42,7 +34,11 @@ export async function buildDoll(source, target, timestamp, modified, sprite, dye
         const p=bitmap.data;
         for (let i=0;i<p.length;i+=4) {
           if (p[i+3]<45) { p[i+3]=0; continue; }
-          if (paint==='eye') tintEye(p,i,n);
+          if (paint==='portrait' && n) {
+            // Tint the warm skin wash. Exclude the whites, lashes and saturated irises.
+            const r=p[i], g=p[i+1], b=p[i+2];
+            if (r>145 && r>g && g>=b && g-b<65 && r-g<108) tone(p,i,n,true);
+          }
           if (paint==='skin' || paint==='face') tone(p,i,n,paint==='face');
           if (paint==='hair' && n) {
             const t = Math.min(4, (p[i]*.35+p[i+1]*.55+p[i+2]*.1)/57);
@@ -63,21 +59,15 @@ export async function buildDoll(source, target, timestamp, modified, sprite, dye
     ['clothing-00',[10,648,601,575]],['boots-00',[673,745,530,362]],
   ]);
   await sheet('marks',six.map(i=>['face-'+num(i+1),[418*(i%3),i<3?140:638,418,465]]));
-  await sheet('faces',[
-    ['base',[0,48,414,460],'face'],
-    ...six.map(i=>['eyes-'+num(i+1),[418*(i%3),i<3?560:895,418,299],'eye']),
-  ]);
-  await sheet('blink',[
-    ...six.map(i=>['blink-'+num(i+1),[418*(i%3),i<3?210:584,418,224],i<3?'eye':null]),
-    ...[0,1,2].map(i=>['mouth-'+num(i+1),[418*i,971,418,250]]),
-  ]);
+  for (const variant of ['portraits','portraits-aim','portraits-blink']) {
+    await sheet(variant,six.map(i=>[variant+'-'+num(i+1),[512*(i%3),i<3?0:512,512,512],'portrait']));
+  }
   await sheet('extras',['coat','boots','back','glasses'].flatMap((key,row)=>
     six.map(i=>[key+'-'+num(i+1),[256*i+3,256*row+6,250,244]])));
   await sheet('body',six.map(i=>['stand-'+num(i),[512*(i%2),512*Math.floor(i/2),512,512],'skin']));
   await sheet('ground',six.map(i=>['low-'+num(i),[768*(i%2),341*Math.floor(i/2),768,341],'skin']));
   await sheet('star',[
     ['stand-06',[55,426,300,451],'skin'],['low-06',[7,974,403,219],'skin'],
-    ...[0,1,2].map(i=>['brow-'+num(i+1),[418*i+40,135,338,91]]),
   ]);
   await sheet('arms',[
     ['wave',[864,5,340,322],'skin'],['reach',[866,956,358,290],'skin'],

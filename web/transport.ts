@@ -1,3 +1,4 @@
+import type { Gender } from '../assets/scripts/online/look';
 import {
   CONTENT_VERSION,
   type CampTransport,
@@ -57,8 +58,8 @@ export class BrowserCamp implements CampTransport {
   status() {
     return request<{ urls: string[]; authenticated: boolean }>('status');
   }
-  enter(type: 'register' | 'login', name: string, password: string) {
-    return request<Snapshot>(type, { name, password });
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender) {
+    return request<Snapshot>(type, { name, password, gender });
   }
   logout() {
     return request<{ ok: boolean }>('logout', {});

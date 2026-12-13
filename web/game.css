@@ -1130,3 +1130,44 @@ input::placeholder {
 moss-avatar, moss-avatar canvas {
   display:block; width:100%; height:100%; object-fit:contain; pointer-events:none;
 }
+
+/* The entire preview is a radio label, including the avatar and set name. */
+.passport.creating {
+  width: 550px; height: 570px; right: 52px; top: 83px; padding: 36px 26px 16px;
+}
+.creating .account-tabs { margin-bottom: 9px; }
+.creating > label {
+  display: grid; grid-template-columns: 116px 1fr; align-items: center; margin: 10px 0;
+}
+.creating > label input { margin: 0; height: 51px; }
+.creating .enter-btn { margin: 13px auto 4px; }
+.choose-character { border: 0; padding: 0; margin: 0; }
+.choose-character legend { padding: 0; color: #824721; font-size: 19px; }
+.choose-character > div { display: flex; gap: 11px; margin: 7px 0 3px; }
+.choose-character .newcomer {
+  --ink: #206392; --tint: #b0e7ff;
+  flex: 1; position: relative; cursor: pointer; margin: 0;
+}
+.choose-character .female { --ink: #b74758; --tint: #ffc9cb; }
+.choose-character input { position: absolute; inset: 0; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.newcomer-card {
+  display: flex; align-items: center; gap: 3px; height: 147px; padding: 0 6px;
+  border: 2px solid #d6ab6c; border-radius: 13px; box-shadow: inset 0 0 0 2px #fffdf7, 0 2px #b874393b;
+  background: radial-gradient(ellipse at 23% 92%, #ad6e485e, transparent 17%),
+    radial-gradient(circle at 30% 40%, white, transparent 55%), linear-gradient(145deg, var(--tint), #fff3d8 82%);
+}
+.newcomer-card moss-avatar { width: 110px; height: 138px; filter: drop-shadow(0 3px 2px #86491536); }
+.newcomer-card strong { color: var(--ink); font-size: 23px; }
+.newcomer-card small { display: block; font-size: 17px; margin-top: 3px; }
+.newcomer-card i {
+  position: absolute; right: 10px; top: 9px; width: 23px; height: 23px;
+  border-radius: 50%; box-shadow: inset 0 1px 4px #a96137a3; background: #fffdf2;
+}
+.newcomer input:focus-visible + span { outline: 3px solid #2798db; outline-offset: 2px; }
+.newcomer input:checked + span { border-color: #e47112; box-shadow: inset 0 0 0 3px #ffd34d, 0 2px #aa550c; }
+.newcomer input:checked + span i { background: url(/game-art/ui/check.webp) center/contain no-repeat; box-shadow: none; }
+.choose-character p {
+  display: flex; justify-content: center; align-items: center; gap: 7px;
+  color: #966223; font-size: 17px; margin: 7px 0 0;
+}
+.choose-character p img { width: 32px; height: 32px; }

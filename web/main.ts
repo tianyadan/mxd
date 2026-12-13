@@ -1,3 +1,4 @@
+import { isGender } from '../assets/scripts/online/look';
 import QRCode from 'qrcode';
 import { dungeons } from '../assets/scripts/online/arena';
 import { canEnter, extensions } from '../assets/scripts/online/progression';
@@ -266,12 +267,15 @@ function send(command: Command) {
 async function enter(form: HTMLFormElement, values: FormData) {
   const submit = form.querySelector<HTMLButtonElement>('.enter-btn')!;
   if (submit.disabled) return;
+  const gender = values.get('gender');
+  if (register && !isGender(gender)) return toast('请先选择角色性别');
   submit.disabled = true;
   try {
     const snapshot = await client.enter(
       register ? 'register' : 'login',
       String(values.get('name')),
       String(values.get('password')),
+      isGender(gender) ? gender : undefined,
     );
     notice.hidden = true;
     receive(snapshot);

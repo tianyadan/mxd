@@ -79,7 +79,11 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   const original = client(), replacement = client();
   const credentials = { name: '青苔', password: '新芽-123456' };
   await original.request('state', undefined, 401);
-  const start = await original.snapshot('register', credentials);
+  for (const gender of [undefined, 'x', 0, null, true, ['female']]) {
+    await original.request('register', { ...credentials, gender }, 400);
+  }
+  const start = await original.snapshot('register', { ...credentials, gender:'male' });
+  assert.equal(start.profile.gender, 'male');
   const edit = envelope(start, {
     type: 'edit', profileKey: start.profileKey, action: { type: 'enhance', id: start.profile.weapon },
   });
@@ -110,9 +114,13 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
 test('双客户端持有独立档案，密码房通过实时通知同步，再分别加载进入同一战局', async t => {
   const { client } = await fixture(t);
   const host = client(), guest = client();
-  const a = await host.snapshot('register', { name: '秋叶', password: 'forest-123' });
-  const b = await guest.snapshot('register', { name: '飞萤', password: 'light-456' });
+  const a = await host.snapshot('register', { name: '秋叶', gender:'male', password: 'forest-123' });
+  const b = await guest.snapshot('register', { name: '飞萤', gender:'female', password: 'light-456' });
   assert.notEqual(a.self, b.self);
+  assert.equal(a.profile.gender, 'male');
+  assert.equal(b.profile.gender, 'female');
+  assert.notEqual(a.profile.look.faceType, b.profile.look.faceType);
+  assert.notEqual(a.profile.look.top, b.profile.look.top);
   const changed = await host.snapshot('command', envelope(a, {
     type: 'edit', profileKey: a.profileKey, action: { type: 'enhance', id: a.profile.weapon },
   }));
@@ -145,6 +153,7 @@ test('双客户端持有独立档案，密码房通过实时通知同步，再�
   assert.deepEqual(joined.profile, b.profile);
   assert(joined.room);
   assert.deepEqual(joined.room.seats.map(seat => seat.id), [a.self, b.self]);
+  assert.deepEqual(joined.room.seats.map(seat => seat.gender), ['male', 'female']);
   assert(joined.room.seats.every(seat => !('profile' in seat) && !('gold' in seat)));
   const synced = await host.snapshot();
   assert.deepEqual(synced.room, joined.room);
@@ -162,6 +171,7 @@ test('双客户端持有独立档案，密码房通过实时通知同步，再�
   const battle = await guest.snapshot('command', envelope(await guest.snapshot(), load));
   assert.equal(battle.room?.phase, 'battle');
   assert.equal(battle.room.arena?.players.length, 2);
+  assert.deepEqual(battle.room.arena?.players.map(p => p.look), [a.profile.look, b.profile.look]);
   const resumed = await host.snapshot('resume', {});
   assert.equal(resumed.room?.match, battle.room.match);
   assert.deepEqual(resumed.room?.arena, battle.room.arena);

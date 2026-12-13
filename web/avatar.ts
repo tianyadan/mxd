@@ -161,21 +161,12 @@ function paint(c: Ctx, o: Look, a: Layers, opts: Motion) {
   if (pose === 'stand') standing(c,a,opts,breath,phase);
   if (low) prone(c,a,opts,breath,phase);
   neck();
-  sprite(c,a.base,-131,-118,262,245);
-  const blink = opts.action==='blink' && !time ? 4 : blinkFrame(phase,opts.action==='blink');
-  const frame = hurt>.32 ? 6 : win>.5 ? 5 : Math.max(blink, Math.round(pull*2));
-  const eyes = frame ? a.eyelids[frame-1]! : a.eyes;
-  const eyeW = 177;
-  const eyeH = frame ? [0,54,47,33,26,33,36][frame]! : [0,64,50,48,65,51,45][+o.eyes]!;
-  const gaze = (low ? -10 : -6) + 2*sway;
-  sprite(c,pull>.4 ? a.determined : a.brow,gaze-79, -12+pull*7,158,17);
-  sprite(c,eyes,gaze-eyeW/2,44-eyeH/2+Math.min(4,frame)*2,eyeW,eyeH);
-  const open = hurt>.32 || kick>.35;
-  const mouth = open ? '02' : o.mouth;
-  const mw = mouth==='01'?36:mouth==='02'?20:44;
-  sprite(c,open ? a.startled : a.mouth,gaze-mw/2, mouth==='01'?87:79,mw);
-  if (a.mark) sprite(c,a.mark,64,73,25,24);
-  if (a.glasses) sprite(c,a.glasses,gaze-114,-2,228,104);
+  const blink = opts.action === 'blink' && !time ? 2 : blinkFrame(phase, opts.action === 'blink');
+  const closed = blink === 2 || hurt > .32 || kick > .65 || win > .5;
+  const portrait = closed ? a.closed : (blink || pull > .35) ? a.focus : a.base;
+  sprite(c,portrait,-131,-118,262,245);
+  if (a.mark) sprite(c,a.mark,62,77,25,24);
+  if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
   const fw = [338,286,283,297,275,280,286][+o.frontHair]!;
   sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
   if (a.hat) {

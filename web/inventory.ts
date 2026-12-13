@@ -9,7 +9,7 @@ import {
 } from '../assets/scripts/online/progression-data';
 import { angleRange } from '../assets/scripts/online/arena-aim';
 import {
-  applyPreset, baseParts, starterLook, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
+  applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { pieceIcon } from './avatar-art';
@@ -20,6 +20,7 @@ type Gear = 'weapon' | 'offhand';
 type BagPage = 'all' | Gear | 'stats' | 'materials' | 'medals';
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
+  | { kind: 'gender' }
   | { kind: 'material'; key: Currency }
   | { kind: 'gallery'; id: string; step: number }
   | { kind: 'skills'; id: string; stars: number }
@@ -78,7 +79,7 @@ export class Inventory {
   private slot: LookSlot = 0;
   private history: Array<{ look: Look; slot: LookSlot }> = [];
   private locks = new Set<LookPart>();
-  private part: LookPart | 'set' = 'eyes';
+  private part: LookPart | 'set' = 'faceType';
   private pose: 'stand' | 'face' | 'prone' = 'stand';
   private expression: 'idle' | 'blink' | 'charge' | 'hurt' = 'idle';
   private popup: Popup | null = null;
@@ -227,6 +228,7 @@ export class Inventory {
       this.previewStars = 0;
       if (action.type === 'saveLook' || (action.type === 'equip' && action.kind === 'outfit')) this.resetDraft();
       this.notify({
+        chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
         buy: '购买成功，已收入背包', equip: 'id' in action && action.id ? '已保存搭配' : '已卸下',
         buyPart: '单件已解锁，可保存搭配', saveLook: '已穿戴并保存至方案 ' + (this.slot + 1),
         activate: '图鉴已点亮', star: '升星成功', enhance: '强化成功', advance: '进阶成功',
@@ -388,11 +390,13 @@ export class Inventory {
       this.selectPart(part);
       this.go('outfit');
     }, `inv-rail-slot inv-slot-${n}`, lookLabels[part]);
+    const gender = p.gender ? tag(starterSets[p.gender].label) :
+      this.button('选性别', () => { this.popup = { kind:'gender' }; this.render(); }, 'inv-sub');
     const head = !p.look.hideHat && p.look.hat ? 'hat' : 'frontHair';
     const empty = (kind: 'offhand' | 'pet') => this.button(`＋<small>${names[kind]}</small>`,
       () => this.route(kind, '01'), 'inv-empty-slot', `选择${names[kind]}`);
     return `<div class="inv-lead">
-      <div class="inv-id">${tag('Lv.' + p.level, 'inv-lv')}<b>${escapeText(p.name)}</b>${meter(p.xp, xpNeeded(p.level))}</div>
+      <div class="inv-id">${tag('Lv.' + p.level, 'inv-lv')}<b>${escapeText(p.name)}</b>${gender}${meter(p.xp, xpNeeded(p.level))}</div>
       <div class="inv-stage">
         <div class="inv-rail">${slot('weapon', 1)}
           ${wear(head, 2)}${wear(p.look.dress ? 'dress' : 'top', 3)}</div>
@@ -567,7 +571,7 @@ export class Inventory {
       <div class="inv-stage">
         <div class="inv-halo"></div>
         ${avatarHtml(this.draft, this.pose, 'inv-hero', this.expression)}
-        ${this.button('初始形象', () => { this.pose = 'stand'; this.tryLook(starterLook()); }, 'inv-starter')}
+        ${this.button('新手装', () => { this.pose = 'stand'; this.tryLook(starterLook(p.gender)); }, 'inv-starter')}
         ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
       </div>
       ${expressions}
@@ -618,7 +622,7 @@ export class Inventory {
 
   private selectPart(part: LookPart | 'set'): void {
     this.part = part;
-    if (['eyes', 'brows', 'mouth', 'eyeColor', 'face', 'glasses'].includes(part)) {
+    if (['faceType', 'skin', 'face', 'glasses'].includes(part)) {
       this.pose = 'face';
     } else if (part === 'set' || (this.pose === 'face' && ['top','bottom','dress','coat','shoes','back'].includes(part))) {
       this.pose = 'stand';
@@ -643,9 +647,9 @@ export class Inventory {
         return tile(set.name, look, wearsPreset(draft, set.id), wearsPreset(p.look, set.id),
           setPrice(p.wardrobe, set.id), () => this.trySet(set.id));
       }).join('');
-      line = sameLook(draft, starterLook()) ? '初始形象 · 橘花旅人　可自由更换单件' : '点击套装预览，可锁定不想替换的部位。';
+      line = sameLook(draft, starterLook(p.gender)) ? `新手装 · ${starterSets[p.gender ?? 'female'].name}　可自由更换单件` : '点击套装预览，可锁定不想替换的部位。';
       footer = tag('已收集 ' + p.outfits.length + ' / ' + outfits.length) +
-        (sameLook(draft, starterLook()) ? tag('基础装免费') :
+        (sameLook(draft, starterLook(p.gender)) ? tag('基础装免费') :
         (this.owned('outfit', selected) ? this.action('查看搭配', () => this.trySet(selected), 'teal') :
           this.buyButton('outfit', selected)));
     } else {
@@ -655,15 +659,11 @@ export class Inventory {
       const removablePart = removable.includes(part);
       cards = choices.map(option => {
         const next = changePart(draft, part, option.id);
-        const thumb = { ...next };
-        if (['frontHair', 'backHair', 'hairColor'].includes(part)) thumb.hideHat = true;
-        if (['eyes', 'eyeColor', 'brows'].includes(part)) thumb.glasses = '';
-        if (['top', 'bottom', 'dress', 'back'].includes(part)) thumb.coat = '';
-        return tile(option.name, thumb, piece === option, p.look[part] === option.id,
+        return tile(option.name, next, piece === option, p.look[part] === option.id,
           p.wardrobe.includes(option.key) ? 0 : option.price, () => this.tryLook(next));
       }).join('');
       const hide = part === 'hat' ? 'hideHat' : part === 'back' ? 'hideBack' : null;
-      line = `<b>${lookLabels[part]} · ${piece?.name ?? (draft[part] === '00' ? '初始款' : '无')}</b>` +
+      line = `<b>${lookLabels[part]} · ${piece?.name ?? (draft[part] === '00' ? '橘花款' : '无')}</b>` +
         (part === 'dress' ? '脱下后恢复上下装' : (part === 'top' || part === 'bottom') && draft.dress ?
           '选择后切换为上下装' : locked ? '套装已锁定此部位' : '');
       footer = this.button(locked ? '取消锁定' : '套装锁定', () => {
@@ -671,8 +671,8 @@ export class Inventory {
         else this.locks.add(part);
         this.render();
       }, 'inv-sub', '', false, locked);
-      if (baseParts.includes(part)) footer += this.action('初始款',
-        () => this.tryLook(changePart(draft, part, '00')), 'cream', draft[part] === '00' && !draft.dress);
+      if (baseParts.includes(part)) footer += this.action('橘花款',
+        () => this.tryLook(changePart(draft, part, '00')), 'cream', draft[part] === '00' && !(draft.dress && (part === 'top' || part === 'bottom')));
       if (removablePart) footer += this.action(part === 'dress' || part === 'coat' ? '脱下' : '摘除',
         () => this.tryLook(changePart(draft, part, '')), 'cream', !piece);
       if (hide) footer += this.action(draft[hide] ? '显示' : '隐藏',
@@ -886,7 +886,18 @@ export class Inventory {
 
   private modal(view: Popup): string {
     let body: string;
-    if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
+    if (view.kind === 'gender') {
+      const cards = keys(starterSets).map(gender => {
+        const { label, name } = starterSets[gender];
+        return this.button(`${avatarHtml(starterLook(gender))}<strong>${label}角色 · ${name}</strong>`,
+          () => this.order('确认选择' + label + '角色', '确认后无法再次修改，现有穿搭和装备将保留。',
+            { type:'chooseGender', gender }, []), 'inv-newcomer', label + '角色');
+      });
+      body = `<div class="inv-title">选择角色性别</div>
+        <p>选择后可在衣橱试穿对应的新手装，原有方案保持不变。</p>
+        <div class="inv-actions">${cards.join('')}</div>`;
+    }
+    else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
     else if (view.kind === 'skills') body = this.skillDetail(view.id, view.stars);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);
     else if (view.kind === 'preset') body = this.presetDialog(view.id);

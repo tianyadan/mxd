@@ -6,10 +6,10 @@
 | --- | --- |
 | hair.png | 初始款 00 的前发、后发、橙裙和鞋子图标 |
 | bangs.png、rear.png、hats.png | 01 至 06 的前后发及独立帽饰。两层头发共用发色 |
-| faces.png | 基础脸型和六种眼型。肤色、瞳色分开处理 |
-| blink.png | 眨眼过渡、闭眼、胜利、受击和三种嘴型 |
+| portraits.png、portraits-aim.png、portraits-blink.png | 六种完整脸型，各有睁眼、半闭和闭眼原画。眉眼、鼻子和嘴巴随脸型切换，构建时生成六种肤色 |
+| faces.png、blink.png | 历史拆分素材，保留供美术对照 |
 | body.png、ground.png | 00 至 05 的站姿、趴姿。上下装和鞋子按各自姿势裁切 |
-| star.png | 第六套的两种姿势和三种眉形 |
+| star.png | 第六套的两种姿势 |
 | arms.png | 挥手和伸手动作 |
 | extras.png、marks.png | 披肩、鞋子图标、背饰、眼镜和脸饰 |
 | clothing.png | 六套服装的物品图标 |
