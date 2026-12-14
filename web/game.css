@@ -285,7 +285,22 @@ p {
   margin: 13px 0;
   color: #804419;
 }
-.passport input,
+.passport:not(.creating) {height:488px;top:137px}
+.passport .remember-login {
+  display:flex;align-items:center;gap:9px;margin:5px 0 10px;
+  min-height:34px;font-size:19px;cursor:pointer;
+}
+.remember-login input {
+  appearance:none;display:grid;place-items:center;width:25px;height:25px;margin:0;
+  border-radius:6px;border:2px solid #cc8844;background:#fffcdf;box-shadow:0 2px #fff;
+}
+.remember-login input:checked {background:linear-gradient(#43d6b9,#108072);border-color:#237567}
+.remember-login input:checked::before {
+  content:"";width:7px;height:13px;transform:translateY(-1px) rotate(43deg);
+  border:solid white;border-width:0 3px 3px 0;
+}
+.remember-login small {margin-left:auto;color:#92683a;font-size:15px}
+.passport input:not([type=checkbox]),
 .pop input:not([type='checkbox']),
 .pop select {
   margin-top: 5px;

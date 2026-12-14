@@ -17,7 +17,7 @@
 
 ## 一次操作怎样保存
 
-1. `GET /api/status` 返回内容版本和登录状态，登录后可取邀请地址。向 `POST /api/register` 或 `POST /api/login` 提交 JSON 中的 name、password。注册另须提供角色 gender，值为 male 或 female。登录不修改角色性别。响应携带个人快照和 HttpOnly、SameSite=Strict 会话 Cookie。会话七天有效，每个账号同时保留一个会话，换设备登录会撤销旧会话。退出使用 `POST /api/logout`。
+1. `GET /api/status` 返回内容版本和登录状态，登录后可取邀请地址。向 `POST /api/register` 或 `POST /api/login` 提交 JSON 中的 name、password。注册另须提供角色 gender，值为 male 或 female。登录不修改角色性别。响应携带个人快照和 HttpOnly、SameSite=Strict 会话 Cookie。会话七天有效，每个账号同时保留一个会话，换设备登录会撤销旧会话。退出使用 `POST /api/logout`。登录时勾选「记住密码」会发送 `remember: true`。服务端下发有效期 30 天、路径为 `/api` 的 HttpOnly、SameSite=Strict 凭证 `moss_remember`，数据库只记录其 SHA-256 摘要。退出不清除该凭证。`/api/status` 在凭证有效时返回 `remembered` 账号名。用户主动提交同名账号、空密码、`remember: true` 和 `useSaved: true` 后，服务端轮换凭证并签发新会话。取消勾选会调用 `POST /api/forget`。
 2. 页面恢复时调用 `POST /api/resume` 接管尚存的席位，取消本人未松手的蓄力。`GET /api/state` 获取自己的 Profile、房间及公开信息。已认证的 `/api/live` WebSocket 仅发送更新通知，各端自行取快照。每三秒另取一次，兼作心跳和漏消息修复。
 3. `POST /api/command` 携带 version、nonce、room、revision 和 command。登录会话决定操作者。房间管理核验房主及版本，个人操作带 profileKey，回合操作带 token。命令重试沿用原编号和内容。重复成功请求返回最新快照，同编号更改内容会被拒绝。
 4. 组队经过整备、加载、战斗、关间转场、结算。所有模式每席最多 10 秒，整次副本共 200 回合。敌方按开局预警结算，事件序号驱动回放。服务端用 opensAt 隔开演出与下一席操作期，菜单不暂停。蓄力暂停操作时钟，服务端计时 2.4 秒蓄满再 2.4 秒回落，到零自动跳过。协作玩家掉线不会暂停倒计时，超时跳过，失联超过 60 秒移除席位。胜利进入 result，board 存在时逐关翻牌。小关翻完转入 transition，首领翻完自动回房。主动退出者不参与最终奖励，倒下留队者可助战。
@@ -33,7 +33,7 @@ SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON
 - [社交](../server/relations.ts)与邮件共用 POST /api/social。好友搜索、请求、接受、移除和聊天使用 action。寄件、阅读、领取、删除使用 type。服务端重算附件，领取和资产流水处于同一事务。房间频道同时检查发言时的成员快照与当前席位，私聊检查双向好友关系。WebSocket 发送变更通知，客户端按权限重新读取数据。
 - [宠物农场](../server/farm.ts)使用 POST /api/farm。空对象打开本人农场，以 owner 指定已确认好友。写请求必须带 action、当前农场的 revision 和 32 位十六进制 nonce。地块按服务端时间判断成熟，计算用时、产量、解锁与兑换依照[农场配置](../assets/scripts/online/farm.ts)。作物编号对应存档数组及图片编号，新品应追加到末尾，同时补齐旧存档的库存数组。
 - 采摘时在同一事务中写入田主的本茬访客记录、双方动态、访客库存和操作回执。访客只能读到农场等级进度、伙伴和地块摘要。完成后用 WebSocket 通知田主重新读取。金币与宠物沿用角色档，兑换物品走背包与溢出邮件，农场独立保存种子、果蔬和肥料。
-- 数据库 v11 自动备份旧库。由 v10 升级只增加 farms 表。角色 v9 将 v7、v8 的等级及本级经验还原为累计经验后重新定级，绑定当前穿戴并移除旧宠物。低于 v7 的短经验条按原等级与进度比例迁移。旧卡池修订记录保留，读到宠物蛋时按原权重替换为二级经验药水。
+- 数据库升级前自动备份旧库。v11 增加 `farms` 表，v12 增加 `remembered_logins` 表和用户索引。角色 v9 将 v7、v8 的等级及本级经验还原为累计经验后重新定级，绑定当前穿戴并移除旧宠物。低于 v7 的短经验条按原等级与进度比例迁移。旧卡池修订记录保留，读到宠物蛋时按原权重替换为二级经验药水。
 - [背包容量](../assets/scripts/online/market.ts)按实物行计数。已购整套只是部件汇总。出售使用 sellMany 并在事务中先按倒序扣除备用格，再处理主件。寄存邮件的到期时间单独记入 letter_expiry，读信时及每分钟清理到期信件。
 
 ## 副本任务
@@ -53,7 +53,7 @@ SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON
 
 ### 角色存档 v9 与旧版本迁移
 
-服务端注册时写入 gender、新手装备和第一套方案。旧账号的 gender 为 null，可用 chooseGender 一次性补选。服务端检查所有搭配和隐藏部件。试穿不绑定，保存并穿戴时绑定。房间 Seat 公开角色性别与当前搭配。
+服务端注册时写入 gender、新手装备和第一套方案。旧账号的 gender 为 null，可用 chooseGender 一次性补选。已选性别的角色可用 `changeGender` 提交目标性别和卡片绑定状态。服务端同一事务内校验并消耗一张 `genderCard`、更新三套搭配、撤销会话及全部设备的登录凭证。服务端检查所有搭配和隐藏部件。试穿不绑定，保存并穿戴时绑定。房间 Seat 公开角色性别与当前搭配。
 
 每份 Look 使用 faceType 记录整张脸型，face 仍表示脸饰。v3 迁移时同步转换当前外观、三套方案和已购 eyes 权益，移除旧的免费眼色、眉、嘴字段。套装原价和抵扣规则不变。数据库升级到 v6 前会生成快照，读取角色时校验并写回升级后的 JSON。
 

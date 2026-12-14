@@ -80,6 +80,8 @@ export function entrance(register: boolean, invite: string) {
       ${register ? chooseCharacter() : ''}
       <label>冒险家账号<input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
       <label>密码<input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
+      ${register ? '' : `<label class="remember-login"><input type="checkbox" name="remember">
+        <span>记住密码</span><small>仅限私人设备 · 30 天</small></label>`}
       <button class="wood enter-btn">${register ? '创建并进入' : '进入游戏'}</button>
       <div class="footnote"><i></i> 本服存档 · ${register ? '请记住账号和密码' : '可在同一营地换设备登录'}</div>
     </form>

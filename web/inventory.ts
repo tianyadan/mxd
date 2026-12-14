@@ -18,7 +18,7 @@ import {
 } from '../assets/scripts/online/progression-data';
 import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
-  genderForPart, genderForSet, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
+  genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
@@ -56,6 +56,7 @@ type Popup =
   | { kind:'exchange'; row:StockRow; quantity:number }
   | { kind:'organize'; mixed:StockRow[] }
   | { kind: 'gender' }
+  | { kind:'gender-card'; target:Gender; bound:boolean }
   | { kind:'filter' }
   | { kind:'pack'; id:string }
   | { kind: 'material'; key: Currency }
@@ -164,7 +165,7 @@ export class Inventory {
     if (!this.player) {
       for (const kind of keys(names)) this.selected[kind] = profile[kind] || catalog[kind][0]!.id;
     } else if (!this.pending && (this.selection || this.popup?.kind === 'order' || this.popup?.kind === 'organize' ||
-      this.popup?.kind === 'exchange' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
+      this.popup?.kind === 'exchange' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
       // Reserve indices and prices are only valid for the profile that produced them.
       this.popup = null;
       this.notify('背包已更新，请重新确认');
@@ -297,6 +298,7 @@ export class Inventory {
         swapGear:'已换装', duplicate:'异纹装备已收入背包', temper:'饰品强化成功', bubble: '泡泡已更新', study:'培养成功',
         craft: action.type==='craft' ? '合成成功 · '+recipes.find(r=>r.id===action.id)?.name : '',
         use: '已打开补给礼盒',
+        changeGender:'性别已更换，请重新登录',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
         buy: '购买成功，已收入背包', equip: 'id' in action && action.id ? '已保存搭配' : '已卸下',
         buyPart: '单件已解锁，可保存搭配', saveLook: '已穿戴并保存至方案 ' + (this.slot + 1),
@@ -813,6 +815,11 @@ export class Inventory {
         if (quantity() > 9999) { this.notify('每次最多使用 9999 瓶，请减少数量'); this.render(); return; }
         void this.perform({type:'potion', id:+id, count:quantity(), bound:row.bound});
       }, 'teal', cap);
+    } else if (item.kind==='genderCard') {
+      use=this.action(this.player.gender?'使用变性卡':'请先选择性别',()=>{
+        this.popup={kind:'gender-card',target:this.player.gender==='female'?'male':'female',bound:row.bound};
+        this.render();
+      },'teal',!this.player.gender);
     } else if (item.kind === 'orb') {
       const cap = this.player.pack.studies.jewel === 5;
       use = this.action(cap ? '已满级' : '使用宝珠',
@@ -850,7 +857,7 @@ export class Inventory {
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
-    const controls = item.stack ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
+    const controls = item.stack && item.kind!=='genderCard' ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
       <input type="number" inputmode="numeric" aria-label="数量" min="1" max="${max}" value="${quantity()}">
       ${this.button('＋', () => set(quantity()+1), 'inv-sub','增加')}${this.button('全部', () => set(max), 'inv-sub')}
       ${value ? `<span>经验 +<b data-mult="${value}">${value*quantity()}</b></span>` : ''}</div>` : '';
@@ -860,7 +867,7 @@ export class Inventory {
           <div class="ex-art"${qualityAttr(item)}>${this.rowArt(row)}</div>
           <div><strong>${escapeText(this.rowName(row))}</strong>
             <div>${binding(row.bound)} × ${row.count}</div>
-            <div class="ex-meta">${escapeText(item.category)} ${bagKind(item.key) === 'items' ? '' : requirement(item.gender)}</div>
+            <div class="ex-meta">${escapeText(item.category)} ${bagKind(item.key) === 'items' ? '· '+item.quality : requirement(item.gender)}</div>
           </div>
         </div>
         <p>${escapeText(item.description)}${tune ? '<br>' + (row.custom ? '定制 · ' : '') + '基础伤害 ' + tune.damage + '　攻防敏幸 ' + tune.base.join(' / ') : ''}${extra}</p>
@@ -1448,12 +1455,28 @@ export class Inventory {
       const cards = keys(starterSets).map(gender => {
         const { label, name } = starterSets[gender];
         return this.button(`${avatarHtml(starterLook(gender))}<strong>${genderIcon(gender)} ${name}</strong>`,
-          () => this.order('确认选择 ' + genderIcon(gender), '确认后无法修改。搭配中性别不符的部件将换为新手款，已拥有的物品会保留。',
+          () => this.order('确认选择 ' + genderIcon(gender), '以后可使用变性卡更改性别。搭配中性别不符的部件将换为新手款，已拥有的物品会保留。',
             { type:'chooseGender', gender }, []), 'inv-newcomer', label + '角色');
       });
       body = `<div class="inv-title">选择角色性别</div>
         <p>选择后可在衣橱搭配对应性别的时装。</p>
         <div class="inv-actions">${cards.join('')}</div>`;
+    }
+    else if(view.kind==='gender-card') {
+      const {target,bound}=view;
+      const current=this.player.gender!;
+      const next=compatibleLook(this.player.look,target);
+      body=`<div class="inv-title">确认使用变性卡</div>
+        <div class="shift-preview">
+          <div>${avatarHtml(this.player.look)}<b>${genderIcon(current)} 当前角色</b></div>
+          <div>${img('market/gender-card')}<small>史诗 × 1</small><i>➜</i></div>
+          <div>${avatarHtml(next)}<b>${genderIcon(target)} 更换后</b></div>
+        </div>
+        <p>将消耗 1 张变性卡，角色变为<strong>${starterSets[target].label}性</strong>。<br>
+        已购时装全部保留，三套搭配中不适用的部件将自动换下。</p>
+        <div class="shift-warning">确认后所有设备将下线，需重新输入密码登录。</div>
+        <div class="inv-actions">${this.action('取消',()=>this.back(),'cream')}
+        ${this.action('确认更换并下线',()=>this.perform({type:'changeGender',target,bound}),'orange')}</div>`;
     }
     else if(view.kind==='exchange') body=this.exchangeView(view);
     else if(view.kind==='organize') body=this.organizeDialog(view.mixed);

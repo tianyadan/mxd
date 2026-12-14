@@ -59,10 +59,13 @@ export class BrowserCamp implements CampTransport {
     return request<Snapshot>('resume', {});
   }
   status() {
-    return request<{ urls: string[]; authenticated: boolean }>('status');
+    return request<{ urls: string[]; authenticated: boolean; remembered?:string }>('status');
   }
-  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender) {
-    return request<Snapshot>(type, { name, password, gender });
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember=false, useSaved=false) {
+    return request<Snapshot>(type, { name, password, gender, remember, useSaved });
+  }
+  forget() {
+    return request<{ok:boolean}>('forget',{});
   }
   logout() {
     return request<{ ok: boolean }>('logout', {});

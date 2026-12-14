@@ -105,6 +105,13 @@ export const migrations = [`
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     body TEXT NOT NULL CHECK(json_type(body)='object')
   ) STRICT;
+`, `
+  CREATE TABLE IF NOT EXISTS remembered_logins (
+    token_hash BLOB PRIMARY KEY CHECK(length(token_hash)=32),
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS remembered_user ON remembered_logins(user_id);
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -122,6 +129,13 @@ CREATE TABLE users (
 CREATE TABLE sessions (
   user_id VARCHAR(36) PRIMARY KEY,
   token_hash VARBINARY(32) NOT NULL UNIQUE CHECK (LENGTH(token_hash)=32),
+  expires_at BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE remembered_logins (
+  token_hash VARBINARY(32) PRIMARY KEY,
+  user_id VARCHAR(36) NOT NULL,
   expires_at BIGINT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

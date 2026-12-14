@@ -508,6 +508,8 @@ export class Camp {
       rule(() => tradeAction(this.store, p, c.action,excess));
       storeOverflow(this.store,id,excess);
       this.audit(id, e.nonce, c.action, before, p);
+      // Consume the card, update every outfit and revoke credentials in one transaction.
+      if (c.action.type==='changeGender') this.store.revokeLogins(id);
       if (current) {
         current.seats.find((s) => s.id === id)!.ready = false;
         this.persist(current);

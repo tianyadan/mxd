@@ -19,7 +19,7 @@ const parts: Record<LookPart, string> = {
 };
 const clothing = ['套装','衣服','帽饰','鞋子','发型','眼镜','脸饰','脸型','背饰','泡泡'];
 const groups = new Map([['outfit','套装'],['bubble','泡泡'],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
-  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['potion','经验药水'],['orb','宝珠']]);
+  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['genderCard','功能卡'],['potion','经验药水'],['orb','宝珠']]);
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const img = (path: string, alt = '') =>

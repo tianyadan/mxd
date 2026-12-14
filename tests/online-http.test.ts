@@ -5,16 +5,18 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { CONTENT_VERSION, type Command, type Envelope, type Snapshot } from '../assets/scripts/online/protocol';
 import { gameServer } from '../server/http';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, onDisk = false) {
   const dir = mkdtempSync(join(tmpdir(), 'moss-http-'));
   const root = join(dir, 'public');
   mkdirSync(root);
   writeFileSync(join(root, 'index.html'), '<h1>苔光投手</h1>');
-  const { server, stop } = gameServer(':memory:', root);
+  const database = onDisk ? join(dir, 'test.sqlite') : ':memory:';
+  const { server, stop } = gameServer(database, root);
   t.after(async () => {
     const closed = once(server, 'close');
     stop();
@@ -28,26 +30,32 @@ async function fixture(t: TestContext) {
   const { port } = address;
   const origin = 'http://127.0.0.1:' + port;
 
-  function client() {
+  function client(initial?: Map<string,string>) {
     // Node fetch does not maintain a cookie jar. Each client keeps its own session.
-    let cookie = '';
+    const cookies = new Map(initial);
+    const header = () => [...cookies].map(([key, value]) => key + '=' + value).join('; ');
     async function request(route: string, data?: object, status = 200) {
       const response = await fetch(origin + '/api/' + route, {
         method: data ? 'POST' : 'GET',
-        headers: { origin, cookie, 'Content-Type': 'application/json; charset=utf-8' },
+        headers: { origin, cookie: header(), 'Content-Type': 'application/json; charset=utf-8' },
         body: JSON.stringify(data),
       });
       const body = await response.json();
       assert.equal(response.status, status, route + ' ' + JSON.stringify(body));
       assert.equal(response.headers.get('cache-control'), 'no-store');
       if (status >= 400) assert.equal(typeof body.error, 'string');
-      const set = response.headers.get('set-cookie');
-      if (set) {
-        assert.match(set, /^moss=/);
+      for (const set of response.headers.getSetCookie()) {
+        assert.match(set, /^moss(?:_remember)?=/);
         assert.match(set, /; HttpOnly/);
         assert.match(set, /; SameSite=Strict/);
         if (route === 'logout') assert.match(set, /^moss=; .*Max-Age=0;/);
-        cookie = set.split(';')[0]!;
+        const [key, value] = set.split(';')[0]!.split('=');
+        if (key === 'moss_remember') {
+          assert.match(set, /; Path=\/api;/);
+          assert.match(set, value ? /; Max-Age=2592000;/ : /; Max-Age=0;/);
+        }
+        if (value) cookies.set(key!, value);
+        else cookies.delete(key!);
       }
       return body;
     }
@@ -58,13 +66,13 @@ async function fixture(t: TestContext) {
       return state;
     }
     async function live() {
-      const socket = new WebSocket('ws://127.0.0.1:' + port + '/api/live', { origin, headers: { cookie } });
+      const socket = new WebSocket('ws://127.0.0.1:' + port + '/api/live', { origin, headers: { cookie: header() } });
       await once(socket, 'open', { signal: AbortSignal.timeout(5000) });
       return socket;
     }
-    return { request, snapshot, live };
+    return { request, snapshot, live, cookies };
   }
-  return { dir, root, origin, client };
+  return { dir, root, origin, client, database };
 }
 
 function envelope(state: Snapshot, command: Command): Envelope {
@@ -270,4 +278,79 @@ test('管理接口独立授权，禁止跨站、无效物品、零权重与冲�
   const current=await (await tasks(key)).json();
   assert.equal(current.revision,revision+1);
   assert(current.quests.some((q:{title:string})=>q.title==='星树下的约定'));
+});
+
+test('记住密码须主动登录，绑定账号，登录时轮换，取消勾选和到期后失效', async t => {
+  const { client, database } = await fixture(t, true);
+  const browser = client();
+  const password = { name: '橙花', password: '小镇123456' };
+  const saved = { name: password.name, password: '', remember: true, useSaved: true };
+  const original = await browser.snapshot('register', { ...password, gender: 'female' });
+  assert.equal(browser.cookies.has('moss_remember'), false);
+  await browser.request('logout', {});
+  await browser.request('login', saved, 401);
+  await browser.snapshot('login', { ...password, remember: true });
+  await browser.request('logout', {});
+  const status = await browser.request('status');
+  assert.equal(status.authenticated, false);
+  assert.equal(status.remembered, password.name);
+  assert.equal(browser.cookies.get('moss_remember')?.length, 43);
+  await browser.request('state', undefined, 401);
+  await browser.request('login', { ...saved, name: '其他人' }, 401);
+  await browser.request('login', { ...saved, password: '错误123456' }, 401);
+  const old = client(browser.cookies);
+  assert.equal((await browser.snapshot('login', saved)).self, original.self);
+  await old.request('login', saved, 401);
+  await browser.request('logout', {});
+  const forgotten = client(browser.cookies);
+  await browser.request('forget', {});
+  assert.equal((await browser.request('status')).remembered, undefined);
+  assert.equal(browser.cookies.size, 0);
+  await forgotten.request('login', saved, 401);
+  await browser.snapshot('login', { ...password, remember: true });
+  await browser.request('logout', {});
+  const db = new DatabaseSync(database);
+  try {
+    db.prepare('UPDATE remembered_logins SET expires_at=?').run(Date.now() - 1);
+  } finally {
+    db.close();
+  }
+  assert.equal((await browser.request('status')).remembered, undefined);
+  await browser.request('login', saved, 401);
+  await browser.snapshot('login', password);
+  assert.equal(browser.cookies.has('moss_remember'), false);
+});
+
+test('使用变性卡后清除两个 Cookie、断开实时连接并要求重新输入密码', async t => {
+  const { client, database } = await fixture(t, true);
+  const browser = client();
+  const password = { name: '晨露', password: '田园-789012' };
+  const original = await browser.snapshot('register', { ...password, gender: 'male' });
+  const db = new DatabaseSync(database);
+  try {
+    db.prepare("UPDATE users SET profile=json_set(profile,'$.diamonds',198) WHERE id=?").run(original.self);
+  } finally {
+    db.close();
+  }
+  const start = await browser.snapshot('login', { ...password, remember: true });
+  const buy = envelope(start, { type: 'edit', profileKey: start.profileKey,
+    action: { type: 'checkout', revision: 0, lines: [{ key: 'genderCard', count: 1 }] } });
+  const bought = await browser.snapshot('command', buy);
+  const apply = envelope(bought, { type: 'edit', profileKey: bought.profileKey,
+    action: { type: 'changeGender', target: 'female', bound: false } });
+  const previous = client(browser.cookies);
+  const socket = await browser.live();
+  const closed = once(socket, 'close', { signal: AbortSignal.timeout(5000) });
+  await browser.snapshot('command', apply);
+  assert.equal((await closed)[0], 4001);
+  assert.equal(browser.cookies.size, 0);
+  await previous.request('command', apply, 401);
+  await previous.request('login', { name: password.name, password: '', remember: true, useSaved: true }, 401);
+  const reentered = await browser.snapshot('login', password);
+  assert.equal(reentered.self, original.self);
+  assert.equal(reentered.profile.gender, 'female');
+  assert.equal(reentered.profile.trade.genderCards, 0);
+  assert.equal(reentered.profile.diamonds, 0);
+  await browser.snapshot('command', apply);
+  assert.equal((await browser.snapshot()).profile.gender, 'female');
 });

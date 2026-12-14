@@ -127,8 +127,9 @@ export interface Envelope {
   command: Command;
 }
 export interface CampTransport {
-  status(): Promise<{ urls: string[]; authenticated: boolean }>;
-  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender): Promise<Snapshot>;
+  status(): Promise<{ urls: string[]; authenticated: boolean; remembered?:string }>;
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember?:boolean, useSaved?:boolean): Promise<Snapshot>;
+  forget(): Promise<{ok:boolean}>;
   resume(): Promise<Snapshot>;
   logout(): Promise<{ ok: boolean }>;
   state(): Promise<Snapshot>;

@@ -209,6 +209,7 @@ export async function buildArt() {
     }
   }
 
+  await exportSheet('../market/gender-card','market',[{name:'gender-card'}]);
   await exportSheet('../ultimate/dawn','stage',[{name:'fury-dawn'}]);
   await exportSheet('../meadow/field','stage',[{name:'01-meadow'}]);
   const guards=['acorn','berry','dew','sun'];

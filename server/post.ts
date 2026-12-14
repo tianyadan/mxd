@@ -188,7 +188,7 @@ export function manage(store:Store,camp:Camp,input:Management) {
         .run(id,mode,Date.now()+minutes*60000);
       else store.db.prepare('DELETE FROM sanctions WHERE user_id=? AND mode=?').run(id,mode);
     }
-    if(mode==='kick'||(mode==='login'&&minutes)) store.db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+    if(mode==='kick'||(mode==='login'&&minutes)) store.revokeLogins(id);
     if(mode==='kick'||((mode==='login'||mode==='pve')&&minutes)) camp.evict(id);
   });
 }

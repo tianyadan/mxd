@@ -1915,7 +1915,7 @@ export class BattleView {
     const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
     weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
     this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
-      time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: walking ? (now%390)/390 : undefined,
+      time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: walking ? step : undefined,
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
       fire: currentShot && !this.reduced ? clamp(1 - (now - this.replay!.start) / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
@@ -1928,9 +1928,7 @@ export class BattleView {
       this.label('▼', x, y - 124 - liftTag + bob * 4, 24, '#32ceff', '#083f8a');
       this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, this.arena.width - 90), y - 146 - liftTag, 20, '#eaffff', '#003858', 150);
       if (aiming) {
-        const side = x-dir*105;
-        const cx = walking ? (side<48 || side>this.arena.width-48 ? x+dir*105 : side)
-          : clamp(x-dir*27,48,this.arena.width-48);
+        const cx = clamp(x-dir*27,48,this.arena.width-48);
         this.label('上回合 ' + (p.lastAim?.angle ?? 0) + '°', cx, y - 142, 16, '#fff', '#1d1518');
         c.beginPath();
         c.roundRect(cx - 35, y - 129, 70, 37, 8);

@@ -181,7 +181,7 @@ function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
   validatePack(profile.pack);
   const trade=profile.trade;
-  check(record(trade) && integer(trade.jewels) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
+  check(record(trade) && integer(trade.jewels) && (trade.genderCards===undefined || integer(trade.genderCards)) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
     Array.isArray(trade.potions) && trade.potions.length===5 && trade.potions.every(n=>integer(n)) &&
     Array.isArray(trade.reserve) && trade.reserve.every(a=>record(a)&&typeof a.key==='string'&&
       a.count===1 && typeof a.bound==='boolean' && (a.custom===undefined||validTune(a.custom as Tune)) &&
@@ -369,6 +369,12 @@ function migrateLooks(p:Profile) {
   p.look={...p.looks[p.activeLook]!};
   if(!canWearLook(presetLook(p.outfit),p.gender)) p.outfit='01';
 }
+export function updateCharacterGender(profile:Profile,gender:Gender) {
+  profile.gender=gender;
+  migrateLooks(profile);
+  bindLook(profile);
+}
+
 function bindLook(p:Profile) {
   for(const part of pieces) if(part.price && p.look[part.part]===part.id)
     p.trade.bound['piece:'+part.key]=1;
@@ -485,7 +491,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='selectCopy')
+  if (action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');
@@ -497,9 +503,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
   if (action.type === 'chooseGender') {
     check(profile.gender === null, '已设置角色性别');
     check(Object.keys(action).length === 2 && isGender(action.gender), '角色性别无效');
-    profile.gender = action.gender;
-    migrateLooks(profile);
-    bindLook(profile);
+    updateCharacterGender(profile,action.gender);
     return;
   }
   if (action.type === 'saveLook') {

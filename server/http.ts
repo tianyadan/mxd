@@ -5,7 +5,7 @@ import { realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
-import { Store, AuthError } from './store';
+import { Store, AuthError, rememberedSeconds } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
 import { adminQuests, questBoard, saveQuest } from './quests';
@@ -30,6 +30,13 @@ const mime: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 const token = (r: IncomingMessage) => /(?:^|;\s*)moss=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+const rememberedToken = (r: IncomingMessage) => /(?:^|;\s*)moss_remember=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+const cookie = (name:'moss'|'moss_remember',value='') => {
+  const path=name==='moss' ? '/' : '/api';
+  const lifetime=name==='moss' ? 604800 : rememberedSeconds;
+  return `${name}=${value}; Path=${path}; Max-Age=${value?lifetime:0}; HttpOnly; SameSite=Strict`+
+    (process.env.MOSS_SECURE_COOKIE==='1'?'; Secure':'');
+};
 function allowed(r: IncomingMessage) {
   const origin = r.headers.origin;
   return !origin || origin === 'http://' + r.headers.host || origin === 'https://' + r.headers.host;
@@ -106,6 +113,7 @@ export function gameServer(database: string, dist = 'dist') {
           json({
             version: CONTENT_VERSION,
             authenticated,
+            remembered:store.remembered(rememberedToken(req))?.name,
             urls: authenticated ? lanUrls(req.socket.localPort!) : [],
           });
           return;
@@ -139,6 +147,13 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         const session = token(req);
+        const saved = rememberedToken(req);
+        if (posted && url==='/api/forget') {
+          store.forget(saved);
+          res.setHeader('Set-Cookie', cookie('moss_remember'));
+          json({ok:true});
+          return;
+        }
         if (posted && (url === '/api/register' || url === '/api/login')) {
           const ip = req.socket.remoteAddress ?? '';
           let bucket = attempts.get(ip);
@@ -147,27 +162,30 @@ export function gameServer(database: string, dist = 'dist') {
             attempts.set(ip, bucket);
           }
           if (++bucket.count > 30) throw new AuthError('尝试过于频繁，请稍后重试', 429);
-          const key = await (url === '/api/login'
-            ? store.login(input.name, input.password)
-            : store.register(input.name, input.password, input.gender));
+          const remember=url==='/api/login' && input.remember===true;
+          const key = url==='/api/register' ? await store.register(input.name,input.password,input.gender)
+            : remember && input.useSaved===true && input.password==='' ? store.loginRemembered(saved,input.name)
+            : await store.login(input.name,input.password);
           const id = store.authenticate(key);
+          const cookies = [cookie('moss', key)];
+          if (saved || remember) {
+            const value=store.transaction(()=>{
+              store.forget(saved);
+              return remember ? store.remember(id) : '';
+            });
+            cookies.push(cookie('moss_remember',value));
+          }
           touch(store,id);
           camp.reconnect(id);
           push(id);
-          res.setHeader(
-            'Set-Cookie',
-            'moss=' +
-              key +
-              '; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict' +
-              (process.env.MOSS_SECURE_COOKIE === '1' ? '; Secure' : ''),
-          );
+          res.setHeader('Set-Cookie',cookies);
           json(camp.state(id));
           return;
         }
         if (posted && url === '/api/logout') {
           store.logout(session);
           push();
-          res.setHeader('Set-Cookie', 'moss=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict');
+          res.setHeader('Set-Cookie', cookie('moss'));
           json({ ok: true });
           return;
         }
@@ -212,6 +230,10 @@ export function gameServer(database: string, dist = 'dist') {
         }
         if (posted && url === '/api/command') {
           const state = camp.execute(id, input);
+          // A replay of a completed command after a fresh login must keep the new cookies.
+          if (input.command.type==='edit' && input.command.action.type==='changeGender' && !store.sessionOwner(session)) {
+            res.setHeader('Set-Cookie', [cookie('moss'), cookie('moss_remember')]);
+          }
           json(state);
           if(input.command.type==='flip') pushAnnouncements();
           // Walking and charge updates do not change the public room listing.

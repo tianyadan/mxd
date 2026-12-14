@@ -17,7 +17,11 @@ export function pronePose(phase: number, walk: number, pull: number, kick: numbe
     chinX: proneAnchor - 9 * kick - 6 * hurt + 4 * stride + 4 * pull,
     chinY: 315 - 3 * breath - 5 * lift + 3 * pull - 10 * kick + 3 * hurt,
     tilt: .052 + .014 * breath - .105 * aim + .05 * pull - .12 * kick - .08 * hurt + .032 * stride,
-    heel: .04 + .054 * Math.sin(phase / 330) - .18 * stride + .10 * pull - .12 * kick,
+    heel: .04 + .054 * Math.sin(phase / 330) - .32 * stride + .10 * pull - .12 * kick,
+    // Fold the trailing leg under the hip on the reach, then push off.
+    // These offsets affect only the lower body, never the aiming anchor.
+    kneeX: 10 * stride,
+    kneeY: 6 * Math.max(0, -stride),
     hip: -6 * stride,
     shoulder: 3 * breath + 5 * lift - 4 * pull + 6 * kick,
     hand: 13 * stride - 6 * guard,
@@ -58,7 +62,7 @@ export function drawProneBody(c: Ctx, o: Look, a: Layers, pose: Pose, sprite: Sp
     c.restore();
   }
   c.save();
-  c.translate(199 + pose.hip + (bottom < 2 ? 17 : 0) + (o.shoes === '06' ? 7 : 0), 338);
+  c.translate(199 + pose.hip + pose.kneeX + (bottom < 2 ? 17 : 0) + (o.shoes === '06' ? 7 : 0), 338 - pose.kneeY);
   // The midnight set has straight, overlapping boots, unlike the bent pair.
   c.rotate(pose.heel + (o.shoes === '06' ? .51 : 0));
   c.translate(-119, -101);

@@ -54,7 +54,10 @@ export class StarterRig {
       neck.rotation-=move.tilt/deg;
       low.x+=move.hip;
       low.y+=move.shoulder*.6;
-      s.findBone('knee')!.rotation-=(move.heel-.04)/deg*.62;
+      const knee=s.findBone('knee')!;
+      knee.x+=move.kneeX;
+      knee.y+=move.kneeY;
+      knee.rotation-=(move.heel-.04)/deg*.87;
       if (fire>0) this.clip('Fire',(1-fire)*.35,false,MixBlend.add);
       if (hurt>.32 || fire>.65) s.setAttachment('lids','closed');
     } else {

@@ -93,12 +93,10 @@ class PlayerLayer {
         c.clearRect(-150, -160, 300, 210);
       }
       const lift = (53 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
-      const walking=motion.walk!==undefined;
-      const bob=walking?Math.abs(Math.sin(2*Math.PI*motion.walk!))*4:0;
-      this.art.weapon(p, equipment, (walking?-66:-49) - lift - bob, -dir as Direction, 74, weapon, now, reduced);
+      this.art.weapon(p, equipment, -49 - lift, -dir as Direction, 74, weapon, now, reduced);
       drawAvatar(c, p.look ?? presetLook(p.outfit), {
-        ...motion, x: walking?0:center, y: 1, width, height: walking?132:frameHeight*scale,
-        right: dir === 1, pose: walking?'stand':'prone',
+        ...motion, x: center, y: 1, width, height: frameHeight*scale,
+        right: dir === 1, pose: 'prone',
       });
     }
     scene.save();

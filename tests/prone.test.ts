@@ -18,7 +18,7 @@ test('趴姿转向时脸对准角色位置，装备留在身后，靠边时也�
   }
 });
 
-test('趴姿呼吸不抬手，移动时前手与腰交替运动，步末回到原姿态', () => {
+test('趴姿呼吸不抬手，匍匐时屈膝蹬腿并配合前手，步末回到原姿态', () => {
   const pose = (walk: number) => pronePose(150, walk, 0, 0, 0, .5, 0);
   const rest = pose(0);
   const inhale = pronePose(600, 0, 0, 0, 0, .5, 0);
@@ -26,6 +26,10 @@ test('趴姿呼吸不抬手，移动时前手与腰交替运动，步末回到�
   assert.equal(rest.raise, inhale.raise);
   assert.ok(pose(.25).hand > 0 && pose(.25).hip < 0);
   assert.ok(pose(.75).hand < 0 && pose(.75).hip > 0);
+  assert.ok(pose(.25).kneeX > rest.kneeX && pose(.75).kneeX < rest.kneeX);
+  assert.ok(pose(.75).kneeY > rest.kneeY);
+  assert.ok(pose(.25).heel < rest.heel && pose(.75).heel > rest.heel);
+  assert.ok([.25, .5, .75].every(t => Math.abs(pose(t).chinY - rest.chinY) <= 5));
   const end = pose(1);
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) {
     assert.ok(Math.abs(end[key] - rest[key]) < 1e-8, key);

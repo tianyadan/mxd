@@ -182,7 +182,48 @@ function closeBag() {
   inventory = undefined;
   panel.hidden = true;
 }
-function reset() {
+let rememberedName = '';
+// Never put a password or token in the DOM. A saved login still needs the
+// user to submit the form and only works for the account shown on it.
+function setupLogin(name=rememberedName) {
+  const form=view.querySelector<HTMLFormElement>('#account')!;
+  const account=form.querySelector<HTMLInputElement>('[name=name]')!;
+  account.value=name;
+  if (register) return;
+  const secret=form.querySelector<HTMLInputElement>('[name=password]')!;
+  const box=form.querySelector<HTMLInputElement>('[name=remember]')!;
+  const hint=form.querySelector<HTMLElement>('.remember-login small')!;
+  box.checked=!!rememberedName && account.value===rememberedName;
+  const update=()=>{
+    const saved=box.checked && !!rememberedName && account.value===rememberedName;
+    secret.required=!saved;
+    secret.placeholder=saved?'••••••••　已记住密码':'输入密码';
+    hint.textContent=saved?'取消勾选即可清除':'仅限私人设备 · 30 天';
+  };
+  account.oninput=()=>{
+    if (rememberedName) box.checked=account.value===rememberedName;
+    update();
+  };
+  box.onchange=async()=>{
+    update();
+    if (box.checked || !rememberedName) return;
+    const submit=form.querySelector<HTMLButtonElement>('.enter-btn')!;
+    box.disabled=submit.disabled=true;
+    try {
+      await client.forget();
+      rememberedName='';
+      toast('已清除本机记住的密码');
+    } catch {
+      box.checked=true;
+      toast('未能清除，请检查网络后重试');
+    } finally {
+      box.disabled=submit.disabled=false;
+      update();
+    }
+  };
+  update();
+}
+function reset(name?:string) {
   stopTown?.();
   stopTown = undefined;
   unsubscribe?.();
@@ -205,12 +246,26 @@ function reset() {
   phaseTimer = 0;
   loading.hidden = true;
   view.innerHTML = entrance(register, invitation);
+  setupLogin(name);
 }
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : '营地响应异常';
 }
 function failure(e: unknown) {
-  if (e instanceof ServiceError && e.status === 401) reset();
+  if (e instanceof ServiceError && e.status === 401) {
+    // A different tab may have changed the character or revoked this device.
+    const name=session?.profile.name;
+    register=false;
+    rememberedName='';
+    reset(name);
+    const form=view.querySelector<HTMLFormElement>('#account')!;
+    if (name) void client.status().then(status=>{
+      if (!form.isConnected || status.remembered!==name) return;
+      rememberedName=name;
+      const values=new FormData(form);
+      if (values.get('name')===name && !values.get('password')) setupLogin(name);
+    }).catch(()=>{ /* Keep password entry available offline. */ });
+  }
   if (e instanceof ServiceError && e.status === 0) disconnected = true;
   toast(errorText(e));
 }
@@ -436,7 +491,15 @@ function send(command: Command) {
   return enqueue(async () => {
     if (session?.self !== user) throw Error('会话已经切换');
     try {
-      receive(await client.command(envelope));
+      const next=await client.command(envelope);
+      if (command.type==='edit' && command.action.type==='changeGender') {
+        rememberedName='';
+        register=false;
+        reset(next.profile.name);
+        toast('性别已更换，请重新输入密码登录');
+        return;
+      }
+      receive(next);
     } catch (error) {
       if (error instanceof ServiceError && [0, 401].includes(error.status)) failure(error);
       else refresh();
@@ -451,14 +514,20 @@ async function enter(form: HTMLFormElement, values: FormData) {
   if (register && !isGender(gender)) return toast('请先选择角色性别');
   submit.disabled = true;
   try {
-    const snapshot = await client.enter(
-      register ? 'register' : 'login',
-      String(values.get('name')),
-      String(values.get('password')),
-      isGender(gender) ? gender : undefined,
-    );
+    const name=String(values.get('name')), password=String(values.get('password'));
+    const remember=!register && values.has('remember');
+    const saved=remember && !password && !!rememberedName && rememberedName===name;
+    const snapshot = await client.enter(register ? 'register' : 'login',name,password,
+      isGender(gender) ? gender : undefined,remember,saved);
+    rememberedName=remember?snapshot.profile.name:'';
     notice.hidden = true;
     receive(snapshot);
+  } catch(error) {
+    if (error instanceof ServiceError && error.status===401 && !values.get('password')) {
+      rememberedName='';
+      setupLogin(String(values.get('name')));
+    }
+    throw error;
   } finally {
     submit.disabled = false;
   }
@@ -554,8 +623,7 @@ async function choose(key: string) {
   if (cmd === 'login' || cmd === 'register') {
     const old = view.querySelector<HTMLInputElement>('input[name="name"]')?.value;
     register = cmd === 'register';
-    reset();
-    if (old) view.querySelector<HTMLInputElement>('input[name="name"]')!.value = old;
+    reset(old);
     return;
   }
   if (cmd === 'dismiss') return dismiss();
@@ -809,6 +877,7 @@ document.addEventListener('visibilitychange', () => {
 client
   .status()
   .then(async (status) => {
+    rememberedName=status.remembered??'';
     if (status.authenticated) receive(await client.resume());
     else reset();
   })

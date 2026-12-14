@@ -20,6 +20,7 @@ export class AuthError extends Error {
   }
 }
 
+export const rememberedSeconds = 30 * 24 * 60 * 60;
 const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
 function credentials(name: string, password: string): string {
@@ -94,6 +95,7 @@ export class Store {
       }
       this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
       this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+      this.db.prepare('DELETE FROM remembered_logins WHERE expires_at <= ?').run(Date.now());
     } catch (error) {
       this.db.close();
       throw error;
@@ -155,12 +157,47 @@ export class Store {
     return this.issue(row.id as string);
   }
 
-  authenticate(token: string): string {
+  // A device credential never authorizes a game API. Only an explicit login
+  // for this same account can exchange it for the usual single session.
+  remembered(token:string) {
+    if (!token || token.length!==43) return undefined;
+    return this.db.prepare(`SELECT u.id,u.name FROM remembered_logins r JOIN users u ON r.user_id=u.id
+      WHERE r.token_hash=? AND r.expires_at>?`).get(digest(token),Date.now()) as {id:string;name:string}|undefined;
+  }
+
+  loginRemembered(token:string,name:unknown) {
+    const saved=this.remembered(token);
+    if (!saved || saved.name!==name) throw new AuthError('记住的密码已失效，请重新输入密码',401);
+    return this.issue(saved.id);
+  }
+
+  remember(id:string) {
+    const token=randomBytes(32).toString('base64url');
+    this.db.prepare('INSERT INTO remembered_logins(token_hash,user_id,expires_at) VALUES (?,?,?)')
+      .run(digest(token),id,Date.now()+rememberedSeconds*1000);
+    return token;
+  }
+
+  forget(token:string) {
+    if (token) this.db.prepare('DELETE FROM remembered_logins WHERE token_hash=?').run(digest(token));
+  }
+
+  revokeLogins(id:string) {
+    this.db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+    this.db.prepare('DELETE FROM remembered_logins WHERE user_id=?').run(id);
+  }
+
+  sessionOwner(token: string): string | undefined {
     const row = typeof token === 'string' && /^[\w-]{43}$/.test(token)
       ? this.db.prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?')
         .get(digest(token), Date.now()) : undefined;
-    if (!row) throw new AuthError('登录已失效，请重新登录', 401);
-    return row.user_id as string;
+    return row?.user_id as string | undefined;
+  }
+
+  authenticate(token: string): string {
+    const id = this.sessionOwner(token);
+    if (!id) throw new AuthError('登录已失效，请重新登录', 401);
+    return id;
   }
 
   logout(token: string): void {
