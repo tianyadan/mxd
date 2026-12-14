@@ -5,6 +5,7 @@ import { test, type TestContext } from 'node:test';
 import { CONTENT_VERSION, type Command } from '../assets/scripts/online/protocol';
 import { fighter, stats, type ProfileAction } from '../assets/scripts/online/progression';
 import { bagRows, bagSize, boundCount, giftable, qualities, quote, stock, type Attachment, type Tune } from '../assets/scripts/online/market';
+import { pieces, presetLook } from '../assets/scripts/online/look';
 import { totalXp, xpNeeded } from '../assets/scripts/online/experience';
 import { Camp } from '../server/camp';
 import { catalogFor, until } from '../server/catalog';
@@ -186,6 +187,34 @@ test('旧礼盒、合成保持绑定，宠物获取关闭，翻卡和购买仍�
   const worn=edit({type:'equip',kind:'outfit',id:'17'});
   assert(stock(worn,items).find(r=>r.key===suit.key)?.lock);
   assert.throws(()=>edit({type:'sell',revision:0,key:'piece:hat:17',count:1,bound:false}),/使用中/);
+});
+
+test('雏菊学园在售，先买刘海再补齐按整套计价，七件保存后仅限女角色穿戴',async t=>{
+  const {store,user,give,post,edit,profile}=await game(t);
+  const goods=catalogFor(store).keyed;
+  const suit=goods.get('outfit:27')!;
+  assert.deepEqual([suit.name,suit.gender,suit.listed,suit.quality,suit.currency,suit.price],
+    ['雏菊学园','female',true,'史诗','pollen',160]);
+  const parts=pieces.filter(p=>p.id==='27');
+  assert.equal(parts.length,7);
+  give([{key:'currency:pollen',count:160,bound:false}]);
+  post({type:'claimAll'});
+  const before=profile().pollen;
+  const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]});
+  const partial=buy('piece:frontHair:27');
+  assert.equal(quote(partial,suit),160-goods.get('piece:frontHair:27')!.price);
+  const complete=buy(suit.key);
+  assert.equal(complete.pollen,before-160);
+  assert(parts.every(p=>complete.wardrobe.includes(p.key)));
+  assert.notEqual(complete.look.frontHair,'27');
+  const wear={type:'equip',kind:'outfit',id:'27'} as const;
+  edit(wear);
+  assert.deepEqual(profile().look,presetLook('27'));
+  const male=await user('小林');
+  give([{key:suit.key,count:1,bound:false}],male);
+  post({type:'claimAll'},male);
+  assert(profile(male).outfits.includes('27'));
+  assert.throws(()=>edit(wear,male),/性别/);
 });
 
 test('限时管理独立生效，移出房间、禁止发言、立即踢下线及解禁重登',async t=>{

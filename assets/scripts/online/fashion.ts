@@ -1,4 +1,5 @@
 // Every individual garment inherits the set’s gender requirement.
+export const daisyId = '27';
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -20,16 +21,23 @@ export const fashion = [
   { id:'24', name:'蓝蝶织梦', gender:'female', quality:'卓越', price:240, description:'蓝蝶停在宝石发冠上，裙摆铺开两扇渐变蝶翼。' },
   { id:'25', name:'铃兰花灵', gender:'female', quality:'史诗', price:160, description:'白铃兰从嫩叶间垂落，花瓣裙边凝着细小露珠。' },
   { id:'26', name:'朝曦神女', gender:'female', quality:'传说', price:320, description:'晨光穿过羽冠正中的日轮，在香槟色长裙上洒下金辉。' },
+  { id:daisyId, name:'雏菊学园', gender:'female', quality:'史诗', price:160, description:'金色侧马尾别着白雏菊，灰西装配双线百褶裙。放学后，带上书去花园吧。' },
 ] as const;
 
 type Design = {
-  // Free salon choices only, so completing a set never requires another purchase.
+  // A bespoke salon set includes all three head pieces in its total price.
+  salon?: { frontHair:string; backHair:string; faceType:string };
   hair: [fringe:string, rear:string, dye:string];
   names: [hat:string, top:string, bottom:string, shoes:string];
   // Satin highlight, main cloth, seam, contrast panel and gem.
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  [daisyId]: {
+    hair:[daisyId,daisyId,'03'], salon:{frontHair:'蜜金齐刘海',backHair:'金色侧卷马尾',faceType:'晴日笑颜'},
+    names:['白雏菊发夹','学园灰西装','双线百褶裙','黑色搭扣鞋'],
+    dyes:['#e5e3ed','#918e9e','#282431','#fff9ef','#e7b538'],
+  },
   '07': { hair:['01','01','05'], names:['金锚船帽','水手领衫','海蓝短裤','航海短靴'], dyes:['#97c3ff','#275ca5','#18244d','#fff6df','#eb4d47'] },
   '08': { hair:['01','01','04'], names:['枫火狐面','朱枫短衫','墨绳束裤','火铃足履'], dyes:['#ffb249','#e44825','#681930','#fff3ce','#342331'] },
   '09': { hair:['01','01','06'], names:['听雨斗笠','青竹交领','烟青长裤','行竹青靴'], dyes:['#a1f8ca','#229276','#124451','#ffedb4','#62f7da'] },

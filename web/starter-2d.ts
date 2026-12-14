@@ -4,7 +4,8 @@ import {
 } from '@esotericsoftware/spine-core';
 import type { AvatarExpression, AvatarOptions } from './avatar';
 import type { StarterFit } from './starter-fit';
-import type { Replacement } from './wardrobe-art';
+import type { Replacement, Fitting } from './wardrobe-art';
+import { daisyScale } from './daisy';
 import type { Pose } from './avatar-art';
 import { proneAnchor, pronePose } from './prone';
 
@@ -32,7 +33,7 @@ export class StarterRig {
     const anim=this.skeleton.data.findAnimation(name)!;
     anim.apply(this.skeleton,0,time,loop,[],1,blend,MixDirection.mixIn);
   }
-  pose(pose:Pose,opts:Motion,fit?:StarterFit) {
+  pose(pose:Pose,opts:Motion,fit?:StarterFit & Partial<Pick<Fitting,'salon'>>) {
     const {skeleton:s}=this;
     const { time=0, action='idle', victory=0, charge=0, hurt=0, fire=0 }=opts;
     const seconds=time*.001;
@@ -85,6 +86,17 @@ export class StarterRig {
         right.y-=14;
       }
     }
+    if(fit?.salon) {
+      // Anchor the side ponytail at the elastic. Retain the delayed motion
+      // keyed on the rear curl, even when the prone pose mirrors the neck.
+      const curl=s.findBone('curlR')!;
+      const k=daisyScale(pose);
+      curl.x=85*k;curl.y=428*k;
+      if (pose==='prone') {
+        curl.rotation=10+3*Math.sin(seconds*2);
+        curl.scaleX=curl.scaleY=1;
+      }
+    }
     s.updateWorldTransform(Physics.none);
     return s;
   }
@@ -94,7 +106,7 @@ export class StarterRig {
   }
   // A caller can interleave the existing inventory art with selected Spine
   // slots, e.g. a new top, a purchased skirt and the original boots.
-  layer(c:Ctx,image:CanvasImageSource,pose:Pose,layer?:Layer,decorate?:(c:Ctx)=>void,replace?:Replacement) {
+  layer(c:Ctx,image:CanvasImageSource,pose:Pose,layer?:Layer,decorate?:(c:Ctx)=>void,replace?:Replacement,raisedArm=false) {
     const s=this.skeleton;
     c.save();
     if (pose==='face') {
@@ -108,7 +120,8 @@ export class StarterRig {
     }
     for (const slot of s.drawOrder) {
       const key=slot.data.name;
-      if (layer && group[key]!==layer) continue;
+      const order=raisedArm && key==='armR' ? 'wave' : group[key];
+      if (layer && order!==layer) continue;
       if (pose==='face' && key!=='portrait' && key!=='lids' && !key.startsWith('curl')) continue;
       const a=slot.getAttachment();
       if (!(a instanceof RegionAttachment) || !(a.region instanceof TextureAtlasRegion)) continue;

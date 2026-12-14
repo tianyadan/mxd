@@ -70,6 +70,8 @@ export async function buildFashion(out) {
   }
   const bases=new Map();
   for (const {id} of fashion) {
+    // The illustrated salon sets are built directly by buildWardrobe.
+    if (designs[id].salon) continue;
     const draft = presetLook(id), layers = artwork(draft,'stand');
     const baseKeys = [layers.rear,layers.fringe,layers.base,layers.hand,layers.legs];
     const files = [path.join(out,'costume',id+'.webp'),path.join(out,'hero',id+'.webp')];

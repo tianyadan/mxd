@@ -1,3 +1,5 @@
+import { daisyId } from '../assets/scripts/online/fashion';
+import { daisyLayers, drawDaisyLayer, uniformSlot } from './daisy';
 import { genderForPart, type Look } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
 import { starterFit, type StarterFit } from './starter-fit';
@@ -13,6 +15,7 @@ type Area = keyof typeof regions;
 type Ctx = CanvasRenderingContext2D;
 export type ImageLookup = (key:string) => HTMLImageElement | HTMLCanvasElement | undefined;
 export type Fitting = StarterFit & {
+  salon?:ReturnType<typeof daisyLayers>;
   blouse:string; skirt:string; footwear:string; portrait:string;
 };
 export const textile = (id:string) => 'silk-'+id;
@@ -35,19 +38,20 @@ export function fitting(o:Look,pose:Pose):Fitting | undefined {
   const faceFits=+o.frontHair<=2 ? natural : o.faceType===o.frontHair && o.hairColor===o.frontHair;
   const styled=o.skin==='01' && (regularHair||paired) && faceFits;
   const original=!!root?.head;
-  const portrait=styled && !original ? portraitKey(o.frontHair==='00'?'02':o.frontHair,o.hairColor) : '';
+  const salon=daisyLayers(o);
+  const portrait=salon ? salon.face : styled && !original ? portraitKey(o.frontHair==='00'?'02':o.frontHair,o.hairColor) : '';
   const head=original || !!portrait;
   if (!head && pose==='face') return;
   const body=pose!=='face';
   const mixed=pose==='prone' && (blouse||skirt||footwear);
-  if(mixed) return {suit,head,key:'starter-2d-'+suit,top:true,bottom:true,shoes:true,
+  if(mixed) return {suit,head,salon,key:'starter-2d-'+suit,top:true,bottom:true,shoes:true,
     blouse:top,skirt:bottom,footwear:o.shoes,portrait};
-  return {suit,head,key:'starter-2d-'+suit,top:body,bottom:body,shoes:body,
+  return {suit,head,salon,key:'starter-2d-'+suit,top:body,bottom:body,shoes:body,
     blouse:body?blouse:'',skirt:body?skirt:'',footwear:body?footwear:'',portrait};
 }
 
 export function additionalTextures(fit:Fitting,pose:Pose):string[] {
-  const keys=[fit.portrait];
+  const keys=fit.salon ? Object.values(fit.salon) : [fit.portrait];
   if (pose!=='face') {
     for(const id of [fit.blouse,fit.skirt,fit.footwear]) if(id) keys.push(textile(id));
   }
@@ -65,7 +69,7 @@ const millinery:Record<string,[number,number,number,number]>={
   '16':[0,-353,274,198], '17':[0,-319,364,386], '18':[0,-321,257,158],
   '19':[0,-306,336,201], '20':[0,-312,248,157], '21':[0,-331,303,210],
   '22':[0,-308,289,174], '23':[0,-321,334,157], '24':[0,-317,235,144],
-  '25':[0,-305,278,162], '26':[0,-331,259,172],
+  '25':[0,-305,278,162], '26':[0,-331,259,172], [daisyId]:[83,-252,114,145],
 };
 export function hatBox(id:string) {
   const [x,y,w,h]=millinery[id] ?? [0,-300,272,149];
@@ -84,11 +88,11 @@ export type Replacement = (ctx:Ctx, slot:string,attachment:string)=>boolean;
 // Match the salon's skin swatches on the exposed hands and knees. Cache a
 // toned copy per source bitmap so different players can share the same rig.
 // Non-default faces and hair stay on the modular portrait layers.
-const skinScale=[[1,1,1],[1,.93,.87],[.98,.86,.78],[.91,.77,.65],[.78,.60,.51],[.62,.44,.41]] as const;
+export const skinScale=[[1,1,1],[1,.93,.87],[.98,.86,.78],[.91,.77,.65],[.78,.60,.51],[.62,.44,.41]] as const;
 const variants=new WeakMap<HTMLImageElement,Map<string,HTMLCanvasElement>>();
 export function garmentImage(source:HTMLImageElement | undefined, key:string, skin:string) {
   const tint=skinScale[Number(skin)-1];
-  if (!source || !tint || skin==='01') return source;
+  if (!source || !tint || skin==='01' || !(key.startsWith('silk-') || key.startsWith('starter-2d-'))) return source;
   const found=variants.get(source)?.get(skin);
   if (found) return found;
   const sheet=document.createElement('canvas');
@@ -97,6 +101,7 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   c.drawImage(source,0,0);
   const pixels=c.getImageData(0,0,sheet.width,sheet.height), p=pixels.data;
   const garment=key.startsWith('silk-');
+  const school=key===textile(daisyId);
   for(let i=0;i<p.length;i+=4) {
     if(!p[i+3]) continue;
     const r=p[i]!,g=p[i+1]!,b=p[i+2]!;
@@ -104,7 +109,11 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
     if (garment) {
       // Exclude the embroidered torso, hat, footwear and most of each sleeve.
       const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
-      if(x<322 || y<158 || (x>578 && y<217) || (y>272 && x<580 && y<458)) continue;
+      if (school) {
+        // The raised hand and exposed ankle occupy the top row. Leave
+        // the book, flower petals and leather bag in their original colours.
+        if (y<458 && (x<322 || (x<578 && y>272))) continue;
+      } else if(x<322 || y<158 || (x>578 && y<217) || (y>272 && x<580 && y<458)) continue;
     }
     p[i]=r*tint[0];p[i+1]=g*tint[1];p[i+2]=b*tint[2];
   }
@@ -129,7 +138,12 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Re
     ctx.save();
     ctx.scale(1,-1);
     let used=true;
-    if (head && (slot==='portrait' || slot==='lids')) {
+    if (fit.salon && drawDaisyLayer(ctx,fit.salon,pose,slot,attachment,images)) {
+      // Each of the three salon items is a separate sprite.
+    } else if (!prone && uniformSlot(ctx,slot,blouse===daisyId?upper:undefined,
+        skirt===daisyId?lower:undefined, footwear===daisyId?boot:undefined)) {
+      // The academy uniform has a dropped waist and a raised forearm.
+    } else if (head && (slot==='portrait' || slot==='lids')) {
       const [x,y,scale]=faces[style]!;
       ctx.rotate(girl?-.075:-.052);
       if (pose!=='face' && ['02','04','06'].includes(style)) {
@@ -170,15 +184,23 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Re
       // Three bands let a different skirt and boots follow the animated
       // knee and torso. Matching parts reconstruct the original painting.
       const [u,v,w,h]=regions.prone;
-      const sample=(source:CanvasImageSource,from:number,to:number)=>{
-        ctx.drawImage(source,u+from,v,to-from,h,-300+from*.79,-45,(to-from)*.79,166);
+      const sample=(source:CanvasImageSource,from:number,to:number,start=0,end:number=h)=>{
+        ctx.drawImage(source,u+from,v+start,to-from,end-start,-300+from*.79,-45+start*166/h,(to-from)*.79,(end-start)*166/h);
       };
       if(slot==='heel') {
         ctx.translate((girl?390:357)*.6,-(girl?120:111)*.578);
-        if(boot) sample(boot,0,140);
+        // The second ankle angles toward the skirt. Put the entire shoe on
+        // the knee joint, then overlap only the shin at the bend.
+        if(boot && footwear===daisyId) {
+          sample(boot,0,141);
+          sample(boot,141,194,0,109);
+        } else if(boot) sample(boot,0,140);
         else used=false;
       } else {
-        if(lower) sample(lower,134,303);
+        if(lower && skirt===daisyId) {
+          sample(lower,134,194,102);
+          sample(lower,194,303);
+        } else if(lower) sample(lower,134,303);
         if(upper) sample(upper,298,w);
       }
     } else used=false;

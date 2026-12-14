@@ -1,4 +1,4 @@
-import { designs } from '../assets/scripts/online/fashion';
+import { daisyId, designs } from '../assets/scripts/online/fashion';
 import { type Look, type LookPart } from '../assets/scripts/online/look';
 
 export type Pose = 'stand' | 'face' | 'prone';
@@ -12,8 +12,12 @@ export const textureURL = (key: string) =>
 export function pieceTexture(part: LookPart, o: Look): string {
   const id = o[part];
   switch (part) {
-    case 'frontHair': return 'bangs-' + id + '-' + o.hairColor;
-    case 'backHair': return 'rear-' + id + '-' + o.hairColor;
+    case 'frontHair':
+    case 'backHair': {
+      // The original paired hairstyle has a softer gold than salon dye 03.
+      const mixed = id===daisyId && o.frontHair!==o.backHair && o.hairColor==='03';
+      return (part==='frontHair' ? 'bangs-' : 'rear-') + id + '-' + (mixed ? '03-mix' : o.hairColor);
+    }
     case 'hairColor': return 'bangs-00-' + id;
     case 'faceType': return 'portraits-' + id + '-' + o.skin;
     case 'skin': return 'portraits-' + o.faceType + '-' + id;

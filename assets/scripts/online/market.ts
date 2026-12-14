@@ -1,4 +1,4 @@
-import { fashion } from './fashion';
+import { designs, fashion } from './fashion';
 import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
@@ -59,7 +59,9 @@ export function defaultCatalog():CatalogData {
     add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,price*2,{gender});
     for (const piece of pieces.filter(x=>x.id===id && x.price>0)) {
       const part=piece.part;
-      const art='doll/'+(pieceImage[part]??part)+'-'+id+(['frontHair','backHair','faceType'].includes(part)?'-01':'');
+      const dye=designs[id]?.hair[2]??'01';
+      const suffix=part==='frontHair'||part==='backHair' ? '-'+dye : part==='faceType'?'-01':'';
+      const art='doll/'+(pieceImage[part]??part)+'-'+id+suffix;
       add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,piece.price*2,{gender:genderForPart(part,id)});
     }
   }
