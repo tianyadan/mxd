@@ -266,8 +266,8 @@ export class QuestView {
         <i style="width:${Math.min(100,100*q.progress/q.target)}%"></i></div>
     </div>
     <div class="qt-awards">
-      <div class="qt-label"><strong>任务奖励</strong><span>${q.status === 'done' ? '奖励已发放' : '完成后自动发放'}</span></div>
-      <div class="qt-prizes">${funds ? '<div class="qt-funds">' + funds + '</div>' : ''}${rewards}</div>
+      <div class="qt-label"><strong>任务奖励</strong><small>20 级起加赠宝珠、钻头与珠尘</small><span>${q.status === 'done' ? '奖励已发放' : '完成后自动发放'}</span></div>
+      <div class="qt-prizes" title="20 级起，每项任务额外奖励 2 级宝珠、2 把钻头和 180 珠尘">${funds ? '<div class="qt-funds">' + funds + '</div>' : ''}${rewards}</div>
     </div>`;
   }
 

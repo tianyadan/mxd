@@ -188,13 +188,13 @@ export function validatePack(b:Pack) {
     Object.keys(fragments).every(key=>validCount(b.fragments[key as Fragment])));
   check(Object.entries(b.eggs).every(([id,n])=>pets.some(p=>p.id===id) && validCount(n) && n>=1));
 }
-export function packBonus(pack:Pack): Attributes {
+export function packBonus(pack:Pack, includeLegacyJewel:boolean): Attributes {
   const total:Attributes = { hp:0, attack:0, defense:0, damage:0, luck:0, agility:0 };
   for (const uid of Object.values(pack.worn)) {
     const item=accessoryFor(pack,uid)!;
     for (const key of Object.keys(item.bonus) as (keyof Attributes)[]) total[key]+=item.bonus[key]!;
   }
-  for (const s of studies) total[s.attribute]+=pack.studies[s.id]*s.value;
+  for (const s of studies) if (s.id!=='jewel'||includeLegacyJewel) total[s.attribute]+=pack.studies[s.id]*s.value;
   return total;
 }
 export function editPack(p:Profile, action:PackAction) {
@@ -222,6 +222,7 @@ export function editPack(p:Profile, action:PackAction) {
     case 'study': {
       const s=studies.find(entry=>entry.id===id);
       check(s,'培养类别无效');
+      check(s.id!=='jewel','请在宝珠页镶嵌或升级');
       const level=b.studies[s.id];
       check(level<5 && b.fragments.spirit>=level+1,'已满级或星辉碎片不足');
       b.fragments.spirit-=level+1;

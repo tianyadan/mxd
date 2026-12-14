@@ -77,6 +77,7 @@ test('战斗与背包资料仅含公开属性、当前状态和已穿戴物品�
   addOrnament(profile.pack,'phoenix');
   addOrnament(profile.pack,'ruby');
   profile.pack.worn.flight = 'phoenix';
+  profile.level=20;
   profile.pack.studies.jewel = 2;
   const p = createArena('first-seed',1,[fighter(profile,'seat')]).players[0]!;
   p.shield = 2;

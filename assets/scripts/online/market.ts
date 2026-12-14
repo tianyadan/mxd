@@ -1,3 +1,4 @@
+import { rubyEssence,orbUnlock } from './orbs';
 import { designs, fashion } from './fashion';
 import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
@@ -36,7 +37,7 @@ export type MarketAction =
   | {type:'checkout';lines:LineItem[];revision:number}
   | {type:'sell';key:string;count:number;bound:boolean;slot?:number;revision:number}
   | {type:'potion';id:number;count:number;bound?:boolean}
-  | {type:'orb';bound:boolean;count:number}
+  | {type:'orb';refine:true;bound:boolean;count:number}
   | {type:'changeGender';target:Gender;bound:boolean}
   | {type:'selectCopy';slot:number};
 export const dailyVouchers=20;
@@ -71,7 +72,7 @@ export function defaultCatalog():CatalogData {
   doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
     '使用后增加 '+xp.toLocaleString('en-US')+' 点角色经验。',qualities[i]!,'道具',
     [50,200,350,18,12][i]!,i<3?'gold':i===3?'pollen':'diamonds',[5,20,35,90,250][i]!,{stack:true}));
-  add('orb','赤焰宝珠','pack/ruby','每颗可将宝珠提升 1 级。最高 5 级。','史诗','道具',0,'gold',50,{stack:true,shop:true});
+  add('orb','赤焰宝珠','pack/ruby',`角色 ${orbUnlock} 级后，每颗可提炼 ${rubyEssence} 点珠尘，用于升级宝珠。`,'史诗','道具',0,'gold',50,{stack:true,shop:true});
   add('legacy','星露经验剂','pack/xp','旧版药剂，每瓶增加本级升级门槛的 20%。','史诗','道具',0,'gold',50,{stack:true});
   add('material:sand','强化石','market/sand',currencies.sand.description,'卓越','道具',60,'gold',6,{stack:true});
   add('material:stones','进阶石','market/stones',currencies.stones.description,'史诗','道具',20,'pollen',15,{stack:true});

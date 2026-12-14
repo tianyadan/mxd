@@ -1,3 +1,4 @@
+import { editOrbs, firstBoard, orbUnlock, rubyEssence } from '../assets/scripts/online/orbs';
 import type { Store } from './store';
 import { maxSaleRows, bagLimits, bagSize, boundCount, doses, owned, quote, stock, type Attachment, type Goods, type LineItem,
   type Money } from '../assets/scripts/online/market';
@@ -241,9 +242,10 @@ function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachme
   }
 }
 
-export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = []) {
+export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = [],now=Date.now()) {
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
+    case 'orbs': return editOrbs(p,a,now);
     case 'checkout':
       return checkout(store,p,a.lines,a.revision,excess);
     case 'organize': {
@@ -305,11 +307,11 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       return;
     }
     case 'orb': {
+      check(a.refine===true,'旧版培养已关闭，请刷新后确认提炼');
       check(typeof a.bound==='boolean'&&amount(a.count),'宝珠数量无效');
-      const count=Math.min(5-p.pack.studies.jewel,a.count);
-      check(count>0,'宝珠已满级');
-      change(p,'orb',-count,a.bound);
-      p.pack.studies.jewel+=count;
+      check(p.level>=orbUnlock,'角色 20 级开放宝珠');
+      change(p,'orb',-a.count,a.bound);
+      (p.orbs??=firstBoard()).essence+=rubyEssence*a.count;
       return;
     }
     case 'selectCopy': return selectCopy(p,a.slot);

@@ -1,3 +1,5 @@
+import { OrbView, type OrbDialog } from './orb-view';
+import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../assets/scripts/online/orbs';
 import { formName, mainArt, steps } from './weapon-forms';
 import { bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
 import { listings, goods } from './catalog';
@@ -53,6 +55,7 @@ const requirement = (gender?: Gender) => `<span class="inv-requirement">性别�
 const shortCount = new Intl.NumberFormat('zh-CN', {notation:'compact', maximumFractionDigits:1});
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
+  | { kind:'orbs'; view:OrbDialog }
   | { kind:'exchange'; row:StockRow; quantity:number }
   | { kind:'organize'; mixed:StockRow[] }
   | { kind: 'gender' }
@@ -106,6 +109,7 @@ export class Inventory {
   private readonly root = document.createElement('section');
   private player!: Profile;
   private bag: BagPage = 'gear';
+  private orbView=new OrbView();
   private section: Study | '' = '';
   private details: '' | 'stats' | 'medals' = '';
   private filter: Filter = 'all';
@@ -140,6 +144,7 @@ export class Inventory {
   constructor(
     host: HTMLElement, private tab: Tab, private submit: (action: ProfileAction) => Promise<void>,
     private close: () => void, initialSection: Study | '' = '', private openShop:()=>void=close,
+    private visit?:(place:'quests'|'adventure')=>void,
   ) {
     this.section = initialSection;
     this.root.className = 'inventory';
@@ -165,7 +170,7 @@ export class Inventory {
     if (!this.player) {
       for (const kind of keys(names)) this.selected[kind] = profile[kind] || catalog[kind][0]!.id;
     } else if (!this.pending && (this.selection || this.popup?.kind === 'order' || this.popup?.kind === 'organize' ||
-      this.popup?.kind === 'exchange' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
+      this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
       // Reserve indices and prices are only valid for the profile that produced them.
       this.popup = null;
       this.notify('背包已更新，请重新确认');
@@ -292,7 +297,8 @@ export class Inventory {
       this.notify({
         sellMany: '已批量出售，金币已入账',
         organize: action.type === 'organize' && action.bind ? '整理完成，已绑定并合并选定道具' : '整理完成，同类同状态道具已合并',
-        orb:'宝珠已升级',checkout:'购买成功',sell:'已出售，金币已入账',selectCopy:'已切换装备',potion:'已使用经验药水',
+        orbs:action.type==='orbs'?this.orbNotice(action):'',
+        orb:action.type==='orb'?'已提炼珠尘 +'+action.count*rubyEssence:'',checkout:'购买成功',sell:'已出售，金币已入账',selectCopy:'已切换装备',potion:'已使用经验药水',
         drinkXp: '已使用星露经验剂 · 角色经验已增加',
         wear: action.type==='wear' && !action.id ? '已卸下' : '已穿戴',
         swapGear:'已换装', duplicate:'异纹装备已收入背包', temper:'饰品强化成功', bubble: '泡泡已更新', study:'培养成功',
@@ -493,12 +499,14 @@ export class Inventory {
 
   private header(wallet: string): string {
     const tabs = [{ id: '', name: '个人资料' }, ...studies] as const;
+    const orbHint=this.player.level<orbUnlock?'<small class="ob-lvl">20级</small>':
+      (this.player.orbs?.day??0)<orbDay(Date.now())?'<i class="ob-dot"></i>':'';
     return `<div class="pack-head"><strong>背包</strong>
       ${this.section || this.details ? '' : this.bagTools()}
       <div class="inv-purse">${wallet}</div>${this.closeButton()}</div>
-      <div class="pack-nav" ${this.selection ? 'inert' : ''}>${tabs.map(t => this.button(t.name, () => {
+      <div class="pack-nav" ${this.selection ? 'inert' : ''}>${tabs.map(t => this.button(t.name+(t.id==='jewel'?orbHint:''), () => {
         this.flash = ''; this.section = t.id; this.details = ''; this.render();
-      }, 'inv-nav', '', false, this.section === t.id)).join('')}</div>`;
+      }, 'inv-nav', t.name, false, this.section === t.id)).join('')}</div>`;
   }
 
   private halo(): string {
@@ -821,9 +829,11 @@ export class Inventory {
         this.render();
       },'teal',!this.player.gender);
     } else if (item.kind === 'orb') {
-      const cap = this.player.pack.studies.jewel === 5;
-      use = this.action(cap ? '已满级' : '使用宝珠',
-        () => this.perform({type:'orb', bound:row.bound, count:Math.min(quantity(), 5 - this.player.pack.studies.jewel)}), 'teal', cap);
+      const locked=this.player.level<orbUnlock;
+      use=this.action(locked?'20 级开放':'提炼珠尘',()=>{
+        const count=quantity();
+        this.order('提炼珠尘','消耗 '+count+' 颗赤焰宝珠，获得 '+count*rubyEssence+' 点珠尘。',{type:'orb',refine:true,bound:row.bound,count},[]);
+      },'teal',locked);
     } else if (item.kind === 'legacy') {
       const cap = this.player.level >= limits.level;
       if (!cap) {
@@ -837,7 +847,7 @@ export class Inventory {
     } else if (item.kind === 'fragment') {
       const recipe = recipes.find(r => r.ingredient === id);
       use = recipe ? this.action('前往合成', () => this.openCraft(recipe.id), 'teal') : this.action('前往培养', () => {
-        this.section = 'jewel'; this.popup = null; this.render();
+        this.section = 'train'; this.popup = null; this.render();
       }, 'teal');
     } else if (item.kind === 'shard') {
       use = this.action('宠物图鉴', () => { this.selected.pet = id; this.go('pet'); }, 'teal');
@@ -897,6 +907,29 @@ export class Inventory {
     return this.ornamentDetail(id);
   }
 
+  private orbUI() {
+    return {
+      button:this.button.bind(this), visit:this.visit,
+      send:(action:OrbAction)=>this.perform(action),
+      open:(view?:OrbDialog)=>{this.popup=view?{kind:'orbs',view}:null;this.render();},
+    };
+  }
+
+  private orbNotice(a:OrbAction) {
+    const b=this.player.orbs!;
+    if(a.op==='level'||a.op==='lock') {
+      this.popup={kind:'orbs',view:{page:a.op==='level'?'level':'item',id:a.id}};
+      const o=b.items.find(it=>it.id===a.id)!;
+      if(a.op==='lock') return o.locked?'已锁定，无法分解':'已解锁';
+      return o.xp?'已注入珠尘':'宝珠升至 '+o.level+' 级';
+    }
+    if(a.op==='drill') {
+      if(b.progress) this.popup={kind:'orbs',view:{page:'drill'}};
+      return b.progress?'开孔进度已保存':'100% · 第 '+b.open+' 孔已开启';
+    }
+    return {set:'镶嵌成功',remove:'已卸下宝珠',daily:`星辉礼 · 3 级宝珠 ×${orbRewards.daily.count}　钻头 +${orbRewards.daily.drills}　珠尘 +${orbRewards.daily.xp}`,salvage:'分解成功，珠尘已入账'}[a.op];
+  }
+
   private studyPage(): string {
     const s = studies.find(t=>t.id===this.section)!;
     const b = this.player.pack, lv = b.studies[s.id], need = lv+1;
@@ -912,6 +945,7 @@ export class Inventory {
   }
 
   private bagPage(): string {
+    if(this.section==='jewel') return this.orbView.pageHtml(this.player,this.orbUI());
     const right = this.section ? this.studyPage() : this.details === 'medals' ? this.medals() :
       this.details === 'stats' ? this.attributes() +
         `<div class="inv-actions">${this.action('纪念章', () => { this.details = 'medals'; this.render(); }, 'teal')}</div>` : '';
@@ -1462,6 +1496,7 @@ export class Inventory {
         <p>选择后可在衣橱搭配对应性别的时装。</p>
         <div class="inv-actions">${cards.join('')}</div>`;
     }
+    else if(view.kind==='orbs') body=this.orbView.dialog(this.player,view.view,this.orbUI());
     else if(view.kind==='gender-card') {
       const {target,bound}=view;
       const current=this.player.gender!;

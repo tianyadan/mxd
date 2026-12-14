@@ -290,6 +290,7 @@ export class Camp {
         if(tasks.completed.length) {
           reward+=' · 任务 ×'+tasks.completed.length;
           if(tasks.xp) reward+=' 经验 +'+tasks.xp;
+          if(tasks.orbCount) reward+=' 宝珠 ×'+tasks.orbCount;
           if(tasks.gold) reward+=' 金币 +'+tasks.gold;
         }
         this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks }, before, p);
@@ -505,7 +506,7 @@ export class Camp {
         before = wallet(p);
       if (digest(p) !== c.profileKey) fail('资料已变更，请刷新后确认');
       const excess:Attachment[]=[];
-      rule(() => tradeAction(this.store, p, c.action,excess));
+      rule(() => tradeAction(this.store, p, c.action,excess,this.clock()));
       storeOverflow(this.store,id,excess);
       this.audit(id, e.nonce, c.action, before, p);
       // Consume the card, update every outfit and revoke credentials in one transaction.

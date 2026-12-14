@@ -1,3 +1,5 @@
+import { orbIcon } from './orb-art';
+import { orbTypes, orbUnlock } from '../assets/scripts/online/orbs';
 import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
 import { traitNames, type Trait } from '../assets/scripts/online/combat';
@@ -114,7 +116,7 @@ function info(p: Player) {
   </div>`;
 }
 
-function detail(p: Player, index: number) {
+function detail(p: Player, index: number, round:number) {
   const label = profileTabs[index];
   if (label === '宠物') {
     const pet = pets.find(it=>it.id===p.pet);
@@ -122,6 +124,18 @@ function detail(p: Player, index: number) {
       <div><h2>${safe(pet.name)}　Lv.${p.display?.petLevel ?? 1}</h2>
       <b>★ ${p.petStars ?? 0}　能量 ${p.petEnergy}/60</b>
       <p>${safe(pet.description)}</p></div></section>` : '<p class="bp-empty">未携带宠物</p>';
+  }
+  if(label==='宝珠') {
+    if((p.display?.level??0)<orbUnlock) return '<p class="bp-empty">角色 20 级开放宝珠</p>';
+    const legacy=p.display?.studies.jewel??0;
+    const rows=(p.orbs??[]).map(({kind,level})=>{
+      const spec=orbTypes[kind];
+      const cooldown=Math.max(0,(p.orbReady?.[kind]??0)-round);
+      return `<div>${orbIcon(kind,level)}<span><b>${spec.name} ${level}级</b><small>${spec.family==='stat'?
+        spec.name+' +'+spec.value(level):cooldown?'冷却 '+cooldown+' 回合':'触发率 '+spec.chance(level)+'%'}</small></span></div>`;
+    }).join('');
+    return `<section class="bp-orbs">${rows||'<p>暂无镶嵌宝珠</p>'}
+      ${legacy?'<p>赤焰宝珠 Lv.'+legacy+' · 攻击 +'+legacy+'</p>':''}</section>`;
   }
   const study = studies.find(s=>s.name===label)!;
   const level = p.display?.studies[study.id] ?? 0;
@@ -132,7 +146,7 @@ function detail(p: Player, index: number) {
 }
 
 // Read-only view. Its only inputs are the public player snapshot and tab index.
-export function profileMarkup(p: Player, tab = -1) {
+export function profileMarkup(p: Player, tab = -1, round=1) {
   const icons = [
     '<path d="M2 2L9 3L27 21L21 27L3 9ZM3 30L1 28L8 21L5 18L8 15L17 24L14 27L11 24ZM18 8L23 3L30 2L29 9L24 14ZM24 15L27 18L24 21L31 28L28 31L21 24L18 27L15 24Z"/>',
     '<path d="M12 2H20Q23 2 23 7Q29 9 29 17V27Q29 30 25 30H7Q3 30 3 27V17Q3 9 9 7Q9 2 12 2ZM12 6H20V5H12ZM9 12V15H23V12ZM8 19V26H24V19ZM11 21H21V24H11Z" fill-rule="evenodd"/>'
@@ -142,5 +156,5 @@ export function profileMarkup(p: Player, tab = -1) {
   return `<header>${button('战斗',-1,tab<0,icons[0])}${button('背包',0,tab>=0,icons[1])}
     <button class="bp-close" aria-label="关闭资料">×</button></header>
     ${tab<0 ? combat(p) : '<nav>'+profileTabs.map((name,i)=>button(name,i,tab===i)).join('')+'</nav>'+
-      (tab===0 ? info(p) : detail(p,tab))}`;
+      (tab===0 ? info(p) : detail(p,tab,round))}`;
 }

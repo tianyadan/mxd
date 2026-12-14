@@ -3,6 +3,7 @@ import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina
 import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
+import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
 import type { Guard } from './meadow';
 import type { Look } from './look';
 import type { Slot, Study } from './pack';
@@ -38,6 +39,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  orbs?:EquippedOrb[];
   effect?: string;
   ultimateSkin?: string;
   display?: BattleProfile;
@@ -47,6 +49,7 @@ export interface Fighter extends Ratings {
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
+  orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
   skills:Tactic[]; hideUses:number; hideUntil:number; hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
   stamina: number; maxStamina:number; readyAt:number; turns:number; poison?:Poison; moved: number; protection: number;
@@ -56,6 +59,7 @@ export interface Player extends Fighter {
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
+  chill?:number;
   guard?: Guard;
   behavior?: 'melee' | 'ranged';
   spawnX?: number;
@@ -159,7 +163,7 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     const remaining=(until=0)=>Math.max(0,until-(prev.turns??0));
     if (!p.id || !Number.isFinite(hp) || hp <= 0 || !Number.isFinite(p.damage) || p.damage <= 0) throw new Error('角色信息无效');
     return {
-      ...p, skills:skillLoadout(p.skills??defaultSkills()), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
+      ...p, orbReady:{}, skills:skillLoadout(p.skills??defaultSkills()), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
       x: seatX(dungeon.rule, stage, i, players.length),
       facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
       hideUses:prev.hideUses??0, hideUntil:remaining(prev.hideUntil), hidden:remaining(prev.hideUntil)>1,
@@ -321,7 +325,7 @@ function volley(a: Arena, aim: Aim, angles: number[], repeats: number): Bullet[]
 }
 
 // 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
-function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number): void {
+function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number, orb?:EquippedOrb): void {
   const source = shot.playerId;
   const contacts = new Map<Target, BattleEvent[]>();
   for (const [bullet, projectile] of shot.bullets.entries()) {
@@ -354,12 +358,14 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
     let hp = t.hp;
     // 一次行动共用一次随机数，各目标按自己的抗暴判断。护甲按整组结算。
     const crit=a.critSeed/4294967296 < critRate(p,t);
+    const cut=orb?.kind==='breach' ? 1-orbTypes.breach.value(orb.level)/100 : 1;
+    const defense=cut===1?t:{...t,armor:(t.armor??0)*cut,defense:(t.defense??0)*cut};
     const waves=new Set<number>();
     let sum=0;
     const amounts=impacts.map(hit=>{
       waves.add(shot.bullets[hit.bullet!]!.delay);
       const before=Math.round(sum);
-      sum+=unit*waveMultiplier(p,t,waves.size-1)*(crit?1+critBonus(p):1);
+      sum+=unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
       return Math.round(sum)-before;
     });
     const total=Math.round(sum);
@@ -368,6 +374,8 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
     if(remaining>0) {
       shot.critical ||= crit;
       recovery+=stolen(p,t,remaining);
+      if(orb?.kind==='siphon') recovery+=remaining*orbTypes.siphon.value(orb.level)/100;
+      if(orb?.kind==='frost' && t.hp) t.chill=Math.max(t.chill??0,orbTypes.frost.value(orb.level));
       const dot=poisonTick(p,t);
       if(dot && t.hp>0 && !(t.kind==='boss' && a.phase===2)) {
         t.poison={amount:Math.max(dot,t.poison?.amount??0),left:2};
@@ -392,6 +400,21 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
     }
   }
   if (Math.round(recovery)>0 && p.hp<p.maxHp) heal(a,p,p,Math.round(recovery),'吸血');
+}
+
+// Derive a separate roll from immutable combat input. This leaves the existing
+// critical-hit sequence intact and gives identical results after reconnect.
+export function triggerOrb(a:Arena,p:Player,orb:EquippedOrb,source:string) {
+  const {kind,level}=orb, spec=orbTypes[kind];
+  if(spec.family==='stat' || (p.orbReady?.[kind]??0)>a.round) return false;
+  let hash=a.critSeed;
+  for(const c of [a.round,a.turn,p.id,source,kind].join('/')) hash=Math.imul(hash^c.charCodeAt(0),16777619);
+  hash=Math.imul(hash^(hash>>>16),0x7feb352d);
+  hash=Math.imul(hash^(hash>>>15),0x846ca68b);
+  if(((hash^(hash>>>16))>>>0)/4294967296>=spec.chance(level)/100) return false;
+  (p.orbReady??={})[kind]=a.round+spec.cooldown;
+  emit(a,{kind:'skill',source:p.id,target:p.id,text:spec.name+'宝珠'});
+  return true;
 }
 
 function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}>): void {
@@ -424,13 +447,20 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const canCrit = bullets.some(b => !b.offMap) && (bullets.length > 1 || !target || target.hp > 0);
   if (canCrit) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
 
+  // Roll once per attack, not per projectile or victim. An extra shot never fans out.
+  const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
+  const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
+  if(orb?.kind==='combo') bullets.push({...primary,delay:(extra+1)*140});
+  let unit=p.damage*ratio;
+  if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
+  if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
-    duration: flightMs + extra * 140, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
-  resolveHits(a, p, shot, a.targets.slice(), p.damage * ratio, range);
+    duration: flightMs + bullets[bullets.length-1]!.delay, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
+  resolveHits(a, p, shot, a.targets.slice(), unit, range,orb);
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
 

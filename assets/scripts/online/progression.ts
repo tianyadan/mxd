@@ -1,3 +1,4 @@
+import { firstBoard, orbStats, orbReward, validateOrbs, orbUnlock, equippedOrbs, type OrbBoard, type OrbAction } from './orbs';
 import { newTrade, validTune, type Tune, type MarketAction, type TradeState } from './market';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { requiredLevel } from './arena-data';
@@ -45,6 +46,7 @@ export interface Profile extends Wallet {
   version: number;
   pack: Pack;
   trade: TradeState;
+  orbs?: OrbBoard;
   // Filled by the store from the current, versioned template catalog. Never persisted.
   tuning?:Record<string,Tune>;
   gender: Gender | null;
@@ -68,7 +70,7 @@ export interface Profile extends Wallet {
   activeLook: LookSlot;
 }
 
-export type ProfileAction = PackAction | MarketAction
+export type ProfileAction = PackAction | MarketAction | OrbAction
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
@@ -180,6 +182,7 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
   validatePack(profile.pack);
+  if (profile.orbs!==undefined) validateOrbs(profile.orbs);
   const trade=profile.trade;
   check(record(trade) && integer(trade.jewels) && (trade.genderCards===undefined || integer(trade.genderCards)) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
     Array.isArray(trade.potions) && trade.potions.length===5 && trade.potions.every(n=>integer(n)) &&
@@ -355,6 +358,7 @@ export function upgradeProfile(value: unknown): Profile {
     bindLook(profile);
   }
   validateProgress(profile);
+  if(profile.level>=orbUnlock) profile.orbs??=firstBoard();
   return profile;
 }
 
@@ -403,7 +407,7 @@ export function stats(profile: Profile) {
   };
   const equipped = profile.weapons[profile.weapon]!;
   addAttributes(attributes, weaponStats(profile.weapon,equipped.level,equipped.tier,equipped.custom??profile.tuning?.[profile.weapon]));
-  addAttributes(attributes, packBonus(profile.pack));
+  addAttributes(attributes, packBonus(profile.pack, profile.level>=orbUnlock));
   for (const weapon of weapons) {
     if (profile.weapons[weapon.id]?.active) addAttributes(attributes, weapon.attributes);
   }
@@ -420,9 +424,14 @@ export function stats(profile: Profile) {
       attributes[key] += Math.floor(total[key] / 5);
     }
   }
+  const {armor,shred,agility,...flat}=orbStats(profile);
+  addAttributes(attributes,flat);
+  const traits=equippedTraits(profile);
+  if(armor) traits.armor=(traits.armor??0)+armor;
+  if(shred) traits.shred=(traits.shred??0)+shred;
   const {damage,attack}=attributes;
   const uses=profile.offhand ? offhandUses(profile.offhands[profile.offhand]!.level) : 0;
-  const sheet={...attributes,agility:attributes.agility*agilityScale,...equippedTraits(profile),uses,
+  const sheet={...attributes,agility:attributes.agility*agilityScale+agility,...traits,uses,
     shot:Math.round(damage*(100+attack)/100)};
   return {...sheet,maxStamina:maxStamina(sheet.agility),delay:actionDelay(sheet),power:rating(sheet)};
 }
@@ -438,6 +447,7 @@ export function fighter(profile: Profile, id: string): Fighter {
       worn: Object.fromEntries(Object.entries(profile.pack.worn).map(([slot,uid]) =>
         [slot,profile.pack.instances[uid]!.template])),
     },
+    orbs: equippedOrbs(profile),
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
@@ -491,7 +501,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
+  if (action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');
@@ -673,6 +683,10 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
   if (next.level > profile.level) summary.push('升至 ' + next.level + ' 级');
   if (first && difficulty !== 'easy') summary.push(difficulty === 'normal' ? '银章' : '金章');
   if (score.ticket && !previous?.ticket) summary.push('夜班车票章');
+  if(next.level>=orbUnlock) {
+    if(profile.orbs) next.orbs=structuredClone(profile.orbs);
+    summary.push(orbReward(next,difficulty));
+  }
   validateProgress(next);
   Object.assign(profile,next);
   return summary.join(' · ');

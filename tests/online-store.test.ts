@@ -1,3 +1,4 @@
+import { firstBoard } from '../assets/scripts/online/orbs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -343,7 +344,7 @@ test('v8 营地迁移按累计经验只换算一次等级，保留货币、旧�
   seedPools(current);
   const p=current.profile(id);
   v7.weapons['01']!.bound=true;
-  assert.deepEqual(p,{...v7,version:9,level:37,xp:78313,trade:{...trade,bound:{}},diamonds:0});
+  assert.deepEqual(p,{...v7,orbs:firstBoard(),version:9,level:37,xp:78313,trade:{...trade,bound:{}},diamonds:0});
   assert.equal(current.db.prepare("SELECT entries FROM loot_pools WHERE dungeon='first-seed' AND stage=1 ORDER BY revision DESC").get()?.entries,pool);
   assert.equal(current.db.prepare('PRAGMA user_version').get()?.user_version,12);
   current.close();

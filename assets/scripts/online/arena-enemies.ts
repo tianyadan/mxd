@@ -1,6 +1,7 @@
 import { bossHealth, bossGuarded, escortBoss, sealCount, planExpedition, checkTrial } from './encounter';
 import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
-import { emit } from './arena';
+import { emit, triggerOrb } from './arena';
+import { orbTypes } from './orbs';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
 import { dungeonFor, encounterDistance, isMeadow, type Stage } from './arena-data';
@@ -383,7 +384,7 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
     (player.x-x)*(t.x-x)<0 && Math.abs(player.x-x)<=170 ? .7 : 1;
   const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t):1)
     - (player.absorb??0) - (player.ward?4:0));
-  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)));
+  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)*(1-(t.chill??0)/100)));
 }
 
 export function threatens(p:Player,i:Intent) {
@@ -402,6 +403,26 @@ function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   const { source, text } = intent;
   const target = player.id, to = { x: player.x, y: ground - 48 };
   let damage = incoming(a,player,intent);
+  let recover=0, cleanse=false;
+  for(const [i,orb] of (player.orbs??[]).entries()) {
+    const spec=orbTypes[orb.kind];
+    if(!damage || spec.family!=='guard' || !triggerOrb(a,player,orb,source+'/'+i)) continue;
+    const value=spec.value(orb.level), original=damage;
+    switch(orb.kind) {
+      case 'sturdy': damage=Math.max(0,damage-value); break;
+      case 'evade': damage=0; break;
+      case 'shell': player.barrier+=value; break;
+      case 'fury': player.rage=100; break;
+      case 'renewal': recover=Math.ceil(player.maxHp*value/100); break;
+      case 'cleanse':
+        cleanse=true;
+        delete player.poison;
+        player.rooted=0;
+        damage=Math.round(damage*(1-value/100));
+        break;
+    }
+    if(original>damage) emit(a,{kind:'block',source,target,to,amount:original-damage,text:spec.name});
+  }
   for (const key of ['protection', 'barrier'] as const) {
     if (key === 'protection' && a.phaseRound + 1 !== a.round) continue;
     const absorbed = Math.min(damage, player[key]);
@@ -415,10 +436,15 @@ function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   if (!damage) return;
   const before = player.hp;
   player.hp = Math.max(0, before - damage);
-  const dot=poisonTick(t,player);
+  const dot=cleanse?0:poisonTick(t,player);
   if (player.hp && dot) player.poison={amount:Math.max(dot,player.poison?.amount??0),left:2};
   player.rage = Math.min(100, player.rage + 15);
   emit(a, { kind: 'hit', source, target, to, text, before, after: player.hp, amount: before - player.hp });
+  if(player.hp && recover) {
+    const hp=player.hp;
+    player.hp=Math.min(player.maxHp,player.hp+recover);
+    emit(a,{kind:'heal',source:target,target,to,text:'回春宝珠',before:hp,after:player.hp,amount:player.hp-hp});
+  }
   if (!player.hp) {
     emit(a, { kind: 'death', source, target, to, text: player.name + '被' + text + '击倒', duration: 240 });
     if (!living(a).length) finish(a, false, '所有队员都已倒下 · ' + text);
@@ -458,6 +484,7 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
     emit(a, { kind: 'miss', source, target, to, text: text + '落空', bubble: '咦？刚还在那儿！' });
   } else {
     for (const p of players) hurt(a, p, intent,t);
+    delete t.chill;
   }
 }
 

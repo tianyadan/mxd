@@ -132,7 +132,7 @@ export class BattleHud {
   private renderCard() {
     const p = this.arena.players.find(p => p.id === this.player);
     if (!p) return this.close();
-    const markup = profileMarkup(p,this.tab);
+    const markup = profileMarkup(p,this.tab,this.arena.round);
     if (markup !== this.content) this.card.innerHTML = this.content = markup;
   }
   showConditions(show: boolean) {

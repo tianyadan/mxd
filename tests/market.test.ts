@@ -284,7 +284,7 @@ test('每日首胜以北京时间结算，活动邮件与已核验订单即使�
   assert.deepEqual(post({}).mail,[]);
 });
 
-test('宝珠保留至主动使用，上限之外可赠送或出售，已持有单件仍能完整领取套装',async t=>{
+test('旧赤焰宝珠达到 20 级可提炼，剩余宝珠可赠送或出售，已持有单件仍能完整领取套装',async t=>{
   const {store,profile,give,post,edit,a}=await game(t);
   const p=profile();
   grantCard(p,{key:'jewel',weight:1,count:1});
@@ -293,11 +293,17 @@ test('宝珠保留至主动使用，上限之外可赠送或出售，已持有�
   post({type:'claimAll'});
   give([{key:'outfit:17',count:1,bound:false}]);
   post({type:'claimAll'});
-  const next=edit({type:'orb',count:6,bound:true});
-  assert.equal(next.pack.studies.jewel,5);
+  const extract={type:'orb',refine:true,count:5,bound:true} as const;
+  assert.throws(()=>edit(extract),/20 级/);
+  const ready=profile();
+  ready.level=20;
+  store.save(a,ready);
+  const next=edit(extract);
+  assert.equal(next.pack.studies.jewel,0);
+  assert.equal(next.orbs?.essence,300+5*180);
   assert.equal(next.trade.jewels,2);
   assert.equal(boundCount(next,'orb'),1);
-  assert.throws(()=>edit({type:'orb',count:1,bound:false}),/满级/);
+  assert.throws(()=>edit({type:'orb',refine:true,count:2,bound:false}),/数量不足/);
   const gifts=giftable(next,catalogFor(store).data.items);
   assert.equal(gifts.find(row=>row.key==='orb')!.count,1);
   assert.equal(gifts.find(row=>row.key==='piece:hat:17')!.slot,0);

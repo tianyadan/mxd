@@ -3,6 +3,7 @@ import { dungeons, requiredLevel } from '../assets/scripts/online/arena-data';
 import type { Difficulty } from '../assets/scripts/online/arena';
 import { awardXp, clearXp } from '../assets/scripts/online/experience';
 import { clearGold, type Profile } from '../assets/scripts/online/progression';
+import { orbReward } from '../assets/scripts/online/orbs';
 import { questGroups, type Quest, type QuestBoard, type QuestViewData } from '../assets/scripts/online/quests';
 import type { Attachment } from '../assets/scripts/online/market';
 import { amount, catalogFor, check, fields } from './catalog';
@@ -113,7 +114,7 @@ export function onVictory(store:Store,id:string,p:Profile,dungeon:string,difficu
   const {quests}=questBoard(store,id,now);
   const record=store.db.prepare('INSERT OR REPLACE INTO quest_progress(user_id,quest,period,progress,completed) VALUES(?,?,?,?,?)');
   const excess:Attachment[]=[], completed:string[]=[];
-  let xp=0, gold=0;
+  let xp=0, gold=0, orbCount=0;
   for(const q of quests) {
     if(q.status!=='active'||(q.dungeon && q.dungeon!==dungeon)||(q.difficulty && q.difficulty!==difficulty)) continue;
     const count=Math.min(q.target,q.progress+1), done=count===q.target;
@@ -123,8 +124,9 @@ export function onVictory(store:Store,id:string,p:Profile,dungeon:string,difficu
     xp+=awardXp(p,q.xp);
     p.gold+=q.gold;
     gold+=q.gold;
+    if(orbReward(p,'quest')) orbCount++;
     for(const a of q.items) receive(p,catalogFor(store).data.items,a,excess);
   }
   storeOverflow(store,id,excess);
-  return {completed,xp,gold};
+  return {completed,xp,gold,...(orbCount?{orbCount}:{})};
 }
