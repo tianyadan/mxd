@@ -57,6 +57,9 @@ test('28 本的预览概率合计为 1，限定品只能出现在指定首领卡
   assert(!adminData(store).items.some(t=>t.key==='weapon/07'));
   assert.deepEqual(adminData(store).maps.find(d=>d.id===dungeon)!.special,{name:'星翎回环',chance:.00001});
   assert.deepEqual(adminData(store).maps.find(d=>d.id==='sky-harbor')!.special,{name:'曜晶裂月',chance:.00001});
+  for(const id of ['dew-gallery','star-tide-court']) {
+    assert.deepEqual(adminData(store).maps.find(d=>d.id===id)!.special,{name:'啾啾飞航',chance:.00001});
+  }
 });
 
 test('穷举十万种随机结果，只命中一次，普通权重不影响限定概率',()=>{

@@ -26,12 +26,13 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
     assert.ok(species.every(e=>!e.owned));
     for (const w of weapons) for(const [step,frame] of [1,2,3,4,5,5,6].entries()) {
       assert.equal(guideWeapon(w.id,step).art,'weapon/'+w.id+'-0'+frame);
+      assert.equal(guideWeapon(w.id,step).effect,'vfx/'+w.id+'-0'+frame);
     }
     assert.deepEqual(p,before);
   }
 });
 
-for (const [id,name] of [['07','星翎回环'],['09','曜晶裂月']] as const) {
+for (const [id,name] of [['07','星翎回环'],['09','曜晶裂月'],['10','啾啾飞航']] as const) {
   test(`${name}的图鉴封面跟随持有进度，预览其他外观不改变进阶`, () => {
     const p=newProfile('星羽','female');
     const cover=()=>guideEntries(p,'weapon').find(e=>e.id===id && e.kind==='weapon')!;
@@ -56,6 +57,7 @@ test('图鉴与商城共用管理员设置和服务端强化公式', () => {
     const row=guideEntries(newProfile('星尘','male'),'weapon').find(x=>x.id==='07')!;
     assert.equal(row.name,item.name);
     assert.equal(row.quality,item.quality);
+    assert.equal(guideWeapon('07',6).effect,'vfx/03-06');
     for(const [step,level] of [0,5,9,12,12,12,12].entries()) {
       assert.deepEqual(guideWeapon('07',step).stats,weaponStats('07',level,Math.max(0,step-3),item.weapon));
     }

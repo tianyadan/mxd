@@ -646,7 +646,7 @@ export class BattleArt {
       c.strokeStyle = '#fff'; c.lineWidth = .12; c.stroke(crystal);
     } else {
       const egg = mask('M0 -1C-.76 -1 -1.2 1 0 1C1.2 1 .76 -1 0 -1Z');
-      c.fillStyle = rainbow[i % rainbow.length]!; c.fill(egg);
+      c.fillStyle = color; c.fill(egg);
       c.strokeStyle = '#fff5e3'; c.lineWidth = .19; c.stroke(egg);
       c.stroke(mask('M-.62 .15L-.32 -.1L0 .19L.31 -.07L.62 .15'));
       this.oval(-.19,-.55,.13,.21,'#fff',0,.49);
@@ -754,7 +754,7 @@ export class BattleArt {
     }
     if (p.trial === '01') this.bell(0, 0, r, .3);
     else if (fx.motif) {
-      // Wing beats, spinning stars and orbiting leaves stay local to the
+      // Winged eggs, spinning stars and orbiting leaves stay local to the
       // shot's real center, even for a split volley with trails disabled.
       c.save();
       if (fx.motif === 'starplume') c.rotate(spin * 2);
@@ -765,15 +765,8 @@ export class BattleArt {
           this.relicMote('bamboo', cos(a) * r * 1.37, sin(a) * r * 1.37, r * .48, a, i);
         }
       }
-      if (fx.motif === 'chick') {
-        for (const side of [-1,1]) {
-          c.save(); c.scale(r * side,r);
-          c.translate(.67,0); c.rotate(.53 * sin(spin * 6));
-          c.fillStyle = '#ffffce';
-          c.fill(mask('M0 0Q.91 .05 1.4 -.78Q1.45 -.32 1.1 -.1Q1.22 -.07 1.39 -.22Q1.21 .4 .07 .42Z'));
-          c.restore();
-        }
-      }
+      // The painted egg has its own wings. Tip it gently with the breeze.
+      if (fx.motif === 'chick') c.rotate(.14 * sin(spin * 4));
       if (!this.sprite(fx.image,0,0,r * 2.94)) this.relicMote(fx.motif,0,0,r * .88,spin,0,fx.accent);
       c.restore();
     } else if (!this.sprite(fx.image, 0, 0, r * (tier >= 2 ? 2.48 : 2.06))) {
@@ -837,8 +830,8 @@ export class BattleArt {
         const u = rise(t, i % 3 * .04, .8);
         const a = (i+.5)*PI/n, crack = rise(u,.56,.89);
         const x = cos(a)*u*1.48, y = -sin(a)*u*1.89 + u*u*.5;
-        const color = rainbow[i%rainbow.length]!;
-        if (u>0 && crack<1) this.relicMote('chick',x,y,.18*rise(u,0,.38)*(1-crack),a + u*4,i);
+        const color = i%2 ? '#fff1af' : accent;
+        if (u>0 && crack<1) this.relicMote('chick',x,y,.18*rise(u,0,.38)*(1-crack),a + u*4,i,accent);
         if (crack>0) {
           this.spark(x,y,.21*crack,'#fffbbf',a+crack);
           for (const side of [-1,1]) this.oval(x + side*.13*crack,y + .11*crack,.04,.10,color,0,side*crack);

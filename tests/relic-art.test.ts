@@ -27,7 +27,7 @@ test('卓越主手各有独立弹体、尾迹配色和六套贴图', () => {
   assert.equal(colors.size, 4);
 });
 
-for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['09','曜晶裂月','#ffae17']] as const) {
+for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11']] as const) {
   test(`${name}进阶一、二共用外观，进阶三使用金色特效`, () => {
     const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon,form},false));
     assert.equal(new Set(effects.map(fx=>fx.light)).size,6);

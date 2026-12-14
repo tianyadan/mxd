@@ -75,7 +75,8 @@ export function guideWeapon(id:string,step:number) {
   const index=steps[step]?step:0;
   const level=levels[index]??limits.enhance, tier=Math.max(0,index-3);
   const form=weaponForm({level,tier});
-  return {art:mainArt(id,form),stats:weaponStats(id,level,tier,goods('weapon:'+id)?.weapon)};
+  const tune=goods('weapon:'+id)?.weapon;
+  return {art:mainArt(id,form),effect:mainArt(tune?.effect??id,form,true),stats:weaponStats(id,level,tier,tune)};
 }
 
 function parts(p:Profile,e:Entry) {
@@ -90,7 +91,7 @@ function parts(p:Profile,e:Entry) {
        <b>${safe(row.name)}</b><small class="${row.owned?'yes':''}">${row.owned?'已收集':'未收集'}</small></div>`).join('')}</div>`;
 }
 
-function facts(p:Profile,e:Entry,step:number) {
+function facts(p:Profile,e:Entry,step:number,scene:number) {
   const {id,kind}=e;
   if(isClothing(e)) {
     return `<p>${e.gender===p.gender?'可穿戴此款':'仅限'+starterSets[e.gender!].label+'角色穿戴'}
@@ -101,17 +102,24 @@ function facts(p:Profile,e:Entry,step:number) {
     const drops=dungeons.filter(d=>d.rare===id);
     const entry=guideWeapon(id,step);
     const s=entry.stats;
-    const source=drops.length ? drops.map(d=>d.name).join('、')+' · 翻卡 '+(100/rareDenominator)+'%' :
+    const chance='翻卡 '+(100/rareDenominator)+'%';
+    const source=drops.length ? drops[0]!.name+' · '+chance :
       id==='01'?'新手装备':goods('weapon:'+id)?.listed?'商城':'';
+    const locations=drops.length>1 ? `<div class="gd-locations" role="group" aria-label="切换掉落副本场景">
+        <span>掉落副本</span>
+        ${drops.map((d,i)=>`<button data-scene="${i}" aria-pressed="${i===scene}">
+          ${pic('stage/'+d.art+'-1')}${safe(d.name)}</button>`).join('')}
+        <span>${chance}</span>
+      </div>` : source?`<p>${safe(source)}</p>`:'';
     return `<div class="gd-scene">
-      ${pic('stage/'+(drops[0]?.art??'04')+'-1','gd-landscape')}
+      ${pic('stage/'+(drops[scene]?.art??'04')+'-1','gd-landscape')}
       <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
       <span>${steps[step]} · ${formName(id,step)}</span>
       </div>
       <p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}</p>
       <div class="gd-values">${stats({伤害:s.damage,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
       <p>图鉴加成　${w.bonus}　${p.weapons[id]?.active?'已激活':'未激活'}</p>
-      ${source?`<p>${safe(source)}</p>`:''}`;
+      ${locations}`;
   }
   if(kind==='offhand'){
     const item=offhands.find(x=>x.id===id)!;
@@ -139,6 +147,8 @@ export class Guide {
   private page=0;
   private selected='';
   private step?:number;
+  private scene=0;
+  private showEffect=false;
   private expanded=false;
   private readonly events=new AbortController();
 
@@ -156,10 +166,11 @@ export class Guide {
       else if(d.owned!==undefined) {this.owned=!this.owned;this.reset();}
       else if(d.page!==undefined) {this.reset();this.page=Number(d.page);}
       else if(d.item) {
-        if(this.selected!==d.item) this.step=undefined;
-        this.selected=d.item;
+        if(this.selected!==d.item) this.select(d.item);
         this.expanded=true;
       } else if(d.mode!==undefined) this.step=Number(d.mode);
+      else if(d.scene!==undefined) this.scene=Number(d.scene);
+      else if(d.effect!==undefined) this.showEffect=!this.showEffect;
       else if(d.expand!==undefined) this.expanded=!this.expanded;
       else return;
       this.render();
@@ -173,11 +184,18 @@ export class Guide {
   }
   destroy(){this.events.abort();this.panel.replaceChildren();}
   update(profile:Profile){this.profile=profile;this.render();}
+  private select(id:string) {
+    this.selected=id;
+    this.step=undefined;
+    this.scene=0;
+    this.showEffect=false;
+    this.expanded=false;
+  }
   private reset(){
-    this.selected='';this.page=0;this.step=undefined;this.expanded=false;
+    this.select('');this.page=0;
   }
   private preview(e:Entry,step:number){
-    let stage,choices:string[]=[];
+    let stage,toggle='',choices:string[]=[];
     if(isClothing(e)){
       choices=modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
@@ -185,19 +203,25 @@ export class Guide {
       choices=['Lv.1','Lv.'+limits.petLevel];
       stage=petMotion(e.id);
     } else if(e.kind==='weapon') {
-      const {art,stats}=guideWeapon(e.id,step);
-      stage=pic(art,'gd-gear')+`<span class="gd-damage">${formName(e.id,step)}　·　伤害 ${stats.damage}</span>`;
+      const {art,effect,stats}=guideWeapon(e.id,step);
+      const label=this.showEffect ? (step===5?'双环特效':'特效预览') : '伤害 '+stats.damage;
+      stage=pic(this.showEffect?effect:art,'gd-gear')+
+        `<span class="gd-damage">${formName(e.id,step)}　·　${label}</span>`;
+      toggle=`<button class="gd-switch" data-effect>${pic(this.showEffect?art:effect)}
+        ${this.showEffect?'装备外观':'特效预览'}</button>`;
     } else stage=pic(e.art,'gd-gear');
     return `<div class="gd-picture" data-kind="${e.kind}">
        <h2>${e.gender?genderIcon(e.gender):''}${safe(e.name)} ${badge(e)}</h2>
-       <button class="gd-stage" data-expand aria-label="切换详情">${stage}</button>
+       <button class="gd-stage" data-fx="${this.showEffect}" data-echo="${step===5}" data-expand aria-label="切换详情">${stage}</button>
        ${e.kind==='weapon'?`<div class="gd-forms" role="group" aria-label="外观预览">
           ${steps.map((label,i)=>`<button data-mode="${i}" aria-pressed="${step===i}"
             aria-current="${e.form===i}" title="${label} · ${formName(e.id,i)}">${pic(mainArt(e.id,i))}${label}</button>`).join('')}
         </div>`:`<div class="gd-mode">${tabs(choices,step,'mode')}</div>`}
       </div>
       <div class="gd-caption">${safe(e.description)}</div>
-      <button data-expand class="gd-detail">${this.expanded?'返回目录':isClothing(e)?'查看部件':'查看详情'} <span>›</span></button>`;
+      <div class="gd-actions">${toggle}
+        <button data-expand class="gd-detail">${this.expanded?'返回目录':isClothing(e)?'查看部件':'查看详情'} <span>›</span></button>
+      </div>`;
   }
 
   private render(){
@@ -211,7 +235,7 @@ export class Guide {
     const list=filtered.slice(this.page*pageSize,(this.page+1)*pageSize);
     const entry=list.find(e=>byId(e)===this.selected)??list[0];
     if(!entry || byId(entry)!==this.selected) {
-      this.selected=entry?byId(entry):'';this.step=undefined;this.expanded=false;
+      this.select(entry?byId(entry):'');
     }
     const step=this.step??entry?.form??0;
     const thumbnail=(e:Entry)=>`<button class="gd-tile" data-item="${byId(e)}" style="--q:${qualityColors[e.quality]}"
@@ -239,7 +263,7 @@ export class Guide {
           <div class="gd-facts">
             <div class="gd-heading"><button data-expand aria-label="返回目录">‹ 目录</button><h2>${safe(entry.name)}</h2>
               <span class="${entry.owned?'yes':''}">${entry.owned?'已收集':'未收集'}</span></div>
-            ${facts(this.profile,entry,step)}
+            ${facts(this.profile,entry,step,this.scene)}
           </div>`:spread}</div>
       </section></div>`;
   }

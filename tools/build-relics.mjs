@@ -9,10 +9,7 @@ import lunacrest from '../art-source/weapon/lunacrest.json' with { type: 'json' 
 const tau = Math.PI * 2;
 const ink = '#49152b', bronze = '#8a390c', honey = '#ffcf2c';
 const gold = ['#fffab1', '#ffc324', '#fff8ad', '#ffaf08', '#bd4c12', '#ffd557'];
-const pink = ['#fff7f7', '#ff8bdc', '#ff356b', '#ce003c', '#780047'];
 const jade = ['#e1ffae', '#55ffe6', '#0cce87', '#047572', '#07374e'];
-const sky = ['#ddffff', '#72f6ff', '#16a6ff', '#1f54b7', '#47275f'];
-const cream = ['#fff', '#fffeeb', '#fff2da', '#faadc2', '#b76eb9'];
 
 function illustration(id, stage, effect) {
   const source = createCanvas(1280, 1280), c = source.getContext('2d');
@@ -90,7 +87,7 @@ function illustration(id, stage, effect) {
       });
     });
   }
-  function wing(x,y,size,angle,colors = cream) {
+  function wing(x,y,size,angle,colors) {
     place(x,y,size,angle,() => {
       for (let i=4; i>=0; i--) {
         place(0,0,1-i*.085,i*.34,() => {
@@ -247,112 +244,6 @@ function illustration(id, stage, effect) {
     if (stage>=4) glint(123,49,22,'#78ffd7');
   }
 
-  function flame(x,y,k,a) {
-    place(x,y,k,a,() => {
-      shape('M0 0Q-91 -32 -39 -133Q-43 -100 -26 -84Q-30 -167 29 -200Q6 -158 32 -108Q47 -82 43 -61Q59 -72 67 -99Q75 -27 0 0Z',
-        vertical(-190,0,['#ffef55','#ff6726','#cc0e18','#7d0848']),bronze,4);
-      paint('M-4 -18Q-66 -41 -32 -99Q-36 -72 -14 -61Q-28 -126 13 -159Q1 -125 28 -77Q51 -38 -4 -18Z',
-        vertical(-130,-14,['#ff9d1f','#fff568','#fffccf']));
-    });
-  }
-  function star(x,y,size,angle,colors = gold) {
-    place(x,y,size/24,angle,() => {
-      shape('M0 -27L8 -10L26 -8L13 5L17 23L0 14L-17 23L-13 5L-26 -8L-8 -10Z',
-        vertical(-23,24,colors),bronze,3);
-      paint('M0 0L-7 -8L0 -24Z M0 0L10 -7L23 -7Z M0 0L0 12L15 20Z','#fffcd899');
-    });
-  }
-  function chickFace() {
-    const down = ['#fffddd','#fff575','#ffca0d','#ff8713','#cf460b'];
-    const scarlet = ['#ffdf61','#ff5623','#ee1c2e','#ac0921','#771643'];
-    const comb = 'M-44 -113C-105 -141 -93 -188 -54 -162C-66 -222 5 -222 4 -171C45 -230 89 -159 39 -117Z';
-    shape(comb,vertical(-205,-109,scarlet),ink,6);
-    line('M-40 -187Q-32 -197 -23 -191 M25 -178L31 -182','#fffdd3',7);
-    if (stage>=5) {
-      shape('M-71 -141L-72 -213L-32 -185L0 -231L32 -185L72 -213L71 -141Z',vertical(-228,-151,gold),ink,5);
-      for (const i of [-1,1]) bead(71*i,-213,11);
-      gem(0,-188,25,pink);
-    }
-    const body = 'M-141 -10C-134 -219 144 -182 138 -6L150 9L138 14L146 24C131 159 -144 157 -147 24L-138 20L-153 6Z';
-    shape(body,round(-25,-90,245,down),ink,7);
-    paint('M-88 -82Q-53 -137 36 -119Q-66 -110 -92 -43Z','#fffec0b0');
-    oval(-69,-104,17,6,'#fffef4cc',null,0,-.41);
-    circle(-92,-86,5,'#fffef4cc');
-    paint('M-112 82Q-103 8 0 36Q83 3 117 69Q42 143 -58 107Z',
-      vertical(40,112,['#fffde4','#ffe580','#ffae21']));
-    sides(() => {
-      eye(65,-10,25,['#34172c','#542423','#94310a','#ff9911'],-.08);
-      line('M50 -51Q59 -62 73 -58','#834311',5);
-      oval(96,24,25,14,round(96,21,25,['#fa5849','#ff8462','#ff9f4288']),null,0,.12);
-      line('M84 24L88 18 M96 26L100 21','#ffdc8b',4);
-    });
-    shape('M-47 22Q2 -3 48 21Q28 76 0 76Q-32 76 -47 22Z',vertical(6,75,['#321324','#932031','#f58934']),ink,6);
-    paint('M-26 52Q-4 36 25 53Q5 93 -26 52Z','#ff8999');
-    shape('M-53 17Q-28 -9 0 -5Q30 -8 54 16Q-4 46 -53 17Z',vertical(-6,30,['#fff87b','#ffac17','#ff6604']),ink,5);
-    oval(-10,6,14,4,'#fff8c8',null,0,-.11);
-    if (stage>=3) {
-      shape('M-136 -52Q-117 -172 0 -154Q117 -168 136 -52Q-11 -118 -136 -52Z',
-        vertical(-160,-50,stage>=5?jade:['#ffb738','#964115','#520f23']),ink,6);
-      line('M-46 -100Q-1 -122 46 -100',ink,22);
-      line('M-46 -100Q-1 -122 46 -100',honey,12);
-      sides(() => {
-        place(65,-102,1,.32,() => {
-          oval(0,0,53,46,vertical(-43,45,gold),ink,7);
-          oval(0,0,43,37,vertical(-31,39,['#1b1946','#273d99','#1a8edf','#59e9eb']),bronze,4);
-          paint('M-39 2Q-30 -37 9 -30L-14 0Z M-9 5L16 -29L23 -23L1 6Z','#c9ffffbd');
-          line('M-32 -14Q-22 -26 -9 -26','#fff',5);
-          line('M4 29Q24 28 33 12','#91ffff',4);
-        });
-      });
-    }
-    if (stage>=2) {
-      shape('M-128 71Q-15 117 128 65Q154 89 104 111Q-13 168 -132 101Z',
-        vertical(73,132,scarlet),ink,6);
-      line('M-84 97Q-26 118 21 103','#ffcc5b',5);
-      if (stage>=4) star(23,118,30,-.08);
-    }
-  }
-  function chick() {
-    if (stage>=5) halo(0,0,stage===6?208:181,sky);
-    if (stage===6) sides(() => {
-      flame(26,123,.83,2.13);
-      wing(102,29,.85,-.45);
-      star(174,-155,33,.46);
-    });
-    if (stage>=2) {
-      shape('M-84 76Q-150 50 -183 112Q-218 152 -270 151L-208 174L-224 207Q-159 183 -151 147Q-144 123 -73 110Z',
-        linear(-159,74,-113,172,pink),ink,6);
-      line('M-246 154Q-176 147 -166 109Q-143 87 -118 94','#ffe155',5);
-      if (stage>=4) star(-189,152,16,.28);
-    }
-    sides(() => {
-      place(63,103,1,-.38,() => {
-        shape('M-25 0V47Q-56 85 -12 78Q14 108 27 76Q67 77 23 43L25 3Z',
-          vertical(24,88,['#cf370d','#ff6a0c','#ffdb2e','#ff9201']),ink,6);
-        line('M-19 65Q-14 51 0 55','#fff6b4',6);
-      });
-      if (stage<4) {
-        place(119,22,1,-.16,() => {
-          shape('M-10 -4C6 -56 63 -24 98 -88Q119 -64 90 -28Q140 -62 108 -4Q148 -16 100 28Q28 80 -6 31Z',
-            vertical(-76,41,['#fffef3','#fffdb3','#ffe449','#f89b14','#da5511']),ink,6);
-          line('M14 0Q59 10 106 -15 M33 25Q65 30 103 5','#fff69d',6);
-        });
-      } else wing(103,15,1.13,.04,cream);
-    });
-    place(0,0,1,.025,chickFace);
-    glint(-125,-94,20);
-    glint(193,-47,14);
-    glint(143,-114,13);
-    glint(166,-126,8);
-    glint(-147,71,12);
-    if (stage>=3) glint(77,-131,14,'#8efaff');
-    if (stage>=4) star(162,129,21,.14);
-    if (stage>=5) {
-      star(-130,-167,20,-.33);
-      glint(112,140,20);
-    }
-  }
-
   // Luminous ribbons with tapered ends leave the battlefield visible through
   // the effect. Each family has a distinct center at projectile size.
   function streamers(color, tint, angle, count) {
@@ -465,26 +356,7 @@ function illustration(id, stage, effect) {
     if (stage>=2) glint(-144,33,17,light);
     if (stage>=4) glint(144,-33,17,light);
   }
-  function effectChick() {
-    radiance('#ffbd26');
-    if (stage>=3) streamers('#ffb219','#ff7921',.05,stage+1);
-    if (stage>=2) radial(2+stage,.24,i=>{
-      star(0,-157,(i%2?17:21)+stage*2,.45-i*tau/(2+stage),i%2?sky:gold);
-      glint(13,-153,13);
-    });
-    if (stage>=4) sides(() => wing(30,31,1.12,.03));
-    if (stage===6) sides(() => {
-      flame(62,86,.76,2.34);
-      wing(21,-50,.9,-.4);
-    });
-    place(0,25,.6+.031*stage,.08,chickFace);
-    glint(-71,-53,19);
-    glint(61,63,21);
-  }
-
-  const draw = effect
-    ? [effectStarplume,effectBamboo,effectLunacrest,effectChick][id-7]
-    : id===8 ? bamboo : chick;
+  const draw = effect ? [effectStarplume,effectBamboo,effectLunacrest][id-7] : bamboo;
   draw();
   return source;
 }
@@ -515,6 +387,7 @@ function trim(source) {
 const sheets = {
   7: { name:'starplume', cuts:[0,512,1000,1536], row:471 },
   9: { name:'lunacrest', cuts:[0,496,992,1536], row:470 },
+  10: { name:'skycheep', vfx:'skycheep-vfx', cuts:[0,512,1024,1536], row:512 },
 };
 function paintedFrame(sheet, stage, {cuts,row}) {
   const col = (stage - 1) % 3, x = cuts[col], w = cuts[col+1] - x;
@@ -531,7 +404,9 @@ export async function buildRelics(output) {
     await mkdir(target,{recursive:true});
     for (let id=7; id<=10; id++) {
       const spec = sheets[id], effect = folder==='vfx';
-      const asset = spec && new URL(`../art-source/weapon/${spec.name}.${effect?'json':'png'}`,import.meta.url);
+      const painted = effect ? spec?.vfx : spec?.name;
+      const src = spec && (painted ? painted+'.png' : spec.name+'.json');
+      const asset = src && new URL('../art-source/weapon/'+src,import.meta.url);
       const updated = asset ? Math.max(changed,(await stat(asset)).mtimeMs) : changed;
       let sheet;
       for (let stage=1; stage<=6; stage++) {
@@ -541,7 +416,7 @@ export async function buildRelics(output) {
           if (error.code!=='ENOENT') throw error;
         });
         if (previous && previous.mtimeMs >= updated) continue;
-        if (spec && !effect) sheet ??= await loadImage(await readFile(asset));
+        if (painted) sheet ??= await loadImage(await readFile(asset));
         const canvas = trim(sheet ? paintedFrame(sheet,stage,spec) : illustration(id,stage,effect));
         const temp = file+'.'+process.pid+'.tmp';
         await writeFile(temp,await canvas.encode('webp',94));

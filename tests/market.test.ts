@@ -33,7 +33,7 @@ async function game(t:TestContext) {
   return {store,camp,a,token,user,profile,act,edit,post,admin,give,befriend};
 }
 
-for(const [id,oldName,name] of [['07','爱心回力标','星翎回环'],['09','牛头怪','曜晶裂月']] as const) {
+for(const [id,oldName,name] of [['07','爱心回力标','星翎回环'],['09','牛头怪','曜晶裂月'],['10','疯狂小鸡','啾啾飞航']] as const) {
   test(`旧目录沿用${name}的新默认名，同时保留属性调整和自定义名称`,async t=>{
     const {store,admin}=await game(t);
     const key='weapon:'+id;

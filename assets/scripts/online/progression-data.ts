@@ -91,8 +91,8 @@ export const weapons: Weapon[] = [
   { id: '09', name: '曜晶裂月', description: '一弯银月渐化成双。进阶三时，金色双月环抱赤晶。', damage: 137,
     quality:'卓越', style:'防御', ultimate:'双月共鸣', base:[4, 9, 1, 3], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
-  { id: '10', name: '疯狂小鸡', description: '飞行鸡仔 · 彩蛋星火', damage: 139,
-    quality:'卓越', style:'幸运', ultimate:'彩蛋狂欢', base:[5, 3, 2, 7], dropOnly:true,
+  { id: '10', name: '啾啾飞航', description: '扣好风镜，蛋舱起飞！进阶三时展开金翼。', damage: 139,
+    quality:'卓越', style:'幸运', ultimate:'彩蛋巡游', base:[5, 3, 2, 7], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
 ];
 
