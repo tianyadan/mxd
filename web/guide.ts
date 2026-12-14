@@ -6,6 +6,7 @@ import { petStats, offhandUses, weaponStats, weaponForm, type Profile } from '..
 import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, changePart, lookLabels,
   type LookPart, type Gender } from '../assets/scripts/online/look';
 import { goods } from './catalog';
+import { formName, mainArt, steps } from './weapon-forms';
 import { avatarHtml } from './avatar';
 import { pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
@@ -17,14 +18,14 @@ type Section=keyof typeof sections;
 type Kind=Section|'offhand'|'starter';
 interface Entry {
   kind:Kind; id:string; name:string; description:string; art:string;
-  quality:Quality; owned:boolean; gender?:Gender;
+  quality:Quality; owned:boolean; gender?:Gender; form?:number;
 }
 const categories=Object.keys(sections) as Section[];
 const byId=(e:Entry)=>e.kind+'-'+e.id;
 const isClothing=(e:Entry)=>e.kind==='outfit'||e.kind==='starter';
 const lookOf=(e:Entry)=>e.kind==='starter'?starterLook(e.gender):presetLook(e.id);
 const modes=['站姿','挥手','趴姿','头像'];
-const levels=[0,5,9,12];
+const levels=[0,5,9,limits.enhance];
 const pageSize=8;
 
 // Only read the public template and current ownership. Inspecting an entry
@@ -49,9 +50,10 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
   }
   if(section==='weapon'){
     const result=weapons.map(({id,name,description,quality}):Entry=>{
-      const item=goods('weapon:'+id);
+      const item=goods('weapon:'+id), gear=p.weapons[id];
+      const form=gear?weaponForm(gear):undefined;
       return {id,kind:'weapon',name:item?.name??name,description:item?.description??description,
-        art:'weapon/'+id+'-01',quality:item?.quality??quality,owned:!!p.weapons[id]};
+        art:mainArt(id,form??0),quality:item?.quality??quality,owned:!!gear,form};
     });
     for(const {id,name,description} of offhands){
       const item=goods('offhand:'+id);
@@ -70,9 +72,10 @@ const badge=(item:Entry)=>`<span class="gd-quality" style="--q:${qualityColors[i
 const stats=(values:Record<string,number>)=>Object.entries(values).map(([name,n])=>
   `<span>${name}<b>${n}</b></span>`).join('');
 export function guideWeapon(id:string,step:number) {
-  const level=levels[step]??0;
-  const form=weaponForm({level,tier:0});
-  return {art:'weapon/'+id+'-0'+(form+1),stats:weaponStats(id,level,0,goods('weapon:'+id)?.weapon)};
+  const index=steps[step]?step:0;
+  const level=levels[index]??limits.enhance, tier=Math.max(0,index-3);
+  const form=weaponForm({level,tier});
+  return {art:mainArt(id,form),stats:weaponStats(id,level,tier,goods('weapon:'+id)?.weapon)};
 }
 
 function parts(p:Profile,e:Entry) {
@@ -100,7 +103,12 @@ function facts(p:Profile,e:Entry,step:number) {
     const s=entry.stats;
     const source=drops.length ? drops.join('、')+' · 翻卡 '+(100/rareDenominator)+'%' :
       id==='01'?'新手装备':goods('weapon:'+id)?.listed?'商城':'';
-    return `<p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}</p>
+    return `<div class="gd-scene">
+      ${pic('stage/04-1','gd-landscape')}
+      <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
+      <span>${steps[step]} · ${formName(id,step)}</span>
+      </div>
+      <p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}</p>
       <div class="gd-values">${stats({伤害:s.damage,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
       <p>图鉴加成　${w.bonus}　${p.weapons[id]?.active?'已激活':'未激活'}</p>
       ${source?`<p>${safe(source)}</p>`:''}`;
@@ -130,7 +138,7 @@ export class Guide {
   private owned=false;
   private page=0;
   private selected='';
-  private step=0;
+  private step?:number;
   private expanded=false;
   private readonly events=new AbortController();
 
@@ -148,7 +156,7 @@ export class Guide {
       else if(d.owned!==undefined) {this.owned=!this.owned;this.reset();}
       else if(d.page!==undefined) {this.reset();this.page=Number(d.page);}
       else if(d.item) {
-        if(this.selected!==d.item) this.step=0;
+        if(this.selected!==d.item) this.step=undefined;
         this.selected=d.item;
         this.expanded=true;
       } else if(d.mode!==undefined) this.step=Number(d.mode);
@@ -166,25 +174,27 @@ export class Guide {
   destroy(){this.events.abort();this.panel.replaceChildren();}
   update(profile:Profile){this.profile=profile;this.render();}
   private reset(){
-    this.selected='';this.page=0;this.step=0;this.expanded=false;
+    this.selected='';this.page=0;this.step=undefined;this.expanded=false;
   }
-  private preview(e:Entry){
+  private preview(e:Entry,step:number){
     let stage,choices:string[]=[];
     if(isClothing(e)){
       choices=modes;
-      stage=avatarHtml(lookOf(e),this.step===2?'prone':this.step===3?'face':'stand','gd-model',this.step===1?'wave':'idle');
+      stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
     } else if(e.kind==='pet') {
       choices=['Lv.1','Lv.'+limits.petLevel];
       stage=petMotion(e.id);
     } else if(e.kind==='weapon') {
-      choices=levels.map(l=>l?'+'+l:'初始');
-      const {art,stats}=guideWeapon(e.id,this.step);
-      stage=pic(art,'gd-gear')+`<span class="gd-damage">伤害 ${stats.damage}</span>`;
+      const {art,stats}=guideWeapon(e.id,step);
+      stage=pic(art,'gd-gear')+`<span class="gd-damage">${formName(e.id,step)}　·　伤害 ${stats.damage}</span>`;
     } else stage=pic(e.art,'gd-gear');
     return `<div class="gd-picture" data-kind="${e.kind}">
        <h2>${e.gender?genderIcon(e.gender):''}${safe(e.name)} ${badge(e)}</h2>
        <button class="gd-stage" data-expand aria-label="切换详情">${stage}</button>
-       <div class="gd-mode">${tabs(choices,this.step,'mode')}</div>
+       ${e.kind==='weapon'?`<div class="gd-forms" role="group" aria-label="外观预览">
+          ${steps.map((label,i)=>`<button data-mode="${i}" aria-pressed="${step===i}"
+            aria-current="${e.form===i}" title="${label} · ${formName(e.id,i)}">${pic(mainArt(e.id,i))}${label}</button>`).join('')}
+        </div>`:`<div class="gd-mode">${tabs(choices,step,'mode')}</div>`}
       </div>
       <div class="gd-caption">${safe(e.description)}</div>
       <button data-expand class="gd-detail">${this.expanded?'返回目录':isClothing(e)?'查看部件':'查看详情'} <span>›</span></button>`;
@@ -201,8 +211,9 @@ export class Guide {
     const list=filtered.slice(this.page*pageSize,(this.page+1)*pageSize);
     const entry=list.find(e=>byId(e)===this.selected)??list[0];
     if(!entry || byId(entry)!==this.selected) {
-      this.selected=entry?byId(entry):'';this.step=0;this.expanded=false;
+      this.selected=entry?byId(entry):'';this.step=undefined;this.expanded=false;
     }
+    const step=this.step??entry?.form??0;
     const thumbnail=(e:Entry)=>`<button class="gd-tile" data-item="${byId(e)}" style="--q:${qualityColors[e.quality]}"
       aria-pressed="${this.selected===byId(e)}" aria-label="${safe(e.name)}，${e.quality}，${e.owned?'已收集':'未收集'}">
       ${e.gender?genderIcon(e.gender):''}${e.owned?pic('ui/check','gd-check'):''}
@@ -222,13 +233,13 @@ export class Guide {
           <strong>已收集　${all.filter(e=>e.owned).length} / ${all.length}</strong>
           <button data-exit aria-label="关闭图鉴">${pic('ui/close')}</button>
         </header>
-        <div class="gd-leaf left">${entry?this.preview(entry):`<div class="gd-empty">${pic('dock/collection')}冒险图鉴</div>`}</div>
+        <div class="gd-leaf left">${entry?this.preview(entry,step):`<div class="gd-empty">${pic('dock/collection')}冒险图鉴</div>`}</div>
         <div class="gd-spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="gd-leaf right">${this.expanded && entry?`
           <div class="gd-facts">
             <div class="gd-heading"><button data-expand aria-label="返回目录">‹ 目录</button><h2>${safe(entry.name)}</h2>
               <span class="${entry.owned?'yes':''}">${entry.owned?'已收集':'未收集'}</span></div>
-            ${facts(this.profile,entry,this.step)}
+            ${facts(this.profile,entry,step)}
           </div>`:spread}</div>
       </section></div>`;
   }

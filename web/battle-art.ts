@@ -515,7 +515,7 @@ export class BattleArt {
   }
 
   weapon(p: Player, x: number, y: number, dir: Direction, size: number, cue: ArtCue, now: number, reduced: boolean) {
-    const c = this.c, id = p.weapon, color = palette(id)[0];
+    const c = this.c, id = p.weapon, color = palette(id,p.form)[0];
     const charge = cue.kind === 'charge' ? unit(cue.t) : 0;
     const release = cue.kind === 'attack' && !reduced ? pulse(cue.t, 0, .06, .29) : 0;
     const phase = reduced ? .25 : now / 500;
@@ -545,7 +545,7 @@ export class BattleArt {
           c.beginPath();
           c.arc(0, 0, spread, angle, angle + 2.7 / n);
           c.strokeStyle = '#bbffff'; c.lineWidth = 2; c.stroke();
-        } else if (motif) this.relicMote(motif, px, py, size * .12, angle, i);
+        } else if (motif) this.relicMote(motif, px, py, size * .12, angle, i, color);
         else this.spark(px, py, size * .14, i % 2 ? color : '#fff8c9', angle);
       }
       if (id === '04' || p.trial === '01') this.bell(0, size * .43, size * .17, sin(phase * 9) * .64);
@@ -624,17 +624,17 @@ export class BattleArt {
     c.restore();
   }
 
-  private relicMote(motif: RelicMotif, x: number, y: number, r: number, angle: number, i: number) {
+  private relicMote(motif: RelicMotif, x: number, y: number, r: number, angle: number, i: number, color = '#fff296') {
     const c = this.c;
     c.save();
     c.translate(x,y);
     c.scale(r,r);
-    c.rotate(motif === 'heart' ? .56 * sin(angle) : angle);
-    if (motif === 'heart') {
-      const heart = mask('M0 -.45C-.5 -1.35 -1.66 -.35 -.62 .44L0 1L.62 .44C1.66 -.35 .5 -1.35 0 -.45Z');
-      c.fillStyle = i % 2 ? '#ff2263' : '#ff69cf'; c.fill(heart);
-      c.strokeStyle = '#fff9d8'; c.lineWidth = .15; c.stroke(heart);
-      this.oval(-.48,-.34,.24,.12,'#fff',0,-.54);
+    c.rotate(angle);
+    if (motif === 'starplume') {
+      const star = mask('M0 -1.2L.31 -.31L1 0L.31 .31L0 1.2L-.31 .31L-1 0L-.31 -.31Z');
+      c.fillStyle = color; c.fill(star);
+      c.strokeStyle = '#fffce0'; c.lineWidth = .13; c.stroke(star);
+      this.spark(0,0,.75,'#fff');
     } else if (motif === 'bamboo') {
       this.leaf(0,.87,1.22,0,i % 2 ? '#08ef9a' : '#bafb35');
       this.oval(0,.88,.18,.18,'#ffffa1');
@@ -699,7 +699,7 @@ export class BattleArt {
       else if (p.weapon === '04') this.oval(x, y, size * .58, size * .58, '#fff3ffce');
       else if (p.weapon === '05') this.leaf(x, y, size, d, '#ff558b');
       else if (p.weapon === '06') this.note(x, y, size, .33);
-      else if (fx.motif) this.relicMote(fx.motif,x,y,size,spin + d * .14,Math.round(q.weight * 12));
+      else if (fx.motif) this.relicMote(fx.motif,x,y,size,spin + d * .14,Math.round(q.weight * 12),fx.accent);
       else this.spark(x, y, size * 1.35, '#ffde67', d);
     }
   }
@@ -754,10 +754,10 @@ export class BattleArt {
     }
     if (p.trial === '01') this.bell(0, 0, r, .3);
     else if (fx.motif) {
-      // Wing beats, tumbling hearts and orbiting leaves stay local to the
+      // Wing beats, spinning stars and orbiting leaves stay local to the
       // shot's real center, even for a split volley with trails disabled.
       c.save();
-      if (fx.motif === 'heart') c.rotate(spin * 2);
+      if (fx.motif === 'starplume') c.rotate(spin * 2);
       if (fx.motif === 'bull') c.rotate(.18 * sin(spin * 4));
       if (fx.motif === 'bamboo') {
         for (let i = 0; i < 3; i++) {
@@ -774,7 +774,7 @@ export class BattleArt {
           c.restore();
         }
       }
-      if (!this.sprite(fx.image,0,0,r * 2.94)) this.relicMote(fx.motif,0,0,r * .88,spin,0);
+      if (!this.sprite(fx.image,0,0,r * 2.94)) this.relicMote(fx.motif,0,0,r * .88,spin,0,fx.accent);
       c.restore();
     } else if (!this.sprite(fx.image, 0, 0, r * (tier >= 2 ? 2.48 : 2.06))) {
       this.spark(0, 0, r, '#ffffc8', spin);
@@ -782,18 +782,18 @@ export class BattleArt {
     this.oval(-r * .48, -r * .66, r * .25, r * .077, '#ffffffee', 0, -.61);
   }
 
-  private relicImpact(motif: RelicMotif, r: number, t: number, tier: number) {
+  private relicImpact(motif: RelicMotif, r: number, t: number, tier: number, accent: string) {
     const c = this.c;
     c.save();
     c.scale(r,r);
-    if (motif === 'heart') {
+    if (motif === 'starplume') {
       const open = rise(t,.06,.57);
-      const ring = mask('M0 -.57C-.6 -1.39 -1.54 -.31 -.58 .37L0 .9L.58 .37C1.54 -.31 .6 -1.39 0 -.57Z');
+      const ring = mask('M0 -1Q.17 -.17 1 0Q.17 .17 0 1Q-.17 .17 -1 0Q-.17 -.17 0 -1Z');
       for (let i = 0; i < (tier >= 4 ? 3 : 2); i++) {
         const scale = .21 + rise(t,.12*i,.55+.14*i) * (1.09-.08*i);
         c.save(); c.translate(0,-.31*open); c.scale(scale,scale);
-        c.rotate((1-open) * (i % 2 ? -.78 : .78));
-        c.strokeStyle = i % 2 ? '#ff429a' : '#ff96c4'; c.lineWidth = .067; c.stroke(ring);
+        c.rotate(i * PI / 4 + (1-open) * (i % 2 ? -.78 : .78));
+        c.strokeStyle = i % 2 ? '#fff' : accent; c.lineWidth = .067; c.stroke(ring);
         c.strokeStyle = '#fffbcd'; c.lineWidth = .021; c.stroke(ring);
         c.restore();
       }
@@ -893,7 +893,7 @@ export class BattleArt {
     }
 
     if (fx.motif) {
-      this.relicImpact(fx.motif,radius,t,tier);
+      this.relicImpact(fx.motif,radius,t,tier,fx.accent);
     } else if (id === '01') {
       this.vines(0, 12, radius, rise(t, .01, .56), '#8bdb2f');
     } else if (id === '02') {
@@ -953,7 +953,7 @@ export class BattleArt {
     const riseBy = floor ? Math.max(lift, .49 * open) : lift;
     c.translate(0, end.y < 0 ? radius * .64 * open : -radius * riseBy);
     if (id === '05') c.rotate((1 - open) * .8);
-    if (!reduced && fx.motif === 'heart') c.rotate((1 - open) * tau);
+    if (!reduced && fx.motif === 'starplume') c.rotate((1 - open) * tau);
     if (!reduced && fx.motif === 'chick') c.translate(0,-radius * .36 * pulse(t,.11,.48,.82));
     const emblem = radius * spread * (1.42 + (finale ? .38 : 0));
     this.sprite(fx.image, 0, 0, emblem);
@@ -972,9 +972,9 @@ export class BattleArt {
         else if (id === '06' && i % 3 === 0) this.note(x, y, 9, .17);
         else if (id === '03' && i % 2) this.oval(x, y + fade * 57, 3, 9, '#e2ffff', 0, angle);
         else if (fx.motif && i % 3 !== 2) {
-          const dy = fx.motif === 'heart' ? -fade*79 : fade*61;
+          const dy = fx.motif === 'starplume' ? -fade*79 : fade*61;
           const size = (8+i%5) * rise(t,.04+.02*(i%3),.34);
-          if (size > .5) this.relicMote(fx.motif,x,y+dy,size,angle+fade*4,i);
+          if (size > .5) this.relicMote(fx.motif,x,y+dy,size,angle+fade*4,i,fx.accent);
         } else this.spark(x, y, i % 2 ? 10 : 6, i % 3 ? '#ffffe3' : color, angle);
       }
       if (finale && id === '06') this.oval(0, 0, radius * 1.54, 3, '#fff3a2', 0, -.11);

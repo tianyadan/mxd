@@ -24,11 +24,23 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
     const species=guideEntries(p,'pet');
     assert.equal(species.length,pets.length);
     assert.ok(species.every(e=>!e.owned));
-    for (const w of weapons) for(const step of [0,1,2,3]) {
-      assert.equal(guideWeapon(w.id,step).art,'weapon/'+w.id+'-0'+(step+1));
+    for (const w of weapons) for(const [step,frame] of [1,2,3,4,5,5,6].entries()) {
+      assert.equal(guideWeapon(w.id,step).art,'weapon/'+w.id+'-0'+frame);
     }
     assert.deepEqual(p,before);
   }
+});
+
+test('星翎回环的图鉴封面跟随持有进度，预览其他外观不改变进阶', () => {
+  const p=newProfile('星羽','female');
+  const cover=()=>guideEntries(p,'weapon').find(e=>e.id==='07' && e.kind==='weapon')!;
+  assert.equal(cover().name,'星翎回环');
+  assert.equal(cover().art,'weapon/07-01');
+  assert.equal(cover().form,undefined);
+  p.weapons['07']={level:12,tier:3,active:true};
+  assert.equal(cover().art,'weapon/07-06');
+  assert.equal(guideWeapon('07',0).art,'weapon/07-01');
+  assert.equal(cover().form,6);
 });
 
 test('图鉴与商城共用管理员设置和服务端强化公式', () => {
@@ -42,8 +54,8 @@ test('图鉴与商城共用管理员设置和服务端强化公式', () => {
     const row=guideEntries(newProfile('星尘','male'),'weapon').find(x=>x.id==='07')!;
     assert.equal(row.name,item.name);
     assert.equal(row.quality,item.quality);
-    for(const [step,level] of [0,5,9,12].entries()) {
-      assert.deepEqual(guideWeapon('07',step).stats,weaponStats('07',level,0,item.weapon));
+    for(const [step,level] of [0,5,9,12,12,12,12].entries()) {
+      assert.deepEqual(guideWeapon('07',step).stats,weaponStats('07',level,Math.max(0,step-3),item.weapon));
     }
   } finally {installCatalog(original);}
 });

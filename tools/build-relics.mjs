@@ -1,8 +1,9 @@
-// Vector masters for the four new item families. Resolve the highlights and
+// Resolve the highlights on the painted and vector masters and
 // crop once at build time so HUD, inventory and combat share the same WebPs.
-import { createCanvas, Path2D } from '@napi-rs/canvas';
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import starplume from '../art-source/weapon/starplume.json' with { type: 'json' };
 
 const tau = Math.PI * 2;
 const ink = '#49152b', bronze = '#8a390c', honey = '#ffcf2c';
@@ -115,85 +116,6 @@ function illustration(id, stage, effect) {
       oval(1,19,7,3,'#fff8c6bb');
     });
   }
-  function heart(x,y,size,angle = 0) {
-    place(x,y,size/100,angle,() => {
-      const hull = 'M0 -55C-29 -103 -106 -82 -96 -16C-89 32 -30 60 0 91C30 60 89 32 96 -16C106 -82 29 -103 0 -55Z';
-      shape(hull,vertical(-78,84,gold),ink,6);
-      line('M-89 -36Q-74 -102 0 -47Q65 -104 89 -36','#fffbd2',4);
-      place(0,0,.83,0,() => {
-        shape(hull,round(-29,-49,144,pink),'#8f1430',5);
-        paint('M-93 -12Q-86 23 0 44Q61 22 91 -8Q91 17 0 85Q-87 25 -93 -12','#ff3718');
-        paint('M0 -49L-25 -19L0 79L21 -19Z M-25 -19L-80 -62L-62 -10Z M21 -19L80 -62L62 -10Z','#ff9cb489');
-        paint('M-84 -5Q-44 -21 -5 -46Q30 -79 68 -65Q34 -65 21 -30Q-37 -2 -84 -5','#fff4f497');
-        line('M-82 -38Q-66 -74 -32 -60 M35 -62Q57 -71 71 -54','#fff6fd',8);
-        line('M78 -11Q69 12 27 43','#ffacbd',6);
-        circle(-77,-20,5,'#fff');
-      });
-    });
-  }
-
-  function cupid() {
-    // Swept arms with a pink inlay, topped by increasingly elaborate plumes.
-    if (stage >= 5) halo(0,-10,stage === 6 ? 189 : 163,pink);
-    if (stage >= 3) sides(() => wing(29,-33,.88 + (stage-3)*.15,-.37));
-    sides(() => {
-      if (stage >= 4) {
-        shape('M0 19C64 57 84 109 170 96Q146 131 150 152Q78 158 10 55Z',vertical(47,145,pink),ink,4);
-        shape('M147 149C123 167 189 179 167 217L207 198L237 215C249 148 165 138 170 96Z',vertical(133,216,pink),ink,4);
-        paint('M58 79Q119 113 163 105L147 124Q95 116 58 79Z','#ff99baa9');
-        line('M175 205Q211 163 159 143','#fff285',4);
-        gem(207,182,14,gold,-.39);
-      }
-      const arm = 'M0 -45C53 -3 148 -38 218 -122C244 -138 256 -103 240 -51C214 39 124 51 0 141Z';
-      shape(arm,vertical(-125,132,gold),ink,7);
-      shape('M28 -15Q145 0 227 -106C237 -21 141 -3 44 78Z',
-        linear(126,-71,165,13,pink),'#a92a28',4);
-      paint('M74 -2Q156 -11 216 -84Q172 -14 85 6Z','#fff9ed');
-      paint('M77 72Q188 5 224 -30Q207 1 77 72','#fff7c8');
-      line('M174 -64Q215 -92 221 -113','#fff6cb',3);
-      line('M233 -81Q239 -50 205 -21','#ffffbf',4);
-      line('M128 46Q153 36 183 12','#c5520b',3);
-      if (stage >= 2) {
-        shape('M86 57Q107 7 169 -12Q130 13 109 55Z',vertical(-11,54,gold),bronze,3);
-        gem(171,-23,24,stage >= 5 ? sky : pink,.78);
-        bead(205,-63,10);
-      }
-      if (stage === 6) {
-        place(141,55,.64,.15,() => wing(0,0,1,0,cream));
-        heart(186,-166,29,.4);
-      }
-    });
-    if (stage >= 2) {
-      for (let i=0;i<3;i++) bead(0,134+15*i,9,i===1?pink:gold);
-      if (stage >= 4) heart(0,195,33);
-      else gem(0,187,20,pink);
-    }
-    if (stage >= 4) {
-      shape('M-74 -129L-25 -103L0 -157L25 -103L74 -129L53 -44L-53 -44Z',vertical(-145,-42,gold),ink,5);
-      gem(0,-109,24,sky);
-      for (const i of [-1,1]) bead(73*i,-129,8);
-      bead(0,-157,9);
-    }
-    const size = 99 + stage * 2.5;
-    sides(() => {
-      shape('M15 100Q104 50 108 -33Q153 -10 110 42Q136 38 143 29Q118 64 73 81L16 115Z',
-        vertical(-42,108,gold),bronze,4);
-    });
-    heart(0,16,size);
-    if (stage >= 2) sides(() => {
-      line('M1 123Q41 75 78 79Q123 78 107 53Q88 36 82 60',bronze,14);
-      line('M1 123Q41 75 78 79Q123 78 107 53Q88 36 82 60',vertical(44,105,gold),10);
-    });
-    gem(0,113,stage >= 3 ? 24 : 15,stage >= 4 ? sky : pink);
-    glint(-43,-27,20);
-    glint(204,-98,14);
-    glint(-148,-89,16);
-    glint(-176,-105,8);
-    glint(149,63,11);
-    if (stage >= 2) glint(-214,14,21);
-    if (stage >= 4) glint(84,104,20,'#ffa7d1');
-  }
-
   function leaf(x, y, size, angle, colors = ['#faff86','#b8f129','#58b31c','#0c7256']) {
     place(x,y,size,angle,() => {
       shape('M0 0Q-65 -60 -10 -148Q-11 -124 13 -92Q37 -49 0 0Z',linear(-32,-138,25,-22,colors),'#214220',4);
@@ -553,25 +475,26 @@ function illustration(id, stage, effect) {
       circle(0,0,176,null,'#fff6a0',3);
     }
   }
-  function effectCupid() {
-    radiance('#ff54ab');
-    if (stage>=2) streamers('#ff399c','#ff872b',.44,stage+1);
-    if (stage>=4) sides(() => wing(41,15,1.22,-.03));
-    const edge = 'M0 -83C-76 -203 -207 -66 -124 13Q-73 71 0 144Q73 71 124 13C207 -66 76 -203 0 -83Z';
-    if (stage>=3) {
-      line(edge,'#ff248ccc',19);
-      line(edge,'#fff6ac',6);
-    }
-    if (stage>=5) radial(6,0,i=>{
-      heart(0,-175,26 + (stage===6 ? 11:0),-i*tau/6);
+  function effectStarplume() {
+    const [light, shade, tint] = starplume[stage-1];
+    radiance(tint);
+    if (stage>=2) streamers(light,tint,.48,stage+1);
+    if (stage>=3) sides(() => wing(41,15,1.14,-.06,stage===6 ? gold : ['#fff',light,tint,shade]));
+    if (stage>=5) radial(4,.78,() => glint(0,-171,23,light));
+    // Four bevelled facets meet at the same white star as on the clasp.
+    const jewel = 'M0 -140L44 -44L140 0L44 44L0 140L-44 44L-140 0L-44 -44Z';
+    shape(jewel,vertical(-140,140,gold),bronze,8);
+    place(0,0,.83,0,() => {
+      shape(jewel,shade,ink,6);
+      radial(4,0,i => {
+        paint('M0 0L0 -140L44 -44Z',vertical(-139,0,[light,tint,shade]));
+        paint('M0 0L-44 -44L0 -140Z',vertical(-140,0,[shade,tint,i%2?light:'#fff']));
+        line('M-44 -44L0 -140L44 -44','#fffce0',4);
+      });
     });
-    if (stage===6) sides(() => {
-      wing(29,-65,.94,-.55);
-      glint(130,-127,33,'#ff468e');
-    });
-    heart(0,0,91 + stage*4);
-    glint(-37,-36,32,'#ff538f');
-    glint(50,53,20);
+    glint(0,0,58,light);
+    glint(-38,-52,21,tint);
+    glint(58,42,13,light);
   }
   function effectBamboo() {
     radiance('#40ed99');
@@ -630,8 +553,8 @@ function illustration(id, stage, effect) {
   }
 
   // MAIN
-  const family = effect ? [effectCupid,effectBamboo,effectBull,effectChick] : [cupid,bamboo,bull,chick];
-  family[id-7]();
+  if (id===7) effectStarplume();
+  else (effect ? [effectBamboo,effectBull,effectChick] : [bamboo,bull,chick])[id-8]();
   return source;
 }
 
@@ -656,8 +579,24 @@ function trim(source) {
   return result;
 }
 
+const starplumeSheet = new URL('../art-source/weapon/starplume.png', import.meta.url);
+
+// The two hand-painted rows have asymmetric gutters. Keep the crown and
+// detached sparkles within the same cell as their wings before alpha trimming.
+function starplumeFrame(sheet, stage) {
+  const edges = [0, 512, 1000, sheet.width];
+  const col = (stage - 1) % 3, x = edges[col], w = edges[col+1] - x;
+  const y = stage <= 3 ? 0 : 471, h = y ? sheet.height - y : 471;
+  const frame = createCanvas(w,h);
+  frame.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h);
+  return frame;
+}
+
 export async function buildRelics(output) {
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
+  const colors = (await stat(new URL('../art-source/weapon/starplume.json',import.meta.url))).mtimeMs;
+  const painted = Math.max(changed,(await stat(starplumeSheet)).mtimeMs);
+  let sheet;
   for (const folder of ['weapon','vfx']) {
     const target = path.join(output,folder);
     await mkdir(target,{recursive:true});
@@ -668,8 +607,11 @@ export async function buildRelics(output) {
         const previous = await stat(file).catch(error => {
           if (error.code!=='ENOENT') throw error;
         });
-        if (previous && previous.mtimeMs>=changed) continue;
-        const canvas = trim(illustration(id,stage,folder==='vfx'));
+        const isPainted = id===7 && folder==='weapon';
+        const updated = id !== 7 ? changed : isPainted ? painted : Math.max(colors,changed);
+        if (previous && previous.mtimeMs >= updated) continue;
+        if (isPainted) sheet ??= await loadImage(await readFile(starplumeSheet));
+        const canvas = trim(isPainted ? starplumeFrame(sheet,stage) : illustration(id,stage,folder==='vfx'));
         const temp = file+'.'+process.pid+'.tmp';
         await writeFile(temp,await canvas.encode('webp',94));
         await rename(temp,file);

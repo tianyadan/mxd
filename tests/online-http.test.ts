@@ -89,7 +89,7 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   const drops=await original.request('drops/sand-workshop');
   assert.equal(drops.length,2);
   assert.equal(drops[1][0].chance,.00001);
-  assert.equal(drops[1][0].name,'爱心回力标');
+  assert.equal(drops[1][0].name,'星翎回环');
   assert.equal(drops[1][0].owner,undefined);
   const edit = envelope(start, {
     type: 'edit', profileKey: start.profileKey, action: { type:'checkout',revision:0,lines:[{key:'material:sand',count:1}] },

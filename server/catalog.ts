@@ -11,6 +11,10 @@ function load(store:Store,revision:number) {
     const item=keyed.get(String(row.code));
     if(!item) continue;
     const patch=JSON.parse(String(row.patch));
+    // Older stat edits also saved the default name. Keep actual custom names.
+    if(item.key==='weapon:07' && patch.name==='爱心回力标') {
+      patch.name=defaults.items.find(x=>x.key===item.key)!.name;
+    }
     Object.assign(item,patch);
     if(!item.shop || item.kind==='weapon' && item.quality==='传说') item.listed=false;
     if(patch.weapon) tuning[item.key.slice(7)]=patch.weapon;

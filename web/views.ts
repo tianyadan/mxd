@@ -1,3 +1,4 @@
+import { weaponKey } from './weapon-forms';
 import { levelBadge, xpBar } from './level';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import { clearXp } from '../assets/scripts/online/experience';
@@ -31,7 +32,6 @@ const mode = (s: Selection) => difficultyNames[s.difficulty ?? 'easy'] + ' · ' 
 export const stageArt = (s: Selection, stage: number) => 'stage/' + number(getDungeon(s.dungeon)) + '-' +
   (s.difficulty === 'hard' && s.dungeon === 'mushroom-crossing' && stage === 2 ? 'night' : stage);
 const bossArt = (d: Dungeon) => 'boss/' + number(d) + (d.id === 'mushroom-crossing' ? '-night' : '');
-const weaponKey = (id: string, form: number) => id + '-' + String(form >= 5 ? form : form + 1).padStart(2, '0');
 const titleOf = (id: string) => getDungeon(id).name;
 export const story: Record<string, [string, string]> = {
   'first-seed': ['避开芽灵，先近后远播种', '接露破角，避开藤圈，击败鹿王'],

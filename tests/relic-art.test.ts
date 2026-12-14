@@ -8,7 +8,7 @@ import { prefs } from '../web/preferences';
 import { impactMs, projectileStyle } from '../web/projectile';
 
 const themes = [
-  ['07', 'heart'], ['08', 'bamboo'], ['09', 'bull'], ['10', 'chick'],
+  ['07', 'starplume'], ['08', 'bamboo'], ['09', 'bull'], ['10', 'chick'],
 ] as const;
 
 test('卓越主手各有独立弹体、尾迹配色和六套贴图', () => {
@@ -20,11 +20,20 @@ test('卓越主手各有独立弹体、尾迹配色和六套贴图', () => {
       assert.equal(fx.motif, motif);
       assert.ok(fx.image.startsWith('vfx/' + weapon + '-'));
       images.add(fx.image);
-      colors.add(fx.light);
+      if (form===0) colors.add(fx.light);
     }
     assert.equal(images.size, 6);
   }
   assert.equal(colors.size, 4);
+});
+
+test('星翎回环进阶一、二保留极光，进阶三使用金冠和金色星光', () => {
+  const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon:'07',form},false));
+  assert.equal(new Set(effects.map(fx=>fx.light)).size,6);
+  assert.equal(effects[4]!.image,'vfx/07-05');
+  assert.equal(effects[5]!.image,effects[4]!.image);
+  assert.equal(effects[6]!.image,'vfx/07-06');
+  assert.equal(effects[6]!.accent,'#ffb516');
 });
 
 test('四种卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {

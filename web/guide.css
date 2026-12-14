@@ -64,6 +64,32 @@
 .gd-stage .gd-model {position:absolute;inset:0;filter:drop-shadow(0 2px 2px #92410e2e)}
 .gd-gear {width:290px;height:246px;filter:drop-shadow(0 6px 4px #7034084d)}
 .gd-damage {position:absolute;bottom:10px;padding:4px 20px;border-radius:20px;color:#fff0a6;background:#663310d6}
+.gd-picture[data-kind=weapon] .gd-stage {bottom:98px}
+.gd-picture[data-kind=weapon] .gd-gear {height:222px;margin-bottom:40px;object-fit:contain}
+.gd-picture[data-kind=weapon] .gd-damage {bottom:0;font-size:18px}
+.gd-forms {position:absolute;bottom:10px;inset-inline:14px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.gd-forms button {position:relative;display:grid;place-items:center;gap:3px;padding:5px 0 3px;color:#804413;font-size:16px;
+  line-height:21px;border:2px solid #dba762;border-radius:10px;background:linear-gradient(#fffaeb,#ffe0a9);
+  box-shadow:inset 0 1px 2px white,0 2px 0 #9e521b6e}
+.gd-forms img {width:44px;height:42px;object-fit:contain;filter:drop-shadow(0 2px 1px #5e30074d)}
+.gd-forms button[aria-pressed=true] {background:linear-gradient(#ffe079,#f08223);border-color:#b84e0a;
+  color:white;text-shadow:0 1px 2px #702405;box-shadow:inset 0 0 0 2px #fff6a3,0 0 8px #ffab36}
+.gd-forms button[aria-current=true]::after {content:"✓";position:absolute;right:-4px;top:-6px;
+  font-size:15px;line-height:18px;width:18px;border-radius:50%;background:#178674;color:white;
+  border:1px solid #ffffcc;box-shadow:0 1px 2px #572a18a8;text-shadow:none}
+.gd-scene {position:relative;isolation:isolate;overflow:hidden;border-radius:12px;border:2px solid #cb9452;
+  height:152px;background:#91d5f6}
+.gd-scene .gd-landscape {position:absolute;inset:0;object-fit:cover;object-position:50% 51%;width:100%;height:100%;
+  z-index:-1;filter:saturate(.78) blur(1px)}
+.gd-fighter {position:absolute;width:212px;height:134px;left:50%;bottom:13px;transform:translateX(-50%);
+  filter:drop-shadow(0 2px 2px #6b370975)}
+.gd-fighter::before {content:"";position:absolute;bottom:0;inset-inline:0;height:11px;
+  background:radial-gradient(ellipse,#542706ab,transparent 70%)}
+.gd-held {position:absolute;left:0;top:17px;width:95px;height:95px;object-fit:contain;
+  filter:drop-shadow(0 0 3px #fff7b7) drop-shadow(0 1px 1px #5b280e)}
+.gd-fit {position:relative}
+.gd-scene span {position:absolute;top:9px;left:10px;background:#482408cf;color:#ffefb4;
+  border-radius:8px;padding:4px 11px;font-size:16px}
 .gd-stage moss-pet {position:absolute;inset:0;pointer-events:none}
 .gd-stage moss-pet canvas {width:100%;height:100%;object-fit:contain}
 .gd-stage moss-pet:after {content:attr(data-action);position:absolute;right:22px;top:18px;font-size:18px;

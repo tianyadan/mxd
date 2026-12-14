@@ -1,3 +1,4 @@
+import { formName, mainArt, steps } from './weapon-forms';
 import { bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
 import { listings, goods } from './catalog';
 import { type Line, traitNames, agilityScale } from '../assets/scripts/online/combat';
@@ -69,19 +70,6 @@ const nav: Record<Tab, string> = {
   bag: '背包', outfit: '衣橱', forge: '铁匠铺', pet: '宠物', shop: '商城', vip: 'VIP',
 };
 const names: Record<ItemKind, string> = { weapon: '主手', offhand: '副手', outfit: '时装', pet: '宠物' };
-const formNames: Record<string, string[]> = {
-  '01': ['茸芽', '金鳞', '花藤', '叶翼', '玉枝', '金冠'],
-  '02': ['日种', '花瓣', '八芒', '火翼', '日轮', '日冕'],
-  '03': ['月芽', '晶簇', '星角', '新月', '月相', '冰冠'],
-  '04': ['云铃', '彩坠', '星铃', '云翼', '虹冠', '虹瀑'],
-  '05': ['红蔷', '冠饰', '藤纹', '花冠', '花窗', '花翼'],
-  '06': ['琴弦', '星坠', '晶羽', '单环', '双环', '天球'],
-  '07': ['桃心', '金珠', '绒羽', '缎带', '金环', '翼冠'],
-  '08': ['青竹', '翠叶', '碧玉', '新篁', '金环', '竹海'],
-  '09': ['铜角', '金甲', '赤晶', '流焰', '金环', '焰冠'],
-  '10': ['雏羽', '红巾', '风镜', '飞羽', '星冠', '星环'],
-};
-const steps = ['初始', '+5', '+9', '+12', '进阶一', '进阶二', '进阶三'];
 const skills = {
   root: [15, 25, 35], penalty: [15, 12, 10], restore: [20, 28, 36],
 };
@@ -96,9 +84,6 @@ const img = (path: string, cls = '') =>
   `<img draggable="false" class="${cls}" alt="" src="/game-art/${escapeText(path)}.webp">`;
 const packArt = (key:string, cls='') => img('pack/'+key,cls);
 const ui = (key: string, cls = '') => img(`ui/${key}`, cls);
-const artIndex = (step: number) => step >= 5 ? step : step + 1;
-const mainArt = (id: string, step: number, vfx = false) =>
-  `${vfx ? 'vfx' : 'weapon'}/${id}-0${artIndex(step)}`;
 const weaponFor = (id: string) => weapons.find(w => w.id === id)!;
 const qualityAttr = (item?: Grade) => item
   ? ` data-quality="${item.quality}" style="--inv-grade:${qualityColors[item.quality]}"` : '';
@@ -1403,10 +1388,9 @@ export class Inventory {
 
   private gallery(id: string, step: number): string {
     const weapon = weaponFor(id);
-    const art = artIndex(step);
     const active = this.step(id) === step && this.owned('weapon', id);
     const fx = mainArt((this.player.weapons[id]?.custom??this.player.tuning?.[id])?.effect??id, step, true);
-    return `<div class="inv-title">${weaponName(weapon)} · ${formNames[id]?.[art - 1] ?? steps[step]}　${active ? '当前' : '预览'}</div>
+    return `<div class="inv-title">${weaponName(weapon)} · ${formName(id, step)}　${active ? '当前' : '预览'}</div>
       <div class="inv-showcase"${qualityAttr(weapon)}>
         ${img(mainArt(id, step), 'inv-demo')}${img(fx, 'inv-hit')}${step === 5 ? img(fx, 'inv-hit inv-echo') : ''}
       </div>

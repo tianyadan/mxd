@@ -1,13 +1,13 @@
 import { limits } from '../assets/scripts/online/progression-data';
 import type { Fighter, Point } from '../assets/scripts/online/arena';
+import starplume from '../art-source/weapon/starplume.json';
+import { artIndex, weaponKey } from './weapon-forms';
 
-// The second ascension has its own animation but shares the first one's art.
-const frames = ['01', '02', '03', '04', '05', '05', '06'];
-export const artKey = (p: Pick<Fighter, 'weapon' | 'form'>) =>
-  p.weapon + '-' + (frames[p.form] ?? '01');
+export const artKey = (p: Pick<Fighter, 'weapon' | 'form'>) => weaponKey(p.weapon, p.form);
 export const impactMs = 700;
 
-const colors: Record<string, [string, string, string]> = {
+type Palette = [string, string, string];
+const colors: Record<string, Palette> = {
   // luminous edge, shaded core, secondary stream
   '01': ['#baff4a', '#096637', '#ffca28'],
   '02': ['#ffac24', '#b71712', '#ff432a'],
@@ -15,23 +15,23 @@ const colors: Record<string, [string, string, string]> = {
   '04': ['#ffa4f4', '#9833ad', '#66edff'],
   '05': ['#ff5085', '#890c4b', '#ffb243'],
   '06': ['#80caff', '#3525b4', '#ffdc54'],
-  '07': ['#ffabe9', '#aa1554', '#ff427d'],
   '08': ['#70ffd0', '#076254', '#b2eb29'],
   '09': ['#ffa345', '#76211c', '#26e5e9'],
   '10': ['#fff66b', '#ea6316', '#ff577a'],
 };
-export const palette = (id: string) => colors[id] ?? colors['01']!;
+export const palette = (id: string, form = 0) =>
+  id === '07' ? starplume[artIndex(form) - 1] as Palette : colors[id] ?? colors['01']!;
 
-export type RelicMotif = 'heart' | 'bamboo' | 'bull' | 'chick';
+export type RelicMotif = 'starplume' | 'bamboo' | 'bull' | 'chick';
 export const relicMotifs: Partial<Record<string, RelicMotif>> = {
-  '07': 'heart', '08': 'bamboo', '09': 'bull', '10': 'chick',
+  '07': 'starplume', '08': 'bamboo', '09': 'bull', '10': 'chick',
 };
 
 // Sizes are only used by the renderer. The collision radius, flight path and
 // damage come from the battle snapshot, even when a high-tier effect is large.
 export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'|'effect'>, split: boolean) {
   const weapon = p.effect ?? p.weapon;
-  const [light, shade, accent] = palette(weapon);
+  const [light, shade, accent] = palette(weapon, p.form);
   const tier = p.form;
   const level = p.weaponLevel ?? [0, 5, 9][tier] ?? limits.enhance;
   const size = split ? .78 : 1;
