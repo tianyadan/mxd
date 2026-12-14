@@ -11,7 +11,7 @@ test('趴姿转向时脸对准角色位置，装备留在身后，靠边时也�
   for (const x of [60, 640, 1220]) {
     for (const dir of [-1, 1] as const) {
       const {center, equipment} = playerLayout(x, dir);
-      assert.equal(center + dir * (proneAnchor - w / 2) * 154 / w, 0);
+      assert.ok(Math.abs(center + dir * (proneAnchor - w / 2) * 123.2 / w)<1e-6);
       assert.ok(equipment * dir < 0);
       assert.ok(x + equipment >= 36 && x + equipment <= 1244);
     }

@@ -19,7 +19,7 @@ function renderer(t: TestContext) {
   // No texture loaded. Even in this state the vector cue must be visible.
   const art = new BattleArt(c, name => {
     requested.push(name);
-    return {naturalWidth: 0} as HTMLImageElement;
+    return {naturalWidth: 0,naturalHeight:0} as HTMLImageElement;
   });
   const visible = (x: number, y: number) =>
     c.getImageData(x-8, y-8, 16,16).data.filter((v,i) => i % 4 === 3 && v > 32).length;
@@ -88,13 +88,32 @@ test('三叉加两次连发逐拍发射，飞出地图的九枚均无爆炸演�
   assert.ok(bullets.every(b=>!b.hit && !b.damage));
   const {requested, art, clear, c} = renderer(t);
   const before = structuredClone(arena);
-  for (const [ms,count] of [[0,3], [145,6], [300,9], [500,6], [640,3], [780,0]] as const) {
+  const second=bullets[3]!.delay, third=bullets[6]!.delay;
+  const flight=arena.events.find(e=>e.kind==='shoot')!.duration-third;
+  for (const [ms,count] of [[0,3],[145,3],[flight,0],[second,3],[second+flight,0],[third,3],[third+flight,0]] as const) {
     clear();
-    art.volley(p,bullets,ms,500,false);
+    art.volley(p,bullets,ms,flight,false);
     assert.deepEqual(requested,Array(count).fill('vfx/01-01'));
   }
   assert.ok(!c.getImageData(0,0,1280,720).data.some(v=>v));
-  art.volley(p,bullets,800,500,true);
+  art.volley(p,bullets,third+flight+20,flight,true);
   assert.ok(!c.getImageData(0,0,1280,720).data.some(v=>v));
   assert.deepEqual(arena,before);
+});
+
+test('前五名首领使用专属移动、施法和受击素材，技能在目标处有可见落点',t=>{
+  const {requested,clear,art,c}=renderer(t);
+  const ids=['first-seed','mushroom-crossing','twilight-warden','sand-workshop','snow-observatory'];
+  for(const [n,id] of ids.entries()){
+    const a=createArena(id,n===0?3:2,[fighter(newProfile('小莓'),'a')]);
+    const boss=a.targets.find(t=>t.kind==='boss')!;
+    const snap=structuredClone(a);
+    for(const kind of ['move','attack','hit'] as const){
+      clear();
+      art.enemy(a,boss,'0'+(n+1),{kind,t:kind==='attack'?.8:.42,to:{x:180,y:460}},1800,false);
+      assert.ok(requested.includes('boss/0'+(n+1)+'-'+kind),id+' '+kind);
+      if(kind==='attack')assert.ok(c.getImageData(110,370,140,145).data.some((v,i)=>i%4===3&&v>70),id);
+    }
+    assert.deepEqual(a,snap);
+  }
 });

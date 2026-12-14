@@ -4,7 +4,7 @@ import { emit, triggerOrb } from './arena';
 import { orbTypes } from './orbs';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
-import { dungeonFor, encounterDistance, isMeadow, type Stage } from './arena-data';
+import { dungeonFor, isMeadow, type Stage } from './arena-data';
 import { formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
 import type { Dungeon } from './arena-data';
 
@@ -107,47 +107,10 @@ export function cancel(a: Arena, source: string, text: string, bubble?: string):
   emit(a, { kind: 'block', source: a.active, target: source, text, bubble, duration: 220 });
 }
 
-// Advance only between rounds, after events for the old sector have been
-// recorded in world coordinates. A missed objective never pulls the team back.
-function advanceSector(a: Arena, rule: Dungeon['rule']) {
-  let fraction: number;
-  if (isMeadow(a)) fraction=guardWave(a.progress)/(formations.length-1);
-  else if (a.stage === 1) {
-    if (rule === 'snow-observatory') fraction = a.flags[0] || a.flags[1] ? 1 : 0;
-    else fraction = a.progress / (rule === 'first-seed' ? 1 : rule === 'star-tide-court' ? 3 : 2);
-  } else if (bosses[rule]) fraction = (a.phase - 1) / 2;
-  else if (rule === 'sky-harbor') fraction = Math.floor((a.round - 1) / 2) / 2;
-  else fraction = a.progress / (rule === 'sand-workshop' ? 1 : 2);
-  const reserve = encounterDistance(rule, a.stage);
-  const next = isMeadow(a) ? Math.round((a.width - 10*distanceUnit)*fraction) :
-    Math.round((a.width / distanceUnit - reserve) * Math.min(1, fraction)) * distanceUnit;
-  if (next <= a.origin) return;
-  const delta = next - a.origin;
-  a.origin = next;
-  for (const t of a.targets) {
-    if (t.spawnX !== undefined) t.spawnX += delta;
-    t.x += delta;
-    if (t.x > a.width - 60) t.x = t.spawnX ?? a.width - 60;
-  }
-  // A party can scout ahead before the checkpoint advances. Carry normal
-  // positions through, but never clamp multiple outliers onto the end wall.
-  for (const p of a.players) p.x += delta;
-  for (const [index, p] of a.players.entries()) {
-    if (p.x <= a.width - 60) continue;
-    const start = next + seatX(rule, a.stage, index, a.players.length);
-    p.x = a.width - 60;
-    for (let x = start; x <= a.width - 60; x += 90) {
-      if (a.players.some(other => other !== p && Math.abs(other.x-x) < 90)) continue;
-      if (a.targets.some(t => (t.kind === 'boss' || t.kind === 'enemy') && Math.abs(t.x-x) < t.radius+26)) continue;
-      p.x = x;
-      break;
-    }
-  }
-}
-
+// World coordinates never follow a checkpoint. The meadow is the only
+// encounter that changes its spawn window, after the old wave has cleared.
 export function beginRound(a: Arena): void {
   const { rule, wind: max } = dungeonFor(a.dungeonId);
-  advanceSector(a, rule);
   a.windSeed = (Math.imul(a.windSeed, 1664525) + 1013904223) >>> 0;
   const wind = (a.windSeed & 0x10000 ? 1 : -1) * (1 + (a.windSeed >>> 8) % max);
   a.wind = rule === 'sand-workshop' && a.stage === 2 && a.round % 2 === 0 ?
@@ -170,17 +133,22 @@ function planMeadow(a:Arena) {
   const wave=guardWave(a.progress);
   a.targets=a.targets.filter(t=>t.hp>0);
   if(!a.targets.length) {
-    // Keep a scouted-ahead player from being buried under a new spawn.
+    a.origin=Math.round((a.width-10*distanceUnit)*wave/(formations.length-1));
+    // Reserve the original positions first. Only relocate new arrivals whose
+    // spawn points are occupied. Never push a player to clear a spawn.
     const positions=[574,754,925,1096].map(x=>a.origin+x);
-    for(const p of players) {
-      if(positions.every(x=>Math.abs(p.x-x)>=96)) continue;
-      for(let x=a.origin+448;x>=60;x-=100) {
-        if(players.every(other=>p===other||Math.abs(x-other.x)>=90)) { walkPlayer(p,x);break; }
+    const free=(x:number)=>players.every(p=>Math.abs(x-p.x)>=96);
+    const occupied=positions.filter(free);
+    for (const [index,want] of positions.entries()) {
+      if (free(want)) continue;
+      for (let step=4;step<a.width;step+=4) {
+        const slot=[want+step,want-step].find(x=>x>=60 && x<=a.width-60 &&
+          free(x) && occupied.every(other=>Math.abs(other-x)>=108));
+        if(slot===undefined) continue;
+        positions[index]=slot;
+        occupied.push(slot);
+        break;
       }
-    }
-    function walkPlayer(p:Player,x:number) {
-      emit(a,{kind:'move',source:p.id,target:p.id,from:{x:p.x,y:ground},to:{x,y:ground},duration:240});
-      p.x=x;
     }
     formations[wave]!.forEach((guard,i)=>{
       const g=guards[guard], x=positions[i]!;
@@ -488,9 +456,33 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   }
 }
 
+export const closeRange = 1.5 * distanceUnit;
+export function inDanger(a:Arena, x:number) {
+  return a.targets.some(t=>t.kind==='boss' && t.hp>0 && Math.abs(t.x-x)<=closeRange);
+}
+
+// Check actual positions at the start of the enemy action, including after
+// a successful plane landing. This skill replaces the boss's ordinary turn.
+function closeAttack(a:Arena, boss:Target) {
+  const caught=living(a).filter(p=>Math.abs(p.x-boss.x)<=closeRange);
+  if(!caught.length) return false;
+  const text='近身绝击';
+  emit(a,{kind:'attack',source:boss.id,target:caught[0]!.id,from:pos(boss),to:{x:caught[0]!.x,y:ground-46},
+    duration:1260,text,bubble:'近身绝击！',cast:'proximity'});
+  for(const p of caught){
+    const before=p.hp, to={x:p.x,y:ground-46};
+    p.hp=0;
+    emit(a,{kind:'hit',source:boss.id,target:p.id,to,before,amount:before,after:0,text});
+    emit(a,{kind:'death',source:boss.id,target:p.id,to,text:p.name+'被近身绝击击倒',duration:240});
+  }
+  if(!living(a).length) finish(a,false,'近身绝击 · 请在首领行动前撤出红圈');
+  return true;
+}
+
 function resolveEnemies(a: Arena): void {
   // 记录开场预告次序。即便敌人本轮被道具打断，仍先结算它的灼烧。
   const order = new Set([...a.intents.map(i => i.source), ...a.targets.filter(t => t.burn).map(t => t.id)]);
+  for(const t of a.targets) if(t.kind==='boss' && t.hp) order.add(t.id);
   for (const source of order) {
     const t = a.targets.find(u => u.id === source);
     if (!t) continue;
@@ -502,6 +494,10 @@ function resolveEnemies(a: Arena): void {
       if (a.status !== 'playing') return;
     }
     if (!t.hp && !t.stance) continue;
+    if (t.kind==='boss' && closeAttack(a,t)) {
+      if(a.status!=='playing') return;
+      continue;
+    }
     if (t.behavior === 'ranged' && t.spawnX !== undefined) {
       const x = t.spawnX + [-24,0,24,0][(a.round-1)%4]!;
       if (!living(a).some(p=>Math.abs(p.x-x)<t.radius+26)) walk(a,t,x,'巡逻');

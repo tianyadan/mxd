@@ -23,7 +23,7 @@ const result = await build({
 });
 await cp(path.join(root, 'dist'), path.join(out, 'dist'), {
   recursive: true,
-  filter: (source) => !source.endsWith('.map') && !source.includes('.tmp'),
+  filter: (source) => !source.endsWith('entrance.webp') && !source.endsWith('.map') && !source.includes('.tmp'),
 });
 await cp(path.join(root, 'docs/camp.md'), path.join(out, 'README.md'));
 await cp(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));

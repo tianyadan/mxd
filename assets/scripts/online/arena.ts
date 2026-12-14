@@ -315,13 +315,17 @@ export function validateShot(p: Player, skill: ShotSkill = 'basic', combo?: Comb
 }
 
 /** 每拍中、上、下三路。所有轨迹以松手时的同一帧做碰撞检测。 */
-function volley(a: Arena, aim: Aim, angles: number[], repeats: number): Bullet[] {
+function volley(a: Arena, aim: Aim, angles: number[], repeats: number) {
   const routes = angles.map(angle => ({ ...trajectory(a, angle, aim.power, aim.direction), angle }));
+  // Keep trajectories and damage independent of the replay clock. A fork
+  // finishes together and leaves a short impact beat before the next launch.
+  const flightMs = 2 * Math.min(610, Math.max(285, ...routes.map(r => r.path.length * 16)));
+  const interval = flightMs + 320;
   const bullets: Bullet[] = [];
   for (let beat = 0; beat <= repeats; beat++) {
-    for (const route of routes) bullets.push({ ...route, damage: 0, delay: beat * 140 });
+    for (const route of routes) bullets.push({ ...route, damage: 0, delay: beat * interval });
   }
-  return bullets;
+  return {bullets,flightMs,interval};
 }
 
 // 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
@@ -426,7 +430,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const angles = comboAngles(p.weapon, angle, shotPattern(p.weapon,skill,combo));
   const extra = combo?.extra ?? 0;
   const aim = { angle: angles[0]!, power, direction };
-  const bullets = volley(a, aim, angles, extra);
+  const {bullets,flightMs,interval} = volley(a, aim, angles, extra);
   const primary = bullets[0]!;
   p.stamina -= comboCost(combo);
   if (skill === 'ultimate') {
@@ -450,14 +454,13 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   // Roll once per attack, not per projectile or victim. An extra shot never fans out.
   const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
   const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
-  if(orb?.kind==='combo') bullets.push({...primary,delay:(extra+1)*140});
+  if(orb?.kind==='combo') bullets.push({...primary,delay:(extra+1)*interval});
   let unit=p.damage*ratio;
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
-  const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
     duration: flightMs + bullets[bullets.length-1]!.delay, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
   resolveHits(a, p, shot, a.targets.slice(), unit, range,orb);

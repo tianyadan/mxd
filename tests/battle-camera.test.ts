@@ -139,17 +139,17 @@ test('所有座位使用各款主手，在开场风和双向最大风下都能�
   }
 });
 
-test('推进到末段时，走得过远的队友分散归队，巡逻中心与机关同步转场', () => {
+test('推进时不重置墙边队友位置，也不平移巡逻中心与机关', () => {
   const a = createArena('mushroom-crossing',1,party);
   const scout = a.targets.find(t => t.id === 'mob0')!;
   const patrol = scout.spawnX!;
-  const seats = a.players.map(p => p.x);
   a.players[1]!.x = a.width - 175;
   a.players[3]!.x = a.width - 70;
+  const seats = a.players.map(p => p.x);
   a.progress = 2;
   beginRound(a);
   refresh(a);
-  assert.equal(a.origin, a.width - screenWidth);
+  assert.equal(a.origin, 0);
   assert.deepEqual(a.players.map(p => p.x - a.origin), seats);
   assert.equal(scout.spawnX, patrol + a.origin);
   assert.equal(scout.x, scout.spawnX);
@@ -174,4 +174,34 @@ test('十至二十距的首、中、末区域，拖动坐标可逆，归位视�
       }
     }
   }
+});
+
+test('同屏连发镜头稳定，跨屏落点和下一波起点之间平滑跟随', () => {
+  const arena=createArena('first-seed',2,party.slice(0,1));
+  const active=arena.players[0]!;
+  const start={x:active.x+26,y:460}, end={x:1140,y:460};
+  const track=[start,end];
+  const shot={ bullets: [0,1540].map(delay=>({path:track,delay,damage:1})) };
+  const replay={shot,track,start:1000,impact:3760,end:4090};
+  const view=Object.assign(Object.create(BattleView.prototype),{
+    active, self:active, replay, camera:0, cameraAt:0, playback:{actions:[]},
+    map:{paint(){}}, root:{classList:{toggle(){}}}, image(){}, el:()=>({}),
+  });
+  for(let t=1000;t<=4080;t+=16){
+    view.updateCamera(arena,t);
+    assert.equal(view.camera,0,'同屏内不追着弹体左右移动');
+  }
+  end.x=arena.width-80;
+  view.cameraAt=0;
+  let previous=0,furthest=0;
+  const x=active.x;
+  for(let t=1000;t<=4850;t+=16){
+    view.updateCamera(arena,t);
+    assert.ok(Math.abs(previous-view.camera)<=36,'跨屏连发或归位不应突然跳到另一端');
+    previous=view.camera;
+    furthest=Math.max(furthest,view.camera);
+  }
+  assert.ok(furthest>400);
+  assert.equal(previous,0);
+  assert.equal(active.x,x);
 });

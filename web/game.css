@@ -207,7 +207,7 @@ p {
   margin: 0 20px;
 }
 .entrance {
-  background: #77d8fd url(/game-art/entrance.webp) center/100% 100%;
+  background: #77d8fd url(/game-art/sky-garden.webp) center/100% 100%;
 }
 .brand {
   position: absolute;
@@ -215,17 +215,6 @@ p {
   left: 122px;
   top: 35px;
   filter: drop-shadow(0 6px 3px #084b8d77);
-}
-.pollen i {
-  position: absolute;
-  left: calc(7% + 7% * var(--x));
-  top: calc(52px + 28px * var(--x));
-  color: #fff;
-  font-size: 26px;
-  font-style: normal;
-  text-shadow: 0 0 9px gold;
-  animation: glint 3.1s infinite alternate ease-in-out;
-  animation-delay: calc(var(--x) * -1.35s);
 }
 @keyframes glint {
   0%,
@@ -249,16 +238,10 @@ p {
   padding: 40px 30px 20px;
   box-shadow: inset 0 0 0 3px #ffdb92, 0 6px 0 #773817, 0 12px 20px #12223650;
 }
-.passport .banner,
 .conclusion .banner {
   top: -43px;
   width: 340px;
 }
-.passport .banner {
-  top: -33px; font-size: 26px; letter-spacing: 1px;
-  border-radius: 12px 32px; line-height: 51px; height: 61px; white-space: nowrap;
-}
-.passport .banner span { margin: 0 10px; }
 .account-tabs,
 .modes {
   border-bottom: 3px solid #edbf7e;
@@ -992,7 +975,6 @@ input::placeholder {
 }
 @media (prefers-reduced-motion: reduce) {
   .pollen,
-  .pollen i,
   .featured img {
     animation: none;
     display: none;
@@ -1105,7 +1087,7 @@ input::placeholder {
 .trials button { height:58px; }
 .trials img {width:54px;height:52px;filter:drop-shadow(0 2px 1px #5d2409a1)}
 @media (prefers-reduced-motion: reduce) {
-  .pet-01,.pet-02,.featured img,.pollen i { animation:none!important; }
+  .pet-01,.pet-02,.featured img { animation:none!important; }
 }
 .finish-party {
   position: absolute;

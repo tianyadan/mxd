@@ -242,7 +242,14 @@ export async function buildArt() {
     ...rows(['04', '05', '06'], [0, 512, 1024, 1536], 488, 1024),
   ]);
   await exportSheet('screens/01-town-clean', '', [{ name: 'town' }]);
-  await exportSheet('screens/00-entrance', '', [{ name: 'entrance' }]);
+  await exportSheet('bloom/meadow', '', [{ name: 'sky-garden' }]);
+  const frames = [
+    ['move',0,310,[0,330,630,984,1278,1619]],
+    ['attack',314,645,[0,311,645,967,1270,1619]],
+    ['hit',647,971,[0,328,636,965,1275,1619]],
+  ];
+  await exportSheet('bloom/guardians','boss',frames.flatMap(([pose,top,bottom,edges]) =>
+    rows(['01','02','03','04','05'].map(key=>key+'-'+pose),edges,top,bottom)));
   await exportSheet('components/05-logo', '', [{ name: 'logo' }]);
   await exportSheet('components/06-dock', 'dock', [
     ...rows(['shop', 'bag', 'outfit'], [0, 512, 1024, 1536], 0, 512),

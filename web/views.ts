@@ -9,7 +9,7 @@ import { requiredLevel, sceneKey, stageOrder, nextStage, type Stage } from '../a
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings, meanHit } from '../assets/scripts/online/combat';
 import { questIcon } from './quests';
-import { starterLook, starterSets } from '../assets/scripts/online/look';
+import { starterLook, starterSets, presetLook } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, clearGold } from '../assets/scripts/online/progression';
 import { difficultyNames, tactics, trials, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
@@ -67,23 +67,51 @@ function chooseCharacter() {
   </fieldset>`;
 }
 
+function skyParty() {
+  const adventurer=(suit:string,beat:number)=>avatarHtml(presetLook(suit),'stand','sky-hero','wave',beat);
+  return `<div class="island-sky" aria-hidden="true"></div>
+  <div class="sky-party" aria-hidden="true">
+    <svg class="cloud-boat" viewBox="0 0 157 130">
+      <defs>
+        <linearGradient id="sail-glow" x2=".2" y2="1"><stop stop-color="#fffacd"/><stop offset=".6" stop-color="#ffbf61"/><stop offset="1" stop-color="#e47b43"/></linearGradient>
+        <linearGradient id="sail-red" x2="0" y2="1"><stop stop-color="#ffb198"/><stop offset=".4" stop-color="#f96553"/><stop offset="1" stop-color="#b04354"/></linearGradient>
+      </defs>
+      <g stroke="#8d5152" stroke-width="2" fill="none">
+        <path d="M34 48L54 100M68 48L70 101M104 45L91 100M133 43L104 98"/>
+        <path d="M28 41L4 20L10 47L3 66L31 55Z" fill="#2e9baf"/>
+        <ellipse cx="86" cy="41" rx="64" ry="36" fill="url(#sail-glow)"/>
+        <path d="M66 7Q26 39 66 75L79 77Q52 41 79 5ZM102 6Q138 41 102 76L117 72Q155 39 117 10Z" fill="url(#sail-red)"/>
+        <path d="M37 34Q43 20 61 17M79 15L93 14" stroke="#fffee0" stroke-width="5" stroke-linecap="round"/>
+        <path d="M86 19Q87 37 98 37Q87 39 86 56Q84 40 72 37Q84 35 86 19Z" fill="#fffed4" stroke="#ed9b42"/>
+        <path d="M37 89L55 94L62 82L91 82L95 93L125 87Q99 128 54 112Z" fill="#995039"/>
+        <path d="M42 94Q92 107 120 92" stroke="#ffd165" stroke-width="5"/>
+        <path d="M47 101Q77 107 111 100Q84 128 54 112Z" fill="#3596b0"/>
+      </g>
+    </svg>
+    <div class="glints">${Array.from({length:18},(_,i)=>`<i style="--u:${i*137%750}px;--v:${i*89%470}px;animation-delay:-${i*.67}s"></i>`).join('')}</div>
+    <div class="companions">${adventurer('07',1760)}${adventurer('05',370)}${adventurer('19',4820)}</div>
+    <div class="breeze">${Array.from({length:22},(_,i)=>`<i style="left:${i*101%1440-240}px;animation-duration:${7+i%5*1.6}s;animation-delay:-${i*1.71}s"></i>`).join('')}</div>
+  </div>`;
+}
+
 export function entrance(register: boolean, invite: string) {
-  return `<div class="entrance">
+  return `<div class="entrance${register?' making':''}">
+    ${skyParty()}
     <img src="${art('logo')}" alt="苔光投手" class="brand">
-    <div class="pollen">${['✦', '✧', '✦', '✦', '✧', '✦', '✦', '✧'].map((s, i) => `<i style="--x:${i}">${s}</i>`).join('')}</div>
+
     <form class="paper passport${register ? ' creating' : ''}" id="account">
-      ${banner(invite ? '加入房间 ' + invite : '浮岛营地')}
+      <div class="garden-title"><i aria-hidden="true"></i>${invite ? '加入房间 ' + invite : '浮岛营地'}<i aria-hidden="true"></i></div>
       <div class="account-tabs">
         <button type="button" data-go="login" class="${register ? '' : 'active'}">账号登录</button>
         <button type="button" data-go="register" class="${register ? 'active' : ''}">创建角色</button>
       </div>
       ${register ? chooseCharacter() : ''}
-      <label>冒险家账号<input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
-      <label>密码<input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
+      <label><span class="field-name">冒险家账号</span><input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
+      <label><span class="field-name">密码</span><input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
       ${register ? '' : `<label class="remember-login"><input type="checkbox" name="remember">
         <span>记住密码</span><small>仅限私人设备 · 30 天</small></label>`}
       <button class="wood enter-btn">${register ? '创建并进入' : '进入游戏'}</button>
-      <div class="footnote"><i></i> 本服存档 · ${register ? '请记住账号和密码' : '可在同一营地换设备登录'}</div>
+      <div class="footnote"><i></i> ${register ? '请记住账号和密码' : '角色进度保存在本服'}</div>
     </form>
     <a href="/legacy.html" class="legacy">旧版单机</a>
     <button class="screen-btn" title="全屏" aria-label="全屏" data-go="fullscreen">⛶</button>

@@ -1,0 +1,132 @@
+/* Entrance: sky plate, drifting airship, the same articulated outfits used
+   by the party, then close petals and the camp's account book. */
+body:has(.entrance):before {
+  background:linear-gradient(#12549675,#12549675),url(/game-art/sky-garden.webp) center/cover;
+}
+.entrance {isolation:isolate;background:#aceaff;}
+.island-sky,.sky-party,.breeze {position:absolute;inset:0;pointer-events:none}
+.island-sky {
+  background:url(/game-art/sky-garden.webp) center/cover;
+  transform-origin:46% 83%;animation:breathe-sky 23s ease-in-out infinite alternate;
+}
+@keyframes breathe-sky {from{transform:scale(1.012) translateX(-5px)} to{transform:scale(1.064) translateX(18px)}}
+.cloud-boat {
+  width:133px;position:absolute;top:118px;left:640px;filter:drop-shadow(0 6px 6px #2671b236);
+  animation:cruise 26s ease-in-out infinite alternate,rock-boat 5s ease-in-out infinite alternate;
+}
+@keyframes cruise {to{translate:-170px 90px}}
+@keyframes rock-boat {from{transform:translateY(-8px) rotate(4deg)} to{transform:translateY(13px) rotate(-7deg)}}
+.glints i,.breeze i {position:absolute;display:block}
+.glints i {
+  width:20px;height:25px;left:var(--u);top:calc(120px + var(--v));background:#fffadb;
+  clip-path:polygon(50% 0,62% 39%,100% 50%,62% 59%,50% 100%,38% 60%,0 50%,38% 40%);
+  animation:glint 3.7s infinite alternate ease-in-out;
+}
+.breeze {z-index:3}
+.breeze i {
+  top:-40px;width:17px;height:10px;border-radius:90% 12% 89% 9%;background:linear-gradient(160deg,#fff7df,#ff97ae);
+  animation:float-petal linear infinite;box-shadow:0 1px 2px #ca589b55;
+}
+.breeze i:nth-child(4n){background:linear-gradient(120deg,#eeff71,#4ea947);width:25px;height:14px}
+.breeze i:nth-child(5n){filter:blur(2px);width:34px;height:19px}
+@keyframes float-petal {
+  0% {transform:translate3d(0,0,0) rotate(10deg)}
+  23% {transform:translate3d(152px,191px,0) rotate(151deg) rotateX(131deg)}
+  55% {transform:translate3d(103px,437px,0) rotate(298deg) rotateX(40deg)}
+  80% {transform:translate3d(311px,601px,0) rotate(555deg) rotateX(192deg)}
+  100% {transform:translate3d(349px,800px,0) rotate(670deg) rotateX(305deg)}
+}
+.entrance .brand {
+  width:490px;left:139px;top:34px;
+  filter:drop-shadow(0 5px 1px #fff5ba) drop-shadow(0 7px 7px #1548735e);
+  animation:logo-sway 4.2s ease-in-out infinite alternate;
+}
+@keyframes logo-sway {to{transform:translateY(8px) rotate(-1deg)}}
+.companions {position:absolute;bottom:0;left:0;width:800px;height:600px;transform-origin:0 92%}
+.making .companions {transform:scale(.88)}
+.entrance .passport.creating {height:590px;top:75px}
+.making .cloud-boat {left:542px;top:168px;width:104px}
+.making .brand {left:108px;width:452px}
+.sky-hero {position:absolute;isolation:isolate}
+.sky-hero:before {content:"";position:absolute;bottom:1.6%;width:65%;height:7%;left:17%;background:radial-gradient(ellipse,#6a3c21b3,transparent 70%);z-index:-1}
+.sky-hero canvas {filter:drop-shadow(0 4px 0 #fff3bd8f) drop-shadow(0 7px 5px #52302147)}
+.sky-hero:nth-child(1){width:317px;height:434px;bottom:59px;left:11px;transform:scaleX(-1)}
+.sky-hero:nth-child(2){width:318px;height:434px;bottom:60px;left:448px}
+.sky-hero:nth-child(3){width:372px;height:508px;bottom:5px;left:190px}
+.entrance .passport {
+  z-index:4;border-radius:39px;border:4px solid #9a4b20;
+  background:radial-gradient(ellipse at 50% 10%,#fffdfa,#fff6db 72%,#ffe5a9);
+  box-shadow:inset 0 0 0 3px #ffdd83,inset 0 0 0 7px #fffcdf,inset 0 -13px 0 #ffd487,0 6px #773514,0 17px 25px #164b7c65;
+}
+.entrance .passport:not(.creating){width:429px;height:485px;top:131px;right:68px;padding:42px 38px 15px}
+.garden-title {
+  display:flex;gap:16px;align-items:center;justify-content:center;position:absolute;top:-37px;left:50%;
+  transform:translateX(-50%);height:64px;min-width:278px;padding:0 16px;white-space:nowrap;
+  font-size:30px;font-weight:1000;letter-spacing:3px;color:#fffde4;
+  text-shadow:0 3px #ac4212,0 0 5px #9a4015;
+  border:3px solid #994013;border-radius:26px 26px 26px 26px / 50% 50% 50% 50%;
+  background:linear-gradient(#ffd374,#ffa62d 30%,#ff8b11 55%,#ed6712 56%,#fa8d13);
+  box-shadow:inset 0 0 0 3px #ffe480,inset 0 -6px #b95313,0 3px 0 #873b13,0 7px 7px #bb590952;
+}
+.garden-title i {width:15px;height:15px;background:#fffaba;transform:rotate(45deg);border:2px solid #ffb22a;box-shadow:2px 2px #d25a17}
+.garden-title:before,.garden-title:after{
+  content:"";position:absolute;z-index:-1;width:36px;height:26px;top:-9px;
+  border:3px solid #417639;border-radius:90% 7% 85% 7%;background:linear-gradient(145deg,#f8ffac,#a3df36 48%,#59bb39 49%,#58c91b);
+}
+.garden-title:before {left:-19px;transform:rotate(70deg)}
+.garden-title:after {right:-18px;transform:rotate(11deg)}
+.entrance .account-tabs {
+  border-radius:16px;padding:4px;background:#e7bd803e;box-shadow:inset 0 2px 5px #aa601d28;border:0;
+}
+.entrance .account-tabs button {border-radius:13px;font-size:21px;padding:8px 0}
+.entrance .account-tabs button.active {
+  background:linear-gradient(#47d9bf,#16b19b 60%,#0ca293);
+  color:white;text-shadow:0 2px #056969;box-shadow:0 3px #187368,inset 0 2px 1px #99ffeb;
+}
+.entrance .passport:not(.creating) label:not(.remember-login) {margin:14px 0 0}
+.entrance .passport .field-name {color:#76431e;font-weight:800;letter-spacing:1px}
+.entrance .passport input:not([type=checkbox]) {
+  border:2px solid #dfb676;border-radius:16px;background:#fffef4;box-shadow:inset 0 4px #a660200c,0 2px white;
+}
+.entrance .passport input:not([type=checkbox]):focus {border-color:#1eb699;box-shadow:0 0 0 3px #38cca736}
+.entrance .passport .remember-login {margin-top:12px}
+.entrance .enter-btn {
+  width:86%;height:62px;margin:12px auto;color:#fffce0;
+  background:linear-gradient(#ffdf64,#ffa111 40%,#ff7517 65%,#ff901c);
+  border:3px solid #c15b18;border-radius:36px;
+  box-shadow:inset 0 0 0 3px #ffc445,inset 0 4px 2px 2px #fff4a8,0 4px #974419,0 7px 5px #a24a252c;
+  font-size:26px;font-weight:1000;text-shadow:0 3px #b74a17;
+}
+.entrance .enter-btn:after {content:"›";font-size:30px;margin-left:9px;line-height:1}
+.entrance .enter-btn:active {transform:translateY(3px)}
+.entrance .screen-btn,.entrance .legacy {z-index:5}
+.entrance .screen-btn {background:#19537b92;border-color:#fff8de;width:49px;height:49px}
+.entrance .legacy {padding:6px 16px;background:#22475b81;font-size:16px}
+
+#loading {
+  z-index:1500;touch-action:none;
+  background:radial-gradient(ellipse at 50% 44%,#26517cdc,#102e50e0 72%);
+  backdrop-filter:blur(7px);cursor:progress;
+}
+.cloud-pass {width:470px;display:grid;justify-items:center;gap:19px;margin-top:-6px;pointer-events:none}
+.cloud-pass strong,.cloud-pass output {
+  font-size:29px;letter-spacing:2px;font-weight:900;color:#fffce9;text-shadow:0 3px #173d63,0 1px 8px #007f9b;
+}
+.cloud-pass strong {margin-bottom:50px}
+.cloud-pass output {font-size:25px;color:#fff8ad;font-variant-numeric:tabular-nums}
+.cloud-pass [role=progressbar] {
+  --loaded:0%;width:100%;height:32px;padding:4px;position:relative;
+  border-radius:23px;background:#31617a;border:3px solid #fff6c9;
+  box-shadow:0 0 0 3px #c38736,0 6px 0 3px #704125,0 10px 22px #082744;
+}
+.sap-stream {width:var(--loaded);height:100%;border-radius:18px;
+  background:repeating-linear-gradient(117deg,#fcffa833 0 10px,transparent 10px 20px),linear-gradient(#efff93,#abed3a 48%,#4fbd54 54%,#87d82b);
+  background-size:46px 100%,100% 100%;animation:sap .65s linear infinite;
+}
+@keyframes sap {to{background-position:46px 0,center}}
+.seed-mascot {position:absolute;left:var(--loaded);bottom:18px;width:63px;animation:boop .46s ease-in-out infinite alternate;transform-origin:bottom}
+@keyframes boop {from{transform:translate(-50%,0) rotate(-7deg)} to{transform:translate(-50%,-10px) rotate(7deg)}}
+@media(prefers-reduced-motion:reduce) {
+  .entrance *,#loading * {animation:none!important;transition:none!important}
+  .seed-mascot{transform:translateX(-50%)}
+}

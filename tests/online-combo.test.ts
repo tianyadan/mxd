@@ -84,7 +84,11 @@ test('九枚同中按目标累计取整，一次暴击判定、一次回怒和�
   assert.equal(shot.damage, 146);
   assert.equal(shot.bullets.length, 9);
   assert.equal(shot.bullets.reduce((sum, b) => sum + b.damage, 0), shot.damage);
-  assert.deepEqual(shot.bullets.map(b => b.delay), [0, 0, 0, 140, 140, 140, 280, 280, 280]);
+  const [first,second,third]=[0,3,6].map(i=>shot.bullets[i]!.delay);
+  assert.equal(first,0);
+  const span=a.events.find(e=>e.kind==='shoot')!.duration-third!;
+  assert.ok(second!>span && third!-second!>span);
+  assert.deepEqual(shot.bullets.map(b => b.delay), [0,0,0,second,second,second,third,third,third]);
   assert.equal(new Set(shot.bullets.map(b => b.angle)).size, 3);
   assert.equal(a.critSeed, (Math.imul(6, 1664525) + 1013904223) >>> 0);
   assert.equal(a.turn, turn + 1);

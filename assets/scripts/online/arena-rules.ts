@@ -4,7 +4,7 @@ import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { formations, guardCount, guards, guardWave } from './meadow';
 import { isMeadow, dungeonFor } from './arena-data';
-import { cancel, finish, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
+import { cancel, finish, inDanger, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
 export { beginRound, enemyPhase, finish, seatX, spawn, strike } from './arena-enemies';
 
 const sides = ['left', 'right'];
@@ -31,6 +31,8 @@ function bellHint(a: Arena): string {
 }
 
 function warning(a: Arena): string {
+  const danger=a.players.filter(p=>p.hp>0 && inDanger(a,p.x));
+  if(danger.length) return '近身绝击 · '+danger.map(p=>p.name).join('、')+' 立即撤出红圈';
   const intent = a.intents.find(i => i.source === 'boss') ?? a.intents[0];
   if (!intent) return a.restUntil >= a.round ? '首领休整' : '';
   const name = a.targets.find(t => t.id === intent.source)?.name ?? '';

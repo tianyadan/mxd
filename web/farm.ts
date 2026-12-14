@@ -6,6 +6,7 @@ import { request, requestId } from './transport';
 
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
 export class FarmView {
+  readonly ready:Promise<void>;
   private root=document.createElement('section');
   private events=new AbortController();
   private board?:FarmBoard;
@@ -58,7 +59,7 @@ export class FarmView {
     window.addEventListener('moss-farm',reload,{signal});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden) reload()},{signal});
     this.timer=window.setInterval(()=>this.tick(),500);
-    void this.load();
+    this.ready=this.load();
   }
   destroy() {
     clearInterval(this.timer);

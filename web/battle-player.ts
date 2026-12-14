@@ -7,7 +7,7 @@ import { presetLook } from '../assets/scripts/online/look';
 import type { Direction, Player } from '../assets/scripts/online/arena';
 
 type Ctx = CanvasRenderingContext2D;
-const width = 154;
+const width = 154 * .8;
 const [frameWidth, frameHeight] = windows.prone;
 const scale = width / frameWidth;
 const offset = (proneAnchor - frameWidth / 2) * scale;
@@ -17,13 +17,13 @@ const offset = (proneAnchor - frameWidth / 2) * scale;
 export function playerLayout(x: number, dir: Direction, worldWidth = 1280) {
   return {
     center: -dir * offset,
-    equipment: Math.max(36, Math.min(worldWidth-36, x - dir * 53)) - x,
+    equipment: Math.max(36, Math.min(worldWidth-36, x - dir * 42.4)) - x,
   };
 }
 
 function contact(c: Ctx, active: boolean) {
   c.save();
-  c.scale(1, .13);
+  c.scale(.8, .104);
   const shade = c.createRadialGradient(0, 0, 0, 0, 0, 59);
   shade.addColorStop(0, '#190a1bbb');
   shade.addColorStop(.6, '#270d1d8c');
@@ -42,7 +42,7 @@ function contact(c: Ctx, active: boolean) {
   light.addColorStop(1, '#83fff800');
   c.strokeStyle = light;
   c.beginPath();
-  c.ellipse(0, -2, 53, 8, 0, 0, Math.PI);
+  c.ellipse(0, -2, 43, 6, 0, 0, Math.PI);
   c.stroke();
 }
 
@@ -92,8 +92,8 @@ class PlayerLayer {
       } else {
         c.clearRect(-150, -160, 300, 210);
       }
-      const lift = (53 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
-      this.art.weapon(p, equipment, -49 - lift, -dir as Direction, 74, weapon, now, reduced);
+      const lift = (42.4 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
+      this.art.weapon(p, equipment, -39 - lift, -dir as Direction, 59.2, weapon, now, reduced);
       drawAvatar(c, p.look ?? presetLook(p.outfit), {
         ...motion, x: center, y: 1, width, height: frameHeight*scale,
         right: dir === 1, pose: 'prone',

@@ -36,6 +36,7 @@ test('新号在 15 距草甸依次打完三波，不刷重复目标，清场才�
   for (let wave=0; wave<3; wave++) {
     assert.equal(a.status, 'playing');
     assert.equal(a.origin, wave*320);
+    assert.equal(a.players[0]!.x, 180);
     assert.equal(a.targets.length, 4);
     assert.equal(a.intents.length, 4);
     assert.match(a.objective, new RegExp('第 '+(wave+1)+'/3 波'));

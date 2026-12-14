@@ -381,13 +381,14 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
 
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
 // stop immediately when a page is replaced. Thumbnails need just one frame.
-export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle'): string {
+export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', beat = 0): string {
   const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack].join('.');
-  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
+  return `<moss-avatar${beat ? ` data-beat="${beat}"` : ''} class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
   customElements.define('moss-avatar', class extends HTMLElement {
+    ready:Promise<unknown>=Promise.resolve();
     private frame = 0;
     private keys = new Set<string>();
     disconnectedCallback() {
@@ -413,13 +414,15 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         this.dataset.rig=fit.suit;
         if (fit.head && !fit.blouse && !fit.skirt && !fit.footwear && !fit.portrait) this.dataset.starter = fit.suit;
       }
+      const featured=this.closest('.sky-party');
+      const offset=featured?Number(this.dataset.beat??0):0;
       const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
       const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
-        small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
+        featured ? 1.25*pixels : small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
         this.closest('.guide,.inv-fitting') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
       canvas.height = Math.round(h*scale);
@@ -439,7 +442,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         c.clearRect(0,0,w,h);
         const elapsed = now-start;
         const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
-        let time = still ? 0 : elapsed+1;
+        let time = still ? 0 : elapsed+1+offset;
         if (mirror && action==='wave') {
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
@@ -453,7 +456,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         if (!this.isConnected || canvas.parentNode!==this) return;
         this.keys = keysFor(layers,look,pose);
         for (const k of this.keys) pinned.set(k,(pinned.get(k) ?? 0)+1);
-        Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now())).catch(console.error);
+        this.ready=Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now()));
+        void this.ready.catch(console.error);
       };
       // Avoid pinning hundreds of individual bitmaps just to show the suit grid.
       // Edited outfits and the animated mirror still use the individual layers.

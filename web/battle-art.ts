@@ -1,3 +1,4 @@
+import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
 import { guardArt, guards } from '../assets/scripts/online/meadow';
 import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
 import { prefs, effectScale } from './preferences';
@@ -13,6 +14,8 @@ export type ArtCue = {
   to?: Point;
   angle?: number;
   bloom?: boolean;
+  proximity?: boolean;
+  party?: boolean;
 };
 
 const tau = Math.PI * 2;
@@ -294,9 +297,17 @@ export class BattleArt {
       + (a.lastShot && a.players.find(p => p.id === a.lastShot?.playerId)?.weapon === '01' ? 19 : 8) * recoil
       + sin(PI * enter) * (boss ? 12 : 19) + sin(PI * fall) * 15;
     const dx = sign * (windup * 6 - (step ? 80 : boss ? 23 : 16) * swing + 13 * recoil + 37 * (1 - enter));
-    const img = this.image(id);
+    const custom=boss && hasBossFrames(family);
+    const motion=custom && attack && !reduced?bossPose(family,time):undefined;
+    const state=hit ? 'hit' : attack && (time>=.28 && time<=.86 || reduced) || phase>.5 ? 'attack'
+      : action==='move' || enter<.87 || attack ? 'move' : '';
+    const frame=custom && state ? 'boss/'+family+'-'+state : id;
+    const sheet=this.image(frame);
+    const useFrame=frame!==id && sheet.naturalWidth>0;
+    const img = useFrame || frame===id ? sheet : this.image(id);
     const height = size * img.naturalHeight / Math.max(1, img.naturalWidth, img.naturalHeight);
-    const x = t.x + (reduced ? 0 : dx), y = ground - up - leap;
+    const x = t.x + (reduced ? 0 : dx) - sign*(motion?.stride??0);
+    const y = ground - up - leap - (motion?.height??0);
     const center = y - height / 2;
     c.save();
     c.globalAlpha *= 1 - fall;
@@ -326,8 +337,8 @@ export class BattleArt {
       c.rotate(.055 * windup - .085 * swing + .08 * recoil + .023 * stride + fall * (boss ? .25 : .88));
       if (enter < 1) c.scale(1, .65 + .35 * rise(enter, 0, .6));
     }
-    const joints = reduced ? undefined : pose(id, beat, flap, windup, swing - recoil * .56, stride);
-    this.sprite(id, 0, -height / 2, size, joints);
+    const joints = reduced || useFrame ? undefined : pose(id, beat, flap, windup, swing - recoil * .56, stride);
+    this.sprite(useFrame?frame:id, 0, -height / 2, size, joints);
     if (cart && !reduced) {
       // Crank pins travel with the actual wheel displacement as the trolley moves.
       for (const offset of [.01, .35]) {
@@ -364,7 +375,11 @@ export class BattleArt {
     }
     c.restore();
     if (attack && cue.to && !cart) {
-      if (t.behavior === 'melee') {
+      if (boss && (custom || cue.proximity)) {
+        const destinations=cue.proximity ? [{x:t.x,y:ground-44}] : cue.party ?
+          a.players.filter(p=>p.hp).map(p=>({x:p.x,y:ground-48})) : [cue.to];
+        for(const at of destinations) bossSpell(c,family,at,time,reduced,cue.proximity);
+      } else if (t.behavior === 'melee') {
         const v = pulse(time,.28,.58,.94);
         c.save();
         c.globalAlpha=v;
@@ -599,7 +614,7 @@ export class BattleArt {
       const age = elapsed - delay, after = age - flightMs;
       const end = path[path.length - 1];
       const repeated = delay < lastBeat;
-      if (!end || age < 0 || (offMap && after >= 0) || after >= (repeated ? 405 : impactMs)) continue;
+      if (!end || age < 0 || (offMap && after >= 0) || after >= (repeated ? 300 : impactMs)) continue;
       c.save();
       if (after < 0) {
         if (age < 175 && delay !== bullets[i - 1]?.delay && !reduced && path.length > 1) {
@@ -607,9 +622,8 @@ export class BattleArt {
         }
         this.flight(p, path, age / flightMs, style, reduced);
       } else {
-        // Repeats land on the same points 140 ms apart. Dim only lingering
-        // light from earlier beats, regardless of which bullet dealt damage.
-        if (repeated) c.globalAlpha *= 1 - rise(after, 135, 405);
+        // Clear the burst before the following wave leaves the player.
+        if (repeated) c.globalAlpha *= 1 - rise(after, 120, 300);
         this.finish(p, end, after, style, reduced);
       }
       c.restore();

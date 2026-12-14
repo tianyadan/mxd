@@ -1,3 +1,6 @@
+import { SceneLoad } from './scene-load';
+import { bossFrames } from './boss-fx';
+import { weaponKey } from './weapon-forms';
 import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
 import { tile } from './skill-art';
 import { guardSprites } from '../assets/scripts/online/meadow';
@@ -34,7 +37,7 @@ import { BattleView } from './battle';
 import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
-import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, loadingStage, stageArt } from './views';
+import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
 import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
@@ -45,7 +48,7 @@ rippleLayer.setAttribute('aria-hidden','true');
 document.body.append(rippleLayer);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 window.addEventListener('pointerdown', event => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || curtain.busy) return;
   const ring = document.createElement('i');
   ring.style.left = event.clientX+'px';
   ring.style.top = event.clientY+'px';
@@ -62,7 +65,11 @@ const view = document.querySelector<HTMLElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const dialog = document.querySelector<HTMLElement>('#dialog')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
-const loading = document.querySelector<HTMLElement>('#loading')!;
+const curtain = new SceneLoad(host);
+const initialLoad = curtain.begin('正在唤醒苔光森林');
+function reveal(title:string,host:HTMLElement,paths:string[]=[],jobs:Promise<unknown>[]=[],ticket=curtain.begin(title)){
+  return curtain.prepare(ticket,paths,jobs,host).catch(failure).finally(()=>curtain.end(ticket));
+}
 installMeter(host);
 let settingsListeners: AbortController | undefined;
 const client: CampTransport = new BrowserCamp();
@@ -74,14 +81,13 @@ let market:MarketView | undefined, social:SocialView | undefined;
 let farm:FarmView|undefined;
 let quests:QuestView|undefined, questRequest=0, questTimer=0;
 let overflowSeen='';
-let catalogRequest=false;
+let catalogRequest:Promise<void>|undefined;
 const socialHost = document.querySelector<HTMLElement>('#social')!;
 window.addEventListener('moss-social',()=>social?.notify());
 window.addEventListener('moss-private',e=>social?.open('chat',(e as CustomEvent<string>).detail));
 function syncCatalog() {
   if(catalogRequest || !session || listings.revision===session.marketRevision) return;
-  catalogRequest=true;
-  void request<CatalogData>('market').then(data=>{
+  catalogRequest=request<CatalogData>('market').then(data=>{
     if(!session) return;
     installCatalog(data);
     market?.update(session.profile,data);
@@ -89,7 +95,7 @@ function syncCatalog() {
     inventory?.update(session.profile);
     if(quests) void syncQuests();
     render();
-  }).catch(failure).finally(()=>{catalogRequest=false;});
+  }).catch(failure).finally(()=>{catalogRequest=undefined;});
 }
 let stopTown: (() => void) | undefined;
 let register = false,
@@ -158,7 +164,7 @@ function openQuests() {
   notice.hidden=true;
   panel.hidden=false;
   quests=new QuestView(panel,closeBag);
-  void syncQuests();
+  void reveal('查看任务',panel,[],[syncQuests()]);
 }
 function openGuide() {
   if(!session) return;
@@ -167,6 +173,7 @@ function openGuide() {
   panel.hidden=false;
   guide=new Guide(panel,closeBag);
   guide.update(session.profile);
+  void reveal('翻开图鉴',panel);
 }
 function closeBag() {
   farm?.destroy();
@@ -245,9 +252,10 @@ function reset(name?:string) {
   dismiss();
   clearTimeout(phaseTimer);
   phaseTimer = 0;
-  loading.hidden = true;
+  const fresh=!view.querySelector('.entrance');
   view.innerHTML = entrance(register, invitation);
   setupLogin(name);
+  if(fresh || curtain.busy) void reveal('风起浮岛',view,['sky-garden']);
 }
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : '营地响应异常';
@@ -275,6 +283,7 @@ function show(markup: string) {
   stopTown?.();
   stopTown = undefined;
   lastView = markup;
+  const oldScene=view.firstElementChild?.className;
   const top = view.querySelector('.routes')?.scrollTop ?? 0;
   view.innerHTML = markup;
   const routes = view.querySelector('.routes');
@@ -307,41 +316,54 @@ function show(markup: string) {
   }
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
   if (scene) stopTown = animateTown(scene);
+  if(!curtain.busy && oldScene!==view.firstElementChild?.className) {
+    if(scene) void reveal('返回浮岛营地',view,['town']);
+    else if(view.querySelector('.atlas')) void reveal('展开冒险地图',view,[stageArt(selection,selection.stage)]);
+    else if(view.querySelector('.expedition')) void reveal('冒险家集结',view);
+  }
+}
+function stageResources(r:Room) {
+  const d=getDungeon(r.dungeon), key=number(d), guest=d.route?.guest;
+  const stage=loadingStage(r), boss=stage===d.stages.length;
+  const paths=[
+    stageArt(r,stage),'stage/fury-dawn','ui/fire-down','ui/fire','mob/'+key,
+    ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
+    ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
+    ...(boss ? ['boss/'+key,...bossFrames(key)] : []),
+    ...(key==='02' && boss ? ['boss/02-night'] : []),
+    ...(r.trial ? ['relic/'+r.trial] : []),
+  ];
+  for(const m of r.seats) {
+    if(m.pet)paths.push('pet/'+m.pet);
+    if(!r.trial)paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
+  }
+  return {paths,jobs:r.seats.map(m=>preloadAvatar(m.look))};
 }
 function loadStage(r: Room) {
   show(arrival(r));
-  if (r.token === loadToken || r.seats.find((s) => s.id === session!.self)?.loaded) return;
+  // After a reload the seat can already be ready on the server. The new
+  // browser still needs its own art before leaving the loading screen.
+  if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const d=getDungeon(r.dungeon);
-  const key=number(d), guest=d.route?.guest;
-  const stage=loadingStage(r), boss=stage===d.stages.length;
-  const assets = [
-    ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
-    stageArt(r, stage),
-    ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
-    ...(boss ? ['boss/' + key] : []),
-    'mob/' + key,
-    ...(key === '02' && boss ? ['boss/02-night'] : []),
-    ...(r.trial ? ['relic/' + r.trial] : []),
-  ];
-  const preload = assets.map(
-    (path) =>
-      new Promise<void>((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve();
-        img.onerror = () => reject(Error('加载场景失败'));
-        img.src = art(path);
-      }),
-  );
-  Promise.all([...preload, ...r.seats.map(m => preloadAvatar(m.look)), new Promise((done) => setTimeout(done, 800))])
-    .then(() => {
-      if (session?.room?.token === r.token) return send({ type: 'loaded', token: r.token });
-    })
-    .catch((e) => {
-      loadToken = '';
-      toast(errorText(e));
-    });
+  const id=curtain.begin('前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
+  const {paths,jobs}=stageResources(r);
+  void curtain.prepare(id,paths,jobs,view).then(async valid=>{
+    const room=session?.room;
+    if(valid && room?.token===r.token && (room.phase==='loading'||room.phase==='transition') &&
+       !room.seats.find(s=>s.id===session!.self)?.loaded)await send({type:'loaded',token:r.token});
+  }).catch(e=>{
+    if(session?.room?.token!==r.token)return;
+    if(e instanceof ServiceError)return failure(e);
+    popup('场景读取失败','<p>'+safe(errorText(e))+'</p>'+button('retry-stage','重新加载'));
+  }).finally(()=>curtain.end(id));
+}
+async function enterWorld(snapshot:Snapshot,id:number) {
+  receive(snapshot);
+  const r=snapshot.room;
+  if(r?.phase==='loading'||r?.phase==='transition')return; // The stage owns the new ticket.
+  const {paths,jobs}=r?.phase==='battle'?stageResources(r):{paths:['town'],jobs:[]};
+  await reveal('浮岛营地',view,paths,catalogRequest?[...jobs,catalogRequest]:jobs,id);
 }
 function render() {
   renderScene();
@@ -443,7 +465,6 @@ function receive(next: Snapshot) {
     },150);
   }
   syncCatalog();
-  loading.hidden = true;
   if (lastKey !== next.profileKey) {
     lastKey = next.profileKey;
     inventory?.update(next.profile);
@@ -514,6 +535,7 @@ async function enter(form: HTMLFormElement, values: FormData) {
   const gender = values.get('gender');
   if (register && !isGender(gender)) return toast('请先选择角色性别');
   submit.disabled = true;
+  const id=curtain.begin(register?'创建冒险家':'前往浮岛营地');
   try {
     const name=String(values.get('name')), password=String(values.get('password'));
     const remember=!register && values.has('remember');
@@ -522,7 +544,7 @@ async function enter(form: HTMLFormElement, values: FormData) {
       isGender(gender) ? gender : undefined,remember,saved);
     rememberedName=remember?snapshot.profile.name:'';
     notice.hidden = true;
-    receive(snapshot);
+    await enterWorld(snapshot,id);
   } catch(error) {
     if (error instanceof ServiceError && error.status===401 && !values.get('password')) {
       rememberedName='';
@@ -530,6 +552,7 @@ async function enter(form: HTMLFormElement, values: FormData) {
     }
     throw error;
   } finally {
+    curtain.end(id);
     submit.disabled = false;
   }
 }
@@ -556,9 +579,12 @@ function openInventory(tab: Tab, study: Study | '' = '') {
   notice.hidden=true;
   panel.hidden = false;
   if(tab==='shop') {
+    const ticket=curtain.begin('正在布置商城');
+    syncCatalog();
     market=new MarketView(panel,(lines,revision)=>send({type:'edit',profileKey:session!.profileKey,
       action:{type:'checkout',lines,revision}}),closeBag,toast);
     market.update(session!.profile,listings);
+    void reveal('正在布置商城',panel,['market/shopkeeper','market/shop'],catalogRequest?[catalogRequest]:[],ticket);
     return;
   }
   inventory = new Inventory(
@@ -573,6 +599,7 @@ function openInventory(tab: Tab, study: Study | '' = '') {
     },
   );
   inventory.update(session!.profile);
+  void reveal('整理冒险背包',panel);
 }
 async function invite(code: string) {
   const { urls } = await client.status();
@@ -633,6 +660,12 @@ async function choose(key: string) {
     return;
   }
   if (cmd === 'dismiss') return dismiss();
+  if(cmd==='retry-stage'){
+    dismiss();
+    loadToken='';
+    render();
+    return;
+  }
   const s = session;
   if (!s) return;
   const r = s.room;
@@ -652,6 +685,8 @@ async function choose(key: string) {
       notice.hidden=true;
       panel.hidden=false;
       farm=new FarmView(panel,s.profile,closeBag,toast,refresh,failure,()=>social?.open('friends'));
+      void reveal('前往宠物农场',panel,['farm/meadow','farm/barn','farm/sprout','farm/young','farm/soil-0',
+        'farm/soil-1','farm/soil-2','farm/soil-3','farm/shop','farm/basket'],[farm.ready]);
       return;
     case 'collection': return openGuide();
     case 'quests':
@@ -884,7 +919,7 @@ client
   .status()
   .then(async (status) => {
     rememberedName=status.remembered??'';
-    if (status.authenticated) receive(await client.resume());
+    if (status.authenticated) await enterWorld(await client.resume(),initialLoad);
     else reset();
   })
   .catch((e) => {

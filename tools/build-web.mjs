@@ -29,7 +29,7 @@ export async function buildWeb() {
     target: 'es2020',
     logLevel: 'warning',
   });
-  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'orbs.css', 'pet-motion.css','guide.css', 'farm.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css'])
+  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'orbs.css', 'pet-motion.css','guide.css', 'farm.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css','sky-garden.css'])
     await cp(path.join(root, 'web', name), path.join(out, name));
   await build({
     entryPoints: [path.join(root, 'web/main.ts')],

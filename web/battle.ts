@@ -1,3 +1,6 @@
+import { canvasImage } from './scene-load';
+import { dangerZone, bossFrames } from './boss-fx';
+import { inDanger } from '../assets/scripts/online/arena-enemies';
 import { paintUltimate, rageAura } from './ultimate';
 import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
@@ -23,7 +26,7 @@ import type { Room, Input } from '../assets/scripts/online/protocol';
 type Command = Input;
 type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
 type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate';
-type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; sounded: boolean };
+type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; sounded: number };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
 type Presentation = { end: number; actions: TimedEvent[] };
 type Bubble = { id: string; text: string; until: number; warning: boolean };
@@ -118,6 +121,23 @@ const markup = `
     ${settingsMarkup()}
   </div>`;
 
+function currentWave(r:Replay,now:number){
+  const bullets=r.shot.bullets;
+  let index=0;
+  for(let i=1;i<bullets.length;i++){
+    if(bullets[i]!.delay>now-r.start) break;
+    if(bullets[i]!.delay!==bullets[index]!.delay) index=i;
+  }
+  const first=bullets[index]!;
+  let focus=first;
+  for(let i=index;i<bullets.length && bullets[i]!.delay===first.delay;i++){
+    const b=bullets[i]!;
+    if(b.damage){focus=b;break;}
+    if(focus.offMap && !b.offMap) focus=b;
+  }
+  return {index,focus,elapsed:now-r.start-first.delay};
+}
+
 export class BattleView {
   private readonly root = document.createElement('section');
   private readonly listeners = new AbortController();
@@ -140,6 +160,7 @@ export class BattleView {
   private speech = new Map<string, number>();
   private map: BattleMap;
   private camera = 0;
+  private cameraAt = 0;
   private manual?: number;
   private locator = '';
   private hold?: {owner: string | number; dx:number; next:number};
@@ -217,8 +238,7 @@ export class BattleView {
   private image(name: string) {
     let item = this.images.get(name);
     if (!item) {
-      item = new Image();
-      item.src = src(name);
+      item = canvasImage(name);
       this.images.set(name, item);
     }
     return item;
@@ -395,13 +415,14 @@ export class BattleView {
     const a = this.arena;
     this.playerArt.clear();
     this.images.clear();
+    this.cameraAt=0;
     const scene = this.scenePath = sceneKey(dungeons[this.region]!,a.stage,a.difficulty==='hard');
     const { y, height } = background(a, this.region);
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
     this.write('.mb-title', difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
-    for (const path of [scene, portrait, 'stage/fury-dawn', 'ui/fire-down']) this.image(path);
+    for (const path of [scene, portrait, 'stage/fury-dawn', 'ui/fire-down',...(isFinal(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
@@ -466,7 +487,7 @@ export class BattleView {
           // A fork can still land when the center branch flies out of the map.
           const focus = bullets.find(b => b.damage) ?? bullets.find(b => !b.offMap) ?? bullets[0]!;
           this.replay = { shot:{...shot,bullets}, player:shooter, track:focus.path, start:from, impact:cursor,
-            end:cursor + (focus.offMap ? 0 : impactMs), sounded:false };
+            end:cursor + (focus.offMap ? 0 : impactMs), sounded:-1 };
         }
       }
       let at = cursor;
@@ -531,6 +552,7 @@ export class BattleView {
       this.map.invalidateMarkers();
     }
     if (e.flight && e.text) this.notice(e.text);
+    if (p && e.flight && e.to && e.flight.hit) p.x=e.to.x;
     const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
     if (e.bubble) this.say(e.kind === 'block' ? e.target : e.source, e.bubble);
     else if (this.room?.seats.some(s => s.id === e.source && s.bubble)) {
@@ -616,7 +638,11 @@ export class BattleView {
       const e = t.action;
       const kind = e.kind === 'attack' || e.kind === 'shoot' ? 'attack' : e.kind === 'death' ? 'dead' :
         e.kind === 'phase' || e.kind === 'summon' ? e.kind : e.kind === 'block' ? 'interrupt' : e.kind === 'move' ? 'move' : 'cast';
-      return { kind, t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
+      // An immediate counterattack must not hide the final impact.
+      const reaction=this.effects.get(id);
+      if(id==='boss' && kind==='attack' && reaction?.cue.kind==='hit' && now-reaction.start<150)
+        return {kind:'hit',t:(now-reaction.start)/160};
+      return { kind, proximity:e.cast==='proximity', party:e.target==='all', t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
     }
     const fx = this.effects.get(id);
     if (fx && now < fx.end) return { ...fx.cue, t: clamp((now - fx.start) / (fx.end - fx.start)) };
@@ -1610,6 +1636,19 @@ export class BattleView {
   private environment(a: Arena, now: number) {
     const c = this.ctx;
     const pulse = this.reduced ? 0 : Math.sin(now / 480);
+    const boss=a.targets.find(t=>t.kind==='boss'&&t.hp>0);
+    if(boss){
+      const urgent=!!this.self.hp && inDanger(a,this.self.x);
+      dangerZone(c,boss.x,pulse,urgent);
+      if(urgent && !this.playback){
+        const x=clamp(this.self.x,113,a.width-113),y=ground-236;
+        c.save();
+        c.fillStyle='#b21d15ed';
+        c.beginPath();c.roundRect(x-105,y-15,210,30,12);c.fill();
+        this.label('近身绝击！立即撤出红圈',x,y,19,'#fff0ba','#821912');
+        c.restore();
+      }
+    }
     // Region attacks are locked to the telegraphed world coordinate. The
     // character can leave the zone without moving its warning marker.
     for (const intent of a.intents) {
@@ -1756,6 +1795,11 @@ export class BattleView {
         this.oval(x, ground - 128, 144, 133, '#57c7fd31', '#8cf6ff', 4);
         this.sprite('skill/04', x, ground - 34, 50, 50);
       }
+      if(boss && !this.playback){
+        c.fillStyle='#73190ce6';
+        c.beginPath();c.roundRect(x-74,ground-29,148,26,11);c.fill();
+        this.label('近身绝击 · 1.5 距',x,ground-16,16,'#fff6bb','#791610');
+      }
       this.healthBar(t,x,ground);
       if (t.stance === 0) this.label('已压制', x, tag + 22, 16, '#91fbff');
       if (t.burn) this.label('灼烧 ' + t.burn, x, tag + 25, 17, '#ff9340');
@@ -1849,7 +1893,7 @@ export class BattleView {
     if (cue.kind === 'dead') {
       c.globalAlpha = 1 - cue.t;
       drawAvatar(c, p.look ?? presetLook(p.outfit), { x: clamp(p.x - 40, 55, this.arena.width - 90), y: ground,
-        pose: 'prone', height: 75, hurt: 1, right: p.facing === 1 });
+        pose: 'prone', height: 60, hurt: 1, right: p.facing === 1 });
       c.restore();
       return;
     }
@@ -1857,7 +1901,7 @@ export class BattleView {
       const y = 345 + bob * 9;
       this.glow(p.x, y, 60, '#8bfcff');
       c.globalAlpha = .67;
-      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: p.x, y: y + 44, height: 88, pose: 'stand', time: this.reduced ? 0 : now, spirit: true });
+      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: p.x, y: y + 44, height: 70.4, pose: 'stand', time: this.reduced ? 0 : now, spirit: true });
       if (p.pet) this.artboard.pet(p, p.x + 40, y + 10, 1, 34, { kind: 'idle', t: 0 }, now, this.reduced);
       c.restore();
       this.label(p.name, p.x, y + 50, 16, '#a7f6ff', '#09284e', 94);
@@ -1889,9 +1933,10 @@ export class BattleView {
     }
     const shot = this.replay?.shot;
     const currentShot = this.replay && shot?.playerId === p.id && now >= this.replay.start && now < this.replay.impact;
+    const wave=this.replay && currentShot ? currentWave(this.replay,now) : undefined;
     const dir = currentShot ? shot!.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
-    const nearby = Math.abs(this.active.x - p.x) < 130;
+    const nearby = Math.abs(this.active.x - p.x) < 104;
     const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
     const y = ground - offset - lift;
     // Keep the face anchored to the hit point even at the arena edges.
@@ -1901,7 +1946,7 @@ export class BattleView {
     if (p.hidden) c.globalAlpha *= .52;
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
     if (p.shield || p.ward || p.barrier || p.rooted || p.protection) {
-      this.oval(x + playerLayout(x, dir, this.arena.width).center, y - 42, 85, 58, '#38affc54', '#bdffff', 3);
+      this.oval(x + playerLayout(x, dir, this.arena.width).center, y - 35, 68, 46, '#38affc54', '#bdffff', 3);
     }
     const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
@@ -1917,7 +1962,7 @@ export class BattleView {
     this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
       time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: walking ? step : undefined,
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
-      fire: currentShot && !this.reduced ? clamp(1 - (now - this.replay!.start) / 260) : 0,
+      fire: wave && !this.reduced ? clamp(1 - wave.elapsed / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
       victory: this.arena.status === 'won' ? 1 : 0,
     }, now, this.reduced, this.arena.width);
@@ -1957,8 +2002,9 @@ export class BattleView {
       if (!end || offMap) continue;
       this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
       if (this.flying) {
-        this.label(hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
-          clamp(end.x, 84, this.arena.width - 90), clamp(end.y - 26, 215, 475), 19, hit ? '#acff8b' : '#ffbe81');
+        const danger=hit && inDanger(a,end.x);
+        this.label(danger?'危险 · 近身绝击':hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
+          clamp(end.x, 84, this.arena.width - 90), clamp(end.y - 26, 215, 475), 19, danger?'#ff8064':hit ? '#acff8b' : '#ffbe81');
       }
     }
   }
@@ -1970,11 +2016,12 @@ export class BattleView {
     const bullets = shot.bullets;
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
     this.artboard.volley(player, bullets, now - start, flight, this.reduced);
-    if (now < impact) return;
-    if (!replay.sounded) {
-      replay.sounded = true;
-      this.chime(420, 970, .24);
+    const wave=currentWave(replay,now);
+    if(wave.elapsed>=flight && replay.sounded!==wave.index) {
+      replay.sounded=wave.index;
+      if(!wave.focus.offMap) this.chime(420,970,.24);
     }
+    if (now < impact) return;
     if (shot.critical && shot.damage) {
       const p = replay.track[replay.track.length - 1]!;
       this.label('暴击', clamp(p.x + 46, 75, this.arena.width - 120), clamp(p.y - 126, 182, 378), 31, '#ffee52', '#9e250a');
@@ -1990,7 +2037,8 @@ export class BattleView {
     let tracking = false;
     if (replay && replay.start <= now && replay.end > now && replay.track.length) {
       const duration = replay.impact - replay.start - replay.shot.bullets[replay.shot.bullets.length-1]!.delay;
-      x = atProgress(replay.track,(now-replay.start)/duration);
+      const wave=currentWave(replay,now);
+      x=atProgress(wave.focus.path,wave.elapsed/duration);
       tracking = true;
     } else if (flight) {
       x = atProgress(flight.action.flight!.path,(now-flight.start)/(flight.end-flight.start));
@@ -1998,7 +2046,13 @@ export class BattleView {
     }
     const follow = this.watch && this.watch !== this.self.id && !tracking
       ? viewportX(a.width,x) : followX(a,x,tracking);
-    const camera = Math.round(this.manual ?? follow);
+    // No camera excursion for a shot already visible in the home view.
+    // Otherwise ease through the return instead of snapping on the next poll.
+    const home=followX(a,focus.x);
+    const goal=tracking && x>=home+67 && x<=home+1160 ? home : follow;
+    const limit=this.cameraAt?Math.max(1,Math.min(56,now-this.cameraAt)*2.2):a.width;
+    this.cameraAt=now;
+    const camera = Math.round(this.manual ?? (this.camera + clamp(goal-this.camera,-limit,limit)));
     if (camera !== this.camera) {
       this.camera = camera;
       this.root.classList.toggle('mb-near-right',this.self.x-camera>1060);
