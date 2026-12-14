@@ -173,7 +173,7 @@ test('全服属性与定制装备互不覆盖，备用装备能切换，赠送�
   assert.equal(fighter(received,b).weaponLevel,12);
 });
 
-test('旧礼盒、合成保持绑定，宠物获取关闭，翻卡和购买仍可赠送，衣橱补齐只收缺件的价格',async t=>{
+test('旧礼盒、合成保持绑定，宠物蛋兑换关闭，翻卡和购买仍可赠送，衣橱补齐只收缺件的价格',async t=>{
   const {store,a,profile,edit,give,post}=await game(t);
   const items=catalogFor(store).data.items;
   assert.deepEqual(giftable(profile(),items),[]);

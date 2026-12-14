@@ -1424,11 +1424,12 @@ export class Inventory {
       <div class="inv-pedestal"><div class="inv-title">${item.name}</div>
         <div class="inv-stage"><div class="inv-halo"></div>${petMotion(id)}</div>
         ${stars(preview)}
-        <div class="inv-info">宠物图鉴 · 暂未开放获取</div>
+        <div class="inv-info">${pet?(p.pet===id?'出战中':'已领养')+' · '+(level===limits.petLevel?'已满级':'经验 '+pet.xp+' / '+limits.petXp):'收获后可用 3 份同种果蔬领养'}</div>
+        <button type="button" data-go="farm" class="inv-action inv-teal">宠物农场</button>
       </div>
       </div>
       <div class="inv-panel inv-pet">
-        <div class="inv-row"><strong>${item.description.split(' · ').slice(0,2).join(' · ')}</strong>${tag('Lv.' + level + ' · 预览')}</div>
+        <div class="inv-row"><strong>${item.description.split(' · ').slice(0,2).join(' · ')}</strong>${tag('Lv.' + level + (pet && rank===preview ? ' · 当前' : ' · 预览'))}</div>
         <div class="inv-strip">${Array.from({ length: limits.stars }, (_, i) => this.button(
           (i + 1) + ' 星', () => { this.previewStars = i + 1; this.render(); }, 'inv-sub', '预览' + (i + 1) + '星', false, i + 1 === preview)).join('')}</div>
         <div class="inv-pet-data"><div class="inv-table">

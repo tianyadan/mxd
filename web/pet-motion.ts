@@ -9,9 +9,9 @@ const { sin, cos, abs, max, min } = Math;
 type Paint = string | CanvasGradient;
 type Context = CanvasRenderingContext2D;
 
-export function petMotion(id: string): string {
+export function petMotion(id: string, eating=false): string {
   const star = id === '02';
-  return `<moss-pet class="inv-pet-art" data-id="${star ? '02' : '01'}" data-action="待机" role="img" aria-label="${star ? '星萤' : '苔团'}"></moss-pet>`;
+  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${star ? '02' : '01'}" data-action="待机" role="img" aria-label="${star ? '星萤' : '苔团'}"></moss-pet>`;
 }
 
 function ease(n: number) {
@@ -526,7 +526,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
       this.replaceChildren(canvas);
       const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!);
       const gate = new FrameGate();
-      const start = performance.now();
+      const start = performance.now() - (this.dataset.eating==='true'?duration*4:0);
       const tick = (now: number) => {
         if (!this.isConnected || canvas.parentNode !== this) return;
         this.frame = requestAnimationFrame(tick);
@@ -534,7 +534,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
         const action = painter.draw(max(0, now - start));
         if (this.dataset.action !== action) this.dataset.action = action;
       };
-      tick(start);
+      tick(performance.now());
     }
 
     disconnectedCallback() {

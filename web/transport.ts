@@ -90,6 +90,7 @@ export class BrowserCamp implements CampTransport {
       socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live');
       socket.onmessage = event => {
         if(event.data==='social') window.dispatchEvent(new Event('moss-social'));
+        else if(event.data==='farm') window.dispatchEvent(new Event('moss-farm'));
         else invalidate();
       };
       socket.onopen = invalidate;

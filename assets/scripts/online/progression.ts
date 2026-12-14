@@ -447,7 +447,7 @@ function pay(profile: Profile, currency: Currency, amount: number): void {
 
 function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolean): void {
   const product = item(catalog[kind], id);
-  check(kind!=='pet','暂未开放宠物获取');
+  check(kind!=='pet','请到宠物农场领养伙伴');
   check(kind!=='weapon'||item(weapons,id).quality!=='传说','传说武器不可购买');
   check(!('dropOnly' in product && product.dropOnly), '副本限定武器只能翻卡获得');
   check(!hasItem(profile, kind, id), '已经拥有该物品');

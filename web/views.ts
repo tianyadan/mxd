@@ -117,7 +117,7 @@ export function town(state: Snapshot) {
     </nav>
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
     ${marker('shop', '商城', 280, 164)}${marker('forge', '铁匠铺', 219, 327)}${marker('adventure', '冒险大厅', 617, 229, true)}
-    ${marker('pvp', '竞技场', 1000, 138)}${marker('pet', '宠物园', 937, 279)}${marker('team', '组队码头', 1034, 433)}
+    ${marker('pvp', '竞技场', 1000, 138)}${marker('farm', '宠物农场', 937, 279)}${marker('team', '组队码头', 1034, 433)}
     <button class="your-hero" data-go="outfit" aria-label="试穿时装">${avatarHtml(p.look,'stand','','wave')}${p.pet ? pic('pet/' + p.pet, 'my-pet pet-' + p.pet) : ''}</button>
     <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : done===dungeons.length ? '星树重生，重温冒险' : '提升等级，解锁下一站'}　›</span></button>
     <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${go==='quests'?questIcon:pic(go==='shop'?'market/shop':'dock/' + go)}<b>${name}</b></button>`).join('')}</nav>

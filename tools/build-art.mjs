@@ -209,6 +209,20 @@ export async function buildArt() {
     }
   }
 
+  await exportSheet('../farm/meadow','farm',[{name:'meadow'}]);
+  for (const sheet of ['plants','produce','tools']) {
+    const names=['hoe','seed','water','fertilizer','basket','shop','barn','pet','friends','log','sprout','young'];
+    const ys=sheet==='plants'?[0,358,699,1086]:[0,368,716,1086];
+    await exportSheet('../farm/'+sheet,'farm',Array.from({length:12},(_,i)=>{
+      const row=Math.floor(i/4),col=i%4;
+      const xs=sheet==='tools'?[0,row===2?399:370,702,1069,1448]:[0,362,717,1084,1448];
+      return {name:sheet==='tools'?names[i]:sheet+'-'+i,
+        box:[xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row]]};
+    }));
+  }
+  await exportSheet('../farm/soil','farm',Array.from({length:4},(_,i)=>({
+    name:'soil-'+i,box:[i%2*836,i<2?0:477,836,i<2?477:464],
+  })));
   await exportSheet('scenes/bamboo-moon', 'dock', [{ name: 'bamboo-moon' }]);
   await exportSheet('v15/bellbridge-night', 'stage', [{ name: '02-night' }]);
   await exportSheet('v15/gatekeeper', 'boss', [{ name: '02-night', box: [0, 0, 1254, 1254] }]);

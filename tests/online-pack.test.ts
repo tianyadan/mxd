@@ -74,7 +74,7 @@ test('合成根据服务器配方扣料，禁止恶意传价、超支、重复�
   assert.equal(new Set(recipes.map(r=>r.id)).size,9);
 });
 
-test('暂停宠物获取，旧碎片和蛋不能合成或孵化，也不会扣除',()=>{
+test('宠物不能直接购买，旧碎片和蛋不能合成或孵化，也不会扣除',()=>{
   const p=newProfile('松子');
   for(const id of ['01','02']) {
     p.shards[id]=20;

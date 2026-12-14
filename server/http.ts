@@ -9,6 +9,7 @@ import { Store, AuthError } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
 import { adminQuests, questBoard, saveQuest } from './quests';
+import { farmRequest } from './farm';
 import { expireLetters } from './overflow';
 import { dashboard, manage, socialRequest, validate } from './post';
 import { catalogFor } from './catalog';
@@ -172,6 +173,12 @@ export function gameServer(database: string, dist = 'dist') {
         }
         const id = store.authenticate(session);
         touch(store,id);
+        if(posted && url==='/api/farm') {
+          const board=validate(()=>farmRequest(store,id,input));
+          json(board);
+          if(input.action && board.owner!==id) push(id,new Set([board.owner]),'farm');
+          return;
+        }
         if(!posted && url==='/api/quests') {
           json(questBoard(store,id));
           return;

@@ -100,6 +100,11 @@ export const migrations = [`
     period INTEGER NOT NULL, progress INTEGER NOT NULL, completed INTEGER NOT NULL,
     PRIMARY KEY(user_id,quest,period)
   ) STRICT;
+`, `
+  CREATE TABLE IF NOT EXISTS farms (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    body TEXT NOT NULL CHECK(json_type(body)='object')
+  ) STRICT;
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -225,6 +230,11 @@ CREATE TABLE quest_edits (
   code VARCHAR(128) NOT NULL,
   body LONGTEXT NOT NULL CHECK(JSON_VALID(body)),
   created BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE farms (
+  user_id VARCHAR(36) PRIMARY KEY,
+  body LONGTEXT NOT NULL CHECK(JSON_VALID(body) AND JSON_TYPE(body)='OBJECT'),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE quest_progress (
   user_id VARCHAR(36) NOT NULL,

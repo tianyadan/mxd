@@ -2,6 +2,7 @@ import { requiredLevel } from '../assets/scripts/online/arena-data';
 import { Guide } from './guide';
 import { MarketView } from './market-view';
 import type { QuestBoard } from '../assets/scripts/online/quests';
+import { FarmView } from './farm';
 import { QuestView } from './quests';
 import { SocialView } from './social';
 import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market';
@@ -47,6 +48,7 @@ let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
 let guide:Guide | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
+let farm:FarmView|undefined;
 let quests:QuestView|undefined, questRequest=0, questTimer=0;
 let overflowSeen='';
 let catalogRequest=false;
@@ -144,6 +146,8 @@ function openGuide() {
   guide.update(session.profile);
 }
 function closeBag() {
+  farm?.destroy();
+  farm=undefined;
   guide?.destroy();
   guide=undefined;
   clearTimeout(questTimer);
@@ -539,6 +543,13 @@ async function choose(key: string) {
     }
     case 'wallet-shop': dismiss();return openInventory('shop');
     case 'wallet-mail': dismiss();return social?.open('mail');
+    case 'farm':
+      if(r) return toast('退出队伍后可进入农场');
+      closeBag();
+      notice.hidden=true;
+      panel.hidden=false;
+      farm=new FarmView(panel,s.profile,closeBag,toast,refresh,failure,()=>social?.open('friends'));
+      return;
     case 'collection': return openGuide();
     case 'quests': return openQuests();
     case 'mail': case 'friends': case 'chat': return social?.open(cmd);
@@ -757,7 +768,7 @@ host.addEventListener('submit', (e) => {
   void send(command).then(dismiss).catch(failure);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || inventory || quests || guide || battle) return;
+  if (e.key !== 'Escape' || inventory || farm || quests || guide || battle) return;
   if (!dialog.hidden) dismiss();
   else if (picking) go('back');
 });
