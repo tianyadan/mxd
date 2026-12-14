@@ -85,7 +85,7 @@ export const weapons: Weapon[] = [
   { id: '07', name: '星翎回环', description: '星光沿着羽尖流转，进阶三时双翼化为金色。', damage: 138,
     quality:'卓越', style:'灵巧', ultimate:'星翎回旋', base:[5, 4, 3, 5], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
-  { id: '08', name: '远古竹枪', description: '青竹古印 · 翠叶流萤', damage: 141,
+  { id: '08', name: '竹灵团团', description: '团团趴在翠竹上听风，进阶三时竹叶化金。', damage: 141,
     quality:'卓越', style:'强攻', ultimate:'万竹听风', base:[8, 4, 2, 3], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
   { id: '09', name: '曜晶裂月', description: '一弯银月渐化成双。进阶三时，金色双月环抱赤晶。', damage: 137,

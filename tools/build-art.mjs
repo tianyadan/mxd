@@ -209,6 +209,7 @@ export async function buildArt() {
     }
   }
 
+  await exportSheet('scenes/bamboo-moon', 'dock', [{ name: 'bamboo-moon' }]);
   await exportSheet('v15/bellbridge-night', 'stage', [{ name: '02-night' }]);
   await exportSheet('v15/gatekeeper', 'boss', [{ name: '02-night', box: [0, 0, 1254, 1254] }]);
   await exportSheet('v15/relics', 'relic', [

@@ -1,6 +1,7 @@
 import { limits } from '../assets/scripts/online/progression-data';
 import type { Fighter, Point } from '../assets/scripts/online/arena';
 import starplume from '../art-source/weapon/starplume.json';
+import bamboo from '../art-source/weapon/bamboo.json';
 import lunacrest from '../art-source/weapon/lunacrest.json';
 import skycheep from '../art-source/weapon/skycheep.json';
 import { artIndex, weaponKey } from './weapon-forms';
@@ -17,10 +18,10 @@ const colors: Record<string, Palette> = {
   '04': ['#ffa4f4', '#9833ad', '#66edff'],
   '05': ['#ff5085', '#890c4b', '#ffb243'],
   '06': ['#80caff', '#3525b4', '#ffdc54'],
-  '08': ['#70ffd0', '#076254', '#b2eb29'],
 };
 const formColors: Record<string, Palette[]> = {
   '07': starplume as Palette[],
+  '08': bamboo as Palette[],
   '09': lunacrest as Palette[],
   '10': skycheep as Palette[],
 };

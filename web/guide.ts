@@ -7,6 +7,7 @@ import { genderForPart, genderForSet, starterSets, starterLook, presetLook, piec
   type LookPart, type Gender } from '../assets/scripts/online/look';
 import { goods } from './catalog';
 import { formName, mainArt, steps } from './weapon-forms';
+import { palette } from './projectile';
 import { avatarHtml } from './avatar';
 import { pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
@@ -196,6 +197,7 @@ export class Guide {
   }
   private preview(e:Entry,step:number){
     let stage,toggle='',choices:string[]=[];
+    const bamboo=e.kind==='weapon' && e.id==='08';
     if(isClothing(e)){
       choices=modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
@@ -205,12 +207,13 @@ export class Guide {
     } else if(e.kind==='weapon') {
       const {art,effect,stats}=guideWeapon(e.id,step);
       const label=this.showEffect ? (step===5?'双环特效':'特效预览') : '伤害 '+stats.damage;
-      stage=pic(this.showEffect?effect:art,'gd-gear')+
+      const breeze=bamboo ? `<i class="gd-breeze" aria-hidden="true" style="color:${palette(e.id,step)[2]}"></i>` : '';
+      stage=breeze+pic(this.showEffect?effect:art,'gd-gear')+
         `<span class="gd-damage">${formName(e.id,step)}　·　${label}</span>`;
       toggle=`<button class="gd-switch" data-effect>${pic(this.showEffect?art:effect)}
         ${this.showEffect?'装备外观':'特效预览'}</button>`;
     } else stage=pic(e.art,'gd-gear');
-    return `<div class="gd-picture" data-kind="${e.kind}">
+    return `<div class="gd-picture${bamboo?' gd-bamboo':''}" data-kind="${e.kind}">
        <h2>${e.gender?genderIcon(e.gender):''}${safe(e.name)} ${badge(e)}</h2>
        <button class="gd-stage" data-fx="${this.showEffect}" data-echo="${step===5}" data-expand aria-label="切换详情">${stage}</button>
        ${e.kind==='weapon'?`<div class="gd-forms" role="group" aria-label="外观预览">

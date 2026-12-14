@@ -4,6 +4,7 @@ import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import starplume from '../art-source/weapon/starplume.json' with { type: 'json' };
+import bambooColors from '../art-source/weapon/bamboo.json' with { type: 'json' };
 import lunacrest from '../art-source/weapon/lunacrest.json' with { type: 'json' };
 
 const tau = Math.PI * 2;
@@ -12,6 +13,7 @@ const gold = ['#fffab1', '#ffc324', '#fff8ad', '#ffaf08', '#bd4c12', '#ffd557'];
 const jade = ['#e1ffae', '#55ffe6', '#0cce87', '#047572', '#07374e'];
 
 function illustration(id, stage, effect) {
+  const gilded = id === 8 && stage === 6;
   const source = createCanvas(1280, 1280), c = source.getContext('2d');
   c.translate(640, 640);
   c.scale(2, 2);
@@ -114,10 +116,13 @@ function illustration(id, stage, effect) {
       oval(1,19,7,3,'#fff8c6bb');
     });
   }
-  function leaf(x, y, size, angle, colors = ['#faff86','#b8f129','#58b31c','#0c7256']) {
+  function leaf(x, y, size, angle, colors) {
+    const fill = gilded
+      ? colors === jade ? ['#fffce3','#ffe451','#ff9c0b','#b53d13'] : gold
+      : colors ?? ['#faff86','#b8f129','#58b31c','#0c7256'];
     place(x,y,size,angle,() => {
-      shape('M0 0Q-65 -60 -10 -148Q-11 -124 13 -92Q37 -49 0 0Z',linear(-32,-138,25,-22,colors),'#214220',4);
-      paint('M0 -2Q9 -65 -10 -139Q-1 -78 -6 -38Z','#16562baa');
+      shape('M0 0Q-65 -60 -10 -148Q-11 -124 13 -92Q37 -49 0 0Z',linear(-32,-138,25,-22,fill),gilded?bronze:'#214220',4);
+      paint('M0 -2Q9 -65 -10 -139Q-1 -78 -6 -38Z',gilded?'#a34008aa':'#16562baa');
       line('M-6 -37Q-3 -71 -12 -126','#fffaa6',3);
       line('M-9 -62L-20 -77 M-8 -78L-19 -94 M1 -43L12 -65','#fffaad99',2);
       oval(-19,-86,4,13,'#ffffc9a9',null,0,.15);
@@ -146,7 +151,8 @@ function illustration(id, stage, effect) {
         leaf(-3,-62,.38,-.6);
         leaf(-1,-61,.3,.9);
       }
-      if (stage >= 5) gem(0,-53,16,jade);
+      if (gilded) gem(0,-53,21,['#fff2cf','#ff7954','#ee1832','#921127']);
+      else if (stage >= 5) gem(0,-53,16,jade);
       sides(() => {
         oval(46,55,19,22,vertical(36,77,fur),ink,4,.34);
         oval(40,45,4,7,'#ffffff52',null,0,.35);
@@ -185,7 +191,8 @@ function illustration(id, stage, effect) {
       const stalk = ['#296021','#8abd11','#ffff8b','#78c31b','#259522','#1c5e2c','#7dde35'];
       const finish = ['#217051','#56de8e','#deffd1','#2cc66f','#009c66','#054d46','#6cd44c'];
       const sideGold = linear(-46,0,46,0,gold);
-      shape('M-34 245Q-29 24 -47 -213H47Q29 24 34 245Q0 267 -34 245Z',linear(-39,0,39,0,stage>=4 ? finish : stalk),ink,6);
+      const stem = gilded ? ['#953415','#ffae14','#fffac2','#ffd12c','#f1870d','#ab410b','#ffde63'] : stage>=4 ? finish : stalk;
+      shape('M-34 245Q-29 24 -47 -213H47Q29 24 34 245Q0 267 -34 245Z',linear(-39,0,39,0,stem),ink,6);
       line('M-23 224Q-21 82 -28 -190 M14 101L17 -16 M17 -84L19 -121','#fcff9bb5',3);
       for (let j=0; j<5; j++) {
         const y = 222 - 92*j;
@@ -193,7 +200,7 @@ function illustration(id, stage, effect) {
           const node = 'M-41 -10Q-50 -4 -40 9Q0 21 40 9Q50 -4 41 -10Q0 0 -41 -10Z';
           shape(node, j===0 || j===4 || stage>=3 ? sideGold : linear(-44,0,44,0,stalk),'#4a3411',4);
           line('M-37 -6Q-18 -1 2 -2','#ffffbe',3.5);
-          line('M-31 15Q-8 25 34 18','#3870208f',5);
+          line('M-31 15Q-8 25 34 18',gilded?'#9931079c':'#3870208f',5);
           if (stage >= 3 && j%2===0) gem(0,1,18,jade);
         });
       }
@@ -293,15 +300,16 @@ function illustration(id, stage, effect) {
     glint(58,42,13,light);
   }
   function effectBamboo() {
-    radiance('#40ed99');
-    if (stage>=2) streamers('#3dea85','#ffff49',-.12,stage+1);
+    const [light,shade,tint] = bambooColors[stage-1];
+    radiance(tint);
+    if (stage>=2) streamers(tint,light,-.12,stage+1);
     if (stage>=3) {
-      circle(0,0,131,null,'#1fb777',17);
-      circle(0,0,136,null,'#eeff70',6);
+      circle(0,0,131,null,shade,17);
+      circle(0,0,136,null,light,6);
     }
     radial(3+stage,.3,i => {
       place(0,-110,stage>=5?.83:.75,1.36,() => leaf(0,0,1,0,i%2?jade:undefined));
-      glint(0,-114,20,'#c1ff36');
+      glint(0,-114,20,tint);
     });
     if (stage>=5) sides(() => {
       for (let i=0; i<3; i++) leaf(50,60,.97+i*.19,.83-i*.2,i===1?jade:undefined);
@@ -309,10 +317,10 @@ function illustration(id, stage, effect) {
     });
     if (stage===6) {
       halo(0,0,145,jade);
-      glint(0,150,33,'#82ffd3');
+      glint(0,150,33,light);
     }
     panda(0,3,1.01 + stage*.052,-.1);
-    glint(-60,-75,23,'#dfff63');
+    glint(-60,-75,23,light);
   }
   function effectLunacrest() {
     const [light, shade, tint] = lunacrest[stage-1];
@@ -386,6 +394,7 @@ function trim(source) {
 // transparent margin, including any detached sparkles in the same cell.
 const sheets = {
   7: { name:'starplume', cuts:[0,512,1000,1536], row:471 },
+  8: { name:'bamboo' }, // Both sprites are vector drawn, with a shared palette.
   9: { name:'lunacrest', cuts:[0,496,992,1536], row:470 },
   10: { name:'skycheep', vfx:'skycheep-vfx', cuts:[0,512,1024,1536], row:512 },
 };
@@ -404,10 +413,10 @@ export async function buildRelics(output) {
     await mkdir(target,{recursive:true});
     for (let id=7; id<=10; id++) {
       const spec = sheets[id], effect = folder==='vfx';
-      const painted = effect ? spec?.vfx : spec?.name;
-      const src = spec && (painted ? painted+'.png' : spec.name+'.json');
-      const asset = src && new URL('../art-source/weapon/'+src,import.meta.url);
-      const updated = asset ? Math.max(changed,(await stat(asset)).mtimeMs) : changed;
+      const painted = effect ? spec.vfx : spec.cuts && spec.name;
+      const src = painted ? painted+'.png' : spec.name+'.json';
+      const asset = new URL('../art-source/weapon/'+src,import.meta.url);
+      const updated = Math.max(changed,(await stat(asset)).mtimeMs);
       let sheet;
       for (let stage=1; stage<=6; stage++) {
         const name = String(id).padStart(2,'0')+'-0'+stage+'.webp';

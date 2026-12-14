@@ -437,6 +437,9 @@
   border: 3px solid #d58c31;
   border-radius: 18px;
 }
+.inventory .inv-showcase.inv-bamboo {
+  background: linear-gradient(#001d3833,#011a2e55), #073846 url('/game-art/dock/bamboo-moon.webp') center 34% / cover;
+}
 .inventory .inv-demo, .inventory .inv-hit { position: absolute; width: 43%; height: 90%; left: 4%; top: 5%; }
 .inventory .inv-demo { filter: drop-shadow(0 0 12px #ffca58); animation: inv-pop .5s ease-out; }
 .inventory .inv-hit { left: auto; right: 4%; animation: inv-hit .75s cubic-bezier(.2,.7,.25,1.2) both; }

@@ -636,7 +636,7 @@ export class BattleArt {
       c.strokeStyle = '#fffce0'; c.lineWidth = .13; c.stroke(star);
       this.spark(0,0,.75,'#fff');
     } else if (motif === 'bamboo') {
-      this.leaf(0,.87,1.22,0,i % 2 ? '#08ef9a' : '#bafb35');
+      this.leaf(0,.87,1.22,i % 2 ? .18 : -.18,color);
       this.oval(0,.88,.18,.18,'#ffffa1');
     } else if (motif === 'lunacrest') {
       const crystal = mask('M0 -1.2L.77 0L0 1.2L-.77 0Z');
@@ -762,7 +762,7 @@ export class BattleArt {
       if (fx.motif === 'bamboo') {
         for (let i = 0; i < 3; i++) {
           const a = spin * 2 + i * tau / 3;
-          this.relicMote('bamboo', cos(a) * r * 1.37, sin(a) * r * 1.37, r * .48, a, i);
+          this.relicMote('bamboo', cos(a) * r * 1.37, sin(a) * r * 1.37, r * .48, a, i, i % 2 ? light : accent);
         }
       }
       // The painted egg has its own wings. Tip it gently with the breeze.
@@ -798,12 +798,12 @@ export class BattleArt {
         const growth = rise(t,.04 + .1*k,.5 + .1*k);
         if (!growth) continue;
         c.save(); c.rotate(i * 1.08/count); c.scale(1,growth * (1.28 - .25*k));
-        c.fillStyle = '#0dbd78'; c.fillRect(-.055,-1,.11,1);
-        c.fillStyle = '#c3ff42'; c.fillRect(-.046,-1,.033,1);
+        c.fillStyle = tier === 6 ? '#db7309' : '#0dbd78'; c.fillRect(-.055,-1,.11,1);
+        c.fillStyle = tier === 6 ? '#ffe16a' : '#c3ff42'; c.fillRect(-.046,-1,.033,1);
         c.fillStyle = '#fffba7';
         for (let j = 1; j <= 3; j++) c.fillRect(-.071,-.33*j,.142,.023);
-        this.leaf(0,-.97,.19, .65,'#7bea36');
-        this.leaf(0,-.96,.15,-.83,'#39ffa8');
+        this.leaf(0,-.97,.19, .65,accent);
+        this.leaf(0,-.96,.15,-.83,tier === 6 ? '#fff59d' : '#39ffa8');
         c.restore();
       }
     } else if (motif === 'lunacrest') {

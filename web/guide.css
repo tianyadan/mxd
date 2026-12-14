@@ -116,6 +116,46 @@
   transform:translate(-50%,-50%);border-radius:50%;border:3px solid #ffe28c;z-index:-1;
   background:radial-gradient(closest-side,#fffbdb 55%,#ffdb8199 91%,#fffef7);box-shadow:0 0 23px #ffc03a80}
 .gd-stage[data-fx=true][data-echo=true]::after {width:245px;height:245px;background:none;border:2px solid #ffbf38}
+/* The bamboo glade belongs only to the left page. Keep the drop location on the right. */
+.gd-picture.gd-bamboo {
+  background:linear-gradient(transparent 72%,#063538bb),#063847 url(/game-art/dock/bamboo-moon.webp) center/cover;
+  box-shadow:inset 0 -2px #f9c561,inset -4px 0 12px #061c2c80;
+}
+.gd-bamboo h2 {color:#fff0ab;text-shadow:0 2px #61340d,0 0 10px #092216;letter-spacing:2px}
+.gd-bamboo .gd-quality {letter-spacing:0}
+.gd-book:has(.gd-bamboo) .gd-held {left:-15px;top:13px}
+.gd-bamboo .gd-gear {filter:drop-shadow(0 4px 3px #00282d) drop-shadow(0 0 9px #fff69b6b)}
+.gd-bamboo .gd-damage {
+  background:linear-gradient(90deg,#063943,#146354,#063943);border:1px solid #ffe69b;
+  box-shadow:0 2px 4px #062932a6;color:#fff5b7;
+}
+.gd-bamboo .gd-stage[data-fx=true]::before {background:radial-gradient(closest-side,#044342 60%,#44f1c433 88%,#ffffff63)}
+.gd-bamboo .gd-stage[data-echo=true]:not([data-fx=true])::after {
+  content:"";position:absolute;top:0;width:245px;height:245px;z-index:-1;
+  border-radius:50%;border:2px solid #ffe088;box-shadow:0 0 10px #ffcb54,inset 0 0 14px #6affde;
+}
+.gd-bamboo .gd-stage[data-fx=false]::before {
+  top:50%;left:50%;width:4px;height:4px;border-radius:50%;background:transparent;
+  box-shadow:-130px -55px 2px #fff4a1,152px 61px 3px 1px #fff6ae,-175px 75px 2px #ffec88,98px -74px 1px #fdfa97;
+}
+.gd-breeze {
+  position:absolute;z-index:-1;top:calc(50% - 20px);width:344px;height:117px;
+  transform:translateY(-50%) rotate(-17deg);border-radius:50%;pointer-events:none;
+  border:2px solid;border-color:transparent currentColor;filter:drop-shadow(0 0 4px currentColor);
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,currentColor 42%,transparent),transparent);
+}
+.gd-breeze::before,.gd-breeze::after {
+  content:"";position:absolute;width:24px;height:10px;border-radius:100% 0;
+  background:linear-gradient(150deg,currentColor 42%,#ffffaa 48%,currentColor 56%);
+}
+.gd-breeze::before {left:13px;bottom:17px;transform:rotate(48deg)}
+.gd-breeze::after {right:19px;top:9px;transform:rotate(45deg)}
+@media (prefers-reduced-motion:no-preference) {
+  .gd-breeze {animation:gd-bamboo-wind 4.8s ease-in-out infinite alternate}
+  .gd-bamboo .gd-stage[data-fx=false]::before {animation:gd-fireflies 3.1s ease-in-out infinite alternate}
+}
+@keyframes gd-bamboo-wind {to {transform:translateY(-50%) rotate(-30deg) scale(.9,1.12)}}
+@keyframes gd-fireflies {to {transform:translate(8px,-17px);opacity:.32}}
 .gd-detail,.gd-heading button,.gd-switch {
   border:2px solid #b36222;border-radius:13px;color:#fffced;min-width:178px;height:45px;padding:0 23px;font-size:21px;
   background:linear-gradient(#ffb441,#f66b1c);box-shadow:inset 0 2px #ffe287,0 3px #a94f1f;text-shadow:0 2px #ad4e16;

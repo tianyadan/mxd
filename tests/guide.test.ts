@@ -32,7 +32,7 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
   }
 });
 
-for (const [id,name] of [['07','星翎回环'],['09','曜晶裂月'],['10','啾啾飞航']] as const) {
+for (const [id,name] of [['07','星翎回环'],['08','竹灵团团'],['09','曜晶裂月'],['10','啾啾飞航']] as const) {
   test(`${name}的图鉴封面跟随持有进度，预览其他外观不改变进阶`, () => {
     const p=newProfile('星羽','female');
     const cover=()=>guideEntries(p,'weapon').find(e=>e.id===id && e.kind==='weapon')!;

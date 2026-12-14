@@ -1391,7 +1391,7 @@ export class Inventory {
     const active = this.step(id) === step && this.owned('weapon', id);
     const fx = mainArt((this.player.weapons[id]?.custom??this.player.tuning?.[id])?.effect??id, step, true);
     return `<div class="inv-title">${weaponName(weapon)} · ${formName(id, step)}　${active ? '当前' : '预览'}</div>
-      <div class="inv-showcase"${qualityAttr(weapon)}>
+      <div class="inv-showcase${id==='08'?' inv-bamboo':''}"${qualityAttr(weapon)}>
         ${img(mainArt(id, step), 'inv-demo')}${img(fx, 'inv-hit')}${step === 5 ? img(fx, 'inv-hit inv-echo') : ''}
       </div>
       <div class="inv-thumbs">${steps.map((label, i) =>
