@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>苔光投手 · 新手装扮</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at center,#436347,#153f38 85%);color:#66401f;font:16px/1.4 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background-image:repeating-linear-gradient(45deg,#f2c85f0e 0 1px,transparent 1px 32px),repeating-linear-gradient(-45deg,#f2c85f0e 0 1px,transparent 1px 32px)}
+main{width:min(98vw,148vh,1470px);margin:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;height:100svh;min-height:500px;gap:2.4vh;padding:2.4vh 0;position:relative}
+header{display:flex;align-items:center;justify-content:center;gap:20px}
+h1,h2{margin:0;font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",serif;font-weight:900}
+h1{color:#fff1bf;font-size:clamp(23px,3.5vh,40px);text-shadow:0 2px 2px #0b2c2b;letter-spacing:.12em}
+h1 span{color:#ffce6d;font-size:.77em;vertical-align:8%}
+header:before,header:after{content:"";width:10vw;height:1px;background:linear-gradient(90deg,transparent,#ffc75e)}
+header:after{transform:scaleX(-1)}
+section{min-height:0;flex:1;width:100%;display:flex;gap:clamp(10px,1.9vw,30px);padding:0 1%;justify-content:center}
+article{
+  --ink:#286851;--gold:#db9444;--wash:#deefca;--deep:#78a36a;
+  width:50%;position:relative;isolation:isolate;display:flex;align-items:center;flex-direction:column;
+  overflow:hidden;background:radial-gradient(ellipse,#fffaf0 28%,#fff9e5 56%,var(--wash));
+  border:3px solid #f6cd78;border-radius:24px;box-shadow:0 0 0 2px #764818,0 5px 0 #b07b38,0 12px 20px #0d211b80
+}
+article:last-child{--ink:#a44727;--gold:#dc893c;--wash:#fed8ad;--deep:#d4803f}
+article:after{content:"";inset:6px;position:absolute;border:1px solid #c69a58a1;box-shadow:0 0 0 3px #fff7c97a;border-radius:16px;pointer-events:none}
+h2{display:flex;justify-content:center;align-items:center;gap:.45em;color:var(--ink);font-size:clamp(21px,3.34vh,38px);letter-spacing:.045em;padding:.12em 0 .65em;position:relative}
+h2 span{font-family:Arial,sans-serif;color:#3588c8;font-size:.95em}
+article:last-child h2 span{color:#e46a77}
+h2:after,h2:before{content:"✧";color:var(--gold);font:400 .75em Georgia,serif;padding:0 .45em}
+.stage{margin:3.2% auto 0;width:97%;min-height:0;display:grid;place-items:center;flex:1;position:relative}
+canvas{width:100%;height:100%;position:absolute;object-fit:contain;filter:drop-shadow(0 3px 2px #83451d1b)}
+.stage:before{content:"";position:absolute;width:78%;max-width:53vh;aspect-ratio:1;border:1px solid #bb8a3c26;outline:1px dashed #b77d372e;outline-offset:10px;border-radius:50%;transform:translateY(-2%);background:radial-gradient(closest-side,#fffde8 65%,transparent),repeating-conic-gradient(#debe5821 0 2deg,transparent 2deg 16deg)}
+[data-mode="layers"] .stage:before{display:none}
+[data-mode="layers"] canvas{filter:none}
+.sprig{position:absolute;width:19%;height:auto;aspect-ratio:1;left:3%;top:2%;color:var(--deep);opacity:.75}
+.sprig.r{left:auto;right:3%;transform:scaleX(-1)}
+.controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.3em;padding:.32em;border-radius:16px;background:#0d302b;box-shadow:0 0 0 1.5px #e5bd74,0 4px 0 #75512d}
+button{border:0;line-height:1.3;font-family:inherit;font-size:clamp(14px,1.98vh,21px);font-weight:700;cursor:pointer;color:#fff5d2;background:transparent;border-radius:11px;padding:.62em 1.14em;transition:background .15s}
+button:hover{background:#fff1bf24}
+button[aria-pressed=true],[data-selected="m"] [data-select=m],[data-selected="f"] [data-select=f]{background:linear-gradient(#ffe8a1,#f8bc58);color:#653610;box-shadow:inset 0 0 0 2px #ffdb81}
+button:focus-visible{outline:3px solid #94e2ff;outline-offset:1px}
+button:disabled{opacity:.5}
+#pause{color:#ffd78f}
+nav{display:none}
+@media(max-width:840px){button{padding:.54em .69em}}
+@media(max-width:660px) and (orientation:portrait){
+ main{width:94vw;padding:14px 0;min-height:560px;gap:14px}
+ header{gap:10px}h1{font-size:21px}
+ nav{display:flex;gap:6px;background:#0d302b;padding:3px;border-radius:13px}
+ [data-selected="m"] article:last-child,[data-selected="f"] article:first-child{display:none}
+ article{width:100%;max-height:143vw;margin:auto;height:100%}
+ section{padding:0}
+ .controls{max-width:400px;display:grid;grid-template-columns:repeat(5,1fr);width:100%}
+ button{font-size:14px;padding:10px 3px}
+ nav button{padding:7px 16px}
+ h2{font-size:23px}
+ #pause{grid-column:span 2}
+}
+@media(orientation:landscape) and (max-height:560px) {
+ main{min-height:300px;width:min(90vw,165vh);padding:1.8vh 0 2.5vh;gap:2.6vh}
+ header{display:none}
+ h2{font-size:17px;padding:0 0 .55em}
+ .controls{width:max-content;gap:1px;padding:3px}
+ button{font-size:14px;padding:.56em 1.02vw}
+ article{border-width:2px;border-radius:16px}
+ article:after{border-radius:11px;inset:4px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol viewBox="0 0 120 120" id="sprig">
+<g fill="currentColor">
+<path d="M12 110Q5 6 112 11Q14 14 12 110M19 76Q33 18 82 15Q31 26 19 76"/>
+<path d="M10 69Q-4 44 16 29Q16 44 10 69M15 83Q20 59 39 53Q34 73 15 83M22 42Q31 21 58 23Q35 42 22 42M45 12Q64 1 75 8Q60 14 45 12M53 26Q73 15 94 22Q76 36 53 26"/>
+<circle cx="24" cy="18" r="5"/><circle cx="102" cy="22" r="2.8"/><circle cx="21" cy="92" r="3"/>
+</g>
+<g fill="#efa33e"><path d="M56 36Q60 51 71 53Q59 56 56 69Q53 56 40 53Q53 50 56 36M82 43L85 50L82 57L79 50ZM39 79L42 85L39 91L36 85Z"/></g>
+</symbol>
+</svg>
+<main data-selected="m" aria-busy="true">
+<header><h1>苔光投手 <span>✦</span> 新手装扮</h1></header>
+<nav aria-label="角色"><button data-select="m">青林探险家</button><button data-select="f">橘花旅人</button></nav>
+<section aria-label="新手套装">
+<article><svg class="sprig"><use href="#sprig"/></svg><svg class="sprig r"><use href="#sprig"/></svg>
+<div class="stage"><canvas width="904" height="1092" aria-label="栗棕短发、橡果发夹、绣叶斗篷与皮靴"></canvas></div>
+<h2><span>♂</span>青林探险家</h2></article>
+<article><svg class="sprig"><use href="#sprig"/></svg><svg class="sprig r"><use href="#sprig"/></svg>
+<div class="stage"><canvas width="904" height="1092" aria-label="蜜橘卷发、花朵发饰、橙色层叠花裙与搭扣鞋"></canvas></div>
+<h2><span>♀</span>橘花旅人</h2></article>
+</section>
+<div class="controls" role="group" aria-label="动作与部件">
+<button data-action="idle" aria-pressed="true">待机</button>
+<button data-action="wave">挥手</button>
+<button data-action="blink">眨眼</button>
+<button data-action="charge">蓄力</button>
+<button data-action="hurt">受击</button>
+<button data-action="prone">趴姿</button>
+<button data-action="face">头像</button>
+<button data-action="layers">拆件</button>
+<button id="pause">Ⅱ 暂停</button>
+</div>
+</main>
+<!-- pack -->
+</body>
+</html>

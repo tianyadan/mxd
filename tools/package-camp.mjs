@@ -43,6 +43,7 @@ for (const name of [...packages, 'qrcode', 'dijkstrajs']) {
     path.join(out, 'licenses', name + '.txt'),
   );
 }
+await cp(path.join(root,'node_modules/@esotericsoftware/spine-core/LICENSE'), path.join(out,'licenses/spine-core.txt'));
 await writeFile(path.join(out, 'start.sh'), '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\nexec node server.mjs\n', {
   mode: 0o755,
 });

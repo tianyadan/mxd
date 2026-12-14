@@ -28,6 +28,10 @@ export function pieceTexture(part: LookPart, o: Look): string {
 export function pieceIcon(part: LookPart, look: Look): string {
   const img = (key: string, cls = '') =>
     `<img class="${cls}" draggable="false" alt="" src="${textureURL(key)}">`;
+  if ((part==='top' || part==='bottom' || part==='shoes') && (look[part]==='00' || look[part]==='01')) {
+    const base = look[part]==='00' ? 'female' : 'male';
+    return `<span class="doll-piece">${img('starter-2d-'+base+'-'+part)}</span>`;
+  }
   const key = pieceTexture(part, look);
   if (part === 'face') {
     return `<span class="doll-piece"><span class="doll-head">

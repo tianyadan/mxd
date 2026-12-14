@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "npm run build:web && npm start",
     "build": "npm run typecheck && npm run build:web",
+    "export:spine": "node tools/starter-2d/preview.mjs",
     "build:web": "node tools/build-web.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "tsx --test tests/*.test.ts",
@@ -33,6 +34,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
+    "@esotericsoftware/spine-core": "4.2.120",
     "qrcode": "^1.5.4",
     "ws": "^8.23.2"
   },

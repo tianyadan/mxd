@@ -1008,6 +1008,18 @@ input::placeholder {
   height: 27px;
   z-index: -1;
 }
+.your-hero:has([data-starter]) {
+  left: 550px;
+  top: 307px;
+  width: 138px;
+  height: 158px;
+  filter: drop-shadow(0 1.6px .9px #612f1abe) saturate(1.18) contrast(1.07);
+}
+.your-hero:has([data-starter])::before {
+  inset: auto 25% 0;
+  height: 14px;
+  background: radial-gradient(ellipse,#5e3118be,transparent 69%);
+}
 .your-hero .my-pet { right:-52px; bottom: 2px; }
 .member { position:absolute; bottom:8px; width:155px; }
 .party moss-avatar { display:block; margin:0 auto; width:165px; height:193px; }

@@ -1,6 +1,7 @@
+import { buildStarters } from './starter-2d/build.mjs';
 import { buildArt } from './build-art.mjs';
 import { build } from 'esbuild';
-import { cp, mkdir } from 'node:fs/promises';
+import { cp, mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -8,6 +9,15 @@ export async function buildWeb() {
   const out = path.join(root, 'dist');
   await mkdir(out, { recursive: true });
   await buildArt();
+  await buildStarters(out);
+  const license = path.join(root, 'node_modules/@esotericsoftware/spine-core/LICENSE');
+  await build({
+    entryPoints:[path.join(root,'web/starter-2d.ts')],
+    outfile:path.join(out,'starter-2d/runtime.js'),
+    tsconfig:path.join(root,'tsconfig.check.json'),
+    banner:{js:'/*!\n'+await readFile(license,'utf8')+'*/'},
+    bundle:true, format:'esm', target:'es2020', minify:true,
+  });
   await build({
     entryPoints: [path.join(root, 'web/legacy.ts')],
     outfile: path.join(out, 'legacy.js'),
