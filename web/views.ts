@@ -9,7 +9,7 @@ import { requiredLevel, sceneKey, stageOrder, nextStage, type Stage } from '../a
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings, meanHit } from '../assets/scripts/online/combat';
 import { questIcon } from './quests';
-import { starterLook, starterSets, presetLook } from '../assets/scripts/online/look';
+import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, clearGold } from '../assets/scripts/online/progression';
 import { difficultyNames, tactics, trials, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
@@ -68,7 +68,6 @@ function chooseCharacter() {
 }
 
 function skyParty() {
-  const adventurer=(suit:string,beat:number)=>avatarHtml(presetLook(suit),'stand','sky-hero','wave',beat);
   return `<div class="island-sky" aria-hidden="true"></div>
   <div class="sky-party" aria-hidden="true">
     <svg class="cloud-boat" viewBox="0 0 157 130">
@@ -89,7 +88,7 @@ function skyParty() {
       </g>
     </svg>
     <div class="glints">${Array.from({length:18},(_,i)=>`<i style="--u:${i*137%750}px;--v:${i*89%470}px;animation-delay:-${i*.67}s"></i>`).join('')}</div>
-    <div class="companions">${adventurer('07',1760)}${adventurer('05',370)}${adventurer('19',4820)}</div>
+    <canvas class="companions" width="800" height="560"></canvas>
     <div class="breeze">${Array.from({length:22},(_,i)=>`<i style="left:${i*101%1440-240}px;animation-duration:${7+i%5*1.6}s;animation-delay:-${i*1.71}s"></i>`).join('')}</div>
   </div>`;
 }

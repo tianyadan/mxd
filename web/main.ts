@@ -1,5 +1,6 @@
 import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
+import { startFriends } from './summer-party';
 import { weaponKey } from './weapon-forms';
 import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
 import { tile } from './skill-art';
@@ -255,7 +256,9 @@ function reset(name?:string) {
   const fresh=!view.querySelector('.entrance');
   view.innerHTML = entrance(register, invitation);
   setupLogin(name);
-  if(fresh || curtain.busy) void reveal('风起浮岛',view,['sky-garden']);
+  const friends=startFriends(view.querySelector<HTMLCanvasElement>('.companions')!);
+  if(fresh || curtain.busy) void reveal('风起浮岛',view,['sky-garden'],[friends]);
+  else void friends.catch(failure);
 }
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : '营地响应异常';

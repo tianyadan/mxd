@@ -1,5 +1,4 @@
-/* Entrance: sky plate, drifting airship, the same articulated outfits used
-   by the party, then close petals and the camp's account book. */
+/* Entrance: sky plate, drifting airship, four summer companions, then close petals and the camp's account book. */
 body:has(.entrance):before {
   background:linear-gradient(#12549675,#12549675),url(/game-art/sky-garden.webp) center/cover;
 }
@@ -42,17 +41,12 @@ body:has(.entrance):before {
   animation:logo-sway 4.2s ease-in-out infinite alternate;
 }
 @keyframes logo-sway {to{transform:translateY(8px) rotate(-1deg)}}
-.companions {position:absolute;bottom:0;left:0;width:800px;height:600px;transform-origin:0 92%}
+.companions {position:absolute;bottom:0;left:0;width:800px;height:560px;transform-origin:0 92%;
+  filter:drop-shadow(0 2px 0 #fff5cd66) drop-shadow(0 6px 5px #4a24433b)}
 .making .companions {transform:scale(.88)}
 .entrance .passport.creating {height:590px;top:75px}
 .making .cloud-boat {left:542px;top:168px;width:104px}
 .making .brand {left:108px;width:452px}
-.sky-hero {position:absolute;isolation:isolate}
-.sky-hero:before {content:"";position:absolute;bottom:1.6%;width:65%;height:7%;left:17%;background:radial-gradient(ellipse,#6a3c21b3,transparent 70%);z-index:-1}
-.sky-hero canvas {filter:drop-shadow(0 4px 0 #fff3bd8f) drop-shadow(0 7px 5px #52302147)}
-.sky-hero:nth-child(1){width:317px;height:434px;bottom:59px;left:11px;transform:scaleX(-1)}
-.sky-hero:nth-child(2){width:318px;height:434px;bottom:60px;left:448px}
-.sky-hero:nth-child(3){width:372px;height:508px;bottom:5px;left:190px}
 .entrance .passport {
   z-index:4;border-radius:39px;border:4px solid #9a4b20;
   background:radial-gradient(ellipse at 50% 10%,#fffdfa,#fff6db 72%,#ffe5a9);

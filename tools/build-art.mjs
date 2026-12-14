@@ -243,6 +243,7 @@ export async function buildArt() {
   ]);
   await exportSheet('screens/01-town-clean', '', [{ name: 'town' }]);
   await exportSheet('bloom/meadow', '', [{ name: 'sky-garden' }]);
+  await exportSheet('bloom/friends', '', [{ name: 'summer-friends' }]);
   const frames = [
     ['move',0,310,[0,330,630,984,1278,1619]],
     ['attack',314,645,[0,311,645,967,1270,1619]],

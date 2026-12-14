@@ -381,9 +381,9 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
 
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
 // stop immediately when a page is replaced. Thumbnails need just one frame.
-export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', beat = 0): string {
+export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle'): string {
   const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack].join('.');
-  return `<moss-avatar${beat ? ` data-beat="${beat}"` : ''} class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
+  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
@@ -414,15 +414,13 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         this.dataset.rig=fit.suit;
         if (fit.head && !fit.blouse && !fit.skirt && !fit.footwear && !fit.portrait) this.dataset.starter = fit.suit;
       }
-      const featured=this.closest('.sky-party');
-      const offset=featured?Number(this.dataset.beat??0):0;
       const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
       const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
-        featured ? 1.25*pixels : small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
+        small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
         this.closest('.guide,.inv-fitting') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
       canvas.height = Math.round(h*scale);
@@ -442,7 +440,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         c.clearRect(0,0,w,h);
         const elapsed = now-start;
         const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
-        let time = still ? 0 : elapsed+1+offset;
+        let time = still ? 0 : elapsed+1;
         if (mirror && action==='wave') {
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
