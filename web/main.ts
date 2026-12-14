@@ -1,4 +1,5 @@
 import { requiredLevel } from '../assets/scripts/online/arena-data';
+import { Guide } from './guide';
 import { MarketView } from './market-view';
 import type { QuestBoard } from '../assets/scripts/online/quests';
 import { QuestView } from './quests';
@@ -44,6 +45,7 @@ const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
+let guide:Guide | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
 let quests:QuestView|undefined, questRequest=0, questTimer=0;
 let overflowSeen='';
@@ -58,6 +60,7 @@ function syncCatalog() {
     if(!session) return;
     installCatalog(data);
     market?.update(session.profile,data);
+    guide?.update(session.profile);
     inventory?.update(session.profile);
     if(quests) void syncQuests();
     render();
@@ -132,7 +135,17 @@ function openQuests() {
   quests=new QuestView(panel,closeBag);
   void syncQuests();
 }
+function openGuide() {
+  if(!session) return;
+  closeBag();
+  notice.hidden=true;
+  panel.hidden=false;
+  guide=new Guide(panel,closeBag);
+  guide.update(session.profile);
+}
 function closeBag() {
+  guide?.destroy();
+  guide=undefined;
   clearTimeout(questTimer);
   questRequest++;
   quests?.destroy();
@@ -351,6 +364,7 @@ function receive(next: Snapshot) {
     lastKey = next.profileKey;
     inventory?.update(next.profile);
     market?.update(next.profile,listings);
+    guide?.update(next.profile);
   }
   render();
   if (!unsubscribe) unsubscribe = client.subscribe(refresh);
@@ -525,6 +539,7 @@ async function choose(key: string) {
     }
     case 'wallet-shop': dismiss();return openInventory('shop');
     case 'wallet-mail': dismiss();return social?.open('mail');
+    case 'collection': return openGuide();
     case 'quests': return openQuests();
     case 'mail': case 'friends': case 'chat': return social?.open(cmd);
     case 'bag':
@@ -742,7 +757,7 @@ host.addEventListener('submit', (e) => {
   void send(command).then(dismiss).catch(failure);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || inventory || quests || battle) return;
+  if (e.key !== 'Escape' || inventory || quests || guide || battle) return;
   if (!dialog.hidden) dismiss();
   else if (picking) go('back');
 });

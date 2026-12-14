@@ -1,0 +1,155 @@
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { require } from 'tsx/cjs/api';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
+const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
+const { regions, faces, fitting, textile }=require('../../web/wardrobe-art.ts',import.meta.url);
+const { artwork }=require('../../web/avatar-art.ts',import.meta.url);
+const { paintAvatar }=require('../../web/avatar.ts',import.meta.url);
+const { StarterRig }=require('../../web/starter-2d.ts',import.meta.url);
+const root=fileURLToPath(new URL('../../art-source/wardrobe/',import.meta.url));
+const levels=['01','02','03','04','05','06'];
+
+function canvas(width,height=width) {
+  const c=createCanvas(width,height).getContext('2d');
+  c.imageSmoothingQuality='high';
+  return c;
+}
+
+async function write(c,...paths) {
+  const bytes=await c.canvas.encode('webp',95);
+  await Promise.all(paths.map(file=>writeFile(file,bytes)));
+}
+
+// The cool ink on the two shared salon heads doubles as the dye mask.
+// Leave peach skin, highlights and the eyes unchanged.
+const dyeTable={
+  '01':[120,60,32], '02':[128,75,159], '03':[211,133,62],
+  '04':[188,180,201], '05':[72,133,192], '06':[88,42,102],
+};
+function tint(c,w,h,style,dye) {
+  const img=c.getImageData(0,0,w,h), p=img.data;
+  const target=dyeTable[dye];
+  const [, , ,lx,ly,rx,ry]=faces[style];
+  const eye=(x,y,u,v)=>((x-u)/34)**2+((y-v)/26)**2<1;
+  for (let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    const i=(y*w+x)*4;
+    if(!p[i+3] || eye(x,y,lx,ly) || eye(x,y,rx,ry)) continue;
+    const a=Math.min(1,Math.max(0,(p[i+2]-p[i+1]+2)/15));
+    if(!a) continue;
+    const t=(p[i]*.3+p[i+1]*.45+p[i+2]*.25)/255;
+    const mid=style==='02'?.62:.32;
+    for(let k=0;k<3;k++) {
+      const v=target[k];
+      const next=t<mid ? v*t/mid : v+(255-v)*(t-mid)/(1-mid);
+      p[i+k]+=a*(next-p[i+k]);
+    }
+  }
+  c.putImageData(img,0,0);
+}
+
+// Blink swaps a small painted eyelid patch. The surrounding fringe and
+// eyebrows stay at their original coordinates as the head tilts.
+function eyelids(c,style) {
+  const [,,,x,y,u,v]=faces[style];
+  for(const [cx,cy,width,dir] of [[x,y,33,-1],[u,v,42,1]]) {
+    c.save();
+    c.translate(cx,cy);
+    c.rotate(-.12);
+    c.scale(dir*width/40,1);
+    const g=c.createLinearGradient(0,-35,0,29);
+    g.addColorStop(0,'#f7c4af');g.addColorStop(.6,'#ffe3d4');g.addColorStop(1,'#ffe4d5');
+    c.fillStyle=g;
+    c.beginPath();c.ellipse(0,0,43,34,0,0,Math.PI*2);c.fill();
+    c.fillStyle='#582d33';
+    c.beginPath();c.moveTo(-32,1);c.quadraticCurveTo(0,14,31,1);c.lineTo(38,-4);
+    c.lineTo(35,3);c.lineTo(41,0);c.quadraticCurveTo(15,23,-21,9);c.closePath();c.fill();
+    c.restore();
+  }
+}
+
+async function heads(file) {
+  for(const id of levels) {
+    const img=await loadImage(path.join(root,id+'-head.webp'));
+    const {width:w,height:h}=img;
+    for(const dye of +id<=2 ? levels : [id]) {
+      const c=canvas(w*2,h);
+      c.drawImage(img,0,0);
+      if(dye!==(id==='01'?'05':id)) tint(c,w,h,id,dye);
+      c.translate(w,0);
+      eyelids(c,id);
+      await write(c,file('salon-'+id+'-'+dye));
+    }
+  }
+}
+
+async function icons(id,sheet,file) {
+  const tile=(ctx,key,...dest)=>ctx.drawImage(sheet,...regions[key],...dest);
+  const hat=canvas(332,285);
+  tile(hat,'hat',0,0,332,285);
+  await write(hat,file('hats-'+id));
+  if (id==='00') return;
+  const full=canvas(212);
+  tile(full,'body',36,6,140,197);
+  tile(full,'left',0,18,48,119);
+  tile(full,'right',160,18,48,119);
+  await write(full,file('dress-'+id),file('clothing-'+id));
+  const top=canvas(192);
+  tile(top,'top',36,30,120,98);
+  tile(top,'left',1,35,43,121);
+  tile(top,'right',148,35,43,121);
+  await write(top,file('top-'+id));
+  const hem=canvas(192);
+  tile(hem,'bottom',6,33,180,124);
+  await write(hem,file('bottom-'+id));
+  if(id!=='01'){
+    const shoes=canvas(192);
+    tile(shoes,'boot',89,22,99,136);
+    tile(shoes,'boot',8,35,99,136);
+    await write(shoes,file('boots-'+id));
+  }
+}
+
+export async function buildWardrobe(out) {
+  const art=path.join(out,'game-art');
+  const file=key=>path.join(art,'doll',key+'.webp');
+  const copy=(name,dest)=>copyFile(path.join(root,name+'.webp'),dest);
+  await Promise.all(['dock','doll','hero','costume'].map(d=>mkdir(path.join(art,d),{recursive:true})));
+  await copy('garden',path.join(art,'dock','garden.webp'));
+  await copy('guide',path.join(art,'dock','collection.webp'));
+  await copy('sketch',path.join(art,'dock','sketch.webp'));
+  for(const id of levels) for(const part of ['back','coat']) await copy(part+'-'+id,file(part+'-'+id));
+  await heads(file);
+  await copy('00',file(textile('00')));
+  for(const {id} of outfits) {
+    await copy(id,file(textile(id)));
+    await icons(id,await loadImage(file(textile(id))),file);
+  }
+  const rigs={}, shared=new Map();
+  for(const gender of ['male','female']) {
+    const key='starter-2d-'+gender;
+    const json=file(key).replace(/\.webp$/,'.json');
+    rigs[gender]=new StarterRig(JSON.parse(await readFile(json,'utf8')));
+    shared.set(key,await loadImage(file(key)));
+  }
+  // Supply the actual Spine runtime and the same assets the browser will
+  // decode. Grids, loot cards and mail all reuse these baked stand poses.
+  async function thumbnail(look,names) {
+    const layers=artwork(look,'stand'), fit=fitting(look,'stand');
+    const imgs=new Map(shared);
+    for(const key of [layers.coat,layers.hat,fit.portrait,fit.blouse&&textile(fit.blouse)]) {
+      if(key) imgs.set(key,await loadImage(file(key)));
+    }
+    const c=canvas(320,437);
+    paintAvatar(c,look,layers,{x:160,y:437,height:437},(ctx,key,...rect)=>ctx.drawImage(imgs.get(key),...rect),
+      {rig:rigs[fit.suit],image:key=>imgs.get(key)});
+    await write(c,...names.map(n=>path.join(art,n+'.webp')));
+  }
+  for(const {id} of outfits) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
+  for(const gender of ['male','female']) await thumbnail(starterLook(gender),['costume/'+gender]);
+}
+
+if(process.argv[1]===fileURLToPath(import.meta.url)) await buildWardrobe(path.resolve('dist'));

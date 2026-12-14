@@ -1,0 +1,188 @@
+import { genderForPart, type Look } from '../assets/scripts/online/look';
+import type { Pose } from './avatar-art';
+import { starterFit, type StarterFit } from './starter-fit';
+
+// Atlas regions for the illustrated costumes. The seam at 165 is shared
+// across all bodices, including the layered dresses. See art-source/wardrobe.
+export const regions = {
+  body:[4,4,310,360], top:[4,4,310,163], bottom:[4,164,310,200],
+  left:[322,4,120,264], right:[450,4,120,264], hat:[4,374,338,310],
+  boot:[581,4,164,200], wave:[580,217,228,228], prone:[352,458,512,226],
+} as const;
+type Area = keyof typeof regions;
+type Ctx = CanvasRenderingContext2D;
+export type ImageLookup = (key:string) => HTMLImageElement | HTMLCanvasElement | undefined;
+export type Fitting = StarterFit & {
+  blouse:string; skirt:string; footwear:string; portrait:string;
+};
+export const textile = (id:string) => 'silk-'+id;
+const portraitKey = (style:string,dye:string) => 'salon-'+style+'-'+dye;
+
+// A set and the same items equipped singly must look alike. Use the visible
+// slot ids, never a saved preset id, to choose the replacements on the rig.
+export function fitting(o:Look,pose:Pose):Fitting | undefined {
+  const suit=genderForPart('frontHair',o.frontHair);
+  if (!suit) return;
+  const girl=suit==='female';
+  const basic=girl?'00':'01';
+  const top=o.dress||o.top, bottom=o.dress||o.bottom;
+  const wardrobe=(id:string)=>id!==basic || (id==='01' && o.coat==='01') ? id : '';
+  const blouse=wardrobe(top), skirt=wardrobe(bottom), footwear=o.shoes===basic?'':o.shoes;
+  const root=starterFit(o,pose);
+  const natural=o.faceType===(girl?'01':'02');
+  const regularHair=o.frontHair===o.backHair;
+  const paired=girl && ['00','02'].includes(o.frontHair) && ['00','02'].includes(o.backHair);
+  const faceFits=+o.frontHair<=2 ? natural : o.faceType===o.frontHair && o.hairColor===o.frontHair;
+  const styled=o.skin==='01' && (regularHair||paired) && faceFits;
+  const original=!!root?.head;
+  const portrait=styled && !original ? portraitKey(o.frontHair==='00'?'02':o.frontHair,o.hairColor) : '';
+  const head=original || !!portrait;
+  if (!head && pose==='face') return;
+  const body=pose!=='face';
+  const mixed=pose==='prone' && (blouse||skirt||footwear);
+  if(mixed) return {suit,head,key:'starter-2d-'+suit,top:true,bottom:true,shoes:true,
+    blouse:top,skirt:bottom,footwear:o.shoes,portrait};
+  return {suit,head,key:'starter-2d-'+suit,top:body,bottom:body,shoes:body,
+    blouse:body?blouse:'',skirt:body?skirt:'',footwear:body?footwear:'',portrait};
+}
+
+export function additionalTextures(fit:Fitting,pose:Pose):string[] {
+  const keys=[fit.portrait];
+  if (pose!=='face') {
+    for(const id of [fit.blouse,fit.skirt,fit.footwear]) if(id) keys.push(textile(id));
+  }
+  return keys.filter(Boolean);
+}
+
+// x offset, top edge, width and height, in the levelled head's space.
+// A small mask clips to one temple, while a hood has to clear both ears.
+const millinery:Record<string,[number,number,number,number]>={
+  '01':[5,-316,251,143], '02':[-8,-350,334,181], '03':[0,-309,270,198],
+  '04':[13,-290,165,121], '05':[0,-293,330,228], '06':[1,-323,226,148],
+  '07':[-5,-313,269,142], '08':[94,-272,121,123], '09':[-8,-336,356,187],
+  '10':[11,-352,212,171], '11':[0,-319,326,213], '12':[0,-327,295,156],
+  '13':[4,-338,267,196], '14':[-6,-358,209,190], '15':[0,-304,302,191],
+  '16':[0,-353,274,198], '17':[0,-319,364,386], '18':[0,-321,257,158],
+  '19':[0,-306,336,201], '20':[0,-312,248,157], '21':[0,-331,303,210],
+  '22':[0,-308,289,174], '23':[0,-321,334,157], '24':[0,-317,235,144],
+  '25':[0,-305,278,162], '26':[0,-331,259,172],
+};
+export function hatBox(id:string) {
+  const [x,y,w,h]=millinery[id] ?? [0,-300,272,149];
+  return [x-w/2,y,w,h] as const;
+}
+
+// Hair cards pivot at the chin. Match painted eye positions independently
+// of the silhouette. The coordinates are in pixels of each source portrait.
+export const faces: Record<string,[chinX:number,chinY:number,scale:number,left:number,ly:number,right:number,ry:number]>={
+  '01':[225,397,.695,152,309,271,281], '02':[254,370,.646,193,278,306,263],
+  '03':[217,397,.706,149,303,266,276], '04':[249,345,.66,190,254,303,239],
+  '05':[217,357,.704,155,264,266,248], '06':[242,363,.655,174,273,290,248],
+};
+export type Replacement = (ctx:Ctx, slot:string,attachment:string)=>boolean;
+
+// Match the salon's skin swatches on the exposed hands and knees. Cache a
+// toned copy per source bitmap so different players can share the same rig.
+// Non-default faces and hair stay on the modular portrait layers.
+const skinScale=[[1,1,1],[1,.93,.87],[.98,.86,.78],[.91,.77,.65],[.78,.60,.51],[.62,.44,.41]] as const;
+const variants=new WeakMap<HTMLImageElement,Map<string,HTMLCanvasElement>>();
+export function garmentImage(source:HTMLImageElement | undefined, key:string, skin:string) {
+  const tint=skinScale[Number(skin)-1];
+  if (!source || !tint || skin==='01') return source;
+  const found=variants.get(source)?.get(skin);
+  if (found) return found;
+  const sheet=document.createElement('canvas');
+  sheet.width=source.naturalWidth;sheet.height=source.naturalHeight;
+  const c=sheet.getContext('2d')!;
+  c.drawImage(source,0,0);
+  const pixels=c.getImageData(0,0,sheet.width,sheet.height), p=pixels.data;
+  const garment=key.startsWith('silk-');
+  for(let i=0;i<p.length;i+=4) {
+    if(!p[i+3]) continue;
+    const r=p[i]!,g=p[i+1]!,b=p[i+2]!;
+    if(r<177 || g<106 || r-g<9 || g-b<2 || g-b>45 || r-g>84) continue;
+    if (garment) {
+      // Exclude the embroidered torso, hat, footwear and most of each sleeve.
+      const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
+      if(x<322 || y<158 || (x>578 && y<217) || (y>272 && x<580 && y<458)) continue;
+    }
+    p[i]=r*tint[0];p[i+1]=g*tint[1];p[i+2]=b*tint[2];
+  }
+  c.putImageData(pixels,0,0);
+  if (!variants.has(source)) variants.set(source,new Map());
+  variants.get(source)!.set(skin,sheet);
+  return sheet;
+}
+
+export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Replacement {
+  const girl=fit.suit==='female';
+  const {blouse,skirt,footwear,portrait}=fit;
+  const upper=images(textile(blouse)), lower=images(textile(skirt)), boot=images(textile(footwear));
+  const head=portrait && images(portrait);
+  const style=portrait.split('-')[1]!;
+  const prone=pose==='prone';
+  return (ctx,slot,attachment)=>{
+    const draw=(img:CanvasImageSource,area:Area,x:number,y:number,w:number,h:number)=>{
+      const [u,v,a,b]=regions[area];
+      ctx.drawImage(img,u,v,a,b,x,y,w,h);
+    };
+    ctx.save();
+    ctx.scale(1,-1);
+    let used=true;
+    if (head && (slot==='portrait' || slot==='lids')) {
+      const [x,y,scale]=faces[style]!;
+      ctx.rotate(girl?-.075:-.052);
+      if (pose!=='face' && ['02','04','06'].includes(style)) {
+        // Curl ends pass behind the shoulders. Only the cheek and chin
+        // cross the collar in front.
+        ctx.beginPath();
+        ctx.moveTo(-210,-390);ctx.lineTo(210,-390);ctx.lineTo(210,-35);
+        ctx.lineTo(55,-35);ctx.lineTo(29,-4);ctx.lineTo(0,4);
+        ctx.lineTo(-52,-10);ctx.lineTo(-74,-35);ctx.lineTo(-210,-35);ctx.clip();
+      }
+      ctx.scale(scale,scale);
+      // The second half of a portrait sheet contains its closed-eye overlay.
+      const w=Number(head.width)/2, h=Number(head.height);
+      ctx.drawImage(head,slot==='portrait'?0:w,0,w,h,-x,-y+1,w,h);
+    } else if (head && slot.startsWith('curl')) {
+      // Mixed front/back salon choices keep the user's long rear curls.
+      used=!(o.backHair==='02' && o.frontHair==='00');
+    } else if (upper && slot==='top') {
+      const w=girl?148:114;
+      draw(upper,'top',-w/2,girl?-58:-82,w,girl?60:84);
+    } else if (lower && slot==='bottom') {
+      const w=girl?148:114;
+      draw(lower,'bottom',-w/2,-1,w,girl?97:74);
+    } else if (upper && (slot==='armL' || slot==='armR')) {
+      const right=slot==='armR';
+      const dir=right?1:-1;
+      ctx.rotate(dir*(girl?-.025:-.035));
+      draw(upper,right?'right':'left',-24+dir*(girl?12:7),-12,48,110);
+    } else if (upper && slot==='greeting' && blouse!=='01') {
+      draw(upper,'wave',-12,-35,95,90);
+    } else if (upper && slot==='palm' && blouse!=='01') {
+      // The waving hand is already painted into this sleeve.
+    } else if (boot && (slot==='bootL'||slot==='bootR')) {
+      const right=slot==='bootR';
+      if (!right) ctx.scale(-1,1);
+      draw(boot,'boot',right?-18:-12,48,girl?43:46,right?75:76);
+    } else if (prone && (upper || lower || boot) && (slot==='prone'||slot==='heel')) {
+      // Three bands let a different skirt and boots follow the animated
+      // knee and torso. Matching parts reconstruct the original painting.
+      const [u,v,w,h]=regions.prone;
+      const sample=(source:CanvasImageSource,from:number,to:number)=>{
+        ctx.drawImage(source,u+from,v,to-from,h,-300+from*.79,-45,(to-from)*.79,166);
+      };
+      if(slot==='heel') {
+        ctx.translate((girl?390:357)*.6,-(girl?120:111)*.578);
+        if(boot) sample(boot,0,140);
+        else used=false;
+      } else {
+        if(lower) sample(lower,134,303);
+        if(upper) sample(upper,298,w);
+      }
+    } else used=false;
+    ctx.restore();
+    return used;
+  };
+}

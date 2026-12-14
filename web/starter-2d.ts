@@ -4,6 +4,7 @@ import {
 } from '@esotericsoftware/spine-core';
 import type { AvatarExpression, AvatarOptions } from './avatar';
 import type { StarterFit } from './starter-fit';
+import type { Replacement } from './wardrobe-art';
 import type { Pose } from './avatar-art';
 import { proneAnchor, pronePose } from './prone';
 
@@ -93,7 +94,7 @@ export class StarterRig {
   }
   // A caller can interleave the existing inventory art with selected Spine
   // slots, e.g. a new top, a purchased skirt and the original boots.
-  layer(c:Ctx,image:CanvasImageSource,pose:Pose,layer?:Layer,decorate?:(c:Ctx)=>void) {
+  layer(c:Ctx,image:CanvasImageSource,pose:Pose,layer?:Layer,decorate?:(c:Ctx)=>void,replace?:Replacement) {
     const s=this.skeleton;
     c.save();
     if (pose==='face') {
@@ -114,6 +115,7 @@ export class StarterRig {
       const region=a.region, b=slot.bone;
       c.save();
       c.transform(b.a,b.c,b.b,b.d,b.worldX,b.worldY);
+      if (replace?.(c,key,a.name)) { c.restore(); continue; }
       c.translate(a.x,a.y);
       if(a.rotation) c.rotate(a.rotation*deg);
       c.scale(a.scaleX,-a.scaleY);

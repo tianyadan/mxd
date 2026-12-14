@@ -41,7 +41,7 @@ export const dailyVouchers=20;
 export const doses = [100,500,1000,10000,100000] as const;
 export const qualities = Object.keys(qualityColors) as Quality[];
 const pieceImage:Record<string,string> = {frontHair:'bangs',backHair:'rear',faceType:'portraits',
-  hat:'hats',top:'clothing',bottom:'clothing',dress:'clothing',shoes:'boots'};
+  hat:'hats',shoes:'boots'};
 
 export function defaultCatalog():CatalogData {
   const items:Goods[]=[];
@@ -59,7 +59,7 @@ export function defaultCatalog():CatalogData {
     add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,price*2,{gender});
     for (const piece of pieces.filter(x=>x.id===id && x.price>0)) {
       const part=piece.part;
-      const art='doll/'+(style && (part==='top'||part==='bottom')?part:pieceImage[part]??part)+'-'+id+(['frontHair','backHair','faceType'].includes(part)?'-01':'');
+      const art='doll/'+(pieceImage[part]??part)+'-'+id+(['frontHair','backHair','faceType'].includes(part)?'-01':'');
       add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,piece.price*2,{gender:genderForPart(part,id)});
     }
   }

@@ -1,3 +1,4 @@
+import { buildWardrobe } from './starter-2d/wardrobe.mjs';
 import { buildStarters } from './starter-2d/build.mjs';
 import { buildArt } from './build-art.mjs';
 import { build } from 'esbuild';
@@ -10,6 +11,7 @@ export async function buildWeb() {
   await mkdir(out, { recursive: true });
   await buildArt();
   await buildStarters(out);
+  await buildWardrobe(out);
   const license = path.join(root, 'node_modules/@esotericsoftware/spine-core/LICENSE');
   await build({
     entryPoints:[path.join(root,'web/starter-2d.ts')],
@@ -27,7 +29,7 @@ export async function buildWeb() {
     target: 'es2020',
     logLevel: 'warning',
   });
-  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'pet-motion.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css'])
+  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'pet-motion.css','guide.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css'])
     await cp(path.join(root, 'web', name), path.join(out, name));
   await build({
     entryPoints: [path.join(root, 'web/main.ts')],

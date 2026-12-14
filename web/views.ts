@@ -97,6 +97,7 @@ export function town(state: Snapshot) {
     ['bag', '背包'],
     ['outfit', '衣橱'],
     ['pet', '宠物'],
+    ['collection', '图鉴'],
     ['forge', '强化'],
     ['team', '组队'],
     ['quests', '任务'],

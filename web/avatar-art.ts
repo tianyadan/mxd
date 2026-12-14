@@ -19,8 +19,6 @@ export function pieceTexture(part: LookPart, o: Look): string {
     case 'skin': return 'portraits-' + o.faceType + '-' + id;
     case 'hat': return 'hats-' + id;
     case 'shoes': return 'boots-' + id;
-    case 'top': case 'bottom': return designs[id] ? part + '-' + id : 'clothing-' + id;
-    case 'dress': return 'clothing-' + id;
     default: return part + '-' + id;
   }
 }
@@ -31,6 +29,10 @@ export function pieceIcon(part: LookPart, look: Look): string {
   if ((part==='top' || part==='bottom' || part==='shoes') && (look[part]==='00' || look[part]==='01')) {
     const base = look[part]==='00' ? 'female' : 'male';
     return `<span class="doll-piece">${img('starter-2d-'+base+'-'+part)}</span>`;
+  }
+  if (part==='top' || part==='bottom' || part==='dress' || part==='shoes' || part==='hat') {
+    const name=part==='hat'?'hats':part==='shoes'?'boots':part;
+    return `<span class="doll-piece piece-tailored">${img(name+'-'+look[part])}</span>`;
   }
   const key = pieceTexture(part, look);
   if (part === 'face') {

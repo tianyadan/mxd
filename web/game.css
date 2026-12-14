@@ -488,7 +488,7 @@ input::placeholder {
 }
 .journal b {color:#ffe079}
 .dock {
-  position:absolute;bottom:4px;right:7px;width:558px;
+  position:absolute;bottom:4px;right:7px;width:636px;
   height:80px;display:flex;align-items:end;justify-content:space-around;
   background:linear-gradient(transparent,#182d3cc4 82%);border-radius:38px 9px 7px 20px;
 }
@@ -1008,14 +1008,14 @@ input::placeholder {
   height: 27px;
   z-index: -1;
 }
-.your-hero:has([data-starter]) {
+.your-hero:has([data-rig]) {
   left: 550px;
   top: 307px;
   width: 138px;
   height: 158px;
   filter: drop-shadow(0 1.6px .9px #612f1abe) saturate(1.18) contrast(1.07);
 }
-.your-hero:has([data-starter])::before {
+.your-hero:has([data-rig])::before {
   inset: auto 25% 0;
   height: 14px;
   background: radial-gradient(ellipse,#5e3118be,transparent 69%);

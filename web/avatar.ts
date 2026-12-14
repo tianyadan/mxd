@@ -1,10 +1,11 @@
-import { starterFit, loadRig, findRig, type StarterFit } from './starter-fit';
-import type { Layer } from './starter-2d';
+import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
+import { loadRig, findRig, type StarterFit } from './starter-fit';
+import type { Layer, StarterRig } from './starter-2d';
 import { designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
-import { drawProneArm, drawProneBody, pronePose } from './prone';
+import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 
 export type AvatarExpression = 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -61,9 +62,9 @@ function load(key: string) {
 
 type Layers = ReturnType<typeof artwork>;
 function keysFor(parts:Layers, look:Look, pose:Pose) {
-  const fit = starterFit(look,pose);
+  const fit = fitting(look,pose);
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
-  const keys = [fit.key,parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
+  const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
   if (!fit.head) keys.push(parts.rear,parts.fringe,parts.base,parts.focus,parts.closed);
   if (!fit.top) keys.push(parts.top,parts.wave,parts.sleeve,parts.hand);
   if (!fit.bottom) keys.push(parts.bottom,parts.legs);
@@ -181,7 +182,8 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 }
 
 // Build the shop thumbnails with the same coordinates used by live previews.
-export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite) {
+export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
+  source?: { rig:StarterRig; image:ImageLookup }) {
   const pose = opts.pose ?? 'stand';
   const fullHat = !!designs[o.hat] && !o.hideHat;
   const [w,h] = windows[pose];
@@ -193,11 +195,18 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const low = pose === 'prone'
     ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard))
     : undefined;
-  const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w);
+  const fit=fitting(o,pose);
+  const rig=fit && (source?.rig ?? findRig(fit.key));
+  const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
+  const atlas=fit && image(fit.key);
+  const brim=a.hat ? -hatBox(o.hat)[1] : 0;
+  const pad=brim ? Math.min(1,(pose==='stand'?292:pose==='face'?301:285)/brim) : 1;
+  const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
   c.translate(opts.x,opts.y);
   c.scale(opts.right === false ? -factor : factor, factor);
   c.translate(-w/2, -h);
+  if (low && pad!==1) c.translate((proneAnchor-w/2)*(1/pad-1),0);
   if (opts.spirit) {
     c.globalAlpha *= .82;
     sprite(c,'back-05',-53,212,506,252);
@@ -206,13 +215,11 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     if (low) joint(c,252,281,low.tail,()=>sprite(c,a.back,60,88,312,214));
     else joint(c,200,362,.025*Math.sin(phase/360),()=>sprite(c,a.back,18,228,364,256));
   }
-  const fit=starterFit(o,pose);
-  const rig=fit && findRig(fit.key);
-  const atlas=fit && textures.get(fit.key);
   let suit:Costume|undefined;
   if (fit && rig && atlas) {
     rig.pose(pose,opts,fit);
-    suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate)};
+    const replace=costumeSlots(fit,o,pose,image);
+    suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate,replace)};
   }
   // Neck joint, with a separate delayed motion for the rear hair.
   const neck = () => {
@@ -231,7 +238,21 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     }
     c.translate(0,-126);
   };
-  if (suit?.head) suit.paint('hair');
+  if (suit?.head) suit.paint('hair',ctx=>{
+    const key=fit!.portrait, style=key.split('-')[1]!;
+    if (pose==='face' || !['02','04','06'].includes(style)) return;
+    const hair=image(key);
+    if (!hair) return;
+    const [x,y,k]=faces[style]!;
+    ctx.rotate(-.075);
+    if (low) {
+      // The tips rest above the ground, behind the forearms.
+      ctx.translate(0,-17);
+      ctx.scale(1,.92);
+    }
+    ctx.scale(k,k);
+    ctx.drawImage(hair,0,0,hair.width/2,hair.height,-x,-y+1,hair.width/2,hair.height);
+  });
   else {
     neck();
     const tail = ['02','04','06'].includes(o.backHair);
@@ -260,8 +281,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       if (a.glasses) sprite(ctx,a.glasses,-90,-36,180,75);
       ctx.restore();
       if (a.hat) {
-        ctx.rotate(-.2);
-        sprite(ctx,a.hat,-174,-311,321,167);
+        ctx.rotate(fit?.portrait ? -.11 : -.2);
+        sprite(ctx,a.hat,...hatBox(o.hat));
       }
     });
   } else {
@@ -278,9 +299,9 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     const fw = [338,286,283,297,275,280,286][+o.frontHair]!;
     sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
     if (a.hat) {
-      const [x,y,bw,bh]=[[],[-146,-183,292,159],[-171,-185,342,177],[-157,-178,314,198],
-        [-119,-182,238,128],[-159,-186,318,217],[-146,-182,292,162]][+o.hat] ?? [-194,-178,388,236];
-      sprite(c,a.hat,x!,y!-kick*5,bw!,bh!);
+      // The modular salon origin is 126 units above the jaw.
+      const [x,y,bw,bh]=hatBox(o.hat);
+      sprite(c,a.hat,x,y+126-kick*5,bw,bh);
     }
     c.restore();
   }
@@ -303,8 +324,8 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
     }
   }
   const layers = parts[pose];
-  const fit=starterFit(look,pose);
-  if (fit && !textures.has(fit.key)) return false;
+  const fit=fitting(look,pose);
+  if (fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
   if (!fit?.head && !textures.has(layers.base)) return false;
   paintAvatar(c,look,layers,opts);
   return pose !== 'face' || [...keysFor(layers,look,pose)].every(k=>textures.has(k));
@@ -339,15 +360,19 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const pose = this.dataset.pose as Pose;
       const action = this.dataset.action as AvatarExpression;
       const layers = artwork(look,pose);
-      const fit = starterFit(look,pose);
-      if (fit) this.dataset.starter = fit.suit;
+      const fit = fitting(look,pose);
+      if (fit) {
+        this.dataset.rig=fit.suit;
+        if (fit.head && !fit.blouse && !fit.skirt && !fit.footwear && !fit.portrait) this.dataset.starter = fit.suit;
+      }
       const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
       const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
-        small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels : .65*pixels;
+        small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
+        this.closest('.guide,.inv-fitting') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
       canvas.height = Math.round(h*scale);
       const c = canvas.getContext('2d')!;
@@ -355,7 +380,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       if (fit) c.imageSmoothingQuality = 'high';
       this.replaceChildren(canvas);
       const gate = new FrameGate();
-      const mirror = !!this.closest('.inv-fitting');
+      const mirror = !!this.closest('.inv-fitting,.guide');
       const town = !!this.closest('.your-hero');
       const start = performance.now();
       const render = (now: number) => {
@@ -382,7 +407,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       };
       // Avoid pinning hundreds of individual bitmaps just to show the suit grid.
       // Edited outfits and the animated mirror still use the individual layers.
-      if (small && pose==='stand' && action==='idle' && designs[look.hat] && wearsPreset(look,look.hat)) {
+      if (small && pose==='stand' && action==='idle' && look.hat && wearsPreset(look,look.hat)) {
         this.keys.clear();
         const sample = new Image();
         sample.src = '/game-art/costume/'+look.hat+'.webp';
