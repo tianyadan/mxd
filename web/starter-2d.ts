@@ -5,7 +5,8 @@ import {
 import type { AvatarExpression, AvatarOptions } from './avatar';
 import type { StarterFit } from './starter-fit';
 import type { Replacement, Fitting } from './wardrobe-art';
-import { daisyScale } from './daisy';
+import { salonScale } from './salon';
+import { sorbetId } from '../assets/scripts/online/fashion';
 import type { Pose } from './avatar-art';
 import { proneAnchor, pronePose } from './prone';
 
@@ -33,7 +34,7 @@ export class StarterRig {
     const anim=this.skeleton.data.findAnimation(name)!;
     anim.apply(this.skeleton,0,time,loop,[],1,blend,MixDirection.mixIn);
   }
-  pose(pose:Pose,opts:Motion,fit?:StarterFit & Partial<Pick<Fitting,'salon'>>) {
+  pose(pose:Pose,opts:Motion,fit?:StarterFit & Partial<Pick<Fitting,'salon'|'blouse'>>) {
     const {skeleton:s}=this;
     const { time=0, action='idle', victory=0, charge=0, hurt=0, fire=0 }=opts;
     const seconds=time*.001;
@@ -86,12 +87,24 @@ export class StarterRig {
         right.y-=14;
       }
     }
+    if (fit?.blouse===sorbetId && pose==='stand') {
+      // Swap shoulders so the free hand waves and the bear stays down.
+      const free=s.findBone('armR')!, hold=s.findBone('armL')!;
+      [free.x,hold.x]=[hold.x,free.x];
+      free.rotation*=-1;
+      hold.rotation*=-1;
+    }
     if(fit?.salon) {
       // Anchor the side ponytail at the elastic. Retain the delayed motion
       // keyed on the rear curl, even when the prone pose mirrors the neck.
       const curl=s.findBone('curlR')!;
-      const k=daisyScale(pose);
-      curl.x=85*k;curl.y=428*k;
+      const k=salonScale(fit.salon,pose);
+      if (fit.salon.id===sorbetId) {
+        curl.x=162*k;curl.y=91*k;
+        curl.rotation=10+(curl.rotation-10)*.4;
+      } else {
+        curl.x=85*k;curl.y=428*k;
+      }
       if (pose==='prone') {
         curl.rotation=10+3*Math.sin(seconds*2);
         curl.scaleX=curl.scaleY=1;

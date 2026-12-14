@@ -1,5 +1,7 @@
-import { daisyId } from '../assets/scripts/online/fashion';
-import { daisyLayers, drawDaisyLayer, uniformSlot } from './daisy';
+import { daisyId, sorbetId } from '../assets/scripts/online/fashion';
+import { uniformSlot } from './daisy';
+import { salonLayers, drawSalonLayer } from './salon';
+import { sorbetSlot } from './sorbet';
 import { genderForPart, type Look } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
 import { starterFit, type StarterFit } from './starter-fit';
@@ -15,7 +17,7 @@ type Area = keyof typeof regions;
 type Ctx = CanvasRenderingContext2D;
 export type ImageLookup = (key:string) => HTMLImageElement | HTMLCanvasElement | undefined;
 export type Fitting = StarterFit & {
-  salon?:ReturnType<typeof daisyLayers>;
+  salon?:ReturnType<typeof salonLayers>;
   blouse:string; skirt:string; footwear:string; portrait:string;
 };
 export const textile = (id:string) => 'silk-'+id;
@@ -38,8 +40,8 @@ export function fitting(o:Look,pose:Pose):Fitting | undefined {
   const faceFits=+o.frontHair<=2 ? natural : o.faceType===o.frontHair && o.hairColor===o.frontHair;
   const styled=o.skin==='01' && (regularHair||paired) && faceFits;
   const original=!!root?.head;
-  const salon=daisyLayers(o);
-  const portrait=salon ? salon.face : styled && !original ? portraitKey(o.frontHair==='00'?'02':o.frontHair,o.hairColor) : '';
+  const salon=salonLayers(o);
+  const portrait=salon ? salon.images.face : styled && !original ? portraitKey(o.frontHair==='00'?'02':o.frontHair,o.hairColor) : '';
   const head=original || !!portrait;
   if (!head && pose==='face') return;
   const body=pose!=='face';
@@ -51,7 +53,7 @@ export function fitting(o:Look,pose:Pose):Fitting | undefined {
 }
 
 export function additionalTextures(fit:Fitting,pose:Pose):string[] {
-  const keys=fit.salon ? Object.values(fit.salon) : [fit.portrait];
+  const keys=fit.salon ? Object.values(fit.salon.images) : [fit.portrait];
   if (pose!=='face') {
     for(const id of [fit.blouse,fit.skirt,fit.footwear]) if(id) keys.push(textile(id));
   }
@@ -70,6 +72,7 @@ const millinery:Record<string,[number,number,number,number]>={
   '19':[0,-306,336,201], '20':[0,-312,248,157], '21':[0,-331,303,210],
   '22':[0,-308,289,174], '23':[0,-321,334,157], '24':[0,-317,235,144],
   '25':[0,-305,278,162], '26':[0,-331,259,172], [daisyId]:[83,-252,114,145],
+  [sorbetId]:[6,-234,249,121],
 };
 export function hatBox(id:string) {
   const [x,y,w,h]=millinery[id] ?? [0,-300,272,149];
@@ -102,6 +105,7 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   const pixels=c.getImageData(0,0,sheet.width,sheet.height), p=pixels.data;
   const garment=key.startsWith('silk-');
   const school=key===textile(daisyId);
+  const rainbow=key===textile(sorbetId);
   for(let i=0;i<p.length;i+=4) {
     if(!p[i+3]) continue;
     const r=p[i]!,g=p[i+1]!,b=p[i+2]!;
@@ -109,7 +113,10 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
     if (garment) {
       // Exclude the embroidered torso, hat, footwear and most of each sleeve.
       const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
-      if (school) {
+      if (rainbow) {
+        // Protect the candy clips, pastel bands, bow and teddy bear.
+        if (y>=690 ? x<535 : y<458 && (x<322 || (x>579 && y<217) || (x<579 && y>271))) continue;
+      } else if (school) {
         // The raised hand and exposed ankle occupy the top row. Leave
         // the book, flower petals and leather bag in their original colours.
         if (y<458 && (x<322 || (x<578 && y>272))) continue;
@@ -123,10 +130,11 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   return sheet;
 }
 
-export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Replacement {
+export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,time=0):Replacement {
   const girl=fit.suit==='female';
   const {blouse,skirt,footwear,portrait}=fit;
   const upper=images(textile(blouse)), lower=images(textile(skirt)), boot=images(textile(footwear));
+  const rainbow=blouse===sorbetId || skirt===sorbetId || footwear===sorbetId;
   const head=portrait && images(portrait);
   const style=portrait.split('-')[1]!;
   const prone=pose==='prone';
@@ -138,8 +146,11 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Re
     ctx.save();
     ctx.scale(1,-1);
     let used=true;
-    if (fit.salon && drawDaisyLayer(ctx,fit.salon,pose,slot,attachment,images)) {
+    if (fit.salon && drawSalonLayer(ctx,fit.salon,pose,slot,attachment,images)) {
       // Each of the three salon items is a separate sprite.
+    } else if (!prone && rainbow && sorbetSlot(ctx,slot,blouse===sorbetId?upper:undefined,
+        skirt===sorbetId?lower:undefined,footwear===sorbetId?boot:undefined,time)) {
+      // The bear stays with the sailor blouse, the streamers with the hem.
     } else if (!prone && uniformSlot(ctx,slot,blouse===daisyId?upper:undefined,
         skirt===daisyId?lower:undefined, footwear===daisyId?boot:undefined)) {
       // The academy uniform has a dropped waist and a raised forearm.
@@ -191,13 +202,19 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup):Re
         ctx.translate((girl?390:357)*.6,-(girl?120:111)*.578);
         // The second ankle angles toward the skirt. Put the entire shoe on
         // the knee joint, then overlap only the shin at the bend.
-        if(boot && footwear===daisyId) {
+        if(boot && footwear===sorbetId) {
+          sample(boot,0,139);
+          sample(boot,139,180,0,91);
+        } else if(boot && footwear===daisyId) {
           sample(boot,0,141);
           sample(boot,141,194,0,109);
         } else if(boot) sample(boot,0,140);
         else used=false;
       } else {
-        if(lower && skirt===daisyId) {
+        if(lower && skirt===sorbetId) {
+          sample(lower,134,180,85);
+          sample(lower,180,303);
+        } else if(lower && skirt===daisyId) {
           sample(lower,134,194,102);
           sample(lower,194,303);
         } else if(lower) sample(lower,134,303);

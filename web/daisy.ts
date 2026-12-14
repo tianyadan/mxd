@@ -1,43 +1,4 @@
-import type { Pose } from './avatar-art';
-import type { ImageLookup } from './wardrobe-art';
-import { daisyId } from '../assets/scripts/online/fashion';
-import type { Look } from '../assets/scripts/online/look';
-
-export function daisyLayers(o:Look) {
-  if (o.frontHair!==daisyId || o.backHair!==daisyId || o.faceType!==daisyId) return;
-  return {
-    face:'portraits-'+daisyId+'-'+o.skin, blink:'portraits-blink-'+daisyId+'-'+o.skin,
-    smile:'portraits-aim-'+daisyId+'-'+o.skin,
-    fringe:'bangs-'+daisyId+'-'+o.hairColor, tail:'rear-'+daisyId+'-'+o.hairColor,
-  };
-}
-
 type Ctx=CanvasRenderingContext2D;
-type Style=NonNullable<ReturnType<typeof daisyLayers>>;
-
-// The original head has a level fringe. Undo the female base rig's setup
-// angle while keeping the animated tilt. The face origin is the chin.
-export const daisyScale=(pose:Pose)=>pose==='stand' ? .69 : pose==='prone' ? .51 : .485;
-export function daisyHead(c:Ctx,pose:Pose) {
-  c.rotate(-Math.PI/18);
-  const k=daisyScale(pose);
-  c.scale(k,k);
-}
-export function drawDaisyLayer(c:Ctx,layers:Style,pose:Pose,slot:string,attachment:string,image:ImageLookup) {
-  if(slot==='curlR') {
-    const tail=image(layers.tail);
-    const scale=daisyScale(pose);
-    c.scale(scale,scale);
-    if(tail) c.drawImage(tail,-126,-153,378,624);
-  } else if(slot==='portrait'||slot==='lids') {
-    daisyHead(c,pose);
-    const face=image(slot==='portrait'?layers.face:attachment==='happy'?layers.smile:layers.blink);
-    const fringe=image(layers.fringe);
-    if(face) c.drawImage(face,-146,-395,364,405);
-    if(fringe) c.drawImage(fringe,-217,-470,490,518);
-  } else if(slot!=='curlL') return false;
-  return true;
-}
 
 // The extra row of the school uniform sheet has the satchel, legs and
 // near shoe. The hand with the book and the folded sleeve stay on arm bones.

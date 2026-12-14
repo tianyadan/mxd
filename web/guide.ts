@@ -1,4 +1,4 @@
-import { daisyId } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId } from '../assets/scripts/online/fashion';
 import { dungeons, weaponTraits, petSkill } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
@@ -43,7 +43,7 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
         : '橘花绑起卷发，花瓣裙和丝带随每一步轻轻摇曳。',
     }));
     // A spread pairs contrasting designs. Additional sets join the end.
-    const first=[daisyId,'16','24','11','21','08','17','10'];
+    const first=[sorbetId,'16',daisyId,'11','24','08','21','10'];
     const featured=(e:Entry)=>first.includes(e.id)?first.indexOf(e.id):first.length;
     return sets.sort((a,b)=>featured(a)-featured(b)).concat(starters);
   }

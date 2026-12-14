@@ -1,5 +1,6 @@
 // Every individual garment inherits the set’s gender requirement.
 export const daisyId = '27';
+export const sorbetId = '28';
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -22,6 +23,7 @@ export const fashion = [
   { id:'25', name:'铃兰花灵', gender:'female', quality:'史诗', price:160, description:'白铃兰从嫩叶间垂落，花瓣裙边凝着细小露珠。' },
   { id:'26', name:'朝曦神女', gender:'female', quality:'传说', price:320, description:'晨光穿过羽冠正中的日轮，在香槟色长裙上洒下金辉。' },
   { id:daisyId, name:'雏菊学园', gender:'female', quality:'史诗', price:160, description:'金色侧马尾别着白雏菊，灰西装配双线百褶裙。放学后，带上书去花园吧。' },
+  { id:sorbetId, name:'菠萝晴空', gender:'female', quality:'史诗', price:160, description:'菠萝发夹别在奶金色的卷发上。白熊牵住手，彩虹缎带跟着裙摆飞起来。' },
 ] as const;
 
 type Design = {
@@ -33,6 +35,11 @@ type Design = {
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  [sorbetId]: {
+    hair:[sorbetId,sorbetId,'03'], salon:{frontHair:'奶金卷刘海',backHair:'晴空侧编发',faceType:'蜜糖星眸'},
+    names:['菠萝糖果发夹','白熊水手衫','虹彩星星裙','彩虹搭扣鞋'],
+    dyes:['#fffbff','#b9c8ff','#7d6295','#7ce3e7','#ff8fad'],
+  },
   [daisyId]: {
     hair:[daisyId,daisyId,'03'], salon:{frontHair:'蜜金齐刘海',backHair:'金色侧卷马尾',faceType:'晴日笑颜'},
     names:['白雏菊发夹','学园灰西装','双线百褶裙','黑色搭扣鞋'],

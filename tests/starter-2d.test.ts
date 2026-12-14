@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
-import { changePart, starterLook } from '../assets/scripts/online/look';
+import { changePart, presetLook, starterLook } from '../assets/scripts/online/look';
 import { StarterRig } from '../web/starter-2d';
+import { fitting } from '../web/wardrobe-art';
 import { starterFit } from '../web/starter-fit';
 import { proneAnchor } from '../web/prone';
 
@@ -53,6 +54,16 @@ test('两套原画通过官方 Spine 运行库读取，站姿与趴姿不串帧'
       assert.equal(attachment('greeting'),'greeting');
       assert.equal(attachment('palm'),'palm');
       assert.ok(Math.abs(s.findBone('wrist')!.rotation)>0);
+      if(gender==='female') {
+        // Reusing one skeleton across players must not swap another outfit's arms.
+        for (const [id,holdsBear] of [['28',true],['27',false]] as const) {
+          const fit=fitting(presetLook(id),'stand')!;
+          rig.pose('stand',{...options,action:'wave',time:5400},fit);
+          assert.equal(s.findBone('armL')!.worldX>0,holdsBear);
+          assert.equal(s.findBone('armR')!.worldX<0,holdsBear);
+          assert.equal(attachment('greeting'),'greeting');
+        }
+      }
       rig.pose('prone',options);
       assert.equal(attachment('greeting'),undefined);
       assert.equal(attachment('palm'),undefined);

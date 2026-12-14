@@ -1,8 +1,8 @@
 import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
-import { daisyHead } from './daisy';
-import { daisyId, designs } from '../assets/scripts/online/fashion';
+import { salonHead } from './salon';
+import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
@@ -201,17 +201,20 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
   const atlas=fit && image(fit.key);
   const brim=a.hat ? -hatBox(o.hat)[1] : 0;
-  const academy=fit?.salon;
+  const salon=fit?.salon;
+  const academy=salon?.id===daisyId;
+  const braided=salon?.id===sorbetId;
   const headroom=pose==='stand' ? 292 : pose==='face' ? 301 : 285;
   const hatScale=brim ? Math.min(1,headroom/brim) : 1;
-  const pad=academy ? (pose==='stand' ? .837 : 1)
+  const pad=braided ? (pose==='stand' ? .932 : 1) : academy ? (pose==='stand' ? .837 : 1)
     : o.backHair===daisyId && !low ? Math.min(hatScale,.94) : hatScale;
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
   c.translate(opts.x,opts.y);
   c.scale(opts.right === false ? -factor : factor, factor);
   c.translate(-w/2, -h);
-  if (academy && !low) c.translate(pose==='face'?-40:-51,pose==='face'?-13:0);
+  if (braided && !low) c.translate(-12,pose==='face'?-46:0);
+  else if (academy && !low) c.translate(pose==='face'?-40:-51,pose==='face'?-13:0);
   else if (o.backHair===daisyId && !low) c.translate(-23,0);
   if (low && pad!==1) c.translate((proneAnchor-w/2)*(1/pad-1),0);
   if (opts.spirit) {
@@ -225,7 +228,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   let suit:Costume|undefined;
   if (fit && rig && atlas) {
     rig.pose(pose,opts,fit);
-    const replace=costumeSlots(fit,o,pose,image);
+    const replace=costumeSlots(fit,o,pose,image,time);
     suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate,replace,fit.blouse===daisyId)};
   }
   // Neck joint, with a separate delayed motion for the rear hair.
@@ -265,7 +268,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     const tail = ['02','04','06'].includes(o.backHair);
     const rearWidth = o.backHair===daisyId ? 205 : [326,324,296,331,430,324,348][+o.backHair]!;
     joint(c,0,-60,.021*Math.sin((phase-130)/435),()=>{
-      if(o.backHair===daisyId) sprite(c,a.rear,8,-206,rearWidth,337);
+      if(o.backHair===sorbetId) sprite(c,a.rear,-149,-148,322,pose==='stand'?374:320);
+      else if(o.backHair===daisyId) sprite(c,a.rear,8,-206,rearWidth,337);
       else if (low && tail) {
         joint(c,0,-85,-.65 + low.tail,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,297));
       } else sprite(c,a.rear,-rearWidth/2,-148,rearWidth,tail ? 439 : 283);
@@ -282,13 +286,17 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   if (suit?.head) {
     suit.paint('head',ctx=>{
-      if (academy) {
-        daisyHead(ctx,pose);
+      if (salon) {
+        salonHead(ctx,salon,pose);
         if (a.mark) sprite(ctx,a.mark,94,-69,32,32);
-        if (a.glasses) sprite(ctx,a.glasses,-144,-158,296,121);
+        if (a.glasses) sprite(ctx,a.glasses,braided?-130:-144,braided?-180:-158,296,121);
         if (a.hat) {
-          if(o.hat===daisyId) sprite(ctx,a.hat,30,-434,225,300);
-          else {ctx.scale(1.44,1.44);sprite(ctx,a.hat,...hatBox(o.hat));}
+          if(o.hat===sorbetId) sprite(ctx,a.hat,-165,-382,396,187);
+          else if(o.hat===daisyId) sprite(ctx,a.hat,30,-434,225,300);
+          else {
+            const k=braided?1.65:1.44;
+            ctx.scale(k,k);sprite(ctx,a.hat,...hatBox(o.hat));
+          }
         }
         return;
       }
@@ -315,7 +323,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
     c.restore();
     const fw = o.frontHair===daisyId ? 319 : [338,286,283,297,275,280,286][+o.frontHair]!;
-    if(o.frontHair===daisyId) sprite(c,a.fringe,-fw/2,-166,fw,318);
+    if(o.frontHair===sorbetId) sprite(c,a.fringe,-176,-161,361,327);
+    else if(o.frontHair===daisyId) sprite(c,a.fringe,-fw/2,-166,fw,318);
     else sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
     if (a.hat) {
       // The modular salon origin is 126 units above the jaw.

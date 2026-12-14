@@ -79,6 +79,21 @@ test('所有时装在站姿、侧身、头像都选择对应的 2D 骨骼，单�
   }
 });
 
+test('两套专属发型独立染色，混搭后恢复单件渲染并保留隐藏发饰', () => {
+  for(const [id,other] of [['28','27'],['27','28']] as const) {
+    const o={...presetLook(id),hairColor:'04',skin:'06',hideHat:true};
+    const layers=additionalTextures(fitting(o,'face')!,'face');
+    assert.deepEqual(layers,['portraits-'+id+'-06','portraits-blink-'+id+'-06',
+      'portraits-aim-'+id+'-06','bangs-'+id+'-04','rear-'+id+'-04']);
+    const mixed={...o,backHair:other,hairColor:'03'};
+    assert.equal(fitting(mixed,'stand')!.salon,undefined);
+    const shown=artwork(mixed,'face');
+    assert.equal(shown.hat,'');
+    assert.equal(shown.rear,'rear-'+other+'-03-mix');
+    assert.equal(shown.fringe,'bangs-'+id+'-03-mix');
+  }
+});
+
 test('时装原画的各个图集区有有效像素，挥手、鞋和趴姿使用独立部件',async () => {
   const c=createCanvas(896,690).getContext('2d');
   for(const {id} of outfits) {

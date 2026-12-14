@@ -76,18 +76,18 @@ test('跨性别切换套装预览不能带入被锁定或被裙装遮住的异�
   assert.equal(suit.skin,'05');
 });
 
-test('基础二十套和雏菊学园按件定价，整套含所需发型和脸型', () => {
-  assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:21},(_,i)=>num(i+7)));
-  assert.equal(fashion.length,21);
-  assert.equal(new Set(fashion.map(x=>x.name)).size,21);
-  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [10,11]);
+test('基础二十套和两款专属发型女装按件定价，整套含所需发型和脸型', () => {
+  assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:22},(_,i)=>num(i+7)));
+  assert.equal(fashion.length,22);
+  assert.equal(new Set(fashion.map(x=>x.name)).size,22);
+  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [10,12]);
   const products = new Map(defaultCatalog().items.map(item=>[item.key,item]));
   const names = new Set<string>();
   for (const {id,price,gender,quality} of fashion) {
     const look = presetLook(id);
     const parts = pieces.filter(p=>p.id===id);
     assert.ok(designs[id]);
-    assert.deepEqual(parts.map(p=>p.part),id==='27'?['frontHair','backHair','faceType',...slots]:slots);
+    assert.deepEqual(parts.map(p=>p.part),['27','28'].includes(id)?['frontHair','backHair','faceType',...slots]:slots);
     assert.deepEqual(missingPieces(look,starter),parts);
     assert.deepEqual(missingPieces(look,ownedPieces([id])),[]);
     assert.equal(setPrice(starter,id),price);
@@ -106,7 +106,7 @@ test('基础二十套和雏菊学园按件定价，整套含所需发型和脸�
       assert.ok(pieceIcon(part.part,look).includes('/game-art/'+art+'.webp'));
     }
   }
-  assert.equal(names.size,87);
+  assert.equal(names.size,94);
 });
 
 test('同一性别的四款散件可保存并同步到战斗，帽子隐藏仍检查归属，不新增战力', () => {

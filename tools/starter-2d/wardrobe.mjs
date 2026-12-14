@@ -1,11 +1,11 @@
-import { buildDaisy } from './daisy.mjs';
+import { buildSalon } from './salon.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { daisyId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
+const { daisyId, sorbetId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
@@ -91,12 +91,24 @@ async function heads(file) {
 async function icons(id,sheet,file) {
   const tile=(ctx,key,...dest)=>ctx.drawImage(sheet,...regions[key],...dest);
   const school=id===daisyId;
-  const hat=canvas(332,school?449:285);
+  const rainbow=id===sorbetId;
+  const hat=canvas(332,rainbow?163:school?449:285);
   tile(hat,'hat',0,0,332,hat.canvas.height);
   await write(hat,file('hats-'+id));
   if (id==='00') return;
   const full=canvas(212), top=canvas(192);
-  if(school) {
+  if(rainbow) {
+    for (const c of [full,top]) {
+      c.save();
+      c.translate(c===full?15:8,c===full?22:28);
+      if(c===full) tile(c,'bottom',18,78,130,78);
+      c.drawImage(sheet,4,694,248,288,120,82,61,69);
+      tile(c,'left',0,10,66,77);
+      tile(c,'right',103,11,54,80);
+      tile(c,'top',46,0,71,87);
+      c.restore();
+    }
+  } else if(school) {
     // Keep the book, satchel and bent sleeve at their painted proportions.
     for (const c of [full,top]) {
       c.save();
@@ -123,7 +135,14 @@ async function icons(id,sheet,file) {
   await write(hem,file('bottom-'+id));
   if(id!=='01'){
     const shoes=canvas(192);
-    if(school) {
+    if(rainbow) {
+      for(const [x,y,angle] of [[132,94,-.14],[60,104,.08]]) {
+        shoes.save();
+        shoes.translate(x,y);shoes.rotate(angle);
+        shoes.drawImage(sheet,536,805,124,277,-29,-72,58,128);
+        shoes.restore();
+      }
+    } else if(school) {
       tile(shoes,'boot',90,39,94,104);
       shoes.drawImage(sheet,419,690,121,136,9,47,94,106);
     } else {
@@ -144,7 +163,7 @@ export async function buildWardrobe(out) {
   await copy('sketch',path.join(art,'dock','sketch.webp'));
   for(const id of levels) for(const part of ['back','coat']) await copy(part+'-'+id,file(part+'-'+id));
   await heads(file);
-  await buildDaisy(file,dyeTable);
+  await buildSalon(file,dyeTable);
   await copy('00',file(textile('00')));
   for(const {id} of outfits) {
     await copy(id,file(textile(id)));
