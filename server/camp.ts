@@ -1,6 +1,6 @@
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
-  act, abandon, validatePlane, dungeonRounds, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
+  act, abandon, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
@@ -64,7 +64,7 @@ interface RecordRoom extends Selection {
   deadline: number;
   partySize: number;
   initialHp: number;
-  firstRounds: number;
+  priorRounds: number;
   arena?: Arena;
   notice: string;
 }
@@ -94,9 +94,8 @@ function selection(c: Selection): Selection {
   }
   if (
     typeof c.practice !== 'boolean' ||
-    ![1, 2].includes(c.stage) ||
     (!c.practice && c.stage !== 1) ||
-    !dungeons.some((d) => d.id === c.dungeon)
+    !dungeons.some(d=>d.id===c.dungeon && stageOrder(d).includes(c.stage))
   )
     fail('副本或关序无效', 400);
   return { dungeon: c.dungeon, practice: c.practice, stage: c.stage, difficulty, trial: c.trial ?? '' };
@@ -219,7 +218,7 @@ export class Camp {
       fail('有人离线或未解锁副本');
     if (r.seats.some((s) => s.id !== r.owner && !s.ready)) fail('请等待所有队员准备');
     r.match = randomUUID();
-    r.firstRounds = 0;
+    r.priorRounds = 0;
     delete r.lastMatch;
     delete r.smallLoot;
     r.partySize = r.seats.length;
@@ -228,7 +227,7 @@ export class Camp {
   private launch(r: RecordRoom) {
     if (r.phase === 'transition') {
       const remaining = r.arena!.players.filter((p) => r.seats.some((s) => s.id === p.id));
-      r.arena = createArena(r.dungeon, 2, remaining, r.partySize, r.difficulty);
+      r.arena = createArena(r.dungeon, nextStage(r.arena!)!, remaining, r.partySize, r.difficulty);
     } else {
       const players = r.seats.map((s) => {
         const p = this.store.profile(s.id);
@@ -244,8 +243,8 @@ export class Camp {
       r.initialHp = players.reduce((sum, p) => sum + p.hp, 0);
       r.arena = createArena(r.dungeon, r.stage, players, r.partySize, r.difficulty);
     }
-    r.arena.roundOffset = r.firstRounds;
-    r.arena.limit = dungeonRounds - r.firstRounds;
+    r.arena.roundOffset = r.priorRounds;
+    r.arena.limit = dungeonRounds - r.priorRounds;
     r.arena.practice = r.practice;
     r.phase = 'battle';
     this.nextTurn(r);
@@ -257,7 +256,7 @@ export class Camp {
       return;
     }
     r.opensAt = this.clock() + playbackDuration(a, seq);
-    if (a.status === 'won' && a.stage === 1 && a.round >= dungeonRounds) {
+    if (a.status === 'won' && !isFinal(a) && a.round >= a.limit) {
       a.status = 'lost';
       a.message = '已达副本 200 回合上限';
     }
@@ -266,15 +265,17 @@ export class Camp {
     r.token = randomUUID();
     r.charge = 0;
     if (won) {
-      r.deck = deal(this.store, r.dungeon, a.stage, r.opensAt + (a.stage===2 ? victoryMs : 0));
+      // Pool ids are stable: 1 for a trail, 2 for the final boss, independent of stage order.
+      const boss=isFinal(a);
+      r.deck = deal(this.store, r.dungeon, boss?2:1, r.opensAt + (boss ? victoryMs : 0));
       r.deadline = r.deck.opens + r.deck.seconds*1000;
-      if (a.stage===1) {
-        r.firstRounds = a.round;
+      if (!boss) {
+        r.priorRounds += a.round;
         return;
       }
     } else r.deadline = 0;
     r.lastMatch = r.match;
-    const rounds = r.firstRounds + a.round;
+    const rounds = r.priorRounds + a.round;
     const hp = a.players.reduce((sum, p) => sum + (r.seats.some((s) => s.id === p.id) ? p.hp : 0), 0);
     const stars = won ? (hp >= r.initialHp * 0.65 ? 3 : hp >= r.initialHp * 0.3 ? 2 : 1) : 0;
     for (const s of r.seats) {
@@ -326,9 +327,12 @@ export class Camp {
     const reward = face(card,this.store);
     if(!card.converted) announce(this.store,seat.id,key,card.count,dungeonFor(r.dungeon).name,reward.name,reward.art);
     const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
-    if (stage===2) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
+    if (isFinal(r.arena!)) this.db.prepare("UPDATE results SET reward=reward || ? WHERE user=? AND match=?")
       .run(' · 翻卡 '+line,seat.id,r.match);
-    else (r.smallLoot ??= {})[seat.id] = line;
+    else {
+      const loot=r.smallLoot ??= {};
+      loot[seat.id]=[loot[seat.id],line].filter(Boolean).join('、');
+    }
   }
   private reveal(r: RecordRoom) {
     r.deck!.revealed = true;
@@ -345,7 +349,7 @@ export class Camp {
       return;
     }
     delete r.deck;
-    if (r.arena!.stage===1) this.loading(r,'transition');
+    if (!isFinal(r.arena!)) this.loading(r,'transition');
     else this.reset(r,'远征胜利 · 已返回整备');
   }
   private cancelCharge(r: RecordRoom) {
@@ -540,7 +544,7 @@ export class Camp {
           deadline: 0,
           partySize: 1,
           initialHp: 0,
-          firstRounds: 0,
+          priorRounds: 0,
           notice: '房间已创建',
         };
         if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');

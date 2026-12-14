@@ -1,3 +1,4 @@
+import { isMeadow, isFinal } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
 import type { Arena, Point } from '../assets/scripts/online/arena';
 import { distanceUnit, screenWidth as W } from '../assets/scripts/online/arena-aim';
@@ -112,18 +113,21 @@ export class BattleMap {
 
   invalidateMarkers() { this.previous = ''; }
 
-  prepare(scene: string, y: number, height: number) {
+  prepare(scene: string, y: number, height: number, panoramicWidth?:number) {
     this.x = this.lastTile = -1;
     this.previous = '';
     this.areaX = -1;
     this.tileId = scene;
+    // One continuous panorama, rather than the mirrored 10-distance tiles.
+    this.track.classList.toggle('mb-panorama',!!panoramicWidth);
+    this.track.style.width=panoramicWidth?panoramicWidth+'px':'';
     this.track.style.setProperty('--plate', 'url("' + scene + '")');
-    this.track.style.setProperty('--placement', 'center ' + y + 'px / 1280px ' + height + 'px');
+    this.track.style.setProperty('--placement', 'center ' + y + 'px / '+(panoramicWidth??W)+'px ' + height + 'px');
   }
 
   paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean) {
     const tile = Math.floor(x/W), screens = a.width / W;
-    if (this.lastTile !== tile) {
+    if (!isMeadow(a) && this.lastTile !== tile) {
       this.lastTile = tile;
       for (const n of [tile,tile+1]) {
         const cell = this.plates[n%2]!;
@@ -133,7 +137,7 @@ export class BattleMap {
         if (cell.hidden) continue;
         cell.style.left = n*W+'px';
         cell.style.setProperty('--sun', (n+region+a.stage)%2 ? '#ff995416' : '#5c62ff14');
-        cell.innerHTML = scenery(region,n,a.stage===2).replace(/light/g,'light'+n);
+        cell.innerHTML = scenery(region,n,isFinal(a)).replace(/light/g,'light'+n);
       }
     }
     if (this.x !== x) {
@@ -161,7 +165,7 @@ export class BattleMap {
     c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,206,60);
     if (bg.naturalWidth) {
-      const w = miniX(a.width, W);
+      const w = isMeadow(a)?miniWidth:miniX(a.width, W);
       c.save();
       c.globalAlpha = .65;
       c.drawImage(bg,0,0,w,65);

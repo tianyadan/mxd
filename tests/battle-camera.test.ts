@@ -1,3 +1,4 @@
+import { stageOrder } from '../assets/scripts/online/arena-data';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
@@ -79,7 +80,7 @@ test('战场横拖按画布比例平移，轻点才选敌，纵拖调角，观�
 
 test('小地图反复往返时，离屏角色不污染下帧画布，归位后各座位只绘制一次', () => {
   // Run the real player renderer with a stand-in for the DOM-backed avatar textures.
-  const arena = createArena('first-seed', 2, party);
+  const arena = createArena('first-seed', 3, party);
   arena.width = screenWidth * 12; // Stress culling on an oversized synthetic map too.
   const ctx = createCanvas(1936, 1089).getContext('2d');
   const scale = ctx.canvas.width / screenWidth;
@@ -103,11 +104,11 @@ test('小地图反复往返时，离屏角色不污染下帧画布，归位后�
 });
 
 test('所有关卡开场站位分散，首领和斥候完整落在可见战场内', () => {
-  for (const d of dungeons) for (const stage of [1,2] as const) {
+  for (const d of dungeons) for (const stage of stageOrder(d)) {
     for (const size of [1,2,3,4]) {
       const a = createArena(d.id,stage,party.slice(0,size));
-      const unit = a.targets.find(t => t.id === (stage === 2 ? 'boss' : 'mob0'))!;
-      const radius = stage === 1 ? 52 + 24 : unit.stance === undefined ? 146 : 94;
+      const unit = a.targets.find(t => t.id === (stage === d.stages.length ? 'boss' : 'mob0'))!;
+      const radius = stage !== d.stages.length ? 52 + 24 : unit.stance === undefined ? 146 : 94;
       const label = [d.id,stage,size].join('/');
       assert.ok(unit.x + radius <= screenWidth - 80, label);
       for (const p of a.players) {
@@ -119,7 +120,7 @@ test('所有关卡开场站位分散，首领和斥候完整落在可见战场�
 });
 
 test('所有座位使用各款主手，在开场风和双向最大风下都能命中各个可选目标', () => {
-  for (const d of dungeons) for (const stage of [1,2] as const) {
+  for (const d of dungeons) for (const stage of stageOrder(d)) {
     for (const size of [1,2,3,4]) for (const {id:weapon} of weapons) {
       const a = createArena(d.id,stage,party.slice(0,size).map(p => ({...p,weapon})));
       const winds = [a.wind, d.wind, -d.wind];

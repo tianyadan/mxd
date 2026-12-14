@@ -159,7 +159,7 @@ test('房间密码不外泄，四人上限、房主管理、准备版本、加�
   assert.equal(h.state(c).room, null);
 });
 
-test('双人实际蓄力完成两关，重连与重启换令牌，结算故障恢复后每人只领一次', async t => {
+test('双人实际蓄力完成三关，重连与重启换令牌，结算故障恢复后每人只领一次', async t => {
   const h = fixture(t);
   const a = await h.player('松子'), b = await h.player('栗子');
   h.joinTeam(a, b);
@@ -208,6 +208,14 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   beforeA.sand++;
   beforeB.sand++;
   assert.equal(h.room(a).arena?.stage, 2);
+  assert.equal(h.room(a).arena?.targets.length, 4);
+  assert.equal(h.finishStage(a).board?.picks, 1);
+  assert.equal(h.room(a).result, undefined);
+  h.load(a);
+  h.load(b);
+  beforeA.sand++;
+  beforeB.sand++;
+  assert.equal(h.room(a).arena?.stage, 3);
   assert.equal(h.shoot(a).arena?.active, b);
   const ending = h.finishStage(b,true);
   assert.equal(ending.phase,'battle');
@@ -221,7 +229,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
   assert.equal(h.room(b).phase, 'battle');
   assert.deepEqual(h.state(a).profile, beforeA);
   assert.deepEqual(h.state(b).profile, beforeB);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 2);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 4);
   h.db.exec('DROP TRIGGER reject_second');
   const final = h.execute(lastSeat, last);
   assert.equal(final.room?.phase, 'result');
@@ -240,7 +248,7 @@ test('双人实际蓄力完成两关，重连与重启换令牌，结算故障�
     assert.deepEqual(profile.cleared[seed.dungeon], { stars: room!.result!.stars, bestRounds: rounds });
   }
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM results').get()?.n, 2);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 4);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 6);
 });
 
 test('四人按席位行动，老玩家与新队员按个人历史结算，再练习不重复计奖', async t => {
@@ -252,7 +260,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   assert.equal(h.room(a).phase,'lobby');
   h.send(a,{ type:'start' });
   assert.equal(h.state(b).rooms.length, 0);
-  for (let stage = 1; stage <= 2; stage++) {
+  for (let stage = 1; stage <= 3; stage++) {
     h.load(a);
     h.finishStage(a);
   }
@@ -263,7 +271,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   function runTeam() {
     for (const guest of [b, c, d]) h.send(guest, { type: 'ready', ready: true });
     h.send(a, { type: 'start' });
-    for (let stage = 1; stage <= 2; stage++) {
+    for (let stage = 1; stage <= 3; stage++) {
       for (const id of team) h.load(id);
       assert.equal(h.play(a, { type: 'skip' }).room?.arena?.active, b);
       assert.equal(h.play(b, { type: 'skip' }).room?.arena?.active, c);
@@ -300,7 +308,7 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，再�
   h.send(a, { type: 'map', ...seed, practice: true });
   runTeam();
   assert.deepEqual(team.map(id => h.state(id).profile), before);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 18);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 3 + 4 * (3 + 2));
 });
 
 test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励资格', async t => {
@@ -320,6 +328,8 @@ test('离线取消蓄力、到期跳过、超过宽限期退队且失去奖励�
   assert.deepEqual(h.room(b).arena?.players.map(p => p.id), [b]);
   assert.equal(h.state(a).room, null);
   h.shoot(b);
+  assert.equal(h.finishStage(b).board?.picks, 1);
+  h.load(b);
   assert.equal(h.finishStage(b).board?.picks, 1);
   h.load(b);
   h.shoot(b);
@@ -386,7 +396,7 @@ test('困难练习试装、单人计时、蓄力锁定与取消、重登后时�
   const base = { type:'create', ...seed, solo:true, password:'', difficulty:'hard' } as const;
   assert.throws(() => h.send(id, base), /前置/);
   assert.throws(() => h.send(id, { ...base, trial:'01' }), /试装/);
-  h.send(id,{ ...base, trial:'03', practice:true, stage:2 });
+  h.send(id,{ ...base, trial:'03', practice:true, stage:3 });
   h.send(id,{type:'start'});
   h.load(id);
   const snapshot = h.room(id);
@@ -440,7 +450,7 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   assert.equal(h.room(b).arena!.players[0]!.stamina,240);
 });
 
-test('正式挑战逐档解锁，两关结算按难度保存且重启后不重复发首通资源', async t => {
+test('正式挑战逐档解锁，三关结算按难度保存且重启后不重复发首通资源', async t => {
   const h = fixture(t), id = await h.player('新芽');
   h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90) WHERE id=?").run(id);
   for (let i = 0; i < 12; i++) {
@@ -452,7 +462,7 @@ test('正式挑战逐档解锁，两关结算按难度保存且重启后不重�
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     h.send(id, { ...create, difficulty });
     h.send(id,{type:'start'});
-    for (let stage = 1; stage <= 2; stage++) {
+    for (let stage = 1; stage <= 3; stage++) {
       h.load(id);
       assert.equal(h.room(id).arena?.difficulty, difficulty);
       h.finishStage(id);
@@ -500,7 +510,7 @@ test('邀请房必须整备后开局，消息与飞行动作同步，松手力�
   assert.notEqual(h.room(a).token,r.token);
 });
 
-test('两关共享 200 回合，首关耗尽预算时不再加载下一关', async t => {
+test('三关共享 200 回合，首关耗尽预算时不再加载下一关', async t => {
   const h=fixture(t), id=await h.player('晨钟');
   h.send(id,{type:'create',...seed,solo:true,password:''});
   h.send(id,{type:'start'});
@@ -519,6 +529,12 @@ test('两关共享 200 回合，首关耗尽预算时不再加载下一关', asy
   const stage2=h.room(id).arena!;
   assert.equal(stage2.roundOffset,used);
   assert.equal(stage2.limit,200-used);
+  const meadow=h.finishStage(id).arena!;
+  h.load(id);
+  const final=h.room(id).arena!;
+  assert.equal(final.stage,3);
+  assert.equal(final.roundOffset,used+meadow.round);
+  assert.equal(final.limit,200-final.roundOffset);
 });
 
 test('最后一秒蓄力冻结倒计时，回程可发射，回零不发射则交权', async t=>{
@@ -575,13 +591,16 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   h.execute(b,flip(b,0));
   assert.ok(h.room(a).board!.revealed);
   h.load(a);h.load(b);
+  const patrol=h.finishStage(a);
+  assert.equal(patrol.board!.cards.length,9);
+  h.load(a);h.load(b);
   const boss=h.finishStage(a);
   assert.deepEqual(boss.board!.cards,Array(24).fill(null));
   const beforeFlip=h.state(a).profile;
   assert.deepEqual(beforeFlip.pack,old.pack);
   assert.deepEqual(beforeFlip.shards,old.shards);
   assert.deepEqual(beforeFlip.weapons,old.weapons);
-  assert.equal(beforeFlip.sand,old.sand+1); // The small-stage card is the only item credited yet.
+  assert.equal(beforeFlip.sand,old.sand+2); // 两场小关各发一张卡。
   assert.equal(beforeFlip.gold,old.gold+180);
   assert.equal(beforeFlip.pollen,old.pollen);
   assert.equal(h.db.prepare('SELECT count(*) n FROM letters WHERE recipient=? AND claimed=0').get(a)?.n,1);
@@ -599,7 +618,7 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
     const owned=end.board!.cards.filter(c=>c?.owner===id);
     assert.equal(owned.length,2);
     for (const prize of owned) assert.ok(h.room(id).result!.reward.includes(prize!.name));
-    assert.equal(h.db.prepare("SELECT count(*) n FROM ledger WHERE user=? AND source LIKE 'flip:%'").get(id)?.n,3);
+    assert.equal(h.db.prepare("SELECT count(*) n FROM ledger WHERE user=? AND source LIKE 'flip:%'").get(id)?.n,4);
   }
   h.tick(3000);
   assert.equal(h.room(a).phase,'lobby');
@@ -618,6 +637,9 @@ test('正式通关与任务在同一事务内，练习不计进度，错误回�
     h.finishStage(id);
     assert.equal(stats(),undefined);
     h.load(id);
+  h.finishStage(id);
+  assert.equal(stats(),undefined);
+  h.load(id);
     if(practice) {
       h.finishStage(id);
       assert.equal(stats(),undefined);
@@ -664,6 +686,8 @@ test('翻到时装时保留已有部件，只寄存没有空位的缺件，世�
   h.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(p),id);
   h.send(id,{type:'create',...seed,solo:true,password:''});
   h.send(id,{type:'start'});
+  h.load(id);
+  h.finishStage(id);
   h.load(id);
   h.finishStage(id);
   h.load(id);

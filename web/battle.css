@@ -215,7 +215,7 @@
    fixed while the status, combination preview and tooltips change. */
 .mb .mb-title { font-size:17px; letter-spacing:1px }
 .mb .mb-recap, .mb-live .mb-refill, .mb-live .mb-item {
-  position:absolute; z-index:1; width:130px; left:179px; height:41px;
+  position:absolute; z-index:1; width:130px; left:16px; height:41px;
   font-size:18px; color:#fff8d7; border-radius:26px 19px 19px 26px;
   background:linear-gradient(#a46124,#723818); border:2px solid #ffedb1;
   box-shadow:0 3px 4px #37160085,inset 0 0 0 2px #ffb92996;
@@ -560,3 +560,15 @@
     100% {opacity:0; transform:translate(490px,-255px) scale(.16)}
   }
 }
+
+/* The meadow has a single 15-distance painting with an uninterrupted horizon. */
+.mb-panorama {background:#bd6b38 var(--plate) var(--placement) no-repeat}
+.mb-panorama>div {display:none}
+.mb-boss small {display:none}
+.mb-boss.mb-guard small {
+  display:block; position:absolute; top:69px; left:0; width:100%; padding:4px 0;
+  background:#17444dda; border-radius:16px; color:#fffedf; text-align:center;
+  font-size:16px; line-height:20px; white-space:nowrap
+}
+.mb-boss.mb-guard b {font-size:18px;color:#fffabd;line-height:29px}
+.mb-boss.mb-guard img {background:radial-gradient(#fffeda,#81b825)}

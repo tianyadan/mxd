@@ -2,7 +2,8 @@ import { bossGuarded, escortBoss, expeditionTargets, hitExpedition } from './enc
 import { ground, aim } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
-import { dungeonFor } from './arena-data';
+import { formations, guardCount, guards, guardWave } from './meadow';
+import { isMeadow, dungeonFor } from './arena-data';
 import { cancel, finish, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
 export { beginRound, enemyPhase, finish, seatX, spawn, strike } from './arena-enemies';
 
@@ -78,6 +79,13 @@ export function refresh(a: Arena): void {
   const mobs = a.targets.filter(t => t.kind === 'enemy');
   const first = a.stage === 1, odd = a.round % 2 === 1, hard = a.difficulty === 'hard';
   const counter = a.phase === 2;
+  if(isMeadow(a)) {
+    const priority=mobs.slice().sort((l,r)=>Number(r.guard==='sun')-Number(l.guard==='sun')||l.hp-r.hp);
+    const focus=priority.find(t=>aim(a,t.id)) ?? priority[0];
+    prompt('第 '+(guardWave(n)+1)+'/'+formations.length+' 波 · 击退 '+n+'/'+guardCount,
+      focus?guards[focus.guard!].tip:'下一波即将到达',focus?.id);
+    return;
+  }
   if(boss) boss.guarded = bossGuarded(a);
   if (!first && escortBoss(rule) && !bossGuarded(a)) prompt(bossHp,'','boss');
   else switch (rule) {

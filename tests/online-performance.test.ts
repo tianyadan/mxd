@@ -1,3 +1,4 @@
+import { stageOrder } from '../assets/scripts/online/arena-data';
 import { WalkBuffer } from '../web/walk';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -11,7 +12,7 @@ const hero: Fighter = { id:'a',name:'苔苔',weapon:'01',pet:'',outfit:'01',form
 
 test('关卡距离由内容包确定，十距等于一屏，越界配置拒绝载入', () => {
   assert.equal(distanceUnit*10,screenWidth);
-  for (const d of dungeons) for (const stage of [1,2] as const) {
+  for (const d of dungeons) for (const stage of stageOrder(d)) {
     const a = createArena(d.id,stage,[hero]);
     const b = createArena(d.id,stage,[hero]);
     assert.equal(a.width,d.distances[stage-1]! * distanceUnit);

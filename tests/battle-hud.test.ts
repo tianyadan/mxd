@@ -14,7 +14,7 @@ const self = fighter(newProfile('小星'), 'self');
 const friend = fighter(newProfile('小雨'), 'friend');
 
 test('换风、换目标和重连都保留各座位上一发的实际角度，不重新锁定', () => {
-  const a = createArena('first-seed',2,[self,friend]);
+  const a = createArena('first-seed',3,[self,friend]);
   act(a, a.active, { type:'shoot', angle:53, power:15, direction:1 });
   act(a, a.active, { type:'shoot', angle:40, power:15, direction:-1 });
   a.recommended = 'boss';
@@ -58,7 +58,7 @@ test('小地图宽度按十距视口计算，十一距地图可平移且不被�
 });
 
 test('脚下血条按实际生命填充，自己、队友和首领分别使用绿蓝红', () => {
-  const a = createArena('first-seed',2,[self,friend]);
+  const a = createArena('first-seed',3,[self,friend]);
   const ctx = createCanvas(150,30).getContext('2d');
   const view = Object.assign(Object.create(BattleView.prototype),{ctx,selfId:'self'});
   const boss = a.targets.find(t=>t.kind==='boss')!;

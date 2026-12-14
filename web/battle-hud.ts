@@ -1,4 +1,5 @@
-import { dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
+import { guards, guardArt } from '../assets/scripts/online/meadow';
+import { isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
 import { profileMarkup } from './battle-profile';
 
 export function lossConditions(a: Arena) {
@@ -6,7 +7,7 @@ export function lossConditions(a: Arena) {
   const rule = dungeonFor(a.dungeonId).rule;
   if(a.stage===1 && dungeonFor(a.dungeonId).route?.trial==='relay') rules.push('星舟耐久归零');
   if (a.stage === 1 && rule === 'sand-workshop') rules.push('积沙达到 4 格');
-  if (a.stage === 2) {
+  if (isFinal(a)) {
     if (rule === 'mushroom-crossing') rules.push('蘑菇车耐久归零');
     if (rule === 'sky-harbor') rules.push('飞船耐久归零');
     if (rule === 'snow-observatory') rules.push('本关第 7 回合结束仍有冰笼未破');
@@ -41,7 +42,7 @@ export const hudMarkup = `
     </svg>
     <b></b><small>上回合 <i></i><em></em></small>
   </div>
-  <div class="mb-boss" hidden><img alt=""><b></b><div><i></i><span></span></div></div>
+  <div class="mb-boss" hidden><img alt=""><b></b><div><i></i><span></span></div><small></small></div>
   <b class="mb-clock" role="timer"></b>
   <button class="mb-skip" hidden aria-label="跳过本回合" aria-keyshortcuts="P" title="跳过本回合 (P)">跳过<svg viewBox="0 0 34 24" aria-hidden="true"><path d="M1 1H11L22 12L11 23H1L12 12ZM15 1H24L34 12L24 23H15L26 12Z" fill="white"/></svg></button>
   <button class="mb-quest" aria-expanded="false" aria-label="回合与失败条件">
@@ -149,11 +150,11 @@ export class BattleHud {
       line.textContent = text;
       return line;
     }));
-    this.showConditions(a.status === 'playing');
+    this.showConditions(a.status === 'playing' && !isMeadow(a));
     this.conditions.classList.add('auto');
     this.collapseTimer = window.setTimeout(() => this.showConditions(false), 3000);
   }
-  sync(a: Arena) {
+  sync(a: Arena, target='') {
     this.arena = a;
     if (this.inspecting) this.renderCard();
     if (this.menuOpen && !a.players.some(p=>p.id===this.player)) this.dismissMenu();
@@ -166,14 +167,23 @@ export class BattleHud {
     wind.classList.toggle('calm', !a.wind);
     wind.querySelector('i')!.textContent = previous.arrow;
     wind.querySelector('em')!.textContent = previous.magnitude;
-    const leader = a.targets.find(t=>t.kind==='boss');
+    const leader = a.targets.find(t=>t.kind==='boss') ??
+      a.targets.find(t=>t.guard && t.id===(target||a.recommended));
     const boss = this.root.querySelector<HTMLElement>('.mb-boss')!;
     boss.hidden = !leader;
+    boss.classList.toggle('mb-guard',!!leader?.guard);
     if (leader) {
       const ratio = hpFraction(leader);
-      boss.querySelector('b')!.textContent = leader.name;
+      const role=leader.guard;
+      if(role) {
+        const img=boss.querySelector('img')!;
+        boss.querySelector('small')!.textContent=guards[role].tip;
+        const src='/game-art/'+guardArt(role)+'.webp';
+        if(img.getAttribute('src')!==src) img.src=src;
+      }
+      boss.querySelector('b')!.textContent = role ? leader.name+' · '+guards[role].kit : leader.name;
       boss.querySelector('i')!.style.width = ratio*100+'%';
-      boss.querySelector('span')!.textContent = leader.maxHp ? Math.ceil(ratio*100)+'%' : leader.stance ? '架势' : '已压制';
+      boss.querySelector('span')!.textContent = role ? leader.hp+' / '+leader.maxHp : leader.maxHp ? Math.ceil(ratio*100)+'%' : leader.stance ? '架势' : '已压制';
     }
     this.quest.querySelector('.mb-round')!.textContent = '回合 '+(a.round+a.roundOffset)+' / '+(a.limit+a.roundOffset);
     this.quest.querySelector('.mb-stage')!.textContent = '第 '+a.stage+' 关';

@@ -1,4 +1,4 @@
-import { dungeonFor, dungeons, type Dungeon } from './arena-data';
+import { isFinal, dungeonFor, dungeons, type Dungeon } from './arena-data';
 import type { Arena, Difficulty, Target } from './arena';
 import { emit } from './arena';
 import { cancel, finish, mob } from './arena-enemies';
@@ -9,7 +9,7 @@ export function bossHealth(d: Dungeon, difficulty: Difficulty, count = 1) {
 }
 
 export function bossGuarded(a: Arena) {
-  if (a.stage !== 2) return false;
+  if (!isFinal(a)) return false;
   if (a.phase === 2) return true;
   switch (dungeonFor(a.dungeonId).rule) {
     case 'mushroom-crossing': case 'dew-gallery': return a.progress < 3;

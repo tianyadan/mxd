@@ -1,4 +1,5 @@
-import { requiredLevel } from '../assets/scripts/online/arena-data';
+import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { guardSprites } from '../assets/scripts/online/meadow';
 import { Guide } from './guide';
 import { MarketView } from './market-view';
 import type { QuestBoard } from '../assets/scripts/online/quests';
@@ -31,7 +32,7 @@ import { BattleView } from './battle';
 import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { Inventory, type Tab } from './inventory';
-import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, stageArt } from './views';
+import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, art, getDungeon, loadingStage, stageArt } from './views';
 
 import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
@@ -235,14 +236,16 @@ function loadStage(r: Room) {
   if (r.token === loadToken || r.seats.find((s) => s.id === session!.self)?.loaded) return;
   loadToken = r.token;
   releaseParty();
-  const key = number(getDungeon(r.dungeon));
-  const guest=getDungeon(r.dungeon).route?.guest;
+  const d=getDungeon(r.dungeon);
+  const key=number(d), guest=d.route?.guest;
+  const stage=loadingStage(r), boss=stage===d.stages.length;
   const assets = [
-    ...(guest && (r.phase==='transition' || r.stage===2) ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
-    stageArt(r, r.phase === 'transition' ? 2 : r.stage),
-    ...(r.phase === 'transition' || r.stage === 2 ? ['boss/' + key] : []),
+    ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
+    stageArt(r, stage),
+    ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
+    ...(boss ? ['boss/' + key] : []),
     'mob/' + key,
-    ...(key === '02' && (r.phase === 'transition' || r.stage === 2) ? ['boss/02-night'] : []),
+    ...(key === '02' && boss ? ['boss/02-night'] : []),
     ...(r.trial ? ['relic/' + r.trial] : []),
   ];
   const preload = assets.map(
@@ -589,8 +592,8 @@ async function choose(key: string) {
       selection.stage = 1;
       break;
     case 'stage':
-      selection.stage = arg === '2' ? 2 : 1;
-      if (selection.stage === 2) selection.practice = true;
+      selection.stage = stageOrder(getDungeon(selection.dungeon)).find(n=>String(n)===arg)??1;
+      if (selection.stage > 1) selection.practice = true;
       break;
     case 'formal':
       selection.practice = false;
@@ -678,7 +681,7 @@ async function choose(key: string) {
       return;
     case 'guide': {
       const d = getDungeon(r!.dungeon);
-      return popup(d.name + ' · 攻略', ([1,2] as const).map(n=>
+      return popup(d.name + ' · 攻略', stageOrder(d).map(n=>
         `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
         `<p>${r!.practice ? '练习不发放奖励' : '通关获得金币与经验，物品由小关和首领翻卡获得'}</p>${button('dismiss','知道了')}`);
     }

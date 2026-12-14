@@ -1,3 +1,4 @@
+import { guardArt, guards } from '../assets/scripts/online/meadow';
 import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
 import { prefs, effectScale } from './preferences';
 import { ground } from '../assets/scripts/online/arena-aim';
@@ -257,11 +258,12 @@ export class BattleArt {
     const c = this.c, cart = t.name.includes('蒸汽车长');
     const boss = t.kind === 'boss', king = t.name.includes('拦路菇王');
     const family = t.name.includes('芽灵') ? '01' : art;
-    const id = king ? 'boss/02-night' : cart ? 'boss/02' : (boss ? 'boss/' : 'mob/') + family;
-    const size = cart ? 146 : boss ? (t.stance === undefined ? 280 : 188) : 103;
-    const color = enemyColors[family] ?? '#ffd84f';
+    const striking=cue.kind==='attack' || cue.kind==='cast';
+    const id = t.guard ? guardArt(t.guard,striking && cue.t>.2 && cue.t<.86) : king ? 'boss/02-night' : cart ? 'boss/02' : (boss ? 'boss/' : 'mob/') + family;
+    const size = t.guard ? (t.guard==='sun'?116:107) : cart ? 146 : boss ? (t.stance === undefined ? 280 : 188) : 103;
+    const color = t.guard ? guards[t.guard].color : enemyColors[family] ?? '#ffd84f';
     const time = unit(cue.t), action = cue.kind;
-    const attack = action === 'attack' || action === 'cast';
+    const attack = striking;
     const hit = action === 'hit' || action === 'interrupt';
     const warn = action === 'warn', dying = action === 'dead';
     if (t.maxHp && t.hp <= 0 && !dying && !hit) return;
@@ -287,7 +289,7 @@ export class BattleArt {
     const jump = attack ? pulse(time, .28, .51, .83) : 0;
     const step = !boss && !cart && (family === '05' || family === '07');
     const fall = dying ? rise(time, .12, 1) : 0;
-    const up = airborne ? 14 + beat * 4 : 0;
+    const up = t.guard && !reduced ? 2+2*beat : airborne ? 14 + beat * 4 : 0;
     const leap = reduced ? 0 : (step ? 38 : boss ? 6 : 13) * jump + 6 * Math.abs(stride)
       + (a.lastShot && a.players.find(p => p.id === a.lastShot?.playerId)?.weapon === '01' ? 19 : 8) * recoil
       + sin(PI * enter) * (boss ? 12 : 19) + sin(PI * fall) * 15;
@@ -337,7 +339,7 @@ export class BattleArt {
       this.oval(-size * .327 - puff * 21, -height * .43 - puff * 23, 3 + puff * 6, 2 + puff * 5, '#fdf1ff96');
     }
     // Emission follows the heart, hourglass, bridge bell or hands, not the nametag.
-    const sourceX = king ? -.09 : boss && family === '01' ? -.14 : 0;
+    const sourceX = t.guard ? -.37 : king ? -.09 : boss && family === '01' ? -.14 : 0;
     const sourceY = king ? .255 : boss && family === '03' ? .42 : boss && family === '08' ? .55 : .57;
     const strength = windup || swing || phase || (a.phase >= 3 && boss ? .4 : 0);
     if (strength) {
@@ -370,7 +372,9 @@ export class BattleArt {
         c.beginPath(); c.arc(cue.to.x,cue.to.y,24+v*18,-2.5,.6); c.stroke();
         this.spark(cue.to.x,cue.to.y,v*36,'#fff4cd');
         c.restore();
-      } else this.hostile(family, { x: x + sign * sourceX * size, y: y - height * sourceY }, cue.to, time, color, boss, reduced);
+      } else if(t.guard==='sun') {
+        for(const p of a.players) if(p.hp) this.hostile('sun',{x:x+sign*sourceX*size,y:y-height*sourceY},{x:p.x,y:ground-48},time,color,false,reduced);
+      } else this.hostile(t.guard??family, { x: x + sign * sourceX * size, y: y - height * sourceY }, cue.to, time, color, boss, reduced);
     }
     c.restore();
   }
@@ -405,7 +409,19 @@ export class BattleArt {
   }
 
   private motif(id: string, x: number, y: number, r: number, rotation: number, color: string) {
-    if (id === '01') this.leaf(x, y, r, rotation);
+    if(id==='berry') {
+      this.oval(x,y,.87*r,.87*r,'#921432');
+      this.oval(x,y,.77*r,.77*r,'#ff3164');
+      this.oval(x-.27*r,y-.22*r,.21*r,.16*r,'#ffe5cb');
+      this.leaf(x,y-.62*r,r*.56,rotation*.1,'#84dd42');
+    } else if(id==='dew') {
+      this.oval(x,y,.7*r,.94*r,'#187eb6');
+      this.oval(x,y,.60*r,.84*r,'#42d9fc');
+      this.spark(x-.18*r,y-.22*r,r*.65,'#f9feff');
+    } else if(id==='sun') {
+      this.oval(x,y,r,r,color,3);
+      this.spark(x,y,r*.9,'#ffffbb',rotation);
+    } else if (id === '01') this.leaf(x, y, r, rotation);
     else if (id === '02') this.bell(x, y, r, sin(rotation) * .5);
     else if (id === '03') this.leaf(x, y, r * 1.3, rotation, color);
     else if (id === '04') for (let i = 0; i < 3; i++) {

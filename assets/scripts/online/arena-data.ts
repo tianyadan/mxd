@@ -6,14 +6,39 @@ const rules = [
   'snow-observatory', 'sky-harbor', 'dew-gallery', 'star-tide-court', 'expedition',
 ] as const;
 
+export type Stage = 1 | 2 | 3;
+type Sequence<T> = [T,T] | [T,T,T];
+
 export interface Dungeon {
-  story: string; route?: Route; rare?: string; goals?: [string,string];
-  id: string; name: string; requires: string[]; stages: [string, string];
-  distances: [number, number]; wind: number; boss: string; level: number;
-  rule: typeof rules[number]; art: string; deck: [number, number];
+  story: string; route?: Route; rare?: string; goals?: Sequence<string>;
+  id: string; name: string; requires: string[]; stages: Sequence<string>;
+  distances: Sequence<number>; wind: number; boss: string; level: number;
+  rule: typeof rules[number]; art: string; deck: Sequence<number>;
 }
+const standardStages = [1, 2] as const;
+const seedStages = [1, 2, 3] as const;
+export function stageOrder(d: Pick<Dungeon,'rule'>): readonly Stage[] {
+  return d.rule === 'first-seed' ? seedStages : standardStages;
+}
+export function isMeadow(a: {dungeonId:string;stage:Stage}) {
+  return a.stage===2 && dungeonFor(a.dungeonId).rule==='first-seed';
+}
+export function nextStage(a: {dungeonId:string;stage:Stage}) {
+  return stageOrder(dungeonFor(a.dungeonId))[a.stage];
+}
+export function isFinal(a: {dungeonId:string;stage:Stage}) {
+  return nextStage(a)===undefined;
+}
+// Stage numbers are progression order. The original boss artwork remains at 01-2.
+export function sceneKey(d:Dungeon, stage:Stage, hard:boolean) {
+  const suffix=stage===1?'1':d.rule==='first-seed' && stage===2?'meadow':
+    hard && d.id==='mushroom-crossing'?'night':'2';
+  return 'stage/'+d.art+'-'+suffix;
+}
+
 // Leave room for the far seed bed, moon bell and last mirror respectively.
-export function encounterDistance(rule: Dungeon['rule'], stage: 1 | 2): number {
+export function encounterDistance(rule: Dungeon['rule'], stage: Stage): number {
+  if (rule === 'first-seed' && stage === 2) return 15;
   if (stage === 1 && rule === 'first-seed') return 13;
   if (stage === 1 && rule === 'twilight-warden') return 12;
   if (stage === 2 && rule === 'dew-gallery') return 13;
@@ -31,13 +56,13 @@ export interface ArenaPack {
 }
 
 // 每个包只启用一个版本。替换版本时沿用已发放的副本 id，递增 version。
-// deck 为两幅横屏原画缩放到 1280×720 后的地面纵坐标。
+// deck 是每一关的原画缩放到 720 高度后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 5,
+  version: 6,
   dungeons: [
-    { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。找回两滴晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 532], name: '第一颗种子',
-      requires: [], stages: ['晨露苗圃', '金叶温室'], distances: [13, 12], wind: 8, boss: '花冠鹿王', level: 1 },
+    { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。种下新苗，穿过芽灵把守的草甸，找回晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
+      requires: [], stages: ['晨露苗圃', '露风草甸', '金叶温室'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
     { id: 'mushroom-crossing', rule: 'mushroom-crossing', story:'种子要搭蘑菇车穿过废矿。拦路菇王砸断了桥，车上的星图不能丢。', art: '02', deck: [464, 482], name: '蘑菇岔路',
       requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], distances: [11, 14], wind: 10, boss: '拦路菇王', level: 2 },
     { id: 'twilight-warden', rule: 'twilight-warden', story:'钟声唤醒了沉睡的哨鸟。敲开守林者的树皮，取回通往镜桥的第一片叶钥。', art: '03', deck: [468, 470], name: '暮光守林者',
@@ -71,12 +96,13 @@ export function registerDungeons(packs: readonly ArenaPack[]): Dungeon[] {
       const { id, art, deck, rule, stages } = dungeon;
       if (entries.has(id)) throw new Error('副本 ID 重复 ' + id);
       if (!validKey(id) || !validKey(art) || !rules.includes(rule)) throw new Error('副本 ID、美术 ID 或玩法无效 ' + id);
-      if (dungeon.distances?.length !== 2 || dungeon.distances.some((n,i) => !Number.isInteger(n) || n < encounterDistance(rule, i ? 2 : 1) || n > 20)
+      const order = stageOrder(dungeon);
+      if (dungeon.distances?.length !== order.length || dungeon.distances.some((n,i) => !Number.isInteger(n) || n < encounterDistance(rule, order[i]!) || n > 20)
           || !Number.isInteger(dungeon.wind) || dungeon.wind < 1 || dungeon.wind > 25)
         throw new Error('关卡距离或风力无效 ' + id);
       if (!Number.isInteger(dungeon.level) || dungeon.level < 1 || dungeon.level > 70 || !dungeon.story ||
         (rule === 'expedition' && !dungeon.route)) throw new Error('关卡等级或剧情无效 ' + id);
-      if (deck.length !== 2 || stages.length !== 2 ||
+      if (deck.length !== order.length || stages.length !== order.length ||
           deck.some(y => !Number.isInteger(y) || y < 0 || y > 720) ||
           stages.some(name => !name.trim())) {
         throw new Error('关卡名称、地面坐标无效 ' + id);

@@ -1,4 +1,4 @@
-import { arenaPacks } from './arena-data';
+import { arenaPacks, type Stage } from './arena-data';
 import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill } from './arena';
 import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
@@ -21,7 +21,7 @@ export interface Selection {
   difficulty?: Difficulty;
   trial?: string;
   practice: boolean;
-  stage: 1 | 2;
+  stage: Stage;
 }
 export interface Listing extends Selection {
   code: string;

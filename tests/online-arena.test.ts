@@ -1,3 +1,4 @@
+import { stageOrder } from '../assets/scripts/online/arena-data';
 import { fighter, newProfile } from '../assets/scripts/online/progression';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,7 +53,7 @@ function play(a: Arena): Arena {
   return a;
 }
 
-for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
+for (const dungeon of dungeons) for (const stage of stageOrder(dungeon)) {
   test(dungeon.name + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
     for (const difficulty of ['easy', 'normal', 'hard'] as const) for (const { id: weapon } of weapons) {
       for (const count of [1, 2, 3, 4]) {
@@ -62,7 +63,7 @@ for (const dungeon of dungeons) for (const stage of [1, 2] as const) {
         p.weapons[weapon]={...p.weapons['01']!,level:Math.min(12,Math.ceil(p.level/3))};
         const roster=team(count).map(f=>fighter(p,f.id));
         const a = play(createArena(dungeon.id, stage, roster, count, difficulty));
-        if(stage===2 && a.status==='won') assert.equal(a.targets.some(t=>t.kind==='boss' && t.hp>0),false);
+        if(stage===dungeon.stages.length && a.status==='won') assert.equal(a.targets.some(t=>t.kind==='boss' && t.hp>0),false);
         assert.equal(a.status, 'won', [dungeon.id, stage, difficulty, weapon, count, a.round, a.message].join(' '));
       }
     }
@@ -300,7 +301,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 5);
+  assert.equal(grove.version, 6);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -310,7 +311,7 @@ test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序�
   assert.equal(list[0]!.rule, 'first-seed');
   assert.equal(list[0]!.art, '09');
   assert.equal(list.find(d => d.id === 'first-seed')?.art, '01');
-  assert.deepEqual(list.find(d => d.id === 'first-seed')?.deck, [548, 532]);
+  assert.deepEqual(list.find(d => d.id === 'first-seed')?.deck, [548, 550, 532]);
   assert.equal(list.find(d => d.id === 'star-tide-court')?.art, '08');
   assert.deepEqual(list.find(d => d.id === 'star-tide-court')?.deck, [570, 548]);
   assert.equal(dungeonFor('first-seed'), first);
@@ -350,10 +351,10 @@ test('武器和宠物按配置复用招式，新增普通武器与治疗伙伴�
   assert.equal(a.players[0]?.hp, 160 - 28 + 20 - 28);
 });
 
-test('全部 56 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
-  for (const d of dungeons) for (const stage of [1, 2] as const) {
+test('全部 57 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
+  for (const d of dungeons) for (const stage of stageOrder(d)) {
     const a = createArena(d.id, stage, team());
-    const source = a.intents[0]!.source;
+    const source = (a.intents.find(i => a.targets.some(t => t.id === i.source && t.guard==='berry')) ?? a.intents[0]!).source;
     const t = a.targets.find(t => t.id === source)!;
     assert.ok(t && (t.hp || t.stance), d.id);
     if (t.stance !== undefined) assert.equal(t.maxHp, 0);
@@ -391,7 +392,7 @@ test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别�
 });
 
 test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
-  const a = createArena('first-seed', 2, team().map(p => ({ ...p, damage: 420 })));
+  const a = createArena('first-seed', 3, team().map(p => ({ ...p, damage: 420 })));
   const p = a.players[0]!;
   assert.equal(a.limit, 200);
   shot(a, 'boss');
@@ -535,7 +536,7 @@ test('映潮镜只重放提示，错封不退档，正确封镜取消反击', ()
 });
 
 test('新号首个副本，原始橡果单发也能过简单档', () => {
-  for (const dungeon of ['first-seed']) for (const stage of [1, 2] as const) {
+  for (const dungeon of ['first-seed']) for (const stage of stageOrder(dungeonFor(dungeon))) {
     const a = createArena(dungeon, stage, [fighter(newProfile('萌新'),'1')]);
     while (a.status === 'playing') {
       if (a.recommended) shot(a); else skip(a);

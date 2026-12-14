@@ -1,9 +1,10 @@
+import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
 import { weaponKey } from './weapon-forms';
 import { levelBadge, xpBar } from './level';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import { clearXp } from '../assets/scripts/online/experience';
 import { bossHealth } from '../assets/scripts/online/encounter';
-import { requiredLevel } from '../assets/scripts/online/arena-data';
+import { requiredLevel, sceneKey, stageOrder, nextStage, type Stage } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings, meanHit } from '../assets/scripts/online/combat';
 import { questIcon } from './quests';
@@ -28,13 +29,13 @@ const back = (go: string) =>
 const stars = (count: number) =>
   `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
 const mode = (s: Selection) => difficultyNames[s.difficulty ?? 'easy'] + ' · ' +
-  (s.practice ? '练习 · 第 ' + s.stage + ' 关' : '正式 · 两关连战');
-export const stageArt = (s: Selection, stage: number) => 'stage/' + number(getDungeon(s.dungeon)) + '-' +
-  (s.difficulty === 'hard' && s.dungeon === 'mushroom-crossing' && stage === 2 ? 'night' : stage);
+  (s.practice ? '练习 · 第 ' + s.stage + ' 关' : stageOrder(getDungeon(s.dungeon)).length===3 ? '正式 · 三关连战' : '正式 · 两关连战');
+export const stageArt = (s: Selection, stage: Stage) => sceneKey(getDungeon(s.dungeon),stage,s.difficulty==='hard');
+export const loadingStage = (r:Room) => r.phase==='transition' ? nextStage(r.arena!)! : r.stage;
 const bossArt = (d: Dungeon) => 'boss/' + number(d) + (d.id === 'mushroom-crossing' ? '-night' : '');
 const titleOf = (id: string) => getDungeon(id).name;
-export const story: Record<string, [string, string]> = {
-  'first-seed': ['避开芽灵，先近后远播种', '接露破角，避开藤圈，击败鹿王'],
+export const story: Record<string, string[]> = {
+  'first-seed': ['避开芽灵，先近后远播种', '击退三波共 12 名芽灵', '接露破角，避开藤圈，击败鹿王'],
   'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '护车到站，击败拦路菇王'],
   'twilight-warden': ['听果铃回声，按叶、月、叶点亮', '打断落枝，破除树皮护盾'],
   'sand-workshop': ['看风向，依次击中三片迎风叶', '平衡沙漏两轮，击败风驼王'],
@@ -43,7 +44,7 @@ export const story: Record<string, [string, string]> = {
   'dew-gallery': ['移至光板，接力点亮对岸的镜子', '封镜三次，击败琉璃镜狐'],
   'star-tide-court': ['按左、右、右、左重奏钟声', '清除回声灵，破除双封印，平息逆潮'],
 };
-export const goal = (d: Dungeon, n: 1 | 2) => d.goals?.[n-1] ?? story[d.id]?.[n - 1] ?? story[d.rule]?.[n - 1] ?? d.stages[n - 1];
+export const goal = (d: Dungeon, n: Stage) => d.goals?.[n-1] ?? story[d.id]?.[n - 1] ?? story[d.rule]?.[n - 1] ?? d.stages[n - 1];
 export const genderIcon=(gender:'male'|'female')=>
   `<span role="img" class="gender-mark ${gender}" aria-label="${starterSets[gender].label}">${gender==='male'?'♂':'♀'}</span>`;
 function chooseCharacter() {
@@ -171,6 +172,7 @@ export function atlas(state: Snapshot, s: Selection) {
   const requirements = p.level<min ? '达到 '+min+' 级开启' : difficulty === 'easy' ? '先通过 '+missing : '先通过本副本'+(difficulty==='hard'?'普通':'简单')+'档';
   const trial = trials.find(t => t.id === s.trial);
   const player=stats(p);
+  const meadow=d.rule==='first-seed' && s.stage===2;
   const enemy=enemyRatings(d.rule,difficulty,true,d.level);
   const xp=p.level===70 ? '已满级' : '经验 +'+clearXp(d.level,difficulty).toLocaleString('en-US');
   const reward = (score ? '通关' : '首通') + '　'+xp+'　金币 +'+clearGold(d.level,difficulty,!score);
@@ -181,17 +183,20 @@ export function atlas(state: Snapshot, s: Selection) {
     <div class="routes">${cards}</div>
     <div class="paper chapter">
       <section class="chapter-info">
-        <div class="atlas-hero" style="background-image:url(${art(stageArt(s,2))})">
+        ${meadow?`<div class="atlas-hero atlas-meadow" style="background-image:url(${art(stageArt(s,2))})">
+          <h2>${d.stages[1]} <small>${d.distances[1]} 距　·　${formations.length} 波 ${guardCount} 名</small></h2>
+          <div>${formations[0]!.map(id=>`<figure>${pic(guardArt(id))}<figcaption>${guards[id].name}</figcaption></figure>`).join('')}</div>
+        </div>`:`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,stageOrder(d).at(-1)!))})">
           ${pic(bossArt(d))}<h2>${d.name}</h2>
           <strong>${min} 级　·　${d.boss}</strong>
           <div>${d.story}</div>
           <small>单人生命 ${bossHealth(d,difficulty)}　防御 ${enemy.defense??0}　护甲 ${enemy.armor??0}　均伤 ${Math.round(meanHit(player,enemy,player.shot))}</small>
-        </div>
+        </div>`}
         <div class="prize-preview" data-drops="${d.id}">正在读取翻卡奖励…</div>
         <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
           `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!s.practice && !canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>
         <div class="modes"><button data-go="formal" class="${s.practice ? '' : 'chosen'}">正式挑战</button><button data-go="practice" class="${s.practice ? 'chosen' : ''}">自由练习</button></div>
-        <div class="atlas-stages">${([1, 2] as const)
+        <div class="atlas-stages">${stageOrder(d)
           .map(
             (n) => `<button class="stage-line ${s.stage === n ? 'chosen' : ''}" data-go="stage:${n}">
           ${pic(stageArt(s,n))}<span><b>${n}　${d.stages[n - 1]}${stageArt(s,n).endsWith('night')?' · 夜班车':''}</b><small>${goal(d, n)}</small></span></button>`,
@@ -254,9 +259,9 @@ export function team(s: Snapshot) {
 
 export function arrival(r: Room) {
   const d = getDungeon(r.dungeon),
-    stage = r.phase === 'transition' ? 2 : r.stage;
+    stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
-    <h1>${stage === 2 && r.stage === 1 ? '第一关通过　✦　' : ''}${d.name} · ${d.stages[stage - 1]}</h1>
+    <h1>${r.phase==='transition' ? '第 '+(stage-1)+' 关通过　✦　' : ''}${d.name} · ${d.stages[stage - 1]}</h1>
     <p>${difficultyNames[r.difficulty ?? 'easy']} · ${goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }

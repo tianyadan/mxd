@@ -40,7 +40,7 @@ SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON
 
 [任务服务](../server/quests.ts)维护三条主线和其他四类任务。玩家通过 GET /api/quests 获取进度，管理员通过 GET 和 POST /api/admin/quests 读取或保存任务。后台提交 revision 和 quest，空 id 创建，已有 id 更新，使用 enabled 停用。quest_edits 保留配置版本。日常按 UTC+8 的自然日记账，其他任务的 period 为 0。修改任务描述或奖励不会重发已完成的奖励。
 
-只有正式副本第二关胜利才推进 quest_progress。结算先读取本次可完成的任务，防止一场通关穿透多级前置。进度、发奖、溢出邮件、资产流水、战果和请求回执同事务提交。客户端只读，不能提交任务进度或自行领奖。
+只有正式副本首领关胜利才推进 quest_progress。结算先读取本次可完成的任务，防止一场通关穿透多级前置。进度、发奖、溢出邮件、资产流水、战果和请求回执同事务提交。客户端只读，不能提交任务进度或自行领奖。
 
 ## 战斗规则与表现
 
@@ -76,7 +76,7 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 
 | 要新增的内容 | 修改位置与检查项 |
 | --- | --- |
-| PVE 版本 | 在 [arena-data.ts](../assets/scripts/online/arena-data.ts) 的 arenaPacks 登记包 ID 和版本。副本 ID 用于存档，art 选择插画，deck 标两关地面位置，requires 决定前置。启动校验编号、前置与环路。沿用已支持的 rule 可复用规则，新玩法还要补 [关卡逻辑](../assets/scripts/online/arena-rules.ts)、目标提示及测试 |
+| PVE 版本 | 在 [arena-data.ts](../assets/scripts/online/arena-data.ts) 的 arenaPacks 登记包 ID 和版本。副本 ID 用于存档，art 选择插画，deck 标每关地面位置，requires 决定前置。启动校验编号、前置与环路。沿用已支持的 rule 可复用规则，新玩法还要补 [关卡逻辑](../assets/scripts/online/arena-rules.ts)、目标提示及测试 |
 | 武器、宠物、副手、衣服 | 在 [progression-data.ts](../assets/scripts/online/progression-data.ts) 登记稳定 ID、属性、币种与价格。同步补战斗参数、技能、命中动效及 [素材构建清单](../tools/build-art.mjs)。检查装备、图鉴与结算。主手 +5、+9、+12 换形，进阶一、二共用造型，进阶三再换形 |
 | 货币与商城 | currencies 定义初值和显示，catalog 组织商品，rewards 配置额外掉落。购买价格和消耗由服务端重算，walletSnapshot 采集各币种流水。增加币种时补旧档默认值、相关 UI 与余额不足的测试。当前只有游戏货币交易 |
 | PVP、VIP | extensions 记录关闭状态，主城有入口。开放 PVP 前需独立定义玩家阵营、匹配、胜负、奖励和断线规则。VIP 需要服务端权益记录、到期和校验流程。当前无充值、竞技结算或付费权益 |
@@ -93,9 +93,9 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 
 ## 验证边界
 
-运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 56 关 × 10 把主手 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
+运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 57 关 × 10 把主手 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
 
-Linux Chromium 两个独立会话已实测创房、邀请加入、准备、换席、模拟触控和战局同步。单人实测了键盘蓄力、首个副本两关与奖励、困难夜桥连发、单件购买和换装保存。全关卡的通关覆盖来自规则测试，不能据此推算真人通关率。尚未验证 macOS 实机、跨设备 Wi-Fi 或微信环境。
+Linux Chromium 两个独立会话已实测创房、邀请加入、准备、换席、模拟触控和战局同步。单人实测了键盘蓄力、首个副本的连战与奖励、困难夜桥连发、单件购买和换装保存。全关卡的通关覆盖来自规则测试，不能据此推算真人通关率。尚未验证 macOS 实机、跨设备 Wi-Fi 或微信环境。
 
 ## 数据表与 MySQL 迁移准备
 

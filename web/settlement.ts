@@ -1,3 +1,4 @@
+import { isFinal } from '../assets/scripts/online/arena-data';
 import type { Room } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
 import { art, getDungeon, prizeIcon, pic, safe, stageArt } from './views';
@@ -8,7 +9,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
   const board=r.board!, stage=r.arena!.stage, me=r.seats.find(s=>s.id===self)!;
   const mine=board.cards.filter(c=>c?.owner===self);
   const left=board.picks-mine.length;
-  const boss=stage===2;
+  const boss=isFinal(r.arena!);
   if (view.firstElementChild?.getAttribute('data-board')!==r.token) {
     view.innerHTML=`<section class="spoils ${boss?'raid':'trail'}" data-board="${r.token}" style="--scene:url(${art(stageArt(r,stage))})">
       <header><div><b>${getDungeon(r.dungeon).name}</b><small>第 ${stage} 关　·　${r.arena!.round} 回合</small></div>

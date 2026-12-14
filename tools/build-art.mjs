@@ -209,6 +209,15 @@ export async function buildArt() {
     }
   }
 
+  await exportSheet('../meadow/field','stage',[{name:'01-meadow'}]);
+  const guards=['acorn','berry','dew','sun'];
+  for (const pose of [0,1]) {
+    const cuts=[0,440,865,1324,1774];
+    await exportSheet('../meadow/guard','mob',guards.map((guard,i)=>({
+      name:'meadow-'+guard+(pose?'-act':''),
+      box:[cuts[i],pose?443:0,cuts[i+1]-cuts[i],pose?444:443],
+    })));
+  }
   await exportSheet('../farm/meadow','farm',[{name:'meadow'}]);
   for (const sheet of ['plants','produce','tools']) {
     const names=['hoe','seed','water','fertilizer','basket','shop','barn','pet','friends','log','sprout','young'];

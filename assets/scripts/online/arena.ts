@@ -1,8 +1,9 @@
 import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
-import { dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
+import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
+import type { Guard } from './meadow';
 import type { Look } from './look';
 import type { Slot, Study } from './pack';
 
@@ -24,7 +25,7 @@ export interface Shot extends Flight, Aim {
   bullets: Bullet[]; critical: boolean; combo?: Combo;
 }
 export interface BattleEvent {
-  seq: number; round: number; turn: number; stage: 1 | 2;
+  seq: number; round: number; turn: number; stage: Stage;
   kind: 'shoot' | 'hit' | 'miss' | 'block' | 'heal' | 'shield' | 'skill' | 'assist' | 'mechanism'
     | 'attack' | 'summon' | 'phase' | 'death' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
@@ -55,6 +56,7 @@ export interface Player extends Fighter {
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
+  guard?: Guard;
   behavior?: 'melee' | 'ranged';
   spawnX?: number;
   poison?:Poison;
@@ -77,10 +79,10 @@ export type ArenaAction =
   | { type: 'assist'; skill: 'guide' | 'shield' | 'heal'; target?: string };
 
 export interface Arena {
-  dungeonId: string; stage: 1 | 2; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
+  dungeonId: string; stage: Stage; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
   difficulty: Difficulty; practice: boolean; seq: number; events: BattleEvent[]; prevWind: number;
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
-  width: number; origin: number; roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
+  partySize: number; width: number; origin: number; roundOffset: number; limit: number; active: string; players: Player[]; targets: Target[]; wind: number;
   objective: string; hint: string; warning: string; message: string; lastShot: Shot | null;
   ridgeX?: number; broken?: boolean; progress: number; phase: number; durability: number; sand: number; flags: number[];
   interrupt: string; waiting: boolean; recommended: string; threat: string;
@@ -146,11 +148,11 @@ function startTurn(a: Arena, p: Player): void {
   refresh(a);
 }
 
-export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[], partySize = players.length,
+export function createArena(dungeonId: string, stage: Stage, players: Fighter[], partySize = players.length,
   difficulty: Difficulty = 'easy'): Arena {
   const dungeon = dungeonFor(dungeonId);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
-  if (stage !== 1 && stage !== 2) throw new Error('找不到关卡');
+  if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
   if (!players.length || players.length > partySize || partySize > 4 || !Number.isInteger(partySize) ||
     new Set(players.map(p => p.id)).size !== players.length) throw new Error('队伍需要 1 至 4 名不同的玩家');
   const seats: Player[] = players.map((p, i) => {
@@ -167,7 +169,7 @@ export function createArena(dungeonId: string, stage: 1 | 2, players: Fighter[],
     };
   });
   const a: Arena = {
-    dungeonId, stage, players: seats, status: 'playing', round: 1, active: '', turn: 0,
+    dungeonId, stage, partySize, players: seats, status: 'playing', round: 1, active: '', turn: 0,
     clock:0,enemyAt:enemyPeriod,difficulty, practice: false, seq: 0, events: [], prevWind: 0,
     intents: [], phaseRound: 0, restUntil: 0, relic: '', relicUsed: false,
     width: dungeon.distances[stage - 1]! * distanceUnit, origin: 0, roundOffset: 0, limit: dungeonRounds, wind: 0, targets: [], objective: '', hint: '', warning: '',
@@ -196,6 +198,8 @@ export function nextActor(a:Arena, combo?:Combo):string {
 function advanceTurn(a: Arena): void {
   if (a.status !== 'playing') return;
   const next=soonest(a);
+  // Start the next wave at a round boundary, without empty turns for teammates.
+  if (isMeadow(a) && !a.targets.some(t=>t.hp)) a.enemyAt=Math.min(next.readyAt,a.enemyAt);
   if (next.readyAt<a.enemyAt) { startTurn(a, next); return; }
   const before = a.seq;
   enemyPhase(a);

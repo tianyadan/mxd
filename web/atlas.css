@@ -48,3 +48,14 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .prize-scroll {scroll-snap-type:x proximity}
 .preview-loot {scroll-snap-align:start}
 .bp-xp .lv-xp-count::before {content:none}
+
+.atlas-stages:has(:nth-child(3)) .stage-line {flex:1;justify-content:center;text-align:center;padding:4px 2px}
+.atlas-stages:has(:nth-child(3)) .stage-line img {display:none}
+.atlas-stages:has(:nth-child(3)) small {font-size:13px}
+.atlas-meadow::before {background:linear-gradient(#165e7fb5,transparent 45%,#76471824)}
+.atlas-meadow h2 {font-size:24px;line-height:1.25}
+.atlas-meadow h2 small {position:static;color:white;letter-spacing:0}
+.atlas-meadow>div {display:flex;justify-content:space-evenly;width:100%;margin:0}
+.atlas-meadow figure {margin:0;text-align:center}
+.atlas-meadow figure img {display:block;position:static;width:95px;height:99px}
+.atlas-meadow figcaption {display:inline-block;font-size:15px;font-weight:900;background:#542d14cd;color:#fff2c0;padding:1px 10px;border-radius:14px}

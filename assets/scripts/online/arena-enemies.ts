@@ -3,7 +3,8 @@ import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './com
 import { emit } from './arena';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
-import { dungeonFor, petTraits, encounterDistance } from './arena-data';
+import { dungeonFor, petTraits, encounterDistance, isMeadow, type Stage } from './arena-data';
+import { formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
 import type { Dungeon } from './arena-data';
 
 export const plates = [505, 775, 640] as const;
@@ -22,7 +23,7 @@ const positions: Record<Dungeon['rule'], { scout: number; boss: number }> = {
   'star-tide-court':   { scout: 1120, boss: 825 },
 };
 
-export function seatX(rule: Dungeon['rule'], stage: 1 | 2, index: number, size: number) {
+export function seatX(rule: Dungeon['rule'], stage: Stage, index: number, size: number) {
   if (rule === 'dew-gallery' && stage === 1) return [640, 550, 730, 820][index]!;
   // Preserve the tutorial's initial range. Spread the party within the space
   // before the first objective, with more room in smaller groups.
@@ -62,6 +63,7 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
 
 export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
+  if (isMeadow(a)) return; // Formation and intent are both established in beginRound.
   const position = positions[rule];
   if (a.stage === 1) {
     if(rule==='expedition') {
@@ -108,14 +110,16 @@ export function cancel(a: Arena, source: string, text: string, bubble?: string):
 // recorded in world coordinates. A missed objective never pulls the team back.
 function advanceSector(a: Arena, rule: Dungeon['rule']) {
   let fraction: number;
-  if (a.stage === 1) {
+  if (isMeadow(a)) fraction=guardWave(a.progress)/(formations.length-1);
+  else if (a.stage === 1) {
     if (rule === 'snow-observatory') fraction = a.flags[0] || a.flags[1] ? 1 : 0;
     else fraction = a.progress / (rule === 'first-seed' ? 1 : rule === 'star-tide-court' ? 3 : 2);
   } else if (bosses[rule]) fraction = (a.phase - 1) / 2;
   else if (rule === 'sky-harbor') fraction = Math.floor((a.round - 1) / 2) / 2;
   else fraction = a.progress / (rule === 'sand-workshop' ? 1 : 2);
   const reserve = encounterDistance(rule, a.stage);
-  const next = Math.round((a.width / distanceUnit - reserve) * Math.min(1, fraction)) * distanceUnit;
+  const next = isMeadow(a) ? Math.round((a.width - 10*distanceUnit)*fraction) :
+    Math.round((a.width / distanceUnit - reserve) * Math.min(1, fraction)) * distanceUnit;
   if (next <= a.origin) return;
   const delta = next - a.origin;
   a.origin = next;
@@ -160,7 +164,46 @@ export function beginRound(a: Arena): void {
 }
 
 // 只在新一轮开场确定攻击对象。中途刷新瞄准、换席、玩家退出都不能重选目标。
+function planMeadow(a:Arena) {
+  const players=living(a);
+  const wave=guardWave(a.progress);
+  a.targets=a.targets.filter(t=>t.hp>0);
+  if(!a.targets.length) {
+    // Keep a scouted-ahead player from being buried under a new spawn.
+    const positions=[574,754,925,1096].map(x=>a.origin+x);
+    for(const p of players) {
+      if(positions.every(x=>Math.abs(p.x-x)>=96)) continue;
+      for(let x=a.origin+448;x>=60;x-=100) {
+        if(players.every(other=>p===other||Math.abs(x-other.x)>=90)) { walkPlayer(p,x);break; }
+      }
+    }
+    function walkPlayer(p:Player,x:number) {
+      emit(a,{kind:'move',source:p.id,target:p.id,from:{x:p.x,y:ground},to:{x,y:ground},duration:240});
+      p.x=x;
+    }
+    formations[wave]!.forEach((guard,i)=>{
+      const g=guards[guard], x=positions[i]!;
+      const t=target('mob'+(wave*waveSize+i),g.name,x,ground-52,'enemy',43,guardHealth(guard,a.partySize,a.difficulty));
+      Object.assign(t,enemyRatings('first-seed',a.difficulty,false,1));
+      t.guard=guard;
+      t.armor=(t.armor??0)+g.armor;
+      t.behavior=guard==='acorn'?'melee':'ranged';
+      t.spawnX=x;
+      a.targets.push(t);
+      if(wave) emit(a,{kind:'summon',source:t.id,target:t.id,to:pos(t),duration:125,text:g.name+'入场'});
+    });
+  }
+  let turn=a.round-1;
+  for(const t of a.targets) {
+    const g=guards[t.guard!];
+    const p=t.behavior==='melee'?players.reduce((l,r)=>Math.abs(l.x-t.x)<Math.abs(r.x-t.x)?l:r):players[turn++%players.length]!;
+    a.intents.push({source:t.id,target:p.id,x:p.x,radius:t.guard==='dew'?65:0,all:t.guard==='sun',
+      text:g.skill,amount:g.damage});
+  }
+}
+
 function planAttacks(a: Arena, rule: Dungeon['rule']): void {
+  if (isMeadow(a)) return planMeadow(a);
   if (rule==='expedition') return planExpedition(a);
   const people = living(a);
   let index = a.round - 1;
@@ -317,6 +360,7 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
     if (!t.hp) {
       emit(a, { kind: 'death', source, target: t.id, to: pos(t), text: t.name + '退场', duration: 240 });
       a.intents = a.intents.filter(i => i.source !== t.id);
+      if (t.guard && ++a.progress===guardCount) finish(a,true,'草甸畅通 · 击退 '+guardCount+' 名芽灵');
       if (boss) finish(a, true, '击败' + t.name);
     }
   }
@@ -463,6 +507,7 @@ export function enemyPhase(a: Arena): void {
     event.after=t.hp;
     if(a.status!=='playing') return;
   }
+  if (isMeadow(a)) return;
   if (a.stage === 1) {
     if (rule === 'expedition') return checkTrial(a);
     if (rule === 'mushroom-crossing' && a.targets.find(t => t.id === 'mob0')?.stance) a.flags[0] = 1 - a.flags[0]!;

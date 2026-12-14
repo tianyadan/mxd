@@ -7,7 +7,7 @@ import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferen
 import { settingsMarkup, bindSettings } from './settings';
 import { planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
 import { actionDelay, availableWalk, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
-import { chargeCycleMs, comboAngles, centerAngleRange, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
 import { dialAngle, drawAimFan, drawDial } from './aim-guide';
@@ -395,12 +395,11 @@ export class BattleView {
     const a = this.arena;
     this.playerArt.clear();
     this.images.clear();
-    const scene = this.scenePath = 'stage/' + this.art + '-' +
-      (a.difficulty === 'hard' && a.stage === 2 && this.art === '02' ? 'night' : a.stage);
+    const scene = this.scenePath = sceneKey(dungeons[this.region]!,a.stage,a.difficulty==='hard');
     const { y, height } = background(a, this.region);
-    this.map.prepare(src(scene), y, height);
-    const portrait = (a.stage === 1 ? 'mob/' : 'boss/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
-    if (a.stage === 2) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
+    this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
+    const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
+    if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
     this.write('.mb-title', difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
     for (const path of [scene, portrait, 'ui/fire-down']) this.image(path);
     const team = this.el('.mb-team');
@@ -640,7 +639,7 @@ export class BattleView {
   private line(kind: 'interrupt' | 'lock' | 'hit' | 'flee') {
     const a = this.arena;
     const interrupt = ['我的花苞……开了？', '牙都震麻了！', '谁把月铃敲响了？', '齿轮怎么空转了？', '谁融了我的星幕？', '风向变了？', '又少了一面镜子！', '钟声……断了。'];
-    if (kind === 'interrupt' && a.stage === 2) return interrupt[this.region] ?? '击破星印';
+    if (kind === 'interrupt' && isFinal(a)) return interrupt[this.region] ?? '击破星印';
     return ({
       interrupt: ['咦？刚还在那儿！', '这下得缓一缓了。'], lock: ['我看见你啦！', '这次可要躲好！'],
       hit: ['接住啦！', '这招够快吧？'], flee: ['我先撤啦！', '下次再会！'],
@@ -653,6 +652,8 @@ export class BattleView {
     const intent = a.intents.find(i => i.all || i.radius > 0) ?? a.intents[0];
     if (intent) {
       const lines: Record<string, string> = {
+        落露: '水滴要落下啦！', 金铃回响: '听，整个草甸都响了！',
+        酸莓飞星: '这颗莓果送给你！', 盾叶冲撞: '小心我的橡壳盾！',
         啃车: '车轮交给我！', 啃船: '木板脆脆的！', 吐籽: '我瞄准那片叶子啦！', 落枝: '树冠要摇起来了！',
         逆潮: '潮水要漫过' + (a.threat === 'left' ? '左' : '右') + '岸了！',
         卷浪: '抓紧船舷！', 结霜: '冰晶要凝结了！', 回波: '脚下的光会回来的！',
@@ -1358,7 +1359,7 @@ export class BattleView {
     const holding = this.gesture?.role === 'charge';
     this.refreshCards();
     this.el('.mb-recap').hidden = !this.playback;
-    this.hud.sync(a);
+    this.hud.sync(a,this.target);
     this.root.classList.toggle('mb-wait', !this.mine);
     this.root.classList.toggle('mb-held', holding);
     this.root.classList.toggle('mb-near-right', p.x - this.camera > 1060);
@@ -1606,6 +1607,25 @@ export class BattleView {
     // character can leave the zone without moving its warning marker.
     for (const intent of a.intents) {
       if (!intent.radius && !intent.all) continue;
+      if (isMeadow(a)) {
+        // The bell hits the party wherever they stand. Only the dew pool can be dodged.
+        if (intent.all) continue;
+        const x=intent.x, r=intent.radius;
+        c.save();
+        c.beginPath();
+        c.ellipse(x, ground-3, r, 12+2*pulse, 0, 0, Math.PI*2);
+        c.fillStyle='#039cd870'; c.fill();
+        c.strokeStyle='#075c8a'; c.lineWidth=5; c.stroke();
+        c.strokeStyle='#a5ffff'; c.lineWidth=2; c.stroke();
+        for(const edge of [x-r,x+r]) {
+          const y=ground-20-3*pulse;
+          c.beginPath(); c.moveTo(edge,y-15);
+          c.bezierCurveTo(edge-25,y+14,edge+25,y+14,edge,y-15);
+          c.fillStyle='#008ddd'; c.fill(); c.strokeStyle='#d9ffff'; c.stroke();
+        }
+        c.restore();
+        continue;
+      }
       const width = intent.all ? 1280 : intent.radius * 2;
       const x = intent.all ? this.camera : intent.x - intent.radius;
       const g = c.createLinearGradient(0, 386, 0, ground + 6);
@@ -1784,7 +1804,7 @@ export class BattleView {
       }
       if (tag > 197) this.label('▼', x, tag - 28 + pulse * 4, 25, selected ? '#7affff' : '#fff14d', '#633813');
     }
-    if (unit) this.label(t.name, x, ground + 28, 18, '#ff5441', '#2b0804', 128);
+    if (unit) this.label(t.name, x, ground + 28, 18, t.guard?'#fff4b2':'#ff5441', '#2b0804', 128);
     else if (t.kind !== 'plate') this.label(t.name, clamp(x, 72, this.arena.width - 72), tag < 170 ? y + r + 21 : tag, 21, t.lit ? '#fff66b' : '#fff', '#41200d', 130);
     c.restore();
   }
