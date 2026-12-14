@@ -1,6 +1,6 @@
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
-  act, abandon, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
+  act, abandon, defaultSkills, skillLoadout, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
   type Arena, type Combo, type ShotSkill,
 } from '../assets/scripts/online/arena';
 import {
@@ -13,7 +13,6 @@ import {
 } from '../assets/scripts/online/progression';
 import {
   CONTENT_VERSION, signals, turnMs, victoryMs,
-  tactics,
   trials,
   type Envelope,
   type Input,
@@ -76,7 +75,7 @@ const makeSeat = (id: string, name: string): Member => ({
   name,
   ready: false,
   loaded: false,
-  skills: ['fire', 'heal', 'shield'],
+  skills: defaultSkills(),
 });
 function rule<T>(run: () => T): T {
   try {
@@ -600,14 +599,7 @@ export class Camp {
           if (!eligible(this.store.profile(id), r)) fail('尚未解锁这个副本');
           me.ready = c.ready;
         } else if (c.type === 'skills') {
-          if (
-            !Array.isArray(c.skills) ||
-            c.skills.length !== 3 ||
-            new Set(c.skills).size !== 3 ||
-            !c.skills.every((s) => typeof s === 'string' && Object.prototype.hasOwnProperty.call(tactics, s))
-          )
-            fail('请选择三个不同技能');
-          me.skills = c.skills;
+          me.skills = rule(() => skillLoadout(c.skills));
           me.ready = false;
         } else {
           if (r.owner !== id) fail('仅房主可管理房间', 403);

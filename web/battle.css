@@ -110,10 +110,9 @@
   text-shadow:0 1px #fff0a5;
   font-size:20px;
 }
-.mb-moves button.mb-face { flex:1.25; font-size:17px }
 .mb-actions {
   position:absolute; display:flex; align-items:center; gap:24px;
-  left:391px; width:588px; height:64px; top:39px;
+  left:480px; width:64px; height:64px; top:39px;
 }
 .mb-actions button,.mb-spirit button[data-aid] {
   width:78px; height:74px; border-radius:17px;
@@ -129,13 +128,13 @@
   box-shadow:0 0 0 3px #fffac1,0 0 0 5px #ffb900,0 0 18px 6px #ffbd16;
 }
 .mb-actions img { position:absolute; width:57px; height:56px; inset:3px; border-radius:10px }
-.mb-actions b,.mb-actions i {
+.mb-actions b,.mb-actions i,.mb-fly b,.mb-hide b {
   position:absolute; top:-3px; z-index:1; line-height:20px; border-radius:7px;
   font-size:14px; padding:0 4px;
 }
-.mb-actions b { left:-4px; color:#5e2701; background:#ffdf84; border:1px solid #824500; text-shadow:0 1px white }
+.mb-actions b,.mb-fly b,.mb-hide b { left:-4px; color:#5e2701; background:#ffdf84; border:1px solid #824500; text-shadow:0 1px white }
 .mb-actions i:not(:empty) { right:-7px; top:-2px; font-style:normal; color:#fcffad; background:#51296edd; border:1px solid #ffe9ce }
-.mb-actions span { position:absolute; left:-4px; bottom:-4px; width:71px; line-height:20px; font-size:15px; border-radius:5px; background:#471c09db; border:1px solid #f8b951 }
+.mb-actions span,.mb-fly span,.mb-hide span { position:absolute; left:-4px; bottom:-4px; width:71px; line-height:20px; font-size:15px; border-radius:5px; background:#471c09db; border:1px solid #f8b951 }
 .mb-actions .chosen span { background:#80310c; color:#ffed73 }
 .mb-ruler {
   position:absolute; left:222px; width:756px; height:47px; top:112px;
@@ -572,3 +571,31 @@
 }
 .mb-boss.mb-guard b {font-size:18px;color:#fffabd;line-height:29px}
 .mb-boss.mb-guard img {background:radial-gradient(#fffeda,#81b825)}
+
+/* Three player slots, then the equipped offhand. System items stay on their own rail. */
+.mb-slots {position:absolute;left:222px;top:39px}
+.mb-slots i {
+  position:absolute;display:grid;place-items:center;width:64px;height:64px;
+  border:2px dashed #ffe3a888;border-radius:9px;color:#fff1d4bf;background:#28233777;
+  font:600 15px system-ui;text-shadow:0 1px 2px #331a08;
+}
+.mb-live .mb-fly,.mb-live .mb-hide {padding:0;overflow:visible}
+.mb-fly img,.mb-hide img {position:absolute;top:-2px;left:3px;width:54px;height:51px}
+.mb-live .mb-fly strong,.mb-live .mb-hide strong {
+  inset:12px 0 16px;background:#171226c9;font-size:16px;line-height:32px
+}
+.mb-fury {
+  position:absolute;left:700px;top:49px;width:280px;text-align:center;
+  color:#fff6db;font-size:18px;line-height:28px;text-shadow:0 2px 1px #311813,0 0 4px #14090a;
+  background:linear-gradient(90deg,transparent,#362035c4 20% 80%,transparent);padding:0 18px 7px;
+}
+.mb-fury b::before,.mb-fury b::after {content:'✦';margin:0 10px;color:#ffcc69}
+.mb-fury span {display:block;height:12px;background:#261324;border:1px solid #ebb276;border-radius:8px;box-shadow:0 2px 3px #180d1599}
+.mb-fury i {display:block;height:100%;border-radius:8px;background:linear-gradient(#fffcd3,#ffdc44 24%,#ff7b00 60%,#ff4510);transition:width .25s ease}
+.mb-fury.full {color:#ffea71}
+.mb-fury.full span {box-shadow:0 0 9px #ff6914,0 0 2px 1px #fffdc4}
+.mb-live .mb-ultimate.fired-up {filter:drop-shadow(0 0 7px #ffc22b)}
+.mb:not(.mb-simple,.mb-wait) .mb-ultimate.fired-up {animation:mb-inferno .7s ease-in-out infinite alternate}
+@keyframes mb-inferno {to {filter:brightness(1.17) drop-shadow(0 0 12px #ff5918)}}
+.mb-cinematic {position:absolute;inset:0;width:100%;height:100%;z-index:30;pointer-events:none}
+.mb:has(.mb-cinematic:not([hidden])) .mb-recap {z-index:31}

@@ -1,6 +1,6 @@
 import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
-import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, petTraits, weaponTraits } from './arena-data';
+import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import type { Guard } from './meadow';
@@ -19,20 +19,19 @@ export interface Aim { angle: number; power: number; direction: Direction }
 export interface Flight { path: Point[]; hit: string; offMap?: true }
 export interface Combo { extra: 0 | 1 | 2; fork: boolean; boost: number }
 export interface Bullet extends Flight { angle: number; delay: number; damage: number }
-export type ShotSkill = 'basic' | 'fire' | 'ultimate';
+export type ShotSkill = 'basic' | 'ultimate';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
   bullets: Bullet[]; critical: boolean; combo?: Combo;
 }
 export interface BattleEvent {
   seq: number; round: number; turn: number; stage: Stage;
-  kind: 'shoot' | 'hit' | 'miss' | 'block' | 'heal' | 'shield' | 'skill' | 'assist' | 'mechanism'
+  kind: 'ultimate' | 'shoot' | 'hit' | 'miss' | 'block' | 'heal' | 'shield' | 'skill' | 'assist' | 'mechanism'
     | 'attack' | 'summon' | 'phase' | 'death' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
-export type Skill = 'fire' | 'heal' | 'dew' | 'shield' | 'pet';
 // Public, equipped-only snapshot at entry. No account or inventory records.
 export interface BattleProfile {
   level: number; xp: number; power: number; petLevel: number;
@@ -40,19 +39,20 @@ export interface BattleProfile {
 }
 export interface Fighter extends Ratings {
   effect?: string;
+  ultimateSkin?: string;
   display?: BattleProfile;
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
   hp: number; damage: number; form: number; weaponLevel?: number;
-  offhand?: string; uses?: number; petStars?: number; skills?: string[];
+  offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
-  maxHp: number; x: number; facing: Direction; energy: number; rage: number; petEnergy: number;
-  hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
+  maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
+  skills:Tactic[]; hideUses:number; hideUntil:number; hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
   stamina: number; maxStamina:number; readyAt:number; turns:number; poison?:Poison; moved: number; protection: number;
-  uses: number; ward: boolean; bloom: boolean;
+  uses: number; ward: boolean;
   spirit: number; assisted: boolean; guide: boolean; barrier: number; warmed: boolean;
-  shield: number; rooted: number; cooldown: Record<Skill, number>; lastAim: Aim | null;
+  shield: number; rooted: number; lastAim: Aim | null;
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
@@ -75,7 +75,7 @@ export type ArenaAction =
   | { type: 'item'; target?: string }
   | { type: 'rage' }
   | { type: 'skip' }
-  | { type: 'skill'; skill: 'heal' | 'shield' | 'dew' | 'pet' | 'offhand'; target?: string }
+  | { type: 'skill'; skill: 'offhand'; target?: string }
   | { type: 'assist'; skill: 'guide' | 'shield' | 'heal'; target?: string };
 
 export interface Arena {
@@ -139,11 +139,8 @@ function startTurn(a: Arena, p: Player): void {
   p.extraDelay=0;
   a.clock=p.readyAt;
   p.stamina=p.maxStamina;
-  if (p.turns++ > 0) {
-    p.energy = Math.min(3, p.energy + 1);
-    p.petEnergy = Math.min(60, p.petEnergy + 10);
-    for (const key of Object.keys(p.cooldown) as Skill[]) p.cooldown[key] = Math.max(0, p.cooldown[key] - 1);
-  }
+  if (p.turns++ > 0 && p.pet) p.petEnergy = Math.min(60, p.petEnergy + 10);
+  p.hidden=p.turns<p.hideUntil;
   p.guide = a.stage === 1 && dungeonFor(a.dungeonId).rule === 'first-seed';
   refresh(a);
 }
@@ -156,16 +153,19 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   if (!players.length || players.length > partySize || partySize > 4 || !Number.isInteger(partySize) ||
     new Set(players.map(p => p.id)).size !== players.length) throw new Error('队伍需要 1 至 4 名不同的玩家');
   const seats: Player[] = players.map((p, i) => {
-    const hp = (p as Player).maxHp ?? p.hp;
+    const prev = p as Partial<Player>;
+    const hp = prev.maxHp ?? p.hp;
+    // Cooldowns count personal actions, including across stage transitions.
+    const remaining=(until=0)=>Math.max(0,until-(prev.turns??0));
     if (!p.id || !Number.isFinite(hp) || hp <= 0 || !Number.isFinite(p.damage) || p.damage <= 0) throw new Error('角色信息无效');
     return {
-      ...p, ...(p.skills ? { skills: p.skills.slice() } : {}), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
+      ...p, skills:skillLoadout(p.skills??defaultSkills()), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
       x: seatX(dungeon.rule, stage, i, players.length),
       facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
-      hidden:false, extraDelay:0, hideAt:0, flyAt:0, readyAt:0, turns:0, poison:undefined, protection: 0, energy: 3, rage: 0, petEnergy: 30, spirit: 0, assisted: false,
+      hideUses:prev.hideUses??0, hideUntil:remaining(prev.hideUntil), hidden:remaining(prev.hideUntil)>1,
+      extraDelay:0, hideAt:remaining(prev.hideAt), flyAt:remaining(prev.flyAt), readyAt:0, turns:0, poison:undefined, protection: 0, rage: 0, petEnergy:p.pet?30:0, spirit: 0, assisted: false,
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,
-      cooldown: { fire: 0, heal: 0, dew: 0, pet: 0, shield: 0 },
-      uses: p.uses ?? (p.offhand ? 1 : 0), ward: false, bloom: false,
+      uses: p.uses ?? (p.offhand ? 1 : 0), ward: false,
     };
   });
   const a: Arena = {
@@ -212,7 +212,6 @@ function advanceTurn(a: Arena): void {
   if (a.status !== 'playing') return;
   if (a.round >= a.limit) { finish(a, false, '已达副本 200 回合上限'); return; }
   for (const p of a.players) {
-    p.hidden=false;
     p.shield = Math.max(0, p.shield - 1);
     p.rooted = Math.max(0, p.rooted - 1);
   }
@@ -279,68 +278,35 @@ function assist(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'assist
   a.message = p.name + ' 助力了 ' + ally.name;
 }
 
-function checkSkill(p: Player, skill: Skill): void {
-  if (skill !== 'pet' && p.skills && !p.skills.includes(skill)) throw new Error('本局未装备该技能');
-  if (p.cooldown[skill]) throw new Error('技能尚未冷却');
-  if (skill === 'pet') {
-    if (!p.pet || p.petEnergy < 30) throw new Error('未携带宠物或宠物能量不足');
-  } else if (p.energy < (skill === 'shield' ? 1 : 2)) throw new Error('角色能量不足');
+function useSkill(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'skill'}>): void {
+  if(action.skill!=='offhand') throw new Error('未装备该技能');
+  if(action.target!==undefined && action.target!==p.id) throw new Error('副手仅可对自己使用');
+  if (!p.offhand || p.uses < 1) throw new Error('副手不可用');
+  if (p.offhand === '01') heal(a, p, p, 30, '晨露铃');
+  else {
+    p.ward = true;
+    support(a, p, p, 'shield', '叶脉护符', 0, 4);
+  }
+  p.uses--;
+  a.message = p.offhand === '01' ? '晨露铃恢复生命' : '叶脉护符抵挡伤害';
 }
 
-function useSkill(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'skill'}>): void {
-  const skill = action.skill;
-  if (skill !== 'dew' && action.target !== undefined && action.target !== p.id) throw new Error('该技能仅可对自己使用');
-  if (skill === 'offhand') {
-    if (!p.offhand || p.uses < 1) throw new Error('副手不可用');
-    if (p.offhand === '01') heal(a, p, p, 30, '晨露铃');
-    else {
-      p.ward = true;
-      support(a, p, p, 'shield', '叶脉护符', 0, 4);
-    }
-    p.uses--;
-    a.message = p.offhand === '01' ? '晨露铃恢复生命' : '叶脉护符抵挡伤害';
-    return;
-  }
-  checkSkill(p, skill);
-  switch (skill) {
-    case 'heal': heal(a, p, p, 38, '回春芽'); a.message = '回春芽恢复生命'; break;
-    case 'dew': {
-      const ally = a.players.find(other => other.id === (action.target ?? p.id));
-      if (!ally) throw new Error('队员不在场');
-      heal(a, p, ally, 30, '露滴');
-      a.message = '露滴治疗了 ' + ally.name;
-      break;
-    }
-    case 'shield':
-      support(a, p, p, 'shield', '叶片盾', p.shield, 2);
-      p.shield = 2;
-      a.message = '叶片盾已展开';
-      break;
-    case 'pet': {
-      const stars = p.petStars ?? 1;
-      const traits = petTraits(p.pet);
-      if (traits.skill === 'root') {
-        support(a, p, p, 'skill', traits.label, p.rooted, 2);
-        p.rooted = 2;
-      } else heal(a, p, p, stars >= 5 ? 36 : stars >= 3 ? 28 : 20, traits.label);
-      a.message = traits.label;
-      break;
-    }
-    default: throw new Error('未知技能');
-  }
-  if (skill === 'pet') p.petEnergy -= 30;
-  else p.energy -= skill === 'shield' ? 1 : 2;
-  p.cooldown[skill] = skill === 'heal' ? 4 : 3;
+export function shotPattern(weapon:string, skill:ShotSkill, combo?:Combo):Combo|undefined {
+  if(skill!=='ultimate') return combo;
+  return { extra:combo?.extra??0, fork:!!finisher(weapon).fork, boost:combo?.boost??0 };
+}
+export function shotRatio(weapon:string, skill:ShotSkill, combo?:Combo) {
+  const bonus=skill==='ultimate'?weaponTraits(weapon).ultimate:1;
+  return perBullet(combo)*bonus*(skill==='ultimate' && finisher(weapon).fork ? .72 : 1);
 }
 
 /** 蓄力和松手共用同一套校验。失败不改变费用、冷却或随机数状态。 */
 export function validateShot(p: Player, skill: ShotSkill = 'basic', combo?: Combo): void {
   if (p.hp <= 0) throw new Error('倒下的队员不能投射');
   const cost = comboCost(combo);
-  if (skill !== 'basic' && skill !== 'fire' && skill !== 'ultimate') throw new Error('未知投射技能');
-  if (skill !== 'basic' && cost) throw new Error('星火果和必杀不能叠加投射组合');
+  if (skill !== 'basic' && skill !== 'ultimate') throw new Error('未知投射技能');
+  if (skill==='ultimate' && combo?.fork) throw new Error('必杀不能叠加三叉');
   if (cost > p.stamina) throw new Error('体力还差 ' + (cost - p.stamina) + ' 点');
-  if (skill === 'fire') checkSkill(p, 'fire');
   if (skill === 'ultimate' && p.rage < 100) throw new Error('怒气不足');
 }
 
@@ -397,7 +363,7 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
       return Math.round(sum)-before;
     });
     const total=Math.round(sum);
-    let remaining = a.status === 'playing' ? strike(a, t, total, shot.skill === 'fire') : 0;
+    let remaining = a.status === 'playing' ? strike(a, t, total) : 0;
     shot.damage += remaining;
     if(remaining>0) {
       shot.critical ||= crit;
@@ -434,25 +400,23 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) || power < 0 || power > 100 ||
     (direction !== -1 && direction !== 1)) throw new Error('角度、方向或力度不合法');
   validateShot(p, skill, combo);
-  const angles = comboAngles(p.weapon, angle, combo);
+  const angles = comboAngles(p.weapon, angle, shotPattern(p.weapon,skill,combo));
   const extra = combo?.extra ?? 0;
   const aim = { angle: angles[0]!, power, direction };
   const bullets = volley(a, aim, angles, extra);
   const primary = bullets[0]!;
   p.stamina -= comboCost(combo);
-  if (skill === 'fire') {
-    p.energy -= 2;
-    p.cooldown.fire = 3;
+  if (skill === 'ultimate') {
+    p.rage = 0;
+    emit(a,{kind:'ultimate',source:p.id,target:p.id,duration:ultimateMs,text:finisher(p.weapon).name});
   }
-  if (skill === 'ultimate') p.rage = 0;
   p.lastAim = aim;
   p.facing = direction;
   const weapon = weaponTraits(p.weapon);
-  const range = (skill === 'fire' ? 125 : 35) + weapon.extraRange;
-  const ratio = skill === 'fire' ? 46 / 36 : skill === 'ultimate' ? weapon.ultimate :
-    perBullet(combo);
-  const stars = p.petStars ?? 1;
-  const modifier = !p.rooted ? 1 : stars >= 5 ? .9 : stars >= 3 ? .88 : .85;
+  const range = 35 + weapon.extraRange;
+  // Intrinsic fork splits the power over three paths. A central hit still
+  // gets a bonus, with extra damage against a group or a large target.
+  const ratio=shotRatio(p.weapon,skill,combo);
   const end = primary.path[primary.path.length - 1]!;
   a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。
@@ -465,17 +429,13 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   a.lastShot = shot;
   const flightMs = Math.min(610, Math.max(285, ...bullets.map(b => b.path.length * 16)));
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
-    duration: flightMs + extra * 140, text: skill === 'fire' ? '星火果' : skill === 'ultimate' ? '必杀' : '种子弹' });
-  resolveHits(a, p, shot, a.targets.slice(), p.damage * ratio * modifier, range);
-  if (shot.damage) {
-    if (skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
-    if (petTraits(p.pet).passive === 'light' && stars >= 2) {
-      p.petEnergy = Math.min(60, p.petEnergy + (stars >= 4 ? 6 : 3));
-    }
-  }
+    duration: flightMs + extra * 140, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
+  resolveHits(a, p, shot, a.targets.slice(), p.damage * ratio, range);
+  if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
 
 export function validatePlane(p: Player): void {
+  if(!p.skills.includes('fly')) throw new Error('未携带纸飞机');
   if (p.rooted || p.turns < p.flyAt || p.stamina < toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
 }
 
@@ -484,17 +444,21 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
   const index = a.players.findIndex(p => p.id === playerId);
   const p = a.players[index];
   if (!p || !action || typeof action !== 'object') throw new Error('无效的行动者或指令');
-  if (action.type !== 'shoot' && 'combo' in action) throw new Error('只有基础投射允许组合');
+  if (action.type !== 'shoot' && 'combo' in action) throw new Error('只有投射允许组合');
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
   switch (action.type) {
     case 'hide': {
+      if(!p.skills.includes('hide')) throw new Error('未携带隐身');
+      if(p.hideUses>=hideLimit) throw new Error('本场隐身次数已用完');
       if(p.hidden || p.turns<p.hideAt || p.stamina<toolsCost.hide) throw new Error('隐身冷却中或体力不足');
       p.hidden=true;
+      p.hideUntil=p.turns+2;
+      p.hideUses++;
       p.stamina-=toolsCost.hide;
       p.extraDelay+=toolsCost.delay;
       p.hideAt=p.turns+3;
-      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 · 副本敌人仍能看见你'});
+      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 2 回合 · 仍会受到范围伤害'});
       refresh(a);
       return;
     }

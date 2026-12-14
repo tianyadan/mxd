@@ -1,4 +1,5 @@
 import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { tile } from './skill-art';
 import { guardSprites } from '../assets/scripts/online/meadow';
 import { Guide } from './guide';
 import { MarketView } from './market-view';
@@ -36,6 +37,26 @@ import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, bu
 
 import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
+// Capture before controls take the pointer. Stay outside the scaled playfield.
+const rippleLayer = document.createElement('div');
+rippleLayer.className = 'tap-ripples';
+rippleLayer.setAttribute('aria-hidden','true');
+document.body.append(rippleLayer);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+window.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  const ring = document.createElement('i');
+  ring.style.left = event.clientX+'px';
+  ring.style.top = event.clientY+'px';
+  if (rippleLayer.childElementCount >= 8) rippleLayer.firstElementChild!.remove();
+  rippleLayer.append(ring);
+  const reduced=reduceMotion.matches;
+  const anim=ring.animate([
+    {opacity:.98,transform:'scale('+(reduced ? .52 : .18)+')'},
+    {opacity:0,transform:'scale('+(reduced ? .52 : 1)+')'},
+  ],{duration:reduced?140:540,easing:'cubic-bezier(.26,.5,.52,1)',fill:'forwards'});
+  anim.onfinish=anim.oncancel=()=>ring.remove();
+},{capture:true,passive:true});
 const view = document.querySelector<HTMLElement>('#view')!;
 const panel = document.querySelector<HTMLElement>('#panel')!;
 const dialog = document.querySelector<HTMLElement>('#dialog')!;
@@ -279,7 +300,7 @@ function renderScene() {
     r = s.room;
   if (r && r.phase !== 'lobby') {
     picking = false;
-    if(!quests || r.phase!=='battle') closeBag();
+    closeBag();
   }
   if (r?.arena && battle && r.phase !== 'battle' && finalToken !== r.token) {
     battle.update(r.arena, s.self, 0, '', r);
@@ -496,19 +517,24 @@ async function invite(code: string) {
   update();
 }
 function controls() {
-  const list = Object.keys(tactics) as Tactic[];
-  const me = session!.room!.seats.find((s) => s.id === session!.self)!;
-  popup(
-    '选择三个战术技能',
-    `<div class="options">${list
-      .map(
-        (k, i) => `<label>${pic('skill/0' + (i + 2))}${tactics[k]}
-    <input type="checkbox" name="skills" value="${k}" ${me.skills.includes(k) ? 'checked' : ''}></label>`,
-      )
-      .join('')}</div>
-    <p>种子弹为固定技能，换技后需要重新准备。</p>${submit('保存配置')}`,
-    'skills',
-  );
+  const slots = session!.room!.seats.find(s=>s.id===session!.self)!.skills.slice();
+  const row = (k:Tactic,i:number)=>`<label><b>${i+1}</b><span>${k?tile(k):'＋'}</span>
+    <select aria-label="技能槽 ${i+1}" name="skills">${(['fly','hide',''] as const).map(v=>
+      `<option value="${v}" ${v===k?'selected':''}>${v?tactics[v]:'空位'}</option>`).join('')}</select></label>`;
+  popup('携带技能', `<div class="kit-slots">${slots.map(row).join('')}</div>
+    <div class="kit-rules"><p><b>纸飞机</b>　次数不限，间隔 1 回合</p>
+    <p><b>隐身</b>　每场 3 次，持续 2 回合，间隔 2 回合</p></div>
+    <p>选择已带的技能可交换位置，数字键 1 至 3 按槽位使用。</p>${submit('保存配置')}`,'skills');
+  const kit=dialog.querySelector<HTMLElement>('.kit-slots')!;
+  kit.onchange=e=>{
+    const select=e.target as HTMLSelectElement;
+    const index=Array.from(kit.querySelectorAll('select')).indexOf(select);
+    const next=select.value as Tactic;
+    const other=slots.indexOf(next);
+    if(next && other>=0) slots[other]=slots[index]!;
+    slots[index]=next;
+    kit.innerHTML=slots.map(row).join('');
+  };
 }
 async function choose(key: string) {
   const [cmd, arg = ''] = key.split(':');
@@ -554,7 +580,9 @@ async function choose(key: string) {
       farm=new FarmView(panel,s.profile,closeBag,toast,refresh,failure,()=>social?.open('friends'));
       return;
     case 'collection': return openGuide();
-    case 'quests': return openQuests();
+    case 'quests':
+      if (r?.phase!=='battle') openQuests();
+      return;
     case 'mail': case 'friends': case 'chat': return social?.open(cmd);
     case 'bag':
     case 'pet':
@@ -659,7 +687,7 @@ async function choose(key: string) {
         ${studies.map(t=>`<button data-go="study:${t.id}">${pic('pack/'+t.art)}${t.name} Lv.${s.profile.pack.studies[t.id]}</button>`).join('')}
         <button data-go="tasks">${pic('ui/star')}副本任务</button>
         <button data-go="invite">${pic('dock/team')}邀请好友</button>
-        <button data-go="skills">${pic('skill/02')}战术技能</button>
+        <button data-go="skills">${tile('fly')}携带技能</button>
         <button data-go="signals">${pic('ui/bell')}队伍消息</button></div>`);
     case 'study': {
       const study = studies.find(t=>t.id===arg);

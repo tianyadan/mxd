@@ -47,7 +47,7 @@
 .sc-social[data-scene=room] .sc-dock { left:332px; top:17px }
 .sc-social[data-scene=room] .sc-talk { width:60px; height:60px }
 .sc-social[data-scene=battle] .sc-dock { left:235px; top:114px }
-#view:has(.mb-overlay:not([hidden]),.bp-backdrop:not([hidden]),.mb-dropdown:not([hidden])) ~ .sc-social[data-scene=battle] .sc-dock { display:none }
+#view:has(.mb-cinematic:not([hidden]),.mb-overlay:not([hidden]),.bp-backdrop:not([hidden]),.mb-dropdown:not([hidden])) ~ .sc-social[data-scene=battle] .sc-dock { display:none }
 .sc-badge {
   position:absolute; z-index:1; right:-4px; top:-3px; font:900 15px/21px Arial,sans-serif;
   min-width:25px; padding:0 4px; color:#fff; border:2px solid #fff48b; border-radius:30px;

@@ -1,6 +1,7 @@
 import { crops, exchanges, farmLevel, pickable, type FarmAction, type FarmBoard, type FarmRequest } from '../assets/scripts/online/farm';
 import type { Profile } from '../assets/scripts/online/progression';
 import { clock, dialogView, fieldView, phase, plotFeedback, type Page, type Selection } from './farm-view';
+import { FarmWalk } from './farm-walk';
 import { request, requestId } from './transport';
 
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
@@ -15,6 +16,7 @@ export class FarmView {
   private dirty=false;
   private resumeSow=false;
   private state:Selection={page:'',plot:-1,item:0,amount:1,pet:'01',eating:false};
+  private walker:FarmWalk;
   private camera={x:64,y:80,zoom:1};
 
   constructor(host:HTMLElement,private player:Profile,private close:()=>void,private toast:(msg:string)=>void,
@@ -23,12 +25,23 @@ export class FarmView {
     this.root.className='fm';
     this.root.innerHTML='<div class="fm-field">正在打开农场…</div><div class="fm-overlay"></div>';
     host.replaceChildren(this.root);
+    this.walker=new FarmWalk(()=>!!this.board && !this.state.page && !this.root.hidden,foot=>{
+      const c=this.camera, x=foot.x*c.zoom-c.x, y=foot.y*c.zoom-c.y;
+      c.x+=x-Math.max(126,Math.min(1154,x));
+      c.y+=y-Math.max(218,Math.min(566,y));
+      this.moveMap();
+    },signal);
     this.panMap();
     this.root.addEventListener('click',event=>{
       if(this.busy || !(event.target instanceof Element)) return;
       const button=event.target.closest<HTMLButtonElement>('[data-farm]');
       if(button) this.click(button.dataset.farm!);
-      else if(event.target.matches('.fm-shade,.fm-world,.fm-canvas')) this.dismiss();
+      else if(event.target.matches('.fm-shade')) this.dismiss();
+      else if (this.board && !this.state.page && event.target.closest('.fm-world')) {
+        const rect=event.target.closest('.fm-world')!.getBoundingClientRect();
+        this.dismiss();
+        this.walker.go((event.clientX-rect.left)*1408/rect.width,(event.clientY-rect.top)*880/rect.height);
+      }
     },{signal});
     window.addEventListener('keydown',e=>{
       if(e.key!=='Escape') return;
@@ -129,6 +142,7 @@ export class FarmView {
   }
   private renderField() {
     this.root.querySelector('.fm-field')!.innerHTML=fieldView(this.board!,this.state,this.now(),this.player);
+    this.walker.attach(this.root);
     this.moveMap();
   }
   private renderDialog() {
@@ -173,6 +187,8 @@ export class FarmView {
       case 'social': this.close();this.social();return;
       case 'plot': {
         const f=b.plots[index]!;
+        const col=index%4, row=Math.floor(index/4);
+        this.walker.go(704+(col-row)*100-88,292+(col+row)*52+30);
         if(!h) {
           if(pickable(f,this.now())) this.run({type:'steal',plot:index});
           else this.toast(f.plant?.mine?'这茬已经摘过啦':'只能摘取有「偷菜」标记的成熟作物');
@@ -254,7 +270,7 @@ export class FarmView {
       if(!drag||e.pointerId!==drag.id) return;
       const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
       if(!moved && Math.hypot(dx,dy)<6) return;
-      if(!moved) this.root.setPointerCapture(e.pointerId);
+      if(!moved) {this.walker.stop();this.root.setPointerCapture(e.pointerId);}
       moved=true;
       const scale=1280/this.root.getBoundingClientRect().width;
       this.camera.x=drag.cx-dx*scale;

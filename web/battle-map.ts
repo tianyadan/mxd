@@ -182,7 +182,7 @@ export class BattleMap {
       const friend = !('kind' in t);
       const enemy = !friend && (t.kind === 'boss' || t.kind === 'enemy');
       c.save();
-      c.translate(miniX(a.width,t.x), friend ? 39 : enemy ? (t.kind === 'boss' ? 7 : 16) : 27);
+      c.translate(miniX(a.width,t.x), friend || enemy ? 39 : 27);
       c.fillStyle = friend ? t.hp ? '#0ec5ff':'#87889b' : enemy ? '#ed3742' : t.lit ? '#ffcf00':'#ff9435';
       c.strokeStyle = '#fff'; c.lineWidth = friend || t.id === target ? 2 : 1;
       c.beginPath();

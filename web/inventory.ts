@@ -7,7 +7,7 @@ import {
   type Recipe, type Slot, type Study, accessoryFor, gearLines, ornamentLines, aura, bubbles, craftBlock, ingredientCount, ingredientName,
   recipes, slots, studies,
 } from '../assets/scripts/online/pack';
-import { petTraits, petSkill, dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
+import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import {
   type Profile, type ProfileAction, editProfile, advanceCost, enhanceCost, offhandUses, petStats,
   stats, weaponDamage, weaponStats, weaponForm,
@@ -60,7 +60,6 @@ type Popup =
   | { kind:'pack'; id:string }
   | { kind: 'material'; key: Currency }
   | { kind: 'gallery'; id: string; step: number }
-  | { kind: 'skills'; id: string; stars: number }
   | { kind: 'gear'; slot: Gear; id: string }
   | { kind: 'preset'; id: string }
   | { kind: 'discard'; leave: () => void }
@@ -70,9 +69,6 @@ const nav: Record<Tab, string> = {
   bag: '背包', outfit: '衣橱', forge: '铁匠铺', pet: '宠物', shop: '商城', vip: 'VIP',
 };
 const names: Record<ItemKind, string> = { weapon: '主手', offhand: '副手', outfit: '时装', pet: '宠物' };
-const skills = {
-  root: [15, 25, 35], penalty: [15, 12, 10], restore: [20, 28, 36],
-};
 const statNames: Record<keyof Attributes, string> = {
   attack: '攻击', defense: '防御', agility: '敏捷', luck: '幸运', hp: '生命', damage: '伤害',
 };
@@ -94,7 +90,7 @@ const itemName = (kind: ItemKind, item: { id: string; name: string }) =>
 const dropSource = (id: string) => dungeons.filter(d => d.rare === id).map(d => d.name).join('、');
 const dropRule = '首领翻卡 · 每张 '+(100/rareDenominator)+'%';
 const weaponAngle = (id: string) => weaponTraits(id).angles.join('°～') + '°';
-const ultimateName = (item: Weapon) => `${item.ultimate} ×${weaponTraits(item.id).ultimate.toFixed(2)}`;
+const ultimateName = (item: Weapon) => `${item.ultimate}（${item.fork?'三叉':'单发'}）×${weaponTraits(item.id).ultimate.toFixed(2)}`;
 const coreStats = ['attack', 'defense', 'agility', 'luck'] as const;
 const statTotal = (s: ReturnType<typeof weaponStats>) => s.attack + s.defense + s.agility + s.luck;
 const statStrip = (s: ReturnType<typeof weaponStats>) =>
@@ -1410,15 +1406,9 @@ export class Inventory {
     const rank = pet?.stars ?? 1;
     const preview = this.previewStars || rank;
     const totals = petStats(id, { level, stars: preview });
-    const skillLevel = Math.ceil(preview / 2);
-    const passive = Math.floor(preview / 2);
     const list = pets.map(entry => this.button(img('pet/' + entry.id) + entry.name, () => {
       this.selected.pet = entry.id; this.previewStars = 0; this.render();
     }, 'inv-species', entry.name, false, id === entry.id,goods('egg:'+entry.id))).join('');
-    const activeEffect = petSkill(id) === 'root' ? '扎根　减伤 ' + skills.root[skillLevel - 1] + '%' :
-      '流光　恢复 ' + skills.restore[skillLevel - 1] + ' 生命';
-    const passiveEffect = petTraits(id).passive==='none'?'无被动':!passive ? '二星解锁被动' : petTraits(id).passive==='bloom' ? '嫩芽　受击回血 +' + passive * 2 :
-      '微光　命中回能 +' + passive * 3;
     return `<div class="inv-lead inv-pet-lead">
       <div class="inv-species-list">${list}</div>
       <div class="inv-pedestal"><div class="inv-title">${item.name}</div>
@@ -1437,32 +1427,12 @@ export class Inventory {
           ${keys(totals).map(key => `<div><span>${statNames[key]}</span><b>${totals[key]}</b>
             <span>${(item.growth[key] * (9 + preview) / 10).toFixed(2)}</span>
             <strong>+${Math.floor(totals[key] / 5)*(key==='agility'?agilityScale:1)}</strong></div>`).join('')}</div>
-          ${this.button(`<strong>${activeEffect}</strong>
-            <span>${petSkill(id) === 'root' ? '持续两轮，定身且降低输出' : '为自己恢复生命'}</span>
-            <strong>${passiveEffect}</strong>
-            <span class="inv-more">技能详情 ›</span>`, () => {
-              this.popup = { kind: 'skills', id, stars: preview }; this.render();
-            }, 'inv-skills', '技能详情')}
+          <div class="inv-skills"><strong>伙伴成长</strong><span>在宠物农场喂食果蔬，提升伙伴等级。</span>
+            <strong>出战加成</strong><span>携带伙伴可获得左侧带入属性。</span></div>
         </div>
         <div class="inv-info"><div class="inv-row"><b>图鉴加成预览</b><strong>${item.bonus}</strong></div>
-          选择星级，查看属性和技能变化。预览不会改变角色属性。</div>
+          选择星级，查看属性变化。预览不会改变角色属性。</div>
       </div>`;
-  }
-
-  private skillDetail(id: string, rank: number): string {
-    const root = petSkill(id) === 'root';
-    const level = Math.ceil(rank / 2);
-    const table = skills.root.map((rate, i) => `<div class="inv-line ${level === i + 1 ? 'inv-green' : ''}">
-      <b>${i * 2 + 1} 星 · Lv.${i + 1}</b>
-      <span>${root ? `减伤 ${rate}%　输出 −${skills.penalty[i]}%` : `为自己恢复 ${skills.restore[i]} 生命`}</span>
-    </div>`).join('');
-    return `<div class="inv-title">${petTraits(id).label}　${rank} 星</div>
-      <p>主动技能　·　消耗 30 宠物能量　·　冷却 2 轮</p>
-      ${table}
-      <div class="inv-info">${root ? '扎根持续两轮，期间无法移动。' : '流光最多恢复到生命上限。'}<br>
-      ${petTraits(id).passive==='none'?'无被动':petTraits(id).passive==='bloom' ? '嫩芽　每轮首次受伤后存活，回复 2 / 4 生命。' : '微光　投射造成伤害，宠物能量 +3 / +6。'}<br>
-      ${petTraits(id).passive==='none'?'':'二星解锁被动，四星增强。'}</div>
-      <div class="inv-actions">${this.action('返回', () => this.back())}</div>`;
   }
 
   private vipPage(): string {
@@ -1493,7 +1463,6 @@ export class Inventory {
         this.button(fashion[k],()=>{ this.filter=k; this.switchBag('style'); },'inv-sub','',false,this.filter===k)).join('')+'</div>';
     }
     else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
-    else if (view.kind === 'skills') body = this.skillDetail(view.id, view.stars);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);
     else if (view.kind === 'preset') body = this.presetDialog(view.id);
     else if (view.kind === 'discard') {

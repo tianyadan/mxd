@@ -4,12 +4,12 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-3+combat-7+market-2+quests-1';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-3+combat-8+market-2+quests-1';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const victoryMs = 3700;
-export const tactics = { fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴' };
-export type Tactic = keyof typeof tactics;
+import type { Tactic } from './arena-data';
+export { tactics, type Tactic } from './arena-data';
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
 export const trials = [
   { id: '01', name: '回声铃杖', base: '04' },

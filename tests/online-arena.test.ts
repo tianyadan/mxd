@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { weapons } from '../assets/scripts/online/progression-data';
 import {
   abandon, act, aim, angleRange, arenaPacks, chargeCycleMs, chargePower, createArena, dungeonFor,
-  dungeons, petSkill, petTraits, registerDungeons, trajectory, weaponTraits,
+  dungeons, registerDungeons, trajectory, weaponTraits,
 } from '../assets/scripts/online/arena';
 import type { Arena, ArenaAction, Fighter } from '../assets/scripts/online/arena';
 
@@ -16,7 +16,7 @@ function team(n = 1, weapon = '01'): Fighter[] {
   }));
 }
 function skip(a: Arena): void { act(a, a.active, { type: 'skip' }); }
-function shot(a: Arena, id = a.recommended, skill: 'basic' | 'fire' | 'ultimate' = 'basic'): void {
+function shot(a: Arena, id = a.recommended, skill: 'basic' | 'ultimate' = 'basic'): void {
   const hint = aim(a, id);
   assert.ok(hint, [a.dungeonId, a.stage, a.round, a.active, id, a.wind, a.hint].join(' '));
   assert.equal(trajectory(a, hint.angle, hint.power, hint.direction).hit, id);
@@ -40,9 +40,7 @@ function play(a: Arena): Arena {
     if (a.threat && a.dungeonId === 'star-tide-court' && a.stage === 2 && a.threat === 'left') {
       shot(a, 'right');
     } else if (!a.recommended) skip(a);
-    else if (a.recommended === 'boss' && p.hp <= 38 && p.energy >= 2 && !p.cooldown.heal && a.targets.find(t => t.id === 'boss')!.hp > 60) {
-      act(a, a.active, { type: 'skill', skill: 'heal' });
-    } else if (a.recommended === 'boss' || a.recommended.startsWith('mob')) {
+    else if (a.recommended === 'boss' || a.recommended.startsWith('mob')) {
       const hint = aim(a);
       assert.ok(hint, [a.dungeonId, a.stage, a.round, a.active, a.recommended, a.wind, a.hint].join(' '));
       if (p.stamina >= 180) {
@@ -83,17 +81,17 @@ test('蓄力曲线、越界输入、未装备技能与越权操作', () => {
   assert.deepEqual([-1, 0, 23, 24, 600, 1200, 1800, 2399, 2400, 2424, 3600, 4799, 4800, 5000].map(chargePower),
     [0, 0, 0, 1, 25, 50, 75, 99, 100, 99, 50, 1, 0, 0]);
   const roster = team(2, '04');
-  roster[0]!.skills = ['shield', 'heal', 'dew'];
+  roster[0]!.skills = ['hide'];
   const a = createArena('first-seed', 1, roster);
   const snapshot = JSON.stringify(a);
-  const invalid: ArenaAction[] = [
+  const invalid: unknown[] = [
     { type: 'shoot', power: 100, angle: 71 }, { type: 'shoot', power: -1, angle: 42 },
     { type: 'shoot', power: 300, angle: 42 }, { type: 'shoot', power: 55, angle: NaN },
     { type: 'shoot', power: 50, angle: 42, skill: 'fire' }, { type: 'move', dx: Infinity },
     { type: 'skill', skill: 'dew', target: '2' }, { type: 'assist', skill: 'shield' },
     { type: 'skill', skill: 'offhand' }, { type: 'skill', skill: 'pet' },
   ];
-  for (const action of invalid) assert.throws(() => act(a, '1', action));
+  for (const action of invalid) assert.throws(() => act(a, '1', action as ArenaAction));
   assert.throws(() => act(a, '2', { type: 'skip' }));
   assert.equal(JSON.stringify(a), snapshot);
   shot(a, 'right');
@@ -199,31 +197,29 @@ test('车与船先受损再结算，全程守满六轮才起飞', () => {
 
 test('救援第七轮仍能破冰，失败时生命恢复无效', () => {
   const a = createArena('snow-observatory', 2, team());
-  shot(a, 'boss', 'fire');
+  shot(a,'boss');
   assert.equal(a.lastShot!.damage, 0);
   skip(a); skip(a);
   for (let i = 0; i < 4; i++) shot(a);
   assert.equal(a.progress, 2);
   assert.equal(a.round, 8);
-  const b = createArena('snow-observatory', 2, team());
+  const b = createArena('snow-observatory', 2, [{...team()[0]!,offhand:'01'}]);
   for (let i = 0; i < 6; i++) skip(b);
-  act(b, '1', { type: 'skill', skill: 'heal' });
+  act(b, '1', { type: 'skill', skill: 'offhand' });
   assert.equal(b.status, 'lost');
   assert.equal(b.message, '冰笼已冻结');
 });
 
-test('装备与技能快照、完整冷却、转场复原与人数倍率', () => {
+test('装备与技能快照、宠物能量、转场复原与人数倍率', () => {
   const roster = team(2);
   Object.assign(roster[0]!, { pet: '01', petStars: 3, offhand: '02', uses: 2 });
   const a = createArena('twilight-warden', 1, roster);
   const p = a.players[0]!;
-  act(a, '1', { type: 'skill', skill: 'pet' });
-  assert.equal(p.petEnergy, 0);
-  assert.equal(p.cooldown.pet, 3);
-  skip(a);
-  assert.equal(p.cooldown.pet, 2);
-  assert.equal(p.petEnergy, 10);
-  assert.throws(() => act(a, '1', { type: 'move', dx: 15 }));
+  assert.equal(p.petEnergy,30);
+  assert.throws(()=>act(a,'1',{type:'skill',skill:'pet'} as unknown as ArenaAction));
+  skip(a); skip(a);
+  assert.equal(p.petEnergy,40);
+  act(a, '1', { type: 'move', dx: 15 });
   act(a, '1', { type: 'skill', skill: 'offhand' });
   abandon(a, '2');
   assert.equal(p.rooted, 0);
@@ -231,8 +227,7 @@ test('装备与技能快照、完整冷却、转场复原与人数倍率', () =>
   assert.equal(a.active, '1');
   assert.equal(a.round, 3);
   skip(a);
-  assert.equal(p.petEnergy, 30);
-  assert.equal(p.cooldown.pet, 0);
+  assert.equal(p.petEnergy,60);
   const won = play(a);
   const b = createArena('twilight-warden', 2, won.players, 2);
   assert.equal(b.players[0]!.uses, 1);
@@ -333,22 +328,17 @@ test('拒绝重复内容包、重复关卡、无效版本、美术路径、缺�
   ]), /前置循环/);
 });
 
-test('武器和宠物按配置复用招式，新增普通武器与治疗伙伴沿用通用参数', () => {
+test('新增武器沿用默认参数，未开放宠物技能', () => {
   assert.deepEqual(weaponTraits('future-weapon'), { angles: [15, 80], radius: 8, extraRange: 0, ultimate: 1.5 });
   assert.deepEqual(angleRange('04'), [25, 70]);
   assert.equal(weaponTraits('04').ultimate, 1.6);
   assert.equal(weaponTraits('02').extraRange, 80);
   assert.equal(weaponTraits('03').radius, 6);
-  assert.equal(petSkill('01'), 'root');
-  assert.equal(petTraits('01').passive, 'bloom');
-  assert.equal(petSkill('02'), 'heal');
-  assert.equal(petTraits('02').passive, 'light');
-  assert.equal(petTraits('future-companion').passive, 'none');
   const a = createArena('twilight-warden', 2, team().map(p => ({ ...p, pet: 'future-companion', weapon: 'future-weapon' })));
   shot(a);
   assert.equal(a.lastShot?.damage, 80);
-  act(a, '1', { type: 'skill', skill: 'pet' });
-  assert.equal(a.players[0]?.hp, 160 - 28 + 20 - 28);
+  assert.throws(()=>act(a,'1',{type:'skill',skill:'pet'} as unknown as ArenaAction),/未装备/);
+  assert.equal(a.players[0]?.hp, 160 - 28);
 });
 
 test('全部 57 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
@@ -492,7 +482,9 @@ test('灼烧触线截停，取消旧招并清除旧段灼烧', () => {
   // Isolate the 3-point DOT transition at a calibrated attack and defense.
   a.players[0]!.damage=36;
   Object.assign(boss,{maxHp:288,hp:183,armor:40,defense:18});
-  shot(a, 'boss', 'fire');
+  boss.burn=2;
+  a.players[0]!.damage=46;
+  shot(a,'boss');
   assert.equal(boss.hp, 144);
   assert.equal(boss.burn, 0);
   assert.equal(a.phase, 2);
@@ -506,7 +498,8 @@ test('复现旧版霜羽领主 140 点暴击，新版停在 192 并产生 1 点�
   for (let i = 0; i < 4; i++) shot(a);
   Object.assign(a.targets[0]!,{maxHp:320,hp:320,armor:100,defense:8});
   a.critSeed = 1972;
-  shot(a, 'boss', 'fire');
+  a.players[0]!.damage=73*46/36;
+  shot(a,'boss');
   assert.equal(a.lastShot!.critical, true);
   assert.equal(a.lastShot!.damage, 128);
   assert.equal(a.targets.find(t => t.id === 'boss')!.hp, 192);

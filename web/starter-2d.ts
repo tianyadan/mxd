@@ -110,6 +110,22 @@ export class StarterRig {
         curl.scaleX=curl.scaleY=1;
       }
     }
+    if (pose==='stand' && opts.walk!==undefined) {
+      const phase=opts.walk*2*Math.PI;
+      // Keep the boot on its own leg bone. The trailing foot pushes off
+      // while the other foot swings forward and bends at the hip.
+      for (const side of ['L','R']) {
+        const k=side==='L'?1:-1;
+        const swing=k*Math.sin(phase), lift=Math.max(0,k*Math.cos(phase));
+        const leg=s.findBone('leg'+side)!;
+        leg.rotation+=swing*18 - lift*7;
+        leg.scaleY*=1-.14*lift;
+        leg.y+=lift*6;
+        s.findBone('arm'+side)!.rotation-=swing*21;
+      }
+      s.findBone('chest')!.rotation-=3*Math.sin(phase);
+      s.findBone('neck')!.rotation+=2*Math.sin(phase);
+    }
     s.updateWorldTransform(Physics.none);
     return s;
   }

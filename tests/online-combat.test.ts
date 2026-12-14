@@ -46,7 +46,7 @@ test('体力门槛和行动延迟分开计算，快手可连动，爆发会把�
   assert.equal(b.players[0]!.stamina, 309);
 });
 
-test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非法参数不扣费', () => {
+test('副本隐身避开点名，范围照常命中，飞行消耗行动且非法参数不扣费', () => {
   const a = createArena('twilight-warden', 2, [hero, ally]);
   const p = a.players[0]!;
   act(a, 'a', { type: 'hide' });
@@ -58,10 +58,10 @@ test('副本隐身仍被点名，范围照常命中，飞行消耗行动且非�
   assert.deepEqual([p.x, p.stamina, p.readyAt], [414, 40, 2000]);
   assert.equal(a.events.find(e => e.flight)?.staminaAfter, 40);
   act(a, 'b', { type: 'skip' });
-  assert.ok(p.hp < 160);
-  assert.ok(a.events.some(e=>e.kind==='attack' && e.target===p.id));
+  assert.equal(p.hp, 160);
+  assert.ok(!a.events.some(e=>e.kind==='attack' && e.target===p.id));
   act(a, 'b', { type: 'skip' });
-  assert.equal(p.hidden, false);
+  assert.equal(p.hidden, true);
   assert.throws(() => act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 }), /冷却/);
   const b = createArena('first-seed', 1, [hero]);
   act(b, 'a', { type: 'hide' });

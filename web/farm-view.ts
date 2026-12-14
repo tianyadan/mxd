@@ -105,8 +105,9 @@ export function fieldView(board:FarmBoard,s:Selection,now:number,profile:Profile
     <div class="fm-canvas"></div>
     <i class="fm-waterlight"></i>
     ${field}
-    ${h?`<div class="fm-player">${avatarHtml(profile.look,'stand','','wave')}<b>${safe(profile.name)}</b></div>
-      ${action('shop','种子商店','fm-place fm-stall')+action('stock','农场仓库','fm-place fm-house')}`:''}
+    <i class="fm-destination" hidden></i>
+    <div class="fm-player">${avatarHtml(profile.look)}<b>${safe(profile.name)}</b></div>
+    ${h?action('shop','种子商店','fm-place fm-stall')+action('stock','农场仓库','fm-place fm-house'):''}
     ${pet||h?`<button class="fm-animal" ${h?'data-farm="pets"':'inert'}>
       ${pet?petMotion(pet):art('pet','fm-adopt')}<b>${partner}</b></button>`:''}
     </div>
@@ -204,7 +205,7 @@ const headers={sow:'选择种子',shop:'农场商店',seeds:'农场仓库',stock
 function instructions(b:FarmBoard) {
   return `<div class="fm-help">
     <article><h3>耕作与丰收</h3>
-    <p>点荒地开垦，选空地播种。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
+    <p>点击地面行走，也能用方向键或 WASD 移动。点荒地开垦，选空地播种。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
     <p>每茬可免费浇水一次、用肥料一次，分别减去地块生长时间的 15% 和 25%。离线照常生长，最长 24 小时。</p>
     <p>空闲的沃土可以升为红土或黑土。红土每茬多 2 份、缩时 10%，黑土多 5 份、缩时 20%。</p>
     <h3>果蔬与伙伴</h3><p>收成可在仓库卖金币或兑换道具。收获后用 3 份相同作物领养伙伴，继续投喂可升到 10 级。</p>

@@ -83,7 +83,7 @@ test('战斗与背包资料仅含公开属性、当前状态和已穿戴物品�
   profile.pack.studies.jewel = 0;
   assert.deepEqual(Object.keys(p.display!).sort(),['level','petLevel','power','studies','worn','xp']);
   assert.deepEqual(p.display!.worn,{flight:'phoenix'});
-  assert.match(profileMarkup(p), /叶片盾/);
+  assert.match(profileMarkup(p), /减伤/);
   assert.match(profileMarkup(p), /甲&lt;&amp;乙/);
   assert.match(profileMarkup(p,0), /流金火凤/);
   assert.match(profileMarkup(p,1), /赤焰宝珠.*Lv.2/s);

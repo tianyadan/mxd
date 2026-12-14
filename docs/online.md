@@ -61,6 +61,12 @@ SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON
 
 v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实物的键，第二件追加 -2。pack.instances 按键保存模板、等级及有序词条，允许重复词条。主副手用类别、模板和纹路区分，spare 保存另一件的等级和进阶，alternate 指明当前纹路。图鉴 active 属于模板。旧版本房间按既有归档规则保留快照，不能用新规则继续结算。
 
+## 远征技能与演出
+
+房间保存三个技能槽，空串表示未装备。首关从席位读取，后续关卡以个人行动数换算剩余间隔。战斗内容版本为 combat-8。旧版本房间由原有的换版逻辑归档，玩家需要重新建房。
+
+[主手配置](../assets/scripts/online/progression-data.ts)的 ultimate 是图鉴和战斗共用的技能名，fork 决定必杀是否自带三叉。[战斗规则](../assets/scripts/online/arena.ts)负责弹道、伤害、怒气和事件时长。[演出](../web/ultimate.ts)仅按事件进度绘制。新增外观时在 cutIns 注册绘制函数，由服务端下发已授权的 ultimateSkin。缺省值和未知值都使用 dawn。当前只有默认演出，未接入购买。
+
 ## 战斗数值
 
 [共享公式](../assets/scripts/online/combat.ts)供 H5 预览和服务端结算调用。这里的系数是苔光的测试值，面板单位与历史参考游戏不同。

@@ -1,3 +1,4 @@
+import { paintUltimate, rageAura } from './ultimate';
 import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
 import { BattleHud, hudMarkup, hpFraction } from './battle-hud';
@@ -6,8 +7,8 @@ import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
 import { planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
-import { actionDelay, availableWalk, toolsCost, comboPrices, perBullet } from '../assets/scripts/online/combat';
-import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, petSkill, petTraits, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { actionDelay, availableWalk, toolsCost, comboPrices } from '../assets/scripts/online/combat';
+import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
 import { dialAngle, drawAimFan, drawDial } from './aim-guide';
@@ -21,7 +22,7 @@ import type { Room, Input } from '../assets/scripts/online/protocol';
 
 type Command = Input;
 type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
-type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate' | 'fire';
+type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate';
 type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; sounded: boolean };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
 type Presentation = { end: number; actions: TimedEvent[] };
@@ -47,12 +48,10 @@ type FloatText = Point & { start: number; text: string; color: string; id: strin
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
 const src = (name: string) => '/game-art/' + name + '.webp';
 const skills: Record<Move, string> = {
-  basic: '种子弹', fire: '星火果', heal: '回春芽', shield: '叶片盾', dew: '露滴', pet: '宠物', offhand: '副手', ultimate: '必杀',
+  basic:'普通投射', offhand:'副手', ultimate:'必杀',
 };
 const aids: Record<Help, string> = { guide: '引路', shield: '微光护佑', heal: '暖芽' };
-const costs = { basic: 0, fire: 2, heal: 2, shield: 1, dew: 2 };
 const aidCosts = { guide: 1, shield: 1, heal: 2 };
-const icons = { basic: '01', fire: '02', heal: '03', shield: '04', dew: '05' };
 function background(a: Arena, region: number) {
   const deck = dungeons[region]!.deck[a.stage - 1]!;
   return { y: Math.min(0, ground - deck), height: Math.max(720, Math.round(720 * ground / deck)) };
@@ -60,11 +59,12 @@ function background(a: Arena, region: number) {
 
 const radians = Math.PI / 180;
 const chargeKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
-const keys = [...chargeKeys, 'Space', 'KeyP', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Backspace'];
+const keys = [...chargeKeys, 'Space', 'KeyP', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'Backspace'];
 
 // The DOM owns the stable control targets; polling must never replace a held button.
 const markup = `
   <div class="mb-track"></div>
+  <canvas hidden class="mb-cinematic" width="1280" height="720" aria-label="必杀演出"></canvas>
   <canvas class="mb-scene" width="1280" height="720" aria-label="战场，左右拖动查看全图，点击敌人或机关瞄准"></canvas>
   <div class="mb-map"><b class="mb-title"></b><div><canvas width="412" height="120" aria-label="拖动查看全图"></canvas><i></i></div></div>
   <button class="mb-location" aria-label="回到角色" title="回到角色"></button>
@@ -86,25 +86,26 @@ const markup = `
     </div>
     <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
     <button class="mb-item" hidden><img alt=""><span></span></button>
+    <div class="mb-slots"></div>
     <button class="mb-fly" title="调整角度后蓄力发射，落地后移动"></button>
-    <button class="mb-hide" title="隐身 · PVE 中仅变为半透明，敌人仍能锁定"></button>
+    <button class="mb-hide" title="隐身 2 回合 · 可避开点名，范围伤害仍然生效"></button>
     <button class="mb-refill"  hidden>练习满怒</button>
     <div class="mb-moves">
       <button data-step="-1" title="向左移动 (Q)" aria-label="向左移动">◀</button>
-      <button class="mb-face" title="切换朝向 (A / D)">转向</button>
       <button data-step="1" title="向右移动 (E)" aria-label="向右移动">▶</button>
     </div>
     <button class="mb-dial" title="拖动调角，也可按 ↑ ↓" aria-label="角度盘">
       <canvas width="190" height="145"></canvas><b></b>
     </button>
     <div class="mb-actions"></div>
+    <div class="mb-fury"><b></b><span><i></i></span></div>
     <div class="mb-ruler">
       <div class="mb-scale">
         ${Array.from({ length: 11 }, (_, i) => `<i style="left:${i * 10}%">${i * 10}</i>`).join('')}
       </div>
       <div class="mb-power"><i></i><s></s><b></b><em></em></div>
     </div>
-    <div class="mb-vitals">${['生命', '体力', '能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
+    <div class="mb-vitals">${['生命', '体力', '宠物能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
     <button class="mb-ultimate" title="必杀 (R)"><span>必杀</span><b></b></button>
     <button class="mb-shoot" aria-label="按住蓄力" title="按住蓄力，松开发射 (空格)"><b></b><span></span></button>
   </div>
@@ -123,6 +124,7 @@ export class BattleView {
   private readonly images = new Map<string, HTMLImageElement>();
   private readonly ctx: CanvasRenderingContext2D;
   private readonly hud: BattleHud;
+  private readonly cinematic: HTMLCanvasElement;
   private readonly board: HTMLCanvasElement;
   private readonly fire: HTMLButtonElement;
   private readonly artboard: BattleArt;
@@ -153,10 +155,8 @@ export class BattleView {
   private region = 0;
   private art = '';
   private mode: Move = 'basic';
-  private options: Move[] = [];
   private aid: Help = 'guide';
   private target = '';
-  private friend = '';
   private watch = '';
   private aim: Aim = { angle: 48, power: 50, direction: -1 };
   private predicted: Flight[] = [];
@@ -187,6 +187,7 @@ export class BattleView {
     this.root.innerHTML = markup;
     this.hud = new BattleHud(this.root,this.listeners.signal);
     host.append(this.root);
+    this.cinematic = this.el<HTMLCanvasElement>('.mb-cinematic');
     this.board = this.el<HTMLCanvasElement>('.mb-scene');
     this.ctx = this.board.getContext('2d')!;
     this.artboard = new BattleArt(this.ctx, name => this.image(name));
@@ -232,7 +233,7 @@ export class BattleView {
   }
 
   private get instant() {
-    return this.mode !== 'basic' && this.mode !== 'fire' && this.mode !== 'ultimate';
+    return this.mode === 'offhand';
   }
 
   private get power() {
@@ -342,7 +343,6 @@ export class BattleView {
       this.combo = clearCombo();
       this.cardOpen = false;
       this.mode = 'basic';
-      this.friend = this.self.id;
       this.aid = this.active.guide ? 'shield' : 'guide';
       // Restore the actual center angle (including fork clamping) per player.
       // A fresh wind, a new target or a reconnect must never re-aim their shot.
@@ -401,7 +401,7 @@ export class BattleView {
     const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
     this.write('.mb-title', difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
-    for (const path of [scene, portrait, 'ui/fire-down']) this.image(path);
+    for (const path of [scene, portrait, 'stage/fury-dawn', 'ui/fire-down']) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
@@ -417,34 +417,23 @@ export class BattleView {
       button.onclick = () => {
         if (this.gesture) return;
         this.hold = undefined;
-        if (this.mode === 'dew' && this.mine) return this.chooseFriend(p.id);
         if (!this.self.hp && p.hp) this.chooseFriend(p.id);
         this.hud.openMenu(p,button);
       };
       team.append(button);
     }
 
-    const available = this.self.skills;
-    this.options = ['basic'];
-    for (const name of available ?? ['fire', 'heal', 'shield', 'dew']) {
-      if (name === 'fire' || name === 'heal' || name === 'shield' || name === 'dew') this.options.push(name);
-    }
-    if (this.self.offhand) this.options.push('offhand');
-    if (this.self.pet) this.options.push('pet');
+    const slots=this.el('.mb-slots');
+    slots.innerHTML=this.self.skills.map((k,i)=>k?'':`<i style="left:${i*86}px">空位</i>`).join('');
     const row = this.el('.mb-actions');
     row.replaceChildren();
-    this.options.forEach((key, i) => {
-      const item = document.createElement('button');
-      const picture = key === 'pet' ? 'pet/' + this.self.pet : key === 'offhand' ? 'offhand/' + this.self.offhand
-        : key === 'ultimate' ? 'ui/ultimate' : 'skill/' + icons[key];
-      item.innerHTML = '<img alt=""><b></b><i></i><span></span>';
-      item.querySelector('img')!.src = src(picture);
-      item.querySelector('b')!.textContent = String(i + 1);
-      item.querySelector('span')!.textContent = skills[key];
-      item.setAttribute('aria-label', skills[key]);
-      item.onclick = () => this.select(key);
+    if(this.self.offhand) {
+      const item=document.createElement('button');
+      item.innerHTML=`<img alt="" src="${src('offhand/'+this.self.offhand)}"><b>4</b><i></i><span>副手</span>`;
+      item.setAttribute('aria-label','副手');
+      item.onclick=()=>this.select('offhand');
       row.append(item);
-    });
+    }
   }
 
   private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number) {
@@ -466,6 +455,7 @@ export class BattleView {
       cursor += e.duration;
       // The next turn may already have refilled stamina in the latest snapshot.
       if (e.source === this.active.id && e.staminaAfter !== undefined) this.active.stamina = e.staminaAfter;
+      if (e.kind === 'ultimate' && e.source === this.active.id) this.active.rage = 0;
       if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
         const shooter = previous.players.find(p => p.id === e.source);
         if (shooter) {
@@ -586,7 +576,7 @@ export class BattleView {
         if (t && t.maxHp) t.hp = e.after;
         if (e.target === 'cart' || e.target === 'ship') this.arena.durability = e.after;
       }
-      this.effects.set(e.target, { start: now, end: now + 295, cue: { kind: heal ? 'heal' : 'hit', t: 0, bloom: e.text === '苔团回春' } });
+      this.effects.set(e.target, { start: now, end: now + 295, cue: { kind: heal ? 'heal' : 'hit', t: 0 } });
       if (hit && p) {
         this.chime(270, 85, .13);
         if (!this.bubble || this.bubble.until < now) this.say(e.source, this.line('hit'));
@@ -609,7 +599,7 @@ export class BattleView {
         }
       }
       const near = this.floats.filter(f => Math.abs(f.x - pos.x) < 60 && now - f.start < 440).length;
-      const clearance = volley ? projectileStyle(volley.player, !!volley.shot.combo?.fork).bloom + 16 : 35;
+      const clearance = volley ? projectileStyle(volley.player, !!shotPattern(volley.player.weapon,volley.shot.skill,volley.shot.combo)?.fork).bloom + 16 : 35;
       this.floats.push({ id: e.target, start: now, text, color,
         x: clamp(pos.x + (near % 3 - 1) * 18, 70, this.arena.width - 90),
         y: clamp(pos.y - clearance - (near % 3) * 38, 185, 466) });
@@ -753,7 +743,6 @@ export class BattleView {
       if (!prefs.warning && this.bubble?.warning) this.bubble = undefined;
       this.refresh();
     }, opts);
-    onClick('.mb-face', () => this.adjust(0, this.aim.direction === 1 ? -1 : 1));
     onClick('.mb-skip', () => this.skipTurn());
     onClick('.mb-ultimate', () => this.select('ultimate'));
     onClick('.mb-lock', () => { this.manual = undefined; this.watch = this.watch ? '' : this.active.id; this.refresh(); });
@@ -864,7 +853,11 @@ export class BattleView {
         if (pick) this.choose(pick.id);
         break;
       }
-      default: if (this.options[digit]) this.select(this.options[digit]!);
+      default: {
+        const slot=this.self.skills[digit];
+        if(slot) this.el<HTMLButtonElement>('.mb-'+slot).click();
+        else if(digit===3 && this.self.offhand) this.select('offhand');
+      }
     }
   }
 
@@ -994,8 +987,8 @@ export class BattleView {
     const a = this.arena;
     const target = a.targets.find(t => t.id === id);
     let predicted = aim(a, id);
-    if (predicted && this.combo.fork && comboAngles(this.self.weapon, predicted.angle, this.combo)[0] !== predicted.angle) {
-      const angle = comboAngles(this.self.weapon, predicted.angle, this.combo)[0]!;
+    if (predicted && this.pattern.fork && comboAngles(this.self.weapon, predicted.angle, this.pattern)[0] !== predicted.angle) {
+      const angle = comboAngles(this.self.weapon, predicted.angle, this.pattern)[0]!;
       const direction = predicted.direction;
       let power = -1;
       for (let i = 0; i <= 100; i++) {
@@ -1100,15 +1093,15 @@ export class BattleView {
     const reason = this.reason(key);
     if (reason) return this.notice(reason);
     this.flying = false;
-    if (key !== 'basic' && comboCost(this.combo)) {
-      this.notice(skills[key] + ' 独立使用，已清空投射组合');
-      this.combo = clearCombo();
+    if(this.mode===key && key!=='basic') key='basic';
+    if(key==='offhand') this.combo=clearCombo();
+    if(key==='ultimate' && this.combo.fork) {
+      this.combo={...this.combo,fork:false};
+      this.notice('已取消三叉 · 必杀使用专属弹道');
     }
-    this.mode = key;
-    if (key === 'dew') {
-      const patient = this.arena.players.filter(p => p.hp > 0).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
-      this.friend = patient?.id ?? this.self.id;
-    }
+    this.mode=key;
+    this.prediction='';
+    if(this.target) this.choose(this.target,false);
     this.chime(440, 770, .13);
     this.refresh();
   }
@@ -1116,6 +1109,7 @@ export class BattleView {
   private changeCombo(key: Card | 'clear', boost?: number) {
     if (!this.ready) return;
     this.flying = false;
+    if(key==='fork' && this.mode==='ultimate') return this.notice('必杀不可叠加三叉');
     if (key === 'boost' && boost === undefined) {
       this.cardOpen = !this.cardOpen;
       this.refresh();
@@ -1130,7 +1124,7 @@ export class BattleView {
     }
     const oldFork = this.combo.fork;
     this.combo = candidate;
-    if (key !== 'clear' && this.mode !== 'basic') {
+    if (key !== 'clear' && this.mode === 'offhand') {
       this.mode = 'basic';
       this.notice('已切换为普通投射');
     }
@@ -1154,8 +1148,12 @@ export class BattleView {
     }
   }
 
+  private get pattern() {
+    return shotPattern(this.self.weapon,this.mode==='ultimate'?'ultimate':'basic',this.combo)!;
+  }
+
   private get centerAngle() {
-    return comboAngles(this.self.weapon, this.aim.angle, this.combo)[0]!;
+    return comboAngles(this.self.weapon, this.aim.angle, this.pattern)[0]!;
   }
 
   private refreshCards() {
@@ -1183,11 +1181,19 @@ export class BattleView {
     }
     const cost = comboCost(c);
     const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina : this.self.stamina;
-    const count = (1 + c.extra) * (c.fork ? 3 : 1);
-    const info = [count+' 枚 × '+Number((perBullet(c)*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
+    const special=skill==='ultimate';
+    const name=finisher(this.active.weapon);
+    const count = (1 + c.extra) * (c.fork || (special&&name.fork) ? 3 : 1);
+    const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c);
+    const info = [count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
       actionDelay(this.active,c)+' D'];
     this.write('.mb-load span', info.join(' · '));
-    this.el('.mb-load').hidden = !cost;
+    this.el('.mb-load').hidden = !cost && !special;
+    const fury=this.el('.mb-fury');
+    const mine=finisher(this.self.weapon);
+    fury.classList.toggle('full',this.self.rage===100);
+    this.write('.mb-fury b',mine.name+' · '+(mine.fork?'三叉':'单发')+'必杀');
+    this.el('.mb-fury i').style.width=this.self.rage+'%';
     this.el('.mb-clear').hidden = !this.mine || !!this.gesture;
     this.el('.mb-load').classList.toggle('low', cost > stamina);
     this.el('.mb-boost').hidden = !this.cardOpen || !this.mine;
@@ -1199,19 +1205,28 @@ export class BattleView {
       const needed = comboCost(this.nextCombo(key ?? 'boost', key === 'boost' ? c.boost || 10 : boost));
       button.classList.toggle('chosen', chosen);
       button.setAttribute('aria-pressed', String(chosen));
-      button.classList.toggle('dim', !chosen && needed > this.self.stamina);
+      button.disabled=key==='fork' && this.mode==='ultimate';
+      button.classList.toggle('dim', button.disabled || (!chosen && needed > this.self.stamina));
       if (key === 'boost') button.querySelector('b')!.innerHTML = tile('boost',c.boost);
     });
     for(const k of ['fly','hide'] as const) {
       const btn=this.el<HTMLButtonElement>('.mb-'+k), p=this.self;
       const cd=(k==='fly'?p.flyAt:p.hideAt)-p.turns;
-      btn.hidden=!this.mine;
+      const slot=p.skills.indexOf(k);
+      btn.hidden=slot<0;
+      if(slot<0) continue;
+      btn.style.left=(222+86*slot)+'px';
       btn.classList.toggle('selected',k==='fly' ? this.flying : p.hidden);
-      btn.disabled = cd > 0 || (k === 'fly' ? !!p.rooted || p.stamina < toolsCost.fly
-        : p.hidden || p.stamina - this.reserved < toolsCost.hide);
+      btn.disabled = !this.mine || cd > 0 || (k === 'fly' ? !!p.rooted || p.stamina < toolsCost.fly
+        : p.hideUses>=hideLimit || p.hidden || p.stamina - this.reserved < toolsCost.hide);
       const label=k==='fly'?(this.flying?'取消飞行':'纸飞机'):'隐身';
       btn.setAttribute('aria-label',label);
-      btn.innerHTML=tile(k)+(cd>0?'<strong>'+cd+'</strong>':'');
+      const uses=k==='hide'?hideLimit-p.hideUses:Infinity;
+      const lock=k==='hide' && p.hidden ? '隐身 '+(p.hideUntil-p.turns) :
+        !uses?'用完':cd>0?'冷却 '+cd:'';
+      const content=tile(k)+`<b>${slot+1}</b><span>${label}${k==='hide'?' ×'+uses:''}</span>`+
+        (lock?'<strong>'+lock+'</strong>':'');
+      if(btn.innerHTML!==content) btn.innerHTML=content;
       btn.dataset.cost=String(toolsCost[k]);
     }
     this.el('.mb-refill').hidden = !a.practice || !this.mine || this.self.rage === 100;
@@ -1228,7 +1243,6 @@ export class BattleView {
     const friend = this.arena.players.find(p => p.id === id);
     if (!friend?.hp) return this.notice('队友已化成精灵');
     if (this.self.hp <= 0) { this.manual = undefined; this.watch = id; }
-    else if (this.ready && this.mode === 'dew') this.friend = id;
     else this.notice(friend.name + ' · 生命 ' + friend.hp + '/' + friend.maxHp);
     this.refresh();
   }
@@ -1242,22 +1256,14 @@ export class BattleView {
       if (p.offhand === '01' && p.hp >= p.maxHp) return '生命已满';
       return '';
     }
-    if (p.cooldown[key] > 0) return '冷却还剩 ' + p.cooldown[key] + ' 轮';
-    if (key === 'pet' ? p.petEnergy < 30 : p.energy < costs[key]) return key === 'pet' ? '需要 30 宠物能量' : '需要 ' + costs[key] + ' 点能量';
-    if ((key === 'heal' || key === 'pet' && petSkill(p.pet) === 'heal') && p.hp >= p.maxHp) return '生命已满';
-    if (key === 'dew' && !this.arena.players.some(t => t.hp > 0 && t.hp < t.maxHp)) return '全队生命已满';
     return '';
   }
 
   private cast() {
-    const skill = this.mode;
-    if (!this.ready || skill === 'basic' || skill === 'fire' || skill === 'ultimate') return;
-    const reason = this.reason(skill);
+    if (!this.ready || this.mode!=='offhand') return;
+    const reason = this.reason('offhand');
     if (reason) return this.notice(reason);
-    const target = skill === 'dew' ? this.friend : this.self.id;
-    const p = this.arena.players.find(t => t.id === target);
-    if (!p || p.hp <= 0 || skill === 'dew' && p.hp >= p.maxHp) return this.notice('请选择受伤的队友');
-    this.commit({ type: 'skill', skill, target });
+    this.commit({type:'skill',skill:'offhand',target:this.self.id});
   }
 
   private selectAid(key: Help) {
@@ -1286,7 +1292,7 @@ export class BattleView {
 
   private start(id: Gesture['id']) {
     if (!this.ready || this.instant) return;
-    if (this.mode === 'basic' && comboCost(this.combo) > this.self.stamina) {
+    if (comboCost(this.combo) > this.self.stamina) {
       return this.notice('体力还差 ' + (comboCost(this.combo) - this.self.stamina) + ' 点，请调整组合');
     }
     this.cardOpen = false;
@@ -1299,8 +1305,8 @@ export class BattleView {
     this.currentPower = 0;
     this.chime(340, 600, .18);
     this.refresh();
-    const skill = this.mode === 'ultimate' || this.mode === 'fire' ? this.mode : 'basic';
-    void this.send(this.flying ? { type:'charge', plane:true } : { type: 'charge', skill, combo: skill === 'basic' ? this.combo : undefined }).catch(error => {
+    const skill = this.mode === 'ultimate' ? this.mode : 'basic';
+    void this.send(this.flying ? { type:'charge', plane:true } : { type: 'charge', skill, combo: this.combo }).catch(error => {
       if (this.disposed || hold !== this.gesture) return;
       this.deadline=originalDeadline;
       this.gesture = undefined;
@@ -1335,8 +1341,8 @@ export class BattleView {
       this.commit({type:'fly',angle:this.aim.angle,direction:this.aim.direction,power:this.currentPower});
       return;
     }
-    if (this.mine && (skill === 'basic' || skill === 'fire' || skill === 'ultimate')) {
-      this.commit({ type: 'shoot', ...this.aim, power: this.currentPower, skill, combo: skill === 'basic' ? this.combo : undefined });
+    if (this.mine && (skill === 'basic' || skill === 'ultimate')) {
+      this.commit({ type: 'shoot', ...this.aim, power: this.currentPower, skill, combo: this.combo });
     }
   }
 
@@ -1371,11 +1377,11 @@ export class BattleView {
     if (team.children.length !== a.players.length) this.prepare();
     a.players.forEach((player, i) => {
       const btn = team.children[i]!;
-      const marked = player.hp && a.intents.some(t => t.target === player.id && !t.radius);
+      const marked = player.hp && !player.hidden && a.intents.some(t => t.target === player.id && !t.radius && !t.all);
       btn.classList.toggle('marked', !!marked && !this.playback);
       btn.classList.toggle('dead', !player.hp);
       btn.classList.toggle('current', player.id === a.active);
-      btn.classList.toggle('chosen', p.hp <= 0 ? player.id === this.watch : this.mode === 'dew' && player.id === this.friend);
+      btn.classList.toggle('chosen', p.hp <= 0 && player.id === this.watch);
       btn.querySelector('i')!.style.width = hpFraction(player)*100+'%';
       (btn as HTMLButtonElement).title = player.name+' · '+player.hp+'/'+player.maxHp;
     });
@@ -1393,31 +1399,31 @@ export class BattleView {
       });
       return;
     }
-    this.options.forEach((key, i) => {
-      const btn = this.el('.mb-actions').children[i] as HTMLButtonElement;
-      const reason = this.reason(key);
-      btn.title = reason || this.description(key);
-      btn.classList.toggle('chosen', this.mode === key);
-      btn.classList.toggle('dim', !!reason);
-      const cd = key === 'basic' || key === 'offhand' || key === 'ultimate' ? 0 : p.cooldown[key];
-      btn.querySelector('i')!.textContent = cd ? '冷却 ' + cd : key === 'pet' ? p.petEnergy + '/60' :
-        key === 'offhand' ? '×' + p.uses : key !== 'basic' && key !== 'ultimate' ? '◆' + costs[key] : '';
-    });
+    const offhand=this.root.querySelector<HTMLButtonElement>('.mb-actions button');
+    if(offhand) {
+      const why=this.reason('offhand');
+      offhand.title=why||this.description('offhand');
+      offhand.classList.toggle('chosen',this.mode==='offhand');
+      offhand.classList.toggle('dim',!!why);
+      offhand.querySelector('i')!.textContent='×'+p.uses;
+    }
     const walker = this.predictedWalk?.projected ?? p;
     const stamina = Math.max(0, walker.stamina - this.reserved);
     const canWalk = availableWalk(walker, this.reserved) > 0;
-    [p.hp, stamina, p.energy].forEach((v, i) => {
-      const max = [p.maxHp, p.maxStamina, 3][i]!;
+    this.el('.mb-v2').hidden=!p.pet;
+    [p.hp, stamina, p.petEnergy].forEach((v, i) => {
+      const max = [p.maxHp, p.maxStamina, 60][i]!;
       this.write('.mb-v' + i + ' b', v + '/' + max);
       this.el('.mb-v' + i + ' i').style.width = clamp(v / max) * 100 + '%';
     });
-    this.write('.mb-ultimate b', p.rage === 100 ? '可用' : p.rage + '%');
+    this.write('.mb-ultimate b', this.mode==='ultimate'?'取消':p.rage===100?'可用':p.rage+'%');
+    this.el('.mb-ultimate').classList.toggle('fired-up',p.rage===100);
     this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100);
     this.el('.mb-ultimate').classList.toggle('chosen', this.mode === 'ultimate');
     this.root.querySelectorAll('[data-step]').forEach(b => b.classList.toggle('dim', !canWalk));
     this.write('.mb-dial b', this.centerAngle + '°');
     const dial = this.el<HTMLCanvasElement>('.mb-dial canvas');
-    drawDial(dial.getContext('2d')!, centerAngleRange(this.self.weapon, this.combo), this.centerAngle, p.lastAim?.angle);
+    drawDial(dial.getContext('2d')!, centerAngleRange(this.self.weapon, this.pattern), this.centerAngle, p.lastAim?.angle);
     this.write('.mb-shoot span', !this.mine ? '等待中' : holding ? '松开发射' : this.flying ? '蓄力飞行' : this.instant ? '确认施放' : '按住蓄力');
     this.fire.setAttribute('aria-label', this.el('.mb-shoot span').textContent!);
     const marker = this.el('.mb-power b');
@@ -1434,14 +1440,9 @@ export class BattleView {
   private description(key: Move) {
     const p = this.self;
     switch (key) {
-      case 'dew': return '点队友头像选人 · 恢复 ' + (this.arena.players.find(t => t.id === this.friend)?.name ?? '目标') + ' 30 生命';
-      case 'shield': return '叶片盾 · 两轮内直接伤害降低 55%';
-      case 'heal': return '回春芽 · 恢复自身 38 生命';
-      case 'pet': return petTraits(p.pet).label + (petSkill(p.pet)==='root'?' · 减少受伤，无法移动，降低攻击':' · 恢复自身生命');
       case 'offhand': return p.offhand === '01' ? '晨露铃 · 恢复自身 30 生命' : '叶脉护符 · 本轮减免 4 点直接伤害';
-      case 'fire': return '星火果 · 范围伤害并附加灼烧';
-      case 'ultimate': return '必杀 · 消耗全部怒气';
-      default: return '种子弹 · 按住空格或右侧大圆键蓄力';
+      case 'ultimate': return finisher(p.weapon).name+' · 消耗全部怒气';
+      default: return '按住空格或右侧大圆键蓄力';
     }
   }
 
@@ -1513,6 +1514,12 @@ export class BattleView {
       }
     }
     if (this.replay) this.drawShot(this.replay, now);
+    const special = this.playback?.actions.find(e=>e.action.kind==='ultimate' && now>=e.start && now<e.end);
+    if (special && actor) {
+      if (this.cinematic.hidden) this.chime(144,820,.56);
+      this.cinematic.hidden=false;
+      paintUltimate(this.cinematic,actor,(now-special.start)/(special.end-special.start),key=>this.image(key),this.reduced);
+    } else if (!this.cinematic.hidden) this.cinematic.hidden=true;
     this.floats = this.floats.filter(f => now - f.start < 850);
     for (const f of this.floats) {
       const age = (now - f.start) / 850;
@@ -1830,6 +1837,7 @@ export class BattleView {
   private drawPlayer(p: Player, actor: boolean, now: number) {
     const crawling = this.move?.id === p.id ? this.move : undefined;
     const step = crawling ? crawlProgress(crawling, now) : 1;
+    const walking = !this.reduced && crawling && step<1 && crawling.to!==crawling.from;
     let x = crawling ? crawlX(crawling, step) : p.x;
     // Cull before saving state. Otherwise the frame's restore pops the player
     // state instead of undoing the camera translation. Flights own their path.
@@ -1888,7 +1896,7 @@ export class BattleView {
     const y = ground - offset - lift;
     // Keep the face anchored to the hit point even at the arena edges.
     const aiming = actor && this.mine;
-    if (aiming) drawAimFan(c, { x, y: y - 42 }, dir, centerAngleRange(this.self.weapon, this.combo), this.centerAngle, this.arena.width);
+    if (aiming) drawAimFan(c, { x, y: y - 42 }, dir, centerAngleRange(this.self.weapon, this.pattern), this.centerAngle, this.arena.width);
     c.save();
     if (p.hidden) c.globalAlpha *= .52;
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
@@ -1897,11 +1905,9 @@ export class BattleView {
     }
     const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
-    // Pet spells can travel to world-space targets outside the player layer.
+    if (p.rage>=100) rageAura(c,x+playerLayout(x,dir,this.arena.width).center,y,this.reduced?0:now);
     if (p.pet) {
-      const casting = this.playback?.actions.some(t => t.action.source === p.id && t.action.text === petTraits(p.pet).label &&
-        now >= t.start && now < t.end);
-      const petCue: ArtCue = casting || cue.kind === 'hit' || cue.kind === 'heal' ? cue :
+      const petCue: ArtCue = cue.kind === 'hit' || cue.kind === 'heal' ? cue :
         step < 1 ? { kind: 'move', t: step } : { kind: 'idle', t: 0 };
       this.artboard.pet(p, clamp(x - dir * 83, 34, this.arena.width - 34), y - 115,
         dir, actor ? 60 : 39, petCue, now, this.reduced);
@@ -1909,7 +1915,7 @@ export class BattleView {
     const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
     weapon.angle = actor ? this.centerAngle : p.lastAim?.angle ?? 38;
     this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
-      time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: !this.reduced && step < 1 ? step : 0,
+      time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: walking ? (now%390)/390 : undefined,
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
       fire: currentShot && !this.reduced ? clamp(1 - (now - this.replay!.start) / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
@@ -1922,7 +1928,9 @@ export class BattleView {
       this.label('▼', x, y - 124 - liftTag + bob * 4, 24, '#32ceff', '#083f8a');
       this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, this.arena.width - 90), y - 146 - liftTag, 20, '#eaffff', '#003858', 150);
       if (aiming) {
-        const cx = clamp(x - dir * 27, 48, this.arena.width - 48);
+        const side = x-dir*105;
+        const cx = walking ? (side<48 || side>this.arena.width-48 ? x+dir*105 : side)
+          : clamp(x-dir*27,48,this.arena.width-48);
         this.label('上回合 ' + (p.lastAim?.angle ?? 0) + '°', cx, y - 142, 16, '#fff', '#1d1518');
         c.beginPath();
         c.roundRect(cx - 35, y - 129, 70, 37, 8);
@@ -1940,11 +1948,11 @@ export class BattleView {
     const a = this.arena;
     const power = this.gesture?.role === 'charge' || this.locked ? this.power : this.aim.power;
     const { angle, direction } = this.aim;
-    const key = [a.turn, a.seq, this.self.x, angle, power, direction, this.combo.fork, this.flying].join('-');
+    const key = [a.turn, a.seq, this.self.x, angle, power, direction, this.pattern.fork, this.flying].join('-');
     if (this.prediction !== key) {
       this.prediction = key;
       this.predicted = this.flying ? [planeRoute(a, angle, power, direction)]
-        : comboAngles(this.self.weapon, angle, this.combo).map(value => trajectory(a, value, power, direction));
+        : comboAngles(this.self.weapon, angle, this.pattern).map(value => trajectory(a, value, power, direction));
     }
     for (const { path, hit, offMap } of this.predicted) {
       const end = path[path.length - 1];

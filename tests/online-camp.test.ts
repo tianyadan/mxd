@@ -706,3 +706,38 @@ test('翻到时装时保留已有部件，只寄存没有空位的缺件，世�
   assert.equal(chat.length,1);
   assert.equal(JSON.parse(String(chat[0]!.prize)).item.key,'outfit:17');
 });
+
+test('三个携带槽在准备时换位或卸下，开局后拒绝改动和未携带的技能',async t=>{
+  const h=fixture(t),id=await h.player('竹雨');
+  h.send(id,{type:'create',...seed,solo:true,password:''});
+  assert.deepEqual(h.room(id).seats[0]!.skills,['fly','hide','']);
+  for(const skills of [['fly','fly'],['fly','hide','',''],['fire'],['pet'],['toString'],[null]]) {
+    assert.throws(()=>h.send(id,{type:'skills',skills} as Command),/携带/);
+  }
+  h.send(id,{type:'skills',skills:['','fly']});
+  assert.deepEqual(h.room(id).seats[0]!.skills,['','fly','']);
+  h.send(id,{type:'start'});
+  h.load(id);
+  assert.deepEqual(h.room(id).arena!.players[0]!.skills,['','fly','']);
+  assert.throws(()=>h.send(id,{type:'skills',skills:['hide']}),/开战/);
+  assert.throws(()=>h.play(id,{type:'hide'}),/携带/);
+});
+
+test('练习场试装主手的必杀也锁定蓄力组合，演出时间先于下一回合',async t=>{
+  const h=fixture(t),id=await h.player('金橡');
+  h.send(id,{type:'create',...seed,practice:true,trial:'01',stage:2,solo:true,password:''});
+  h.send(id,{type:'start'});
+  h.load(id);
+  h.play(id,{type:'rage'});
+  const combo={extra:0,fork:true,boost:0} as const;
+  assert.throws(()=>h.play(id,{type:'charge',skill:'ultimate',combo}),/三叉/);
+  h.play(id,{type:'charge',skill:'ultimate'});
+  h.tick(600);
+  const shot={type:'shoot',angle:40,power:50,direction:1,skill:'ultimate'} as const;
+  assert.throws(()=>h.play(id,{...shot,combo}),/变更组合/);
+  h.play(id,shot);
+  const r=h.room(id);
+  assert.equal(r.arena!.lastShot!.bullets.length,3);
+  assert.ok(r.playbackMs>1550);
+  assert.throws(()=>h.send(id,{type:'play',token:r.token,input:{type:'skip'}}),/演出/);
+});

@@ -4,7 +4,6 @@ import { qualityColors } from '../assets/scripts/online/progression-data';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatChannel, ChatMessage, SocialData, SocialInput, SocialPlayer } from '../assets/scripts/online/social';
 import { avatarHtml } from './avatar';
-import { questIcon } from './quests';
 import { levelBadge } from './level';
 import { request, requestId } from './transport';
 import { safe, pic, genderIcon } from './views';
@@ -413,8 +412,7 @@ export class SocialView {
     const d = this.data;
     const icon = `<button class="sc-talk" data-sc="chat" aria-label="打开聊天" aria-keyshortcuts="Enter" title="聊天 (Enter)">
       ${pic('market/chat')}${badge(this.unreadChat.size)}</button>`;
-    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : this.scene === 'battle' ?
-      icon+`<button class="battle-quests" data-go="quests" aria-label="任务">${questIcon}<b>任务</b></button>` : icon);
+    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : icon);
     const latest = d?.chat.filter(m => m.channel === 'system' || m.channel === 'world').slice(-2) ?? [];
     this.fill('.sc-dock', `<div class="sc-brief" data-sc="chat">${latest.map(m =>
       `<div class="sc-line ${m.channel}"><span>${m.item ? '播报' : channels[m.channel]}</span>${this.message(m, true)}</div>`).join('') ||

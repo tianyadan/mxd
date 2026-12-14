@@ -52,6 +52,7 @@ export interface Weapon extends Entry {
   quality: Quality;
   style: string;
   ultimate: string;
+  fork?: boolean;
   dropOnly?: boolean;
   // Primary attributes of the equipped item, separate from permanent collection bonuses.
   base: [attack:number, defense:number, agility:number, luck:number];
@@ -74,7 +75,7 @@ export const weapons: Weapon[] = [
     quality:'精良', style:'强攻', ultimate:'冰莲落', base:[6, 2, 0, 4],
     currency: 'gold', price: 0, activation: 0, bonus: '攻击 +1', attributes: { attack: 1 } },
   { id: '04', name: '彩云风铃', description: '彩虹铃雨 · 云海回响', damage: 120,
-    quality:'精良', style:'灵巧', ultimate:'彩虹铃雨', base:[3, 4, 2, 4],
+    quality:'精良', style:'灵巧', ultimate:'彩虹铃雨', fork:true, base:[3, 4, 2, 4],
     currency: 'gold', price: 300, activation: 50, bonus: '伤害 +1', attributes: { damage: 1 } },
   { id: '05', name: '蔷薇魔典', description: '荆藤缠绕 · 蔷薇花窗', damage: 127,
     quality:'史诗', style:'防御', ultimate:'蔷薇花窗', base:[4, 7, 1, 3],
@@ -83,7 +84,7 @@ export const weapons: Weapon[] = [
     quality:'传说', style:'灵巧', ultimate:'星轨共鸣', base:[7, 5, 3, 4],
     currency: 'gold', price: 600, activation: 80, bonus: '敏捷 +450', attributes: { agility: 3 } },
   { id: '07', name: '星翎回环', description: '星光沿着羽尖流转，进阶三时双翼化为金色。', damage: 138,
-    quality:'卓越', style:'灵巧', ultimate:'星翎回旋', base:[5, 4, 3, 5], dropOnly:true,
+    quality:'卓越', style:'灵巧', ultimate:'星翎回旋', fork:true, base:[5, 4, 3, 5], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
   { id: '08', name: '竹灵团团', description: '团团趴在翠竹上听风，进阶三时竹叶化金。', damage: 141,
     quality:'卓越', style:'强攻', ultimate:'万竹听风', base:[8, 4, 2, 3], dropOnly:true,
@@ -92,7 +93,7 @@ export const weapons: Weapon[] = [
     quality:'卓越', style:'防御', ultimate:'双月共鸣', base:[4, 9, 1, 3], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
   { id: '10', name: '啾啾飞航', description: '扣好风镜，蛋舱起飞！进阶三时展开金翼。', damage: 139,
-    quality:'卓越', style:'幸运', ultimate:'彩蛋巡游', base:[5, 3, 2, 7], dropOnly:true,
+    quality:'卓越', style:'幸运', ultimate:'彩蛋巡游', fork:true, base:[5, 3, 2, 7], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
 ];
 
@@ -104,11 +105,11 @@ export const offhands: Entry[] = [
 ];
 
 export const pets: Pet[] = [
-  { id: '01', name: '苔团', description: '守护型 · 扎根减伤',
+  { id: '01', name: '苔团', description: '守护型 · 生命与防御成长',
     currency: 'gold', price: 250, activation: 0, bonus: '每星防御 +1、生命 +2', attributes: { defense: 1, hp: 2 },
     base: { attack: 4, defense: 6, agility: 2, luck: 2, hp: 20 },
     growth: { attack: 1, defense: 2, agility: 1, luck: 1, hp: 5 } },
-  { id: '02', name: '星萤', description: '支援型 · 流光回复',
+  { id: '02', name: '星萤', description: '支援型 · 敏捷与幸运成长',
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },

@@ -1,3 +1,4 @@
+import { weapons } from './progression-data';
 import { newChapters, type Route } from './expedition';
 export const dungeonRounds = 200;
 // 存档使用 id，关卡插画使用 art。rule 对应玩法，可把已有玩法用于后续内容包。
@@ -156,19 +157,26 @@ export function weaponTraits(id: string): WeaponTraits {
   return weaponOverrides.get(id) ?? standard;
 }
 
-export interface PetTraits {
-  skill: 'root' | 'heal';
-  label: string;
-  passive: 'bloom' | 'light' | 'none';
+export const tactics = {fly:'纸飞机',hide:'隐身'} as const;
+export type Tactic = keyof typeof tactics | '';
+export const skillSlots=3;
+export const hideLimit=3;
+export const defaultSkills=():Tactic[]=>['fly','hide',''];
+
+export function skillLoadout(input:unknown):Tactic[] {
+  if (!Array.isArray(input) || input.length>skillSlots ||
+      !input.every(k=>k==='' || (typeof k==='string' && Object.prototype.hasOwnProperty.call(tactics,k)))) {
+    throw new Error('最多携带三种已开放的技能');
+  }
+  const equipped=input.filter(Boolean);
+  if (new Set(equipped).size!==equipped.length) throw new Error('不能重复携带同一种技能');
+  return Array.from({length:skillSlots},(_,i)=>input[i]??'');
 }
-const support: PetTraits = { skill: 'heal', label: '流光', passive: 'none' };
-const companions = new Map<string, PetTraits>([
-  ['01', { skill: 'root', label: '苔团扎根', passive: 'bloom' }],
-  ['02', { skill: 'heal', label: '星萤流光', passive: 'light' }],
-]);
-export function petTraits(id: string): PetTraits {
-  return companions.get(id) ?? support;
-}
-export function petSkill(id: string): PetTraits['skill'] {
-  return petTraits(id).skill;
+
+export const ultimateMs=1550;
+
+// The battle, inventory and guide share the weapon catalogue's names.
+export function finisher(id:string) {
+  const weapon = weapons.find(w => w.id === id);
+  return { name:weapon?.ultimate ?? '苔光爆发', fork:!!weapon?.fork };
 }

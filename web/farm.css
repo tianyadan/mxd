@@ -35,7 +35,14 @@
   font-size:20px;line-height:1.5;padding:2px 16px;white-space:nowrap}
 .fm-stall {left:92px;top:318px}.fm-house {left:1130px;top:219px}
 .fm-player,.fm-animal {width:164px;display:flex;flex-direction:column;align-items:center}
-.fm-player {left:188px;top:219px;pointer-events:none}
+.fm-player {left:0;top:0;pointer-events:none;will-change:transform}
+.fm-player::before {content:'';position:absolute;top:160px;width:95px;height:23px;
+  background:radial-gradient(ellipse,#42250778,transparent 69%)}
+.fm-destination {position:absolute;left:-28px;top:-11px;width:56px;height:22px;border-radius:50%;
+  border:3px solid #fffde1;box-shadow:0 0 12px 3px #6bfeff,inset 0 0 9px #50eeff;
+  z-index:23;pointer-events:none}
+.fm-destination::before {content:'';position:absolute;left:14px;top:-29px;border:11px solid transparent;
+  border-top-color:#fffde1;filter:drop-shadow(0 2px 2px #009bb5)}
 .fm-player moss-avatar {width:148px;height:173px;filter:drop-shadow(0 5px 3px #4c1e004f)}
 .fm-player b {color:#a8ffef;font-size:18px;max-width:171px;overflow:hidden;text-overflow:ellipsis}
 .fm-animal {left:1110px;top:409px}

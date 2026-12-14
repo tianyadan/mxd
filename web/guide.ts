@@ -1,5 +1,5 @@
 import { daisyId, sorbetId } from '../assets/scripts/online/fashion';
-import { dungeons, weaponTraits, petSkill } from '../assets/scripts/online/arena-data';
+import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
 import { petStats, offhandUses, weaponStats, weaponForm, type Profile } from '../assets/scripts/online/progression';
@@ -117,7 +117,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
       <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
       <span>${steps[step]} · ${formName(id,step)}</span>
       </div>
-      <p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}</p>
+      <p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}（${w.fork?'三叉':'单发'}）</p>
       <div class="gd-values">${stats({伤害:s.damage,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
       <p>图鉴加成　${w.bonus}　${p.weapons[id]?.active?'已激活':'未激活'}</p>
       ${locations}`;
@@ -133,7 +133,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
   const entry=pets.find(x=>x.id===id)!;
   const level=step?limits.petLevel:1;
   const s=petStats(id,{level,stars:1});
-  return `<p>一星 · Lv.${level}　${petSkill(id)==='root'?'扎根 · 降低受到的伤害':'流光 · 为自己恢复生命'}</p>
+  return `<p>一星 · Lv.${level}　${entry.description}</p>
     <div class="gd-values">${stats({生命:s.hp,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
     <p>每级成长</p><div class="gd-values">${stats({生命:entry.growth.hp,攻击:entry.growth.attack,
     防御:entry.growth.defense,敏捷:entry.growth.agility,幸运:entry.growth.luck})}</div>

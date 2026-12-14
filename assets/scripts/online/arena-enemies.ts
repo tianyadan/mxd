@@ -3,7 +3,7 @@ import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './com
 import { emit } from './arena';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
-import { dungeonFor, petTraits, encounterDistance, isMeadow, type Stage } from './arena-data';
+import { dungeonFor, encounterDistance, isMeadow, type Stage } from './arena-data';
 import { formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
 import type { Dungeon } from './arena-data';
 
@@ -155,7 +155,7 @@ export function beginRound(a: Arena): void {
   a.interrupt = a.threat = '';
   for (const p of a.players) {
     if (p.hp === 0) p.spirit = Math.min(3, p.spirit + 1);
-    p.assisted = p.guide = p.warmed = p.ward = p.bloom = false;
+    p.assisted = p.guide = p.warmed = p.ward = false;
     p.barrier = 0;
   }
   for (const t of a.targets) if (t.stance !== undefined) t.stance = 1;
@@ -383,13 +383,12 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
     (player.x-x)*(t.x-x)<0 && Math.abs(player.x-x)<=170 ? .7 : 1;
   const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t):1)
     - (player.absorb??0) - (player.ward?4:0));
-  const petRate = player.rooted > 0 ? ((player.petStars ?? 1) >= 5 ? .65 : (player.petStars ?? 1) >= 3 ? .75 : .85) : 1;
-  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1) * petRate));
+  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)));
 }
 
 export function threatens(p:Player,i:Intent) {
   if(i.all) return true;
-  if(!i.radius) return i.target===p.id;
+  if(!i.radius) return !p.hidden && i.target===p.id;
   return Math.abs(p.x-i.x)<=i.radius;
 }
 
@@ -423,11 +422,6 @@ function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   if (!player.hp) {
     emit(a, { kind: 'death', source, target, to, text: player.name + '被' + text + '击倒', duration: 240 });
     if (!living(a).length) finish(a, false, '所有队员都已倒下 · ' + text);
-  } else if (petTraits(player.pet).passive === 'bloom' && (player.petStars ?? 1) >= 2 && !player.bloom) {
-    const hp = player.hp;
-    player.hp = Math.min(player.maxHp, hp + (player.petStars! >= 4 ? 4 : 2));
-    player.bloom = true;
-    emit(a, { kind: 'heal', source: target, target, before: hp, after: player.hp, amount: player.hp - hp, to, text: '苔团回春' });
   }
 }
 

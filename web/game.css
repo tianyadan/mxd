@@ -1379,5 +1379,29 @@ moss-avatar, moss-avatar canvas {
 .dock button:hover .quest-icon,.prep-tools button:hover .quest-icon {transform:translateY(-3px)}
 .route-quest {position:absolute;right:30px;top:14px;display:flex;align-items:center;gap:8px;background:#522a19da;color:#fff6c5;padding:2px 20px 2px 9px;border-radius:28px;border:2px solid #f8c875;font-size:22px}
 .route-quest .quest-icon {width:52px;height:52px}
-.battle-quests {position:absolute;top:0;left:72px;width:58px;height:58px;filter:drop-shadow(0 2px 2px #371400a6)}
-.battle-quests b {display:block;position:absolute;bottom:-4px;width:100%;font-size:16px;line-height:20px;color:white;paint-order:stroke fill;-webkit-text-stroke:4px #663313}
+
+.tap-ripples {position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden}
+.tap-ripples i {
+  position:absolute;display:grid;place-items:center;width:clamp(64px,14vmin,118px);aspect-ratio:1;
+  translate:-50% -50%;border:2px solid #caffffff;border-radius:50%;background:#adfaff0d;
+  box-shadow:0 0 7px #67edff, inset 0 0 7px #adfaff;
+}
+.tap-ripples i::before,.tap-ripples i::after {
+  content:"";position:absolute;width:61%;height:61%;border:2px solid #f2ffffbf;border-radius:50%;
+  box-shadow:0 0 5px #64daffa8
+}
+.tap-ripples i::after {width:14%;height:14%;background:#ffffff61;border-color:white}
+
+.kit-slots {display:flex;gap:12px;justify-content:center;margin:10px auto 16px}
+.kit-slots label {position:relative;display:grid;justify-items:center;gap:7px;min-width:128px;padding:10px 6px;
+  border-radius:14px;background:#ffe6ae;border:2px solid #dda354;box-shadow:inset 0 2px 4px #fff}
+.kit-slots label>b {position:absolute;top:4px;left:7px;color:#9b561e}
+.kit-slots label span,.skill-row i {display:grid;place-items:center;border-radius:10px;font-size:38px;
+  color:#ffeda1;background:linear-gradient(#845128,#49290e);font-style:normal}
+.kit-slots label span,.kit-slots .cast-icon {width:70px;height:70px}
+.kit-slots select {font-size:19px;min-width:112px;max-width:126px;text-align:center;padding:3px}
+.kit-rules {padding:4px;background:#ffedcb;border-radius:12px}
+.kit-rules p {margin:5px!important;font-size:18px}
+.skill-row .cast-icon,.skill-row i {display:block;width:54px;height:54px;line-height:54px;margin:auto}
+.skill-row span {text-align:center}
+button[data-go=skills]:not(.skill-row) .cast-icon {width:54px;height:54px}

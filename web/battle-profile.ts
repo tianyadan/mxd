@@ -1,7 +1,6 @@
 import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
 import { traitNames, type Trait } from '../assets/scripts/online/combat';
-import { petTraits } from '../assets/scripts/online/arena-data';
 import { presetLook } from '../assets/scripts/online/look';
 import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/pack';
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
@@ -27,15 +26,15 @@ function gear(p: Player) {
 function effectRows(p: Player) {
   const rows: Entry[] = [];
   const add = (name: string, icon: string, detail: string) => rows.push({name, icon, detail});
-  if (p.shield) add('叶片盾','skill/04','剩余 '+p.shield+' 轮，直接伤害降低 55%');
-  if (p.hidden) add('隐身','skill/05','身形半透明，副本敌人仍可锁定');
+  if (p.shield) add('减伤','skill/04','剩余 '+p.shield+' 轮');
+  if (p.hidden) add('隐身','skill/05','避开点名，范围伤害仍生效');
   if (p.barrier) add('微光护佑','skill/04','可吸收 '+p.barrier+' 点伤害');
   if (p.protection) add('反击保护','skill/04','可吸收 '+p.protection+' 点伤害');
   if (p.rooted) add('定身','skill/03','剩余 '+p.rooted+' 轮，无法移动');
   if (p.poison) add('中毒','pack/violet','每轮损失 '+p.poison.amount+' 点生命，剩余 '+p.poison.left+' 轮');
   if (p.guide) add('引路','skill/05','本轮显示投射落点');
   if (p.ward) add('叶脉护符','offhand/02','本轮减免 4 点直接伤害');
-  if (p.pet) add(petTraits(p.pet).label,'pet/'+p.pet,'宠物能量 '+p.petEnergy+' / 60');
+  if (p.pet) add('出战伙伴','pet/'+p.pet,'宠物能量 '+p.petEnergy+' / 60');
   const main = gear(p)[0]!;
   if (p.weaponLevel) add('主手强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);
   // Ratings already include alternate rolls and worn accessories. Show their
@@ -121,8 +120,8 @@ function detail(p: Player, index: number) {
     const pet = pets.find(it=>it.id===p.pet);
     return pet ? `<section class="bp-detail">${pic('pet/'+pet.id)}
       <div><h2>${safe(pet.name)}　Lv.${p.display?.petLevel ?? 1}</h2>
-      <b>★ ${p.petStars ?? 0}　${petTraits(pet.id).label}</b>
-      <p>${safe(pet.description)}</p>能量 ${p.petEnergy}/60</div></section>` : '<p class="bp-empty">未携带宠物</p>';
+      <b>★ ${p.petStars ?? 0}　能量 ${p.petEnergy}/60</b>
+      <p>${safe(pet.description)}</p></div></section>` : '<p class="bp-empty">未携带宠物</p>';
   }
   const study = studies.find(s=>s.name===label)!;
   const level = p.display?.studies[study.id] ?? 0;

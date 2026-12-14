@@ -80,7 +80,7 @@ class PlayerLayer {
     // Idle breathing can reuse the previous composite. The position,
     // contact shadow and all active poses still follow every drawn frame.
     const stamp = [density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
-    const dynamic = weapon.kind !== 'idle' || motion.walk || motion.fire || motion.charge || motion.hurt;
+    const dynamic = weapon.kind !== 'idle' || motion.walk!==undefined || motion.fire || motion.charge || motion.hurt;
     if (dynamic || this.stamp !== stamp || now - this.updated >= 40) {
       this.updated = now;
       this.stamp = dynamic ? '' : stamp;
@@ -93,16 +93,19 @@ class PlayerLayer {
         c.clearRect(-150, -160, 300, 210);
       }
       const lift = (53 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
-      this.art.weapon(p, equipment, -49 - lift, -dir as Direction, 74, weapon, now, reduced);
+      const walking=motion.walk!==undefined;
+      const bob=walking?Math.abs(Math.sin(2*Math.PI*motion.walk!))*4:0;
+      this.art.weapon(p, equipment, (walking?-66:-49) - lift - bob, -dir as Direction, 74, weapon, now, reduced);
       drawAvatar(c, p.look ?? presetLook(p.outfit), {
-        ...motion, x: center, y: 1, width, height: frameHeight * scale, right: dir === 1, pose: 'prone',
+        ...motion, x: walking?0:center, y: 1, width, height: walking?132:frameHeight*scale,
+        right: dir === 1, pose: walking?'stand':'prone',
       });
     }
     scene.save();
     scene.translate(x + center, y);
     contact(scene, active);
-    scene.shadowColor = '#270e24d9';
-    scene.shadowBlur = 2 * pixels;
+    scene.shadowColor = p.rage >= 100 ? '#fff892' : '#270e24d9';
+    scene.shadowBlur = (p.rage >= 100 ? 8 : 2) * pixels;
     scene.shadowOffsetY = pixels;
     scene.drawImage(this.layer, -150 - center, -160, 300, 210);
     scene.restore();

@@ -1,4 +1,5 @@
 import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
+import { tile } from './skill-art';
 import { weaponKey } from './weapon-forms';
 import { levelBadge, xpBar } from './level';
 import { qualityColors } from '../assets/scripts/online/progression-data';
@@ -247,7 +248,7 @@ export function team(s: Snapshot) {
     <div class="paper prep"><div class="cover" style="background-image:url(${art(stageArt(r,r.stage))})">
       ${pic(bossArt(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
       <p>${goal(d, r.stage)}</p><button data-go="bag" class="equipped">${trial ? pic('relic/'+trial.id) + '试装 · ' + trial.name : prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
-      <button class="skill-row" data-go="skills">${me.skills.map((k) => `<span>${pic('skill/0' + (Object.keys(tactics).indexOf(k) + 2))}${tactics[k]}</span>`).join('')}　切换 ›</button>
+      <button class="skill-row" data-go="skills">${me.skills.map(k=>`<span>${k?tile(k):'<i>＋</i>'}${k?tactics[k]:'空位'}</span>`).join('')}　换技 ›</button>
       <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['outfit','时装'],['pet','宠物'],['forge','铁匠铺'],['quests','任务']].map(([go,label])=>
         `<button data-go="${go}">${go==='quests'?questIcon:pic('dock/'+go)}${label}</button>`).join('')}</nav>
     </div>

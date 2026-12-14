@@ -78,7 +78,7 @@ function prepareParty(parts:Layers, look:Look, pose:Pose) {
   return Promise.all(Array.from(keys,load));
 }
 export async function preloadAvatar(look: Look): Promise<void> {
-  await prepareParty(artwork(look,'prone'),look,'prone');
+  await Promise.all((['prone','stand'] as const).map(pose=>prepareParty(artwork(look,pose),look,pose)));
 }
 
 const unit = (n = 0) => Math.min(1, Math.max(0, n));
@@ -130,8 +130,27 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
     c.restore();
   };
   // Local coordinates are a 200 x 300 portrait. Pin the soles to the floor.
+  const walking=opts.walk!==undefined, cycle=(opts.walk??0)*Math.PI*2;
   const oldShoes = ankles[+o.shoes];
-  if (suit?.shoes) {
+  if (walking && (!suit?.bottom || !suit?.shoes)) {
+    // Older outfits keep the legs in one texture. Articulate each half
+    // at its hip, keeping its shoe and stocking in the same local space.
+    for (const side of [0,1]) {
+      const k=side?-1:1, hip=side?125:75, lift=Math.max(0,k*Math.cos(cycle));
+      c.save();
+      c.translate(hip,172-6*lift);
+      c.rotate(-.31*k*Math.sin(cycle)+.12*lift);
+      c.scale(1,1-.14*lift); c.translate(-hip,-172);
+      c.beginPath();c.rect(side*100,0,100,300);c.clip();
+      if (layers.legs && !suit?.bottom) cut(sprite,c,layers.legs,200,300,[0,0,200,0,200,223,0,223]);
+      if (!suit?.shoes) {
+        if(oldShoes && (suit?.bottom||layers.legs)) c.translate(hip-oldShoes[side]!,0);
+        cut(sprite,c,feet,200,300,[0,218,200,218,200,300,0,300]);
+      }
+      c.restore();
+    }
+    if(suit?.shoes) originalSize('shoes');
+  } else if (suit?.shoes) {
     originalSize('shoes');
     if (!suit.bottom && layers.legs) cut(sprite,c,layers.legs,200,300,[0,0,200,0,200,223,0,223]);
   } else if ((layers.legs || suit?.bottom) && oldShoes) {
@@ -174,10 +193,10 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
     } else cut(sprite,c,top,200,300,right ? [145,54,200,52,200,167,183,167,134,90]
                                          : [0,52,55,54,66,90,17,167,0,167]);
   };
-  joint(c,55,60,.026*swing,()=>arm(false));
+  joint(c,55,60,walking?.35*Math.sin(cycle):.026*swing,()=>arm(false));
   if (greeting || win>.25) {
     joint(c,148,61,.14*Math.sin(phase/108),()=>sprite(c,layers.wave,132,10,91,98));
-  } else joint(c,146,60,-.03*swing,()=>arm(true));
+  } else joint(c,146,60,walking?-.35*Math.sin(cycle):-.03*swing,()=>arm(true));
   if (coat) sprite(c,coat,23,0,154,79);
   c.restore();
 }
@@ -210,7 +229,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     : o.backHair===daisyId && !low ? Math.min(hatScale,.94) : hatScale;
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
-  c.translate(opts.x,opts.y);
+  const rise=pose==='stand' && opts.walk!==undefined ? 7*Math.abs(Math.sin(opts.walk*Math.PI*2))*factor : 0;
+  c.translate(opts.x,opts.y-rise);
   c.scale(opts.right === false ? -factor : factor, factor);
   c.translate(-w/2, -h);
   if (braided && !low) c.translate(-12,pose==='face'?-46:0);
@@ -423,7 +443,9 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         if (mirror && action==='wave') {
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
-        paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,action,time,
+        const walk=this.dataset.stride;
+        paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,action:walk?'idle':action,time,
+          walk:walk?Number(walk):undefined,
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
           victory:action==='victory' ? 1 : 0 });
       };

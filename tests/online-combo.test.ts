@@ -30,7 +30,7 @@ test('组合计费、角度边界及伪造指令', () => {
     assert.throws(() => fire(a, 'boss', invalid as Combo), /组合/);
   }
   assert.throws(() => fire(a, 'boss', nine, 'ultimate'), /不能叠加/);
-  assert.throws(() => fire(a, 'boss', nine, 'fire'), /不能叠加/);
+  assert.throws(() => fire(a, 'boss', nine, 'fire' as ShotSkill), /未知/);
   assert.throws(() => act(a, 'A', { type: 'rage' }), /练习/);
   assert.equal(JSON.stringify(a), before);
 });
@@ -89,7 +89,7 @@ test('九枚同中按目标累计取整，一次暴击判定、一次回怒和�
   assert.equal(a.critSeed, (Math.imul(6, 1664525) + 1013904223) >>> 0);
   assert.equal(a.turn, turn + 1);
   const p = a.players[0]!;
-  assert.deepEqual([p.stamina, p.energy, p.rage, p.petEnergy], [4, 3, 25, 36]);
+  assert.deepEqual([p.stamina, p.rage, p.petEnergy], [4, 25, 30]);
   const hits = a.events.filter(e => e.kind === 'hit' && e.target === 'boss');
   assert.deepEqual(hits.map(h => h.bullet), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(hits.reduce((sum, hit) => sum + hit.before! - hit.after!, 0), shot.damage);
@@ -127,7 +127,7 @@ test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与�
   assert.ok(!a.events.some(e => e.kind === 'mechanism'));
 });
 
-test('体力耗尽仍可免费普通投射或独立必杀，不得叠加组合', () => {
+test('体力耗尽仍可免费普通投射或必杀，无法支付组合体力', () => {
   for (const skill of ['basic', 'ultimate'] as const) {
     const a = createArena('twilight-warden', 2, [hero, ally]);
     a.practice = true;
@@ -157,7 +157,7 @@ test('落空仍计费，三叉触及角度边缘时预览与结算一致', () =>
   assert.deepEqual([a.players[0]!.stamina, a.players[0]!.rage, a.players[0]!.petEnergy], [4, 0, 30]);
 });
 
-test('左右飞出地图的星火果不产生落点、溅射或灼烧，照常耗能并交棒', () => {
+test('左右飞出地图的投射不产生落点或溅射，照常交棒', () => {
   for (const direction of [-1, 1] as const) {
     const a = createArena('first-seed', 1, [{...hero, weapon:'02'}, ally]);
     a.wind = 0;
@@ -168,7 +168,7 @@ test('左右飞出地图的星火果不产生落点、溅射或灼烧，照常�
     a.targets[0] = { id:'mob', name:'芽灵', kind:'enemy', x:edge-direction*120, y:440, radius:36,
       hp:90, maxHp:90, burn:0, lit:false };
     const before = structuredClone(a.targets), seed = a.critSeed;
-    act(a, hero.id, {type:'shoot', skill:'fire', direction, angle:45, power:100});
+    act(a, hero.id, {type:'shoot', skill:'basic', direction, angle:45, power:100});
     const shot = a.lastShot!;
     assert.equal(shot.damage, 0);
     assert.equal(shot.offMap, true);
@@ -176,7 +176,7 @@ test('左右飞出地图的星火果不产生落点、溅射或灼烧，照常�
     assert.deepEqual(a.targets, before);
     assert.deepEqual(a.events.map(e => e.kind), ['shoot']);
     assert.equal(a.critSeed, seed);
-    assert.deepEqual([p.energy, p.cooldown.fire, p.rage, p.petEnergy, a.active], [1, 3, 0, 30, ally.id]);
+    assert.deepEqual([p.rage, p.petEnergy, a.active], [0, 30, ally.id]);
   }
 });
 
@@ -226,11 +226,12 @@ test('组合只有第一拍中路可击中冰笼，练习怒气独立且不跨�
 
 test('同一行动保留独立的治疗与受击事件，回放只留最近两轮', () => {
   const a = createArena('twilight-warden', 2, [{...hero,agility:0}]);
-  a.players[0]!.hp = 62;
-  act(a, hero.id, { type: 'skill', skill: 'heal' });
+  a.players[0]!.offhand='01'; a.players[0]!.uses=1;
+  a.players[0]!.hp = 70;
+  act(a, hero.id, { type: 'skill', skill: 'offhand' });
   const heal = a.events.find(e => e.kind === 'heal')!;
   const hurt = a.events.find(e => e.target === hero.id && e.before === 100 && e.after === 72)!;
-  assert.deepEqual([heal.before, heal.after, heal.amount], [62, 100, 38]);
+  assert.deepEqual([heal.before, heal.after, heal.amount], [70, 100, 30]);
   assert.ok(heal.seq < hurt.seq);
   assert.equal(a.players[0]!.hp, 72);
   const seq = a.seq;
