@@ -14,6 +14,9 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
     const p=newProfile('图鉴',gender), before=structuredClone(p);
     const suits=guideEntries(p,'outfit');
     assert.equal(suits.length,outfits.length+2);
+    assert.deepEqual(suits.slice(0,4).map(set=>[set.name,set.gender]),[
+      ['蓝莓之夏','male'],['夏日龙约','female'],['春日假期','male'],['喵酱','female'],
+    ]);
     assert.deepEqual(suits.filter(e=>e.kind==='starter' && e.owned).map(e=>e.gender),[gender]);
     assert.deepEqual(suits.filter(e=>e.kind==='outfit' && e.owned).map(e=>e.id),p.outfits);
     const gear=guideEntries(p,'weapon');
@@ -95,8 +98,8 @@ test('所有时装在站姿、侧身、头像都选择对应的 2D 骨骼，单�
   }
 });
 
-test('两套专属发型独立染色，混搭后恢复单件渲染并保留隐藏发饰', () => {
-  for(const [id,other] of [['28','27'],['27','28']] as const) {
+test('六套专属发型独立染色，混搭后恢复单件渲染并保留隐藏发饰', () => {
+  for(const [id,other] of [['28','27'],['27','28'],['29','30'],['30','29'],['31','32'],['32','31']] as const) {
     const o={...presetLook(id),hairColor:'04',skin:'06',hideHat:true};
     const layers=additionalTextures(fitting(o,'face')!,'face');
     assert.deepEqual(layers,['portraits-'+id+'-06','portraits-blink-'+id+'-06',
@@ -105,8 +108,9 @@ test('两套专属发型独立染色，混搭后恢复单件渲染并保留隐�
     assert.equal(fitting(mixed,'stand')!.salon,undefined);
     const shown=artwork(mixed,'face');
     assert.equal(shown.hat,'');
-    assert.equal(shown.rear,'rear-'+other+'-03-mix');
-    assert.equal(shown.fringe,'bangs-'+id+'-03-mix');
+    const dye=['27','28'].includes(id) ? '03-mix' : '03';
+    assert.equal(shown.rear,'rear-'+other+'-'+dye);
+    assert.equal(shown.fringe,'bangs-'+id+'-'+dye);
   }
 });
 

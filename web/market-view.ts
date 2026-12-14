@@ -1,5 +1,5 @@
 import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } from '../assets/scripts/online/market';
-import { daisyId, sorbetId } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId, summerShelf } from '../assets/scripts/online/fashion';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
 import {
@@ -36,8 +36,8 @@ const genderIcon = (gender: Gender) =>
 // Pair the two clothing collections across the two shelves.
 function shelfOrder(items: Goods[]) {
   const sets = items.filter(g=>g.kind==='outfit');
-  const featured = [sorbetId,daisyId].flatMap(id=>sets.filter(g=>g.key==='outfit:'+id));
-  const male = sets.filter(g=>g.gender==='male');
+  const featured = [...summerShelf,sorbetId,daisyId].flatMap(id=>sets.filter(g=>g.key==='outfit:'+id));
+  const male = sets.filter(g=>g.gender==='male' && !featured.includes(g));
   const female = sets.filter(g=>g.gender==='female' && !featured.includes(g));
   const pairs: Goods[] = [...featured];
   for (let i=0; i<Math.max(male.length,female.length); i++) {

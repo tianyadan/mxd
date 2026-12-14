@@ -202,19 +202,25 @@ test('旧礼盒、合成保持绑定，宠物蛋兑换关闭，翻卡和购买�
   assert.throws(()=>edit({type:'sell',revision:0,key:'piece:hat:17',count:1,bound:false}),/使用中/);
 });
 
-for(const [id,name] of [['27','雏菊学园'],['28','菠萝晴空']] as const) {
-  test(name+'在售，先买刘海再补齐按整套计价，七件保存后仅限女角色穿戴',async t=>{
-    const {store,user,give,post,edit,profile}=await game(t);
+for(const [id,name,gender] of [
+  ['27','雏菊学园','female'], ['28','菠萝晴空','female'],
+  ['29','蓝莓之夏','male'], ['30','春日假期','male'],
+  ['31','夏日龙约','female'], ['32','喵酱','female'],
+] as const) {
+  test(name+'在售，先买刘海再补齐按整套计价，七件保存后仅限对应性别穿戴',async t=>{
+    const {store,user,give,post,edit,profile,a}=await game(t);
+    const male=await user('小林');
+    const [buyer,other]=gender==='male' ? [male,a] : [a,male];
     const goods=catalogFor(store).keyed;
     const suit=goods.get('outfit:'+id)!;
     assert.deepEqual([suit.name,suit.gender,suit.listed,suit.quality,suit.currency,suit.price],
-      [name,'female',true,'史诗','pollen',160]);
+      [name,gender,true,'史诗','pollen',160]);
     const parts=pieces.filter(p=>p.id===id);
     assert.equal(parts.length,7);
-    give([{key:'currency:pollen',count:160,bound:false}]);
-    post({type:'claimAll'});
-    const before=profile().pollen;
-    const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]});
+    give([{key:'currency:pollen',count:160,bound:false}],buyer);
+    post({type:'claimAll'},buyer);
+    const before=profile(buyer).pollen;
+    const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]},buyer);
     const partial=buy('piece:frontHair:'+id);
     assert.equal(quote(partial,suit),160-goods.get('piece:frontHair:'+id)!.price);
     const complete=buy(suit.key);
@@ -222,13 +228,12 @@ for(const [id,name] of [['27','雏菊学园'],['28','菠萝晴空']] as const) {
     assert(parts.every(p=>complete.wardrobe.includes(p.key)));
     assert.notEqual(complete.look.frontHair,id);
     const wear={type:'equip',kind:'outfit',id} as const;
-    edit(wear);
-    assert.deepEqual(profile().look,presetLook(id));
-    const male=await user('小林');
-    give([{key:suit.key,count:1,bound:false}],male);
-    post({type:'claimAll'},male);
-    assert(profile(male).outfits.includes(id));
-    assert.throws(()=>edit(wear,male),/性别/);
+    edit(wear,buyer);
+    assert.deepEqual(profile(buyer).look,presetLook(id));
+    give([{key:suit.key,count:1,bound:false}],other);
+    post({type:'claimAll'},other);
+    assert(profile(other).outfits.includes(id));
+    assert.throws(()=>edit(wear,other),/性别/);
   });
 }
 

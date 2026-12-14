@@ -1,4 +1,4 @@
-import { daisyId, sorbetId } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId, summerIds, isSummerSet } from '../assets/scripts/online/fashion';
 import { uniformSlot } from './daisy';
 import { salonLayers, drawSalonLayer } from './salon';
 import { sorbetSlot } from './sorbet';
@@ -73,6 +73,8 @@ const millinery:Record<string,[number,number,number,number]>={
   '22':[0,-308,289,174], '23':[0,-321,334,157], '24':[0,-317,235,144],
   '25':[0,-305,278,162], '26':[0,-331,259,172], [daisyId]:[83,-252,114,145],
   [sorbetId]:[6,-234,249,121],
+  [summerIds.berry]:[-12,-306,258,107], [summerIds.spring]:[-9,-112,221,69],
+  [summerIds.dragon]:[9,-268,375,184], [summerIds.kitty]:[7,-284,282,152],
 };
 export function hatBox(id:string) {
   const [x,y,w,h]=millinery[id] ?? [0,-300,272,149];
@@ -106,6 +108,9 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   const garment=key.startsWith('silk-');
   const school=key===textile(daisyId);
   const rainbow=key===textile(sorbetId);
+  const shortSleeves=key===textile(summerIds.berry) || key===textile(summerIds.kitty);
+  const beach=key===textile(summerIds.dragon);
+  const sailor=key===textile(summerIds.kitty);
   for(let i=0;i<p.length;i+=4) {
     if(!p[i+3]) continue;
     const r=p[i]!,g=p[i+1]!,b=p[i+2]!;
@@ -113,7 +118,12 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
     if (garment) {
       // Exclude the embroidered torso, hat, footwear and most of each sleeve.
       const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
-      if (rainbow) {
+      if (shortSleeves || beach) {
+        // Exposed wrists, arms and waist, including the area above the
+        // inflatable ring. Protect the clips, socks and sheer sleeves.
+        if (x<322 && !(beach && y>118 && y<220 || sailor && y>124 && y<180)) continue;
+        if (x>=322 && y<458 && (x>=580 ? y<217 : y>270 || y<(shortSleeves?76:176))) continue;
+      } else if (rainbow) {
         // Protect the candy clips, pastel bands, bow and teddy bear.
         if (y>=690 ? x<535 : y<458 && (x<322 || (x>579 && y<217) || (x<579 && y>271))) continue;
       } else if (school) {
@@ -130,6 +140,21 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   return sheet;
 }
 
+// Draw the shin on the shoe's joint so the cuff never separates on a stride.
+function drawSummerShin(ctx:Ctx,skin:string) {
+  const tone=skinScale[Number(skin)-1]!;
+  const color=(...rgb:number[])=>'rgb('+rgb.map((v,i)=>Math.round(v*tone[i]!)).join(',')+')';
+  const leg=ctx.createLinearGradient(0,18,0,70);
+  leg.addColorStop(0,color(237,164,140));
+  leg.addColorStop(.6,color(255,221,205));
+  leg.addColorStop(1,color(250,184,162));
+  ctx.fillStyle=leg; ctx.strokeStyle='#8f5051'; ctx.lineWidth=1.7;
+  ctx.beginPath();
+  ctx.moveTo(-12,7);ctx.quadraticCurveTo(-11,42,-6,73);
+  ctx.lineTo(10,73);ctx.quadraticCurveTo(15,42,12,7);
+  ctx.closePath();ctx.fill();ctx.stroke();
+}
+
 export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,time=0):Replacement {
   const girl=fit.suit==='female';
   const {blouse,skirt,footwear,portrait}=fit;
@@ -138,6 +163,7 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
   const head=portrait && images(portrait);
   const style=portrait.split('-')[1]!;
   const prone=pose==='prone';
+  const summerShoes=!prone && isSummerSet(footwear);
   return (ctx,slot,attachment)=>{
     const draw=(img:CanvasImageSource,area:Area,x:number,y:number,w:number,h:number)=>{
       const [u,v,a,b]=regions[area];
@@ -187,10 +213,17 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
       draw(upper,'wave',-12,-35,95,90);
     } else if (upper && slot==='palm' && blouse!=='01') {
       // The waving hand is already painted into this sleeve.
+    } else if (boot && summerShoes && (slot==='legL'||slot==='legR')) {
+      // The short socks are drawn together with the shin on the boot slot.
     } else if (boot && (slot==='bootL'||slot==='bootR')) {
       const right=slot==='bootR';
       if (!right) ctx.scale(-1,1);
-      draw(boot,'boot',right?-18:-12,48,girl?43:46,right?75:76);
+      if (summerShoes) {
+        ctx.translate(girl?6:8,0);
+        drawSummerShin(ctx,o.skin);
+        const tall=footwear===summerIds.kitty;
+        draw(boot,'boot',-15,tall?35:61,55,tall?88:62);
+      } else draw(boot,'boot',right?-18:-12,48,girl?43:46,right?75:76);
     } else if (prone && (upper || lower || boot) && (slot==='prone'||slot==='heel')) {
       // Three bands let a different skirt and boots follow the animated
       // knee and torso. Matching parts reconstruct the original painting.

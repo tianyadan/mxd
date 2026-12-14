@@ -1,10 +1,25 @@
-import { designs, sorbetId } from '../assets/scripts/online/fashion';
+import { designs, sorbetId, summerIds } from '../assets/scripts/online/fashion';
 import type { Look } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
 import type { ImageLookup } from './wardrobe-art';
 
 type Ctx = CanvasRenderingContext2D;
 type Box = [number,number,number,number];
+
+// Each summer cut has a full back layer, including the short cuts on the
+// male rig. Use the same jaw-relative boxes with a mixed face or hairstyle.
+export const summerFace:Box=[-102,-249,244,252];
+export const summerHair:Record<string,{fringe:Box; rear:Box}>={
+  [summerIds.berry]: {fringe:[-165,-292,350,260], rear:[-141,-268,313,244]},
+  [summerIds.spring]: {fringe:[-153,-296,338,265], rear:[-140,-270,307,244]},
+  [summerIds.dragon]: {fringe:[-163,-272,335,264], rear:[-182,-294,387,281]},
+  [summerIds.kitty]: {fringe:[-159,-309,332,322], rear:[-188,-269,404,462]},
+};
+
+export function rearBox(id:string,pose:Pose):Box|undefined {
+  if(id===summerIds.kitty && pose!=='stand') return [-184,-269,389,pose==='prone'?303:360];
+  return summerHair[id]?.rear;
+}
 
 // Coordinates use the chin as the origin. Keep the hair pivot in head
 // space so the braid swings at its tie instead of orbiting the neck.
@@ -21,6 +36,10 @@ export function salonLayers(o:Look) {
 
 type Style=NonNullable<ReturnType<typeof salonLayers>>;
 export function salonScale(style:Style,pose:Pose) {
+  if(summerHair[style.id]) {
+    if(pose!=='face') return 1;
+    return style.id===summerIds.dragon || style.id===summerIds.kitty ? .84 : .94;
+  }
   if(style.id===sorbetId) return pose==='stand' ? .615 : pose==='prone' ? .475 : .49;
   return pose==='stand' ? .69 : pose==='prone' ? .51 : .485;
 }
@@ -34,6 +53,8 @@ export function salonHead(c:Ctx,style:Style,pose:Pose) {
 export function drawSalonLayer(c:Ctx,style:Style,pose:Pose,slot:string,attachment:string,image:ImageLookup) {
   const layers=style.images;
   const braid=style.id===sorbetId;
+  const summer=summerHair[style.id];
+  if(summer && slot.startsWith('curl')) return true;
   if(slot==='curlR') {
     const tail=image(layers.tail);
     const k=salonScale(style,pose);
@@ -47,8 +68,8 @@ export function drawSalonLayer(c:Ctx,style:Style,pose:Pose,slot:string,attachmen
     salonHead(c,style,pose);
     const face=image(slot==='portrait'?layers.face:attachment==='happy'?layers.smile:layers.blink);
     const fringe=image(layers.fringe);
-    const skinBox:Box=braid ? [-147,-443,415,454] : [-146,-395,364,405];
-    const hairBox:Box=braid ? [-244,-521,604,617] : [-217,-470,490,518];
+    const skinBox:Box=summer ? summerFace : braid ? [-147,-443,415,454] : [-146,-395,364,405];
+    const hairBox:Box=summer?.fringe ?? (braid ? [-244,-521,604,617] : [-217,-470,490,518]);
     if(face) c.drawImage(face,...skinBox);
     if(fringe) c.drawImage(fringe,...hairBox);
   } else if(slot!=='curlL') return false;

@@ -5,7 +5,7 @@ import {
 import type { AvatarExpression, AvatarOptions } from './avatar';
 import type { StarterFit } from './starter-fit';
 import type { Replacement, Fitting } from './wardrobe-art';
-import { salonScale } from './salon';
+import { salonScale, summerHair } from './salon';
 import { sorbetId } from '../assets/scripts/online/fashion';
 import type { Pose } from './avatar-art';
 import { proneAnchor, pronePose } from './prone';
@@ -97,7 +97,7 @@ export class StarterRig {
       free.rotation*=-1;
       hold.rotation*=-1;
     }
-    if(fit?.salon) {
+    if(fit?.salon && !summerHair[fit.salon.id]) {
       // Anchor the side ponytail at the elastic. Retain the delayed motion
       // keyed on the rear curl, even when the prone pose mirrors the neck.
       const curl=s.findBone('curlR')!;

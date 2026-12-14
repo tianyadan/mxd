@@ -15,7 +15,7 @@ export function pieceTexture(part: LookPart, o: Look): string {
     case 'frontHair':
     case 'backHair': {
       // The original paired hairstyle has a softer gold than salon dye 03.
-      const mixed = designs[id]?.salon && o.frontHair!==o.backHair && o.hairColor==='03';
+      const mixed = designs[id]?.salon && designs[id]?.hair[2]==='03' && o.frontHair!==o.backHair && o.hairColor==='03';
       return (part==='frontHair' ? 'bangs-' : 'rear-') + id + '-' + (mixed ? '03-mix' : o.hairColor);
     }
     case 'hairColor': return 'bangs-00-' + id;

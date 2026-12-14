@@ -1,7 +1,7 @@
 import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
-import { salonHead } from './salon';
+import { rearBox, salonHead, summerFace, summerHair } from './salon';
 import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
@@ -219,7 +219,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const rig=fit && (source?.rig ?? findRig(fit.key));
   const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
   const atlas=fit && image(fit.key);
-  const brim=a.hat ? -hatBox(o.hat)[1] : 0;
+  const brim=Math.max(a.hat ? -hatBox(o.hat)[1] : 0,
+    -(summerHair[o.frontHair]?.fringe[1]??0), -(summerHair[o.backHair]?.rear[1]??0));
   const salon=fit?.salon;
   const academy=salon?.id===daisyId;
   const braided=salon?.id===sorbetId;
@@ -269,6 +270,14 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     c.translate(0,-126);
   };
   if (suit?.head) suit.paint('hair',ctx=>{
+    if(salon) {
+      const box=rearBox(salon.id,pose);
+      if(box) {
+        salonHead(ctx,salon,pose);
+        sprite(ctx,salon.images.tail,...box);
+      }
+      return;
+    }
     const key=fit!.portrait, style=key.split('-')[1]!;
     if (pose==='face' || !['02','04','06'].includes(style)) return;
     const hair=image(key);
@@ -286,9 +295,11 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   else {
     neck();
     const tail = ['02','04','06'].includes(o.backHair);
-    const rearWidth = o.backHair===daisyId ? 205 : [326,324,296,331,430,324,348][+o.backHair]!;
+    const rearWidth = [326,324,296,331,430,324,348][+o.backHair] ?? 205;
     joint(c,0,-60,.021*Math.sin((phase-130)/435),()=>{
-      if(o.backHair===sorbetId) sprite(c,a.rear,-149,-148,322,pose==='stand'?374:320);
+      const box=rearBox(o.backHair,pose);
+      if(box) sprite(c,a.rear,box[0],box[1]+126,box[2],box[3]);
+      else if(o.backHair===sorbetId) sprite(c,a.rear,-149,-148,322,pose==='stand'?374:320);
       else if(o.backHair===daisyId) sprite(c,a.rear,8,-206,rearWidth,337);
       else if (low && tail) {
         joint(c,0,-85,-.65 + low.tail,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,297));
@@ -304,8 +315,18 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     drawProneBody(c,o,a,low,sprite);
     drawProneArm(c,o,low,false);
   }
+  const summerAccessories=(ctx:Ctx)=>{
+    if (a.mark) sprite(ctx,a.mark,81,-49,25,24);
+    if (a.glasses) sprite(ctx,a.glasses,-113,-117,213,88);
+  };
   if (suit?.head) {
     suit.paint('head',ctx=>{
+      if (salon && summerHair[salon.id]) {
+        salonHead(ctx,salon,pose);
+        summerAccessories(ctx);
+        if (a.hat) sprite(ctx,a.hat,...hatBox(o.hat));
+        return;
+      }
       if (salon) {
         salonHead(ctx,salon,pose);
         if (a.mark) sprite(ctx,a.mark,94,-69,32,32);
@@ -338,12 +359,20 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     const portrait = closed ? a.closed : (blink || pull > (low ? .8 : .35)) ? a.focus : a.base;
     c.save();
     if (low) c.translate(-10,0);
-    sprite(c,portrait,-131,-118,262,245);
-    if (a.mark) sprite(c,a.mark,62,77,25,24);
-    if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
+    if (summerHair[o.faceType]) {
+      c.translate(0,126);
+      sprite(c,portrait,...summerFace);
+      summerAccessories(c);
+    } else {
+      sprite(c,portrait,-131,-118,262,245);
+      if (a.mark) sprite(c,a.mark,62,77,25,24);
+      if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
+    }
     c.restore();
-    const fw = o.frontHair===daisyId ? 319 : [338,286,283,297,275,280,286][+o.frontHair]!;
-    if(o.frontHair===sorbetId) sprite(c,a.fringe,-176,-161,361,327);
+    const fw = [338,286,283,297,275,280,286][+o.frontHair] ?? 319;
+    const box=summerHair[o.frontHair]?.fringe;
+    if(box) sprite(c,a.fringe,box[0],box[1]+126,box[2],box[3]);
+    else if(o.frontHair===sorbetId) sprite(c,a.fringe,-176,-161,361,327);
     else if(o.frontHair===daisyId) sprite(c,a.fringe,-fw/2,-166,fw,318);
     else sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
     if (a.hat) {

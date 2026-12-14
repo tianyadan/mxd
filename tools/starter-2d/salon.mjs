@@ -2,10 +2,15 @@ import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { writeFile, readFile } from 'node:fs/promises';
 import { require } from 'tsx/cjs/api';
 
-const { daisyId, sorbetId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
+const { daisyId, sorbetId, summerIds, designs }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { skinScale }=require('../../web/wardrobe-art.ts',import.meta.url);
 // Each master uses its own eye centres and lid radii.
+const summerFrames={bangs:[2,2,320,280], rear:[2,288,340,320], face:[326,2,244,252]};
 const portraits={
+  [summerIds.berry]: {...summerFrames, eyes:[[34,176,-1,36,34],[149,175,1,54,34]]},
+  [summerIds.spring]: {...summerFrames, eyes:[[35,176,-1,36,32],[151,173,1,52,32]]},
+  [summerIds.dragon]: {...summerFrames, eyes:[[34,174,-1,36,36],[151,165,1,57,39]]},
+  [summerIds.kitty]: {...summerFrames, eyes:[[35,171,-1,36,37],[150,165,1,56,41]]},
   [daisyId]: {
     bangs:[48,718,480,518], rear:[824,630,378,624], face:[743,177,364,405],
     eyes:[[71,281,-1,46,60],[222,275,1,62,60]],
@@ -97,6 +102,8 @@ function face(img,frames,tone,expression) {
         if(!expression && (((x-87)/43)**2+((y-332)/48)**2<1 || ((x-280)/60)**2+((y-324)/55)**2<1)) continue;
         if(((x-177-(y-404)*.25)/12)**2+((y-404)/15)**2<1) continue;
       }
+      // The yellow star stickers on the right cheek keep their own colour.
+      if (frames===portraits[summerIds.dragon] && (i/4)%f.width>134 && i/4>195*f.width && p[i+1]-p[i+2]>44) continue;
       if (p[i]<145 || p[i]<=p[i+1] || p[i+1]<p[i+2] || p[i]-p[i+1]>85) continue;
       for(let k=0;k<3;k++)p[i+k]*=tone[k];
     }
@@ -108,14 +115,15 @@ function face(img,frames,tone,expression) {
 async function buildPortrait(file,dyes,id,frames) {
   const source=new URL('../../art-source/wardrobe/'+id+'-head.webp',import.meta.url);
   const img=await loadImage(await readFile(source));
+  const natural=designs[id].hair[2];
   const save=async(c,key)=>writeFile(file(key),await c.canvas.encode('webp',97));
   for(const [i,tone] of skinScale.entries()){
     const code='0'+(i+1);
     for(const key of ['bangs','rear']){
       const c=crop(img,frames[key]);
-      if(code!=='03') colourHair(c,dyes[code]);
+      if(code!==natural) colourHair(c,dyes[code]);
       await save(c,key+'-'+id+'-'+code);
-      if(code==='03') {
+      if(code==='03' && code===natural) {
         colourHair(c,[251,147,32]);
         await save(c,key+'-'+id+'-03-mix');
       }

@@ -22,6 +22,7 @@ import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
+import { isSummerSet } from '../assets/scripts/online/fashion';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 import { petMotion } from './pet-motion';
@@ -1248,7 +1249,8 @@ export class Inventory {
     };
     let cards: string, line: string, footer: string;
     if (part === 'set') {
-      const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer);
+      const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer)
+        .sort((a,b)=>Number(isSummerSet(b.id))-Number(isSummerSet(a.id)));
       const selected = sets.find(set => wearsPreset(draft, set.id)) ?? sets.find(set => set.id === this.selected.outfit);
       const basic = sameLook(draft, starter);
       cards = tile(starterSets[wearer].name, starter, basic, sameLook(p.look, starter), 0, () => this.tryLook(starter)) +

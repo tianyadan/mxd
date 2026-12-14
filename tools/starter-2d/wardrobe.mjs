@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { daisyId, sorbetId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
+const { daisyId, sorbetId, summerIds }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
@@ -92,8 +92,18 @@ async function icons(id,sheet,file) {
   const tile=(ctx,key,...dest)=>ctx.drawImage(sheet,...regions[key],...dest);
   const school=id===daisyId;
   const rainbow=id===sorbetId;
-  const hat=canvas(332,rainbow?163:school?449:285);
+  const hatHeight={
+    [summerIds.berry]:139, [summerIds.spring]:102, [summerIds.dragon]:249, [summerIds.kitty]:198,
+  };
+  const hat=canvas(332,hatHeight[id]??(rainbow?163:school?449:285));
   tile(hat,'hat',0,0,332,hat.canvas.height);
+  if(id===summerIds.spring) {
+    // Tint through the lenses while leaving their amber rim opaque.
+    const lens=hat.getImageData(0,0,332,hat.canvas.height);
+    const p=lens.data;
+    for(let i=0;i<p.length;i+=4) if(p[i+2]>p[i]+20) p[i+3]*=.42;
+    hat.putImageData(lens,0,0);
+  }
   await write(hat,file('hats-'+id));
   if (id==='00') return;
   const full=canvas(212), top=canvas(192);

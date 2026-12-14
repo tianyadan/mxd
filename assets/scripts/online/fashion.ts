@@ -1,6 +1,9 @@
 // Every individual garment inherits the set’s gender requirement.
 export const daisyId = '27';
 export const sorbetId = '28';
+export const summerIds = { berry:'29', spring:'30', dragon:'31', kitty:'32' } as const;
+export const summerShelf = [summerIds.berry, summerIds.dragon, summerIds.spring, summerIds.kitty] as const;
+export const isSummerSet = (id:string) => summerShelf.some(set=>set===id);
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -24,6 +27,10 @@ export const fashion = [
   { id:'26', name:'朝曦神女', gender:'female', quality:'传说', price:320, description:'晨光穿过羽冠正中的日轮，在香槟色长裙上洒下金辉。' },
   { id:daisyId, name:'雏菊学园', gender:'female', quality:'史诗', price:160, description:'金色侧马尾别着白雏菊，灰西装配双线百褶裙。放学后，带上书去花园吧。' },
   { id:sorbetId, name:'菠萝晴空', gender:'female', quality:'史诗', price:160, description:'菠萝发夹别在奶金色的卷发上。白熊牵住手，彩虹缎带跟着裙摆飞起来。' },
+  { id:summerIds.berry, name:'蓝莓之夏', gender:'male', quality:'史诗', price:160, description:'星星墨镜推上额头，蓝莓色的背带裤兜里装满了夏天。' },
+  { id:summerIds.spring, name:'春日假期', gender:'male', quality:'史诗', price:160, description:'橘框墨镜映着湖光，系好条纹领带，背上小书包去露营。' },
+  { id:summerIds.dragon, name:'夏日龙约', gender:'female', quality:'史诗', price:160, description:'星星发带系在银色双丸髻上，小龙带着彩虹泳圈赴约啦。' },
+  { id:summerIds.kitty, name:'喵酱', gender:'female', quality:'史诗', price:160, description:'粉色双马尾轻轻一晃，水手领上的小铃铛就响了。喵！' },
 ] as const;
 
 type Design = {
@@ -35,6 +42,26 @@ type Design = {
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  [summerIds.berry]: {
+    hair:[summerIds.berry,summerIds.berry,'05'], salon:{frontHair:'冰蓝挑染刘海',backHair:'蓝莓碎发',faceType:'海盐蓝眸'},
+    names:['冰星圆墨镜','蓝莓背带衫','星标牛仔短裤','蓝星运动鞋'],
+    dyes:['#e7f2ff','#2282ea','#122961','#fafaff','#64f9ff'],
+  },
+  [summerIds.spring]: {
+    hair:[summerIds.spring,summerIds.spring,'06'], salon:{frontHair:'暮紫微卷刘海',backHair:'野营短卷发',faceType:'湖光浅笑'},
+    names:['橘光太阳镜','野餐领带马甲','藏青翻边短裤','假日帆布鞋'],
+    dyes:['#fbfaff','#515879','#212543','#81cbdc','#ffac35'],
+  },
+  [summerIds.dragon]: {
+    hair:[summerIds.dragon,summerIds.dragon,'04'], salon:{frontHair:'银浪中分刘海',backHair:'银月双丸髻',faceType:'星屑虹瞳'},
+    names:['龙角星星结','泡泡星光衫','彩虹泳圈裙','珍珠星凉鞋'],
+    dyes:['#fff7ff','#80cbff','#7566cb','#ffafe7','#ffe475'],
+  },
+  [summerIds.kitty]: {
+    hair:[summerIds.kitty,summerIds.kitty,'02'], salon:{frontHair:'桃粉猫爪刘海',backHair:'莓桃双马尾',faceType:'喵喵紫瞳'},
+    names:['绒雪猫耳','铃铛水手衫','汽水百褶裙','薄荷搭扣鞋'],
+    dyes:['#fffaff','#2ce0ed','#215581','#fc65a6','#ffc6e4'],
+  },
   [sorbetId]: {
     hair:[sorbetId,sorbetId,'03'], salon:{frontHair:'奶金卷刘海',backHair:'晴空侧编发',faceType:'蜜糖星眸'},
     names:['菠萝糖果发夹','白熊水手衫','虹彩星星裙','彩虹搭扣鞋'],
