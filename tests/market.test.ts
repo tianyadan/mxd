@@ -33,16 +33,18 @@ async function game(t:TestContext) {
   return {store,camp,a,token,user,profile,act,edit,post,admin,give,befriend};
 }
 
-test('旧目录沿用星翎回环的新默认名，同时保留属性调整和自定义名称',async t=>{
-  const {store,admin}=await game(t);
-  const key='weapon:07';
-  const weapon:Tune={base:[7,8,9,10],damage:152,effect:'07'};
-  admin({type:'item',key,revision:0,patch:{name:'爱心回力标',weapon}});
-  assert.equal(catalogFor(store).keyed.get(key)!.name,'星翎回环');
-  assert.deepEqual(catalogFor(store).tuning['07'],weapon);
-  admin({type:'item',key,revision:1,patch:{name:'暮色星辉'}});
-  assert.equal(catalogFor(store).keyed.get(key)!.name,'暮色星辉');
-});
+for(const [id,oldName,name] of [['07','爱心回力标','星翎回环'],['09','牛头怪','曜晶裂月']] as const) {
+  test(`旧目录沿用${name}的新默认名，同时保留属性调整和自定义名称`,async t=>{
+    const {store,admin}=await game(t);
+    const key='weapon:'+id;
+    const weapon:Tune={base:[7,8,9,10],damage:152,effect:id};
+    admin({type:'item',key,revision:0,patch:{name:oldName,weapon}});
+    assert.equal(catalogFor(store).keyed.get(key)!.name,name);
+    assert.deepEqual(catalogFor(store).tuning[id],weapon);
+    admin({type:'item',key,revision:1,patch:{name:'暮色星辉'}});
+    assert.equal(catalogFor(store).keyed.get(key)!.name,'暮色星辉');
+  });
+}
 
 test('三币种的价格以服务端为准，下架、改价与余额不足都不扣款或部分交付',async t=>{
   const {store,admin,profile,edit,give,post}=await game(t);

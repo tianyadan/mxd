@@ -2,6 +2,7 @@ import { defaultCatalog, qualities, validTune, type Goods, type Tune } from '../
 import type { Store } from './store';
 
 const defaults=defaultCatalog();
+const formerNames:Record<string,string>={'weapon:07':'爱心回力标','weapon:09':'牛头怪'};
 const cache=new WeakMap<Store,ReturnType<typeof load>>();
 function load(store:Store,revision:number) {
   const items=defaults.items.map(item=>({...item}));
@@ -12,7 +13,7 @@ function load(store:Store,revision:number) {
     if(!item) continue;
     const patch=JSON.parse(String(row.patch));
     // Older stat edits also saved the default name. Keep actual custom names.
-    if(item.key==='weapon:07' && patch.name==='爱心回力标') {
+    if(patch.name && patch.name===formerNames[item.key]) {
       patch.name=defaults.items.find(x=>x.key===item.key)!.name;
     }
     Object.assign(item,patch);

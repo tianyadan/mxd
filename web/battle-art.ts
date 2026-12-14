@@ -638,12 +638,12 @@ export class BattleArt {
     } else if (motif === 'bamboo') {
       this.leaf(0,.87,1.22,0,i % 2 ? '#08ef9a' : '#bafb35');
       this.oval(0,.88,.18,.18,'#ffffa1');
-    } else if (motif === 'bull') {
-      const stone = mask('M-.85 -.16L-.41 -.97L.59 -.58L.83 .34L.1 .94L-.77 .59Z');
-      c.fillStyle = '#9c4221'; c.fill(stone);
-      c.fillStyle = i % 2 ? '#64ffff' : '#ffda64';
-      c.fill(mask('M-.85 -.16L-.41 -.97L.59 -.58L-.05 0Z'));
-      c.strokeStyle = '#ffdda0'; c.lineWidth = .12; c.stroke(stone);
+    } else if (motif === 'lunacrest') {
+      const crystal = mask('M0 -1.2L.77 0L0 1.2L-.77 0Z');
+      c.fillStyle = color; c.fill(crystal);
+      c.fillStyle = '#ffffffb8';
+      c.fill(mask('M0 -1.2L-.77 0L.14 .16Z M0 1.2L.77 0L.14 .16Z'));
+      c.strokeStyle = '#fff'; c.lineWidth = .12; c.stroke(crystal);
     } else {
       const egg = mask('M0 -1C-.76 -1 -1.2 1 0 1C1.2 1 .76 -1 0 -1Z');
       c.fillStyle = rainbow[i % rainbow.length]!; c.fill(egg);
@@ -758,7 +758,7 @@ export class BattleArt {
       // shot's real center, even for a split volley with trails disabled.
       c.save();
       if (fx.motif === 'starplume') c.rotate(spin * 2);
-      if (fx.motif === 'bull') c.rotate(.18 * sin(spin * 4));
+      if (fx.motif === 'lunacrest') c.rotate(-spin);
       if (fx.motif === 'bamboo') {
         for (let i = 0; i < 3; i++) {
           const a = spin * 2 + i * tau / 3;
@@ -813,29 +813,22 @@ export class BattleArt {
         this.leaf(0,-.96,.15,-.83,'#39ffa8');
         c.restore();
       }
-    } else if (motif === 'bull') {
-      const wave = rise(t,0,.57);
-      if (!wave) { c.restore(); return; }
-      for (const side of [-1,1]) {
-        c.save(); c.scale(side,1);
-        c.save(); c.scale(wave,1);
-        const fissure = mask('M0 0L.49 .13L.43 -.08L.89 .04L.85 -.12L1.33 .01L.98 -.03L1.04 .17L.64 .06L.7 .28Z');
-        c.fillStyle = '#8c3214'; c.fill(fissure);
-        c.strokeStyle = '#ffd254'; c.lineWidth = .024; c.stroke(fissure);
-        c.restore();
-        for (let i=0; i<(tier>=3 ? 3 : 2); i++) {
-          const up = pulse(t,.05*i,.33+.06*i,.94);
-          if (!up) continue;
-          c.save(); c.translate((.42+.23*i)*wave,0); c.rotate(.2+i*.24);
-          c.scale(.19,up*(.93-.14*i));
-          c.fillStyle = '#8c351e'; c.fill(mask('M-1 0L-.75 -.93L.3 -1.18L1 -.94L1 0Z'));
-          c.fillStyle = '#cc5216'; c.fill(mask('M-1 0L-.75 -.93L0 -.76L.27 0Z'));
-          c.fillStyle = '#ffbb3a'; c.fill(mask('M-.75 -.93L.3 -1.18L1 -.94L0 -.76Z'));
-          c.fillStyle = '#ffef93'; c.fill(mask('M-.75 -.93L.3 -1.18L1 -.94L.3 -1.1Z'));
-          c.fillStyle = '#5afff1'; c.fill(mask('M-.85 -.78L0 -.63L.34 -.74L0 -.52Z'));
+    } else if (motif === 'lunacrest') {
+      // A pair of crescents opens around the gem. The smaller inner arc
+      // appears with the two-sided artwork at +12.
+      const moon = mask('M0 -1C-1.38 -.88 -1.38 .88 0 1C-.88 .66 -.88 -.66 0 -1Z');
+      const open = rise(t,.02,.62);
+      const arcs = tier>=3 ? 2 : 1;
+      for (let i=0; i<arcs; i++) {
+        const scale = (.3 + open) * (1 - .25*i);
+        for (let side=0; side<2; side++) {
+          c.save();
+          c.rotate(side*PI - .62 + (i ? -1 : 1)*(1-open)*PI);
+          c.scale(scale,scale);
+          c.fillStyle = accent + (i ? '6b' : 'b3'); c.fill(moon);
+          c.strokeStyle = '#fffce5'; c.lineWidth = .023; c.stroke(moon);
           c.restore();
         }
-        c.restore();
       }
     } else {
       // Painted eggs arc up, crack apart and scatter small confetti stars.

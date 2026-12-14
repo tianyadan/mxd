@@ -98,13 +98,13 @@ function facts(p:Profile,e:Entry,step:number) {
   }
   if(kind==='weapon') {
     const w=weapons.find(x=>x.id===id)!;
-    const drops=dungeons.filter(d=>d.rare===id).map(d=>d.name);
+    const drops=dungeons.filter(d=>d.rare===id);
     const entry=guideWeapon(id,step);
     const s=entry.stats;
-    const source=drops.length ? drops.join('、')+' · 翻卡 '+(100/rareDenominator)+'%' :
+    const source=drops.length ? drops.map(d=>d.name).join('、')+' · 翻卡 '+(100/rareDenominator)+'%' :
       id==='01'?'新手装备':goods('weapon:'+id)?.listed?'商城':'';
     return `<div class="gd-scene">
-      ${pic('stage/04-1','gd-landscape')}
+      ${pic('stage/'+(drops[0]?.art??'04')+'-1','gd-landscape')}
       <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
       <span>${steps[step]} · ${formName(id,step)}</span>
       </div>

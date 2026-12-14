@@ -4,6 +4,7 @@ import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import starplume from '../art-source/weapon/starplume.json' with { type: 'json' };
+import lunacrest from '../art-source/weapon/lunacrest.json' with { type: 'json' };
 
 const tau = Math.PI * 2;
 const ink = '#49152b', bronze = '#8a390c', honey = '#ffcf2c';
@@ -254,102 +255,6 @@ function illustration(id, stage, effect) {
         vertical(-130,-14,['#ff9d1f','#fff568','#fffccf']));
     });
   }
-  function bullFace() {
-    const hide = ['#ffd06b','#e37723','#b03914','#76221a','#45162a'];
-    const horn = ['#ffea9b','#fffadc','#ffcc63','#be541d','#e69441'];
-    sides(() => {
-      shape('M90 -38C153 -38 175 -94 202 -153C238 -94 217 14 110 32Z',
-        linear(165,-133,218,-25,stage>=5?jade:horn),ink,7);
-      paint('M145 -34Q191 -65 201 -138Q205 -80 178 -52Z','#fffbd5db');
-      line('M186 -116L178 -94','#fffce0',5);
-      line('M213 -110Q219 -59 192 -28','#fffbb9ad',3);
-      if (stage >= 2) {
-        shape('M133 -55Q169 -28 159 22L128 43L98 -41Z',linear(134,-52,167,26,gold),ink,5);
-        bead(142,-12,11,jade);
-      }
-      if (stage >= 4) {
-        line('M169 -79Q194 -66 213 -73 M157 -65Q187 -50 212 -56',bronze,11);
-        line('M169 -79Q194 -66 213 -73 M157 -65Q187 -50 212 -56',honey,6);
-      }
-      shape('M91 6Q149 -29 205 20Q142 97 92 50Z',vertical(0,56,hide),ink,6);
-      shape('M115 25Q156 -1 182 22Q149 59 115 37Z',vertical(16,47,['#742030','#ec6058','#ffb176']),ink,3);
-      if (stage>=3) circle(159,51,23,null,vertical(28,76,gold),11);
-    });
-    shape('M-114 4Q-114 -84 0 -90Q114 -84 114 4Q145 70 77 108Q0 140 -77 108Q-145 70 -114 4Z',
-      round(-16,-60,187,hide),ink,8);
-    sides(() => {
-      paint('M70 -40Q101 -19 89 25Q91 52 66 94Q114 76 109 32Q106 -15 70 -40Z','#5d181b85');
-      eye(60,21,23,['#091a29','#22172c','#bc3b16','#ffb725'],-.09);
-      shape('M18 -7Q55 -56 98 -30Q86 -31 54 -4Q25 14 18 -7Z',
-        vertical(-39,1,['#bf5623','#711d11','#3b101d']),ink,4);
-      line('M28 -13Q49 -35 74 -33','#ffa858',4);
-      oval(89,53,17,8,'#ff8974b0',null,0,-.2);
-    });
-    shape('M-76 79C-84 21 -13 57 0 43C13 57 84 21 76 79Q72 126 0 126Q-72 126 -76 79Z',
-      vertical(44,131,['#fff4cf','#ffc875','#fa8c4c','#b9432b']),ink,6);
-    sides(() => {
-      oval(34,71,10,14,'#6c2522',ink,4,-.48);
-      oval(34,70,5,8,'#421126',null,0,-.48);
-      line('M50 59L56 64','#fff6c2',5);
-    });
-    const ring = 'M-21 85C-54 158 54 158 21 85';
-    line(ring,ink,22); line(ring,vertical(83,141,gold),15);
-    line('M-25 96Q-31 113 -20 122','#fffbd3',5);
-    if (stage < 3) {
-      shape('M-47 -46Q-80 -80 -41 -113Q-38 -93 -22 -91Q-16 -128 18 -139Q22 -102 39 -96Q56 -90 59 -118Q79 -65 38 -51Q14 -52 -2 -27Q-17 -60 -47 -46Z',
-        vertical(-133,-36,hide),ink,6);
-      paint('M-34 -93Q-34 -66 -4 -59Q-26 -75 -34 -93M3 -61Q-12 -89 13 -124Q7 -82 22 -70Z','#ffca53');
-    } else {
-      shape('M-115 -12C-144 -157 144 -157 115 -12Q36 -58 0 -9Q-36 -58 -115 -12Z',
-        vertical(-137,-20,stage>=5 ? ['#45173c','#a83317','#e15814','#3a1636']:jade),ink,6);
-      sides(() => {
-        shape('M0 -53Q65 -81 118 -17L113 -1Q63 -51 0 -14Z',vertical(-62,-11,gold),bronze,4);
-        line('M30 -94Q72 -92 86 -65','#fff3ada3',6);
-        if (stage>=4) {
-          shape('M27 -79Q92 -97 127 -149Q126 -86 73 -64L86 -64Q69 -46 24 -41Z',vertical(-137,-41,gold),bronze,4);
-          paint('M47 -73L109 -123L71 -73Z','#c35b21');
-        }
-      });
-      gem(0,-65,46,stage>=5 ? jade : pink);
-      glint(-12,-78,16);
-    }
-  }
-  function bull() {
-    if (stage >= 5) halo(0,-37,stage === 6 ? 187 : 165,jade);
-    if (stage >= 4) sides(() => {
-      flame(103,103,.67+.05*stage,.87);
-      if (stage===6) {
-        flame(87,-66,.78,.29);
-        flame(98,151,.58,1.28);
-      }
-    });
-    if (stage===6) flame(0,-108,.82,0);
-    // Carved totem plinth with an enamel thunderbolt on each side.
-    const wood = ['#652114','#b04218','#f3993a','#7e3015','#622019'];
-    shape('M-74 52H74L66 186Q0 227 -66 186Z',linear(-74,0,82,0,wood),ink,7);
-    const bands = linear(-98,0,98,0,gold);
-    for (const y of [75,171]) place(0,y,1,0,() => {
-      shape('M-94 -12Q0 22 94 -12L83 18Q0 53 -83 18Z',bands,ink,5);
-      line('M-71 2Q-11 20 54 9','#fff0a5',3);
-    });
-    sides(() => {
-      shape('M42 103L24 153H45L31 178L61 137L43 139L58 101Z',vertical(100,163,jade),bronze,3);
-      if (stage>=2) {
-        shape('M57 73L117 63L87 126L135 106L58 198L70 132L50 133Z',vertical(85,176,gold),ink,6);
-        paint('M63 131L96 85L73 138L111 121L72 175L85 130Z','#bf4311');
-      }
-      if (stage>=3) tassel(112,89,.8);
-    });
-    gem(0,147,stage>=4?32:23,jade);
-    place(0,-37,1,0,bullFace);
-    glint(-188,-114,20);
-    glint(-156,95,15);
-    glint(-175,74,8);
-    glint(139,-140,12);
-    if (stage >= 2) glint(169,-39,15);
-    if (stage >= 4) glint(14,136,21,'#6ffff9');
-  }
-
   function star(x,y,size,angle,colors = gold) {
     place(x,y,size/24,angle,() => {
       shape('M0 -27L8 -10L26 -8L13 5L17 23L0 14L-17 23L-13 5L-26 -8L-8 -10Z',
@@ -518,22 +423,47 @@ function illustration(id, stage, effect) {
     panda(0,3,1.01 + stage*.052,-.1);
     glint(-60,-75,23,'#dfff63');
   }
-  function effectBull() {
-    radiance('#ff6730');
-    if (stage>=2) radial(2+stage,.65,i => {
-      place(0,-74,1,.38,() => {
-        const bolt = 'M11 0L-19 -59L4 -53L-14 -135L34 -33L9 -37Z';
-        shape(bolt,i%2?'#52fffa':'#ffcd29','#ffffac',4);
-        paint('M11 -9L-10 -54L3 -42L-7 -110L18 -41L1 -43Z','#fff');
+  function effectLunacrest() {
+    const [light, shade, tint] = lunacrest[stage-1];
+    const final = stage === 6;
+    const crystal = final ? ['#fff7e5','#ff718b','#eb123a','#950634'] : ['#ffffff',light,tint,shade];
+    const silver = ['#ffffff',light,'#fff',tint,shade,light];
+    const rim = final ? gold : silver;
+    radiance(tint);
+    if (stage >= 3) streamers(tint,light,.25,2);
+    // The crescent opens to reveal the crystal. A second arc grows opposite it.
+    const arc = 'M-5 -169C-218 -155 -224 128 -21 170C-132 85 -116 -94 -5 -169Z';
+    function moon(scale, angle) {
+      place(0,0,scale,angle,() => {
+        shape(arc,vertical(-164,170,rim),shade,7);
+        paint('M-29 -158C-175 -120 -193 70 -59 146C-144 51 -124 -83 -29 -158Z',
+          linear(-136,-120,-103,141,[shade,tint,light,tint,shade]));
+        paint('M-12 -166Q-152 -130 -148 11Q-162 -123 -12 -166Z','#fff');
+        line('M-57 -115Q-161 -13 -52 139','#fffbdc',4);
+        if (stage>=5) {
+          gem(-132,0,19,crystal);
+          glint(-125,-20,13,light);
+        }
       });
+    }
+    moon(1,-.62);
+    if (stage>=3) moon(stage===3?.63:1,Math.PI-.62);
+    if (stage>=5) radial(2,.95,()=>glint(0,-178,19,light));
+    if (final) radial(2,-.62,()=>gem(0,-149,26,crystal));
+    place(0,0,.77+.038*stage,.4,()=>{
+      const jewel = 'M0 -111L76 0L0 111L-76 0Z';
+      shape(jewel,vertical(-108,108,rim),shade,7);
+      place(0,0,.82,0,()=>{
+        shape(jewel,vertical(-94,95,crystal),final?bronze:shade,5);
+        paint('M0 -111L-76 0L-25 -13Z M0 111L76 0L25 13Z',crystal[0]);
+        paint('M0 -111L76 0L25 13Z M0 111L-76 0L-25 -13Z',crystal[3]);
+        paint('M-25 -13L0 -111L25 13Z M-76 0L-25 -13L0 111Z','#ffffff62');
+        line('M-25 -13L25 13L0 111','#ffffff91',3);
+      });
+      glint(-20,-29,23,crystal[1]);
     });
-    if (stage>=3) sides(() => flame(74,42,.84,.53));
-    if (stage>=5) radial(6,.48,() => flame(0,-81,.68,-.06));
-    if (stage===6) streamers('#ff4936','#ffdb26',.15,7);
-    place(0,6,.65+.032*stage,0,bullFace);
-    glint(-126,-68,19);
-    glint(128,23,24,'#ff742f');
-    if (stage>=4) glint(0,88,22,'#fff550');
+    if (stage>=2) glint(-144,33,17,light);
+    if (stage>=4) glint(144,-33,17,light);
   }
   function effectChick() {
     radiance('#ffbd26');
@@ -552,9 +482,10 @@ function illustration(id, stage, effect) {
     glint(61,63,21);
   }
 
-  // MAIN
-  if (id===7) effectStarplume();
-  else (effect ? [effectBamboo,effectBull,effectChick] : [bamboo,bull,chick])[id-8]();
+  const draw = effect
+    ? [effectStarplume,effectBamboo,effectLunacrest,effectChick][id-7]
+    : id===8 ? bamboo : chick;
+  draw();
   return source;
 }
 
@@ -579,14 +510,15 @@ function trim(source) {
   return result;
 }
 
-const starplumeSheet = new URL('../art-source/weapon/starplume.png', import.meta.url);
-
-// The two hand-painted rows have asymmetric gutters. Keep the crown and
-// detached sparkles within the same cell as their wings before alpha trimming.
-function starplumeFrame(sheet, stage) {
-  const edges = [0, 512, 1000, sheet.width];
-  const col = (stage - 1) % 3, x = edges[col], w = edges[col+1] - x;
-  const y = stage <= 3 ? 0 : 471, h = y ? sheet.height - y : 471;
+// The painted sheets have uneven gutters. Cut each cell before trimming its
+// transparent margin, including any detached sparkles in the same cell.
+const sheets = {
+  7: { name:'starplume', cuts:[0,512,1000,1536], row:471 },
+  9: { name:'lunacrest', cuts:[0,496,992,1536], row:470 },
+};
+function paintedFrame(sheet, stage, {cuts,row}) {
+  const col = (stage - 1) % 3, x = cuts[col], w = cuts[col+1] - x;
+  const y = stage <= 3 ? 0 : row, h = y ? sheet.height - y : row;
   const frame = createCanvas(w,h);
   frame.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h);
   return frame;
@@ -594,24 +526,23 @@ function starplumeFrame(sheet, stage) {
 
 export async function buildRelics(output) {
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
-  const colors = (await stat(new URL('../art-source/weapon/starplume.json',import.meta.url))).mtimeMs;
-  const painted = Math.max(changed,(await stat(starplumeSheet)).mtimeMs);
-  let sheet;
   for (const folder of ['weapon','vfx']) {
     const target = path.join(output,folder);
     await mkdir(target,{recursive:true});
     for (let id=7; id<=10; id++) {
+      const spec = sheets[id], effect = folder==='vfx';
+      const asset = spec && new URL(`../art-source/weapon/${spec.name}.${effect?'json':'png'}`,import.meta.url);
+      const updated = asset ? Math.max(changed,(await stat(asset)).mtimeMs) : changed;
+      let sheet;
       for (let stage=1; stage<=6; stage++) {
         const name = String(id).padStart(2,'0')+'-0'+stage+'.webp';
         const file = path.join(target,name);
         const previous = await stat(file).catch(error => {
           if (error.code!=='ENOENT') throw error;
         });
-        const isPainted = id===7 && folder==='weapon';
-        const updated = id !== 7 ? changed : isPainted ? painted : Math.max(colors,changed);
         if (previous && previous.mtimeMs >= updated) continue;
-        if (isPainted) sheet ??= await loadImage(await readFile(starplumeSheet));
-        const canvas = trim(isPainted ? starplumeFrame(sheet,stage) : illustration(id,stage,folder==='vfx'));
+        if (spec && !effect) sheet ??= await loadImage(await readFile(asset));
+        const canvas = trim(sheet ? paintedFrame(sheet,stage,spec) : illustration(id,stage,effect));
         const temp = file+'.'+process.pid+'.tmp';
         await writeFile(temp,await canvas.encode('webp',94));
         await rename(temp,file);

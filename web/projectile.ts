@@ -1,6 +1,7 @@
 import { limits } from '../assets/scripts/online/progression-data';
 import type { Fighter, Point } from '../assets/scripts/online/arena';
 import starplume from '../art-source/weapon/starplume.json';
+import lunacrest from '../art-source/weapon/lunacrest.json';
 import { artIndex, weaponKey } from './weapon-forms';
 
 export const artKey = (p: Pick<Fighter, 'weapon' | 'form'>) => weaponKey(p.weapon, p.form);
@@ -16,15 +17,15 @@ const colors: Record<string, Palette> = {
   '05': ['#ff5085', '#890c4b', '#ffb243'],
   '06': ['#80caff', '#3525b4', '#ffdc54'],
   '08': ['#70ffd0', '#076254', '#b2eb29'],
-  '09': ['#ffa345', '#76211c', '#26e5e9'],
   '10': ['#fff66b', '#ea6316', '#ff577a'],
 };
+const formColors: Record<string, Palette[]> = { '07': starplume as Palette[], '09': lunacrest as Palette[] };
 export const palette = (id: string, form = 0) =>
-  id === '07' ? starplume[artIndex(form) - 1] as Palette : colors[id] ?? colors['01']!;
+  formColors[id]?.[artIndex(form) - 1] ?? colors[id] ?? colors['01']!;
 
-export type RelicMotif = 'starplume' | 'bamboo' | 'bull' | 'chick';
+export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick';
 export const relicMotifs: Partial<Record<string, RelicMotif>> = {
-  '07': 'starplume', '08': 'bamboo', '09': 'bull', '10': 'chick',
+  '07': 'starplume', '08': 'bamboo', '09': 'lunacrest', '10': 'chick',
 };
 
 // Sizes are only used by the renderer. The collision radius, flight path and

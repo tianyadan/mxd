@@ -31,17 +31,19 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
   }
 });
 
-test('星翎回环的图鉴封面跟随持有进度，预览其他外观不改变进阶', () => {
-  const p=newProfile('星羽','female');
-  const cover=()=>guideEntries(p,'weapon').find(e=>e.id==='07' && e.kind==='weapon')!;
-  assert.equal(cover().name,'星翎回环');
-  assert.equal(cover().art,'weapon/07-01');
-  assert.equal(cover().form,undefined);
-  p.weapons['07']={level:12,tier:3,active:true};
-  assert.equal(cover().art,'weapon/07-06');
-  assert.equal(guideWeapon('07',0).art,'weapon/07-01');
-  assert.equal(cover().form,6);
-});
+for (const [id,name] of [['07','星翎回环'],['09','曜晶裂月']] as const) {
+  test(`${name}的图鉴封面跟随持有进度，预览其他外观不改变进阶`, () => {
+    const p=newProfile('星羽','female');
+    const cover=()=>guideEntries(p,'weapon').find(e=>e.id===id && e.kind==='weapon')!;
+    assert.equal(cover().name,name);
+    assert.equal(cover().art,'weapon/'+id+'-01');
+    assert.equal(cover().form,undefined);
+    p.weapons[id]={level:12,tier:3,active:true};
+    assert.equal(cover().art,'weapon/'+id+'-06');
+    assert.equal(guideWeapon(id,0).art,'weapon/'+id+'-01');
+    assert.equal(cover().form,6);
+  });
+}
 
 test('图鉴与商城共用管理员设置和服务端强化公式', () => {
   const original=listings;
