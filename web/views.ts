@@ -1,4 +1,3 @@
-import {imageURL} from './resources';
 import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
 import { tile } from './skill-art';
 import { weaponKey } from './weapon-forms';
@@ -19,8 +18,8 @@ import { townLife } from './town-life';
 
 export const safe = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const art = imageURL;
-export const pic = (name: string, cls = '') => `<img crossorigin="anonymous" class="${cls}" draggable="false" src="${art(name)}" alt="">`;
+export const art = (name: string) => '/game-art/' + name + '.webp';
+export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="false" src="${art(name)}" alt="">`;
 export const button = (go: string, title: string, kind = '') =>
   `<button type="button" class="wood ${kind}" data-go="${go}">${title}</button>`;
 export const getDungeon = (id: string) => dungeons.find((d) => d.id === id)!;

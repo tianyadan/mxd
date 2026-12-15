@@ -1,4 +1,3 @@
-import {imageURL} from '../resources.js';
 import { $, $$, art, button, confirmAction, el, group, matches, notify, options, playerCard, table } from './ui.js';
 import { createAttachments } from './attachments.js';
 
@@ -18,7 +17,7 @@ export function createGifts(data, request) {
         <button id="new-gift" class="primary">＋ 生成礼包码</button>
       </div>
       <div id="gift-empty" hidden>
-        <img src="${imageURL('pack/gift')}" alt="">
+        <img src="/game-art/pack/gift.webp" alt="">
         <h2>还没有礼包码</h2>
         <p>单次码可一人一码发放，共用码可在活动中公开分享。</p>
       </div>

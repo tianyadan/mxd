@@ -14,5 +14,5 @@
     "baseUrl": ".",
     "paths": { "cc": ["node_modules/@cocos/creator-types/engine/cc"] }
   },
-  "include": ["assets/scripts/**/*.ts", "web/**/*.ts", "wechat/**/*.ts", "client/**/*.ts", "shared/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "server/**/*.ts"]
+  "include": ["assets/scripts/**/*.ts", "web/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "server/**/*.ts"]
 }

@@ -40,7 +40,7 @@ export function dangerZone(c:Ctx,x:number,pulse:number,urgent:boolean) {
     c.lineWidth=3;c.strokeStyle='#fff0bd';c.fillStyle='#ec3920';
     c.beginPath();c.moveTo(-3,1);c.lineTo(-3,-28);c.lineTo(3,-28);c.lineTo(3,1);c.fill();c.stroke();
     c.translate(0,-36+pulse*3);c.rotate(PI/4);
-    c.beginPath();c.rect(-12,-12,24,24);c.fill();c.stroke();
+    c.beginPath();c.roundRect(-12,-12,24,24,5);c.fill();c.stroke();
     c.rotate(-PI/4);c.fillStyle='white'; c.textAlign='center';c.font='bold 20px sans-serif';c.fillText('!',0,7);
     c.restore();
   }

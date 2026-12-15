@@ -2,7 +2,7 @@
 
 横屏回合制冒险，支持 1–4 人组队远征和 1 对 1 竞技。用 Linux 或 macOS 电脑开服，玩家用手机或电脑浏览器进入。同一服务器内，每个账号的角色、背包、货币、战果与进度独立保存在 SQLite。
 
-[H5 与微信小游戏双端内测](docs/dual-client.md) · [开服、组队、备份与恢复](docs/camp.md) · [联机架构与内容扩展](docs/online.md) · [游戏设计](docs/game-design/README.md) · [美术图册](art-source/ui-review/README.md)
+[开服、组队、备份与恢复](docs/camp.md) · [联机架构与内容扩展](docs/online.md) · [游戏设计](docs/game-design/README.md) · [美术图册](art-source/ui-review/README.md)
 
 ## 新春大厅、礼包和竞技场
 
@@ -30,11 +30,9 @@
 
 ## 2D 衣橱与冒险图鉴
 
-在大厅右下角点「图鉴」，可查看 32 套时装、男女两套新手装、11 款武器、2 款副手和 2 种宠物。点卡片查看部件或属性，点「返回目录」回到原来那一页。未拥有的条目也能预览。点「已收集」按当前持有情况筛选。
+在大厅右下角点「图鉴」，可查看 32 套时装、男女两套新手装、10 款武器、2 款副手和 2 种宠物。点卡片查看部件或属性，点「返回目录」回到原来那一页。未拥有的条目也能预览。点「已收集」按当前持有情况筛选。
 
 在「图鉴 → 武器」选择武器，可切换七个成长节点，查看角色佩戴效果。亮框表示正在预览的外观，勾号表示当前持有的形态。「星翎回环」进阶三时展开金色双翼。「竹灵团团」在第一页，进阶三时翠竹化金。「曜晶裂月」在第二页，进阶一、二为碧潮，进阶三变为金色双月。
-
-在 H5 或微信小游戏打开「图鉴 → 武器」，翻到第 3 页点「祥云火炬」即可预览普攻和必杀「虹焰流云」。七个成长节点可自由切换，无需持有武器。第 9 本「萤火航道」首领翻卡有机会获得这把卓越武器。
 
 「啾啾飞航」也在第二页。点「特效预览」对照各阶段的飞翼彩蛋，点「装备外观」切回飞行舱。点击「露镜回廊」或「星潮钟庭」可切换试装背景。
 
@@ -64,7 +62,7 @@
 
 [28 个副本与翻卡奖励](docs/expedition.md) · [70 级经验表](docs/experience.md)
 
-本次更新针对联机 H5。大厅与背包可查看当前经验。通关获得角色经验和金币，装备、碎片、经验药水等物品从翻卡领取。第 4～9 本的首领卡池各有一件限定卓越武器，每张卡独立判定，概率为 0.001%。
+本次更新针对联机 H5。大厅与背包可查看当前经验。通关获得角色经验和金币，装备、碎片、经验药水等物品从翻卡领取。第 4～8 本的首领卡池各有一件限定卓越武器，每张卡独立判定，概率为 0.001%。
 
 先去「第一颗种子」看芽灵锁定脚下的落区。留在原地会受伤，移出标记可以躲开，直接命中芽灵能让它停手一轮。第二关「露风草甸」要在 15 距的草地上击退三波共 12 名芽灵。点选小兵查看血量、装备和行动提示，走出蓝圈可以躲过落露。第三关的鹿王在半血时收紧藤圈，可打断花根或提前走位。队友倒下后仍能支援。
 
@@ -122,13 +120,10 @@ npm run dev
 
 ## 开发和维护
 
-双端内测共用一份 [Canvas 客户端](client/main.ts) 和一个 SQLite 联机服务。美术资源独立构建并按内容哈希缓存，可按[双端内测说明](docs/dual-client.md)分开部署。原 H5 一体包继续支持本地快速迭代。[三端资源加载与部署规划](docs/resource-delivery.md)保留后续方向。
+当前以自玩和快速迭代为主，继续沿用 H5 联机版和 SQLite。[三端资源加载与部署规划](docs/resource-delivery.md)记录了后续实施方案，不影响现有开服流程。
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run package:dual` | 在 build/Dual-… 输出游戏服务和 H5、静态资源、微信小游戏三个独立目录 |
-| `npm run build:wechat` | 单独生成联机小游戏工程，可用 WX_APPID 和 MOSS_API_URL 指定本地配置 |
-| `npm run test:dual` | 比对共享代码的每个字节，模拟微信 API 测试登录、缓存、组队与跨端存档 |
 | `npm run dev` | 构建 H5 并启动服务。修改前端或美术后需重启构建 |
 | `npm start` | 复用 dist 中的网页，运行 TypeScript 服务端 |
 | `npm run backup` | 对相同 MOSS_DB 执行在线备份及完整性检查 |
@@ -137,9 +132,7 @@ npm run dev
 | `npm run check:assets` | 检查 Cocos 场景、Prefab、meta UUID 与引用 |
 | `npm run preview:render` | 生成旧版 Canvas 回放截图 |
 
-联机界面和交互统一在 `client/` 维护。登录页改 `client/entrance.ts`，大厅改 `client/town.ts`，商城改 `client/market.ts`。双端打包只编译一次 `game-ui.js`。`web/main.ts` 和 `wechat/main.ts` 负责接入系统输入、存储、网络和分享能力。请求、心跳和断线重连在 `client/transport.ts`，共享规则在 `assets/scripts/online/`，联机服务在 `server/`。
-
-项目原有 Cocos Creator 3.8.8 工程、[单机六关](http://127.0.0.1:4173/legacy.html) 和 [人物工作台](http://127.0.0.1:4173/character-preview) 保留。浏览器旧档和联机账号独立，旧档不自动上传。
+联机版以 `web/main.ts` 启动，采用 1280 × 720 的横屏 H5 界面和共享 TypeScript 规则。当前版本没有发布微信小程序。项目原有 Cocos Creator 3.8.8 工程、[单机六关](http://127.0.0.1:4173/legacy.html) 和 [人物工作台](http://127.0.0.1:4173/character-preview) 保留。浏览器旧档和联机账号独立，旧档不自动上传。
 
 人物模块资料包括[整体架构](docs/character/architecture.md)、[美术制作规范](docs/character/asset-specification.md)、[骨骼](docs/character/skeleton.md)、[换装规则](docs/character/wardrobe.md)、[动画](docs/character/animation.md)和[双端接入](docs/character/integration.md)。
 
@@ -163,14 +156,14 @@ export COCOS_CREATOR="/Applications/Cocos/Creator/3.8.8/CocosCreator.app/Content
 npm run build:cocos:web
 
 export WECHAT_APP_ID="你的微信小游戏 AppID"
-npm run build:wechat:legacy
+npm run build:wechat
 ```
 
 构建脚本在 `build/` 中生成平台配置并调用编辑器，不上传、不代替发布。微信平台需在构建面板确认横屏设置；使用微信开发者工具打开输出目录，实测触摸、切后台、存储、字体及全面屏安全区域后再提交审核。正式输出目录以编辑器构建日志为准。
 
 参考官方文档：[命令行构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-in-command-line.html)、[发布到微信小游戏](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html)。
 
-**旧 Cocos 工程验证边界**：开发机器未检测到 Cocos Creator 编辑器，尚未执行编辑器资源导入、Cocos WebGL 构建、微信打包或真机验收。TypeScript 使用官方 `@cocos/creator-types@3.8.8` 检查；未以自行声明的引擎桩替代编译检查。原生 Canvas 截图验证不等价于编辑器预览或浏览器实测。
+**当前验证边界**：开发机器未检测到 Cocos Creator 编辑器，尚未执行编辑器资源导入、Cocos WebGL 构建、微信打包或真机验收。TypeScript 使用官方 `@cocos/creator-types@3.8.8` 检查；未以自行声明的引擎桩替代编译检查。原生 Canvas 截图验证不等价于编辑器预览或浏览器实测。
 
 ## 旧版 · 操作与规则
 
@@ -315,4 +308,4 @@ tools/                  # Web 构建、Cocos 构建、资产检查、截图回�
 
 回归包含：触摸换装并保存 → 重载存档 → 入场外观一致、取消试穿、旧存档回退、不同武器实际伤害与范围、头部命中、风力预览一致、移动预算与障碍、仅触摸完成教学与下一关、额外配置关卡分页。
 
-后续待开发/验收：正式手绘素材、骨骼动画与音效；地形破坏、更多怪物行为、难度调优；中途战斗存档。当前不包含完整商业抛射游戏的商城、强化或多人功能。Cocos 编辑器运行、旧版 Cocos 微信构建及真机适配仍待后续，不阻塞第一版 Web 试玩；服务端与多人合作不在本阶段范围。
+后续待开发/验收：正式手绘素材、骨骼动画与音效；地形破坏、更多怪物行为、难度调优；中途战斗存档。当前不包含完整商业抛射游戏的商城、强化或多人功能。Cocos 编辑器运行、微信构建及真机适配仍待后续，不阻塞第一版 Web 试玩；服务端与多人合作不在本阶段范围。

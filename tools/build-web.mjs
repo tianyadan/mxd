@@ -1,4 +1,3 @@
-import {buildUI,checkAdapter} from './build-ui.mjs';
 import { buildWardrobe } from './starter-2d/wardrobe.mjs';
 import { buildStarters } from './starter-2d/build.mjs';
 import { buildArt } from './build-art.mjs';
@@ -30,10 +29,9 @@ export async function buildWeb() {
     target: 'es2020',
     logLevel: 'warning',
   });
-  await buildUI(out);
-  await cp(path.join(root,'web/legacy.html'),path.join(out,'legacy.html'));
-  const adapter=await build({
-    absWorkingDir:root,metafile:true,
+  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'orbs.css', 'pet-motion.css','guide.css', 'farm.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css','sky-garden.css','plaza.css','star.css'])
+    await cp(path.join(root, 'web', name), path.join(out, name));
+  await build({
     entryPoints: [path.join(root, 'web/main.ts')],
     outfile: path.join(out, 'game.js'),
     tsconfig: path.join(root, 'tsconfig.check.json'),
@@ -43,11 +41,6 @@ export async function buildWeb() {
     sourcemap: true,
     minify: false,
     logLevel: 'warning',
-  });
-  checkAdapter(adapter,'web');
-  await build({
-    entryPoints:[path.join(root,'web/resources.ts')],
-    outfile:path.join(out,'resources.js'), bundle:true, format:'esm', target:'es2020',
   });
   await cp(path.join(root,'web/admin'),path.join(out,'admin'),{recursive:true});
   await mkdir(path.join(out, 'character-studio'), { recursive: true });

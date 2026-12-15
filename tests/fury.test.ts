@@ -97,12 +97,12 @@ function fire(weapon:string,ultimate:boolean) {
   } else assert.ok(!a.events.some(e=>e.kind==='ultimate'));
   return a.lastShot!;
 }
-test('图鉴各款武器与战斗必杀同名，三叉自带三条轨迹，单发和三叉均有实际增伤',()=>{
+test('图鉴十款武器与战斗必杀同名，三叉自带三条轨迹，单发和三叉均有实际增伤',()=>{
   const basic=fire('01',false);
   assert.ok(basic.damage>0);
   for(const w of weapons) {
     const shot=fire(w.id,true);
-    const expected=['04','07','10','11'].includes(w.id)?3:1;
+    const expected=['04','07','10'].includes(w.id)?3:1;
     assert.equal(finisher(w.id).name,w.ultimate);
     assert.equal(shot.bullets.length,expected);
     assert.equal(new Set(shot.bullets.map(b=>b.angle)).size,expected);

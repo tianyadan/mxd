@@ -1,4 +1,3 @@
-import {imageURL} from './resources';
 import { canvasImage } from './scene-load';
 import { dangerZone, bossFrames } from './boss-fx';
 import { inDanger } from '../assets/scripts/online/arena-enemies';
@@ -50,7 +49,7 @@ const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from)
 type FloatText = Point & { start: number; text: string; color: string; id: string };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
-const src = imageURL;
+const src = (name: string) => '/game-art/' + name + '.webp';
 const skills: Record<Move, string> = {
   basic:'普通投射', offhand:'副手', ultimate:'必杀',
 };
@@ -148,10 +147,7 @@ export class BattleView {
   private readonly board: HTMLCanvasElement;
   private readonly fire: HTMLButtonElement;
   private readonly artboard: BattleArt;
-  private readonly playerArt = new BattlePlayer({
-    image:name=>this.image(name), surface:(width,height)=>Object.assign(document.createElement('canvas'),{width,height}),
-    avatar:drawAvatar,density:qualityScale,
-  });
+  private readonly playerArt = new BattlePlayer(name => this.image(name));
   private arena!: Arena;
   private latest!: Arena;
   private room?: Room;
@@ -2048,7 +2044,7 @@ export class BattleView {
     if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
-    this.artboard.volley(player, bullets, now - start, flight, this.reduced, shot.skill);
+    this.artboard.volley(player, bullets, now - start, flight, this.reduced);
     const wave=currentWave(replay,now);
     if(wave.elapsed>=flight && replay.sounded!==wave.index) {
       replay.sounded=wave.index;

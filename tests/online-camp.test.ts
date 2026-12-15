@@ -876,18 +876,3 @@ test('新春版升级接续上一版双人远征，保留装备和角色，旧�
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pvp_bots').get()?.n,4);
   assert.throws(()=>h.execute(host,{...h.packet(host,{type:'leave'}),version:old}),/刷新/);
 });
-
-test('加入祥云火炬后接续上一版战局，旧客户端需要刷新',async t=>{
-  const h=fixture(t),id=await h.player('炬光');
-  h.send(id,{type:'create',...seed,solo:true,password:''});
-  h.send(id,{type:'start'});
-  h.load(id);
-  h.shoot(id);
-  const before=h.room(id);
-  const old='grove-6+look-4+pack-4+combat-11+market-3+quests-2+duel-1';
-  h.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
-  h.restart();
-  assert.equal(h.room(id).phase,'battle');
-  assert.deepEqual(h.room(id).arena,before.arena);
-  assert.throws(()=>h.execute(id,{...h.packet(id,{type:'leave'}),version:old}),/刷新/);
-});

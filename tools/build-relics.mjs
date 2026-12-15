@@ -369,12 +369,12 @@ function illustration(id, stage, effect) {
   return source;
 }
 
-function trim(source, alphaCutoff = 12, maxSize = 480) {
+function trim(source) {
   const {width, height} = source;
   const data = source.getContext('2d').getImageData(0,0,width,height).data;
   let left=width, top=height, right=0, bottom=0;
   for (let i=3; i<data.length; i+=4) {
-    if (data[i]<alphaCutoff) continue;
+    if (data[i]<12) continue;
     const x=(i>>2)%width, y=Math.floor((i>>2)/width);
     left=Math.min(left,x); top=Math.min(top,y);
     right=Math.max(right,x); bottom=Math.max(bottom,y);
@@ -382,7 +382,7 @@ function trim(source, alphaCutoff = 12, maxSize = 480) {
   if (left<=0 || top<=0 || right>=width-1 || bottom>=height-1 || left>=right || top>=bottom) {
     throw new Error('Empty or clipped item illustration');
   }
-  const w=right-left+1, h=bottom-top+1, scale=maxSize/Math.max(w,h);
+  const w=right-left+1, h=bottom-top+1, scale=480/Math.max(w,h);
   const result=createCanvas(Math.round(w*scale),Math.round(h*scale));
   const context=result.getContext('2d');
   context.imageSmoothingQuality='high';
@@ -397,8 +397,6 @@ const sheets = {
   8: { name:'bamboo' }, // Both sprites are vector drawn, with a shared palette.
   9: { name:'lunacrest', cuts:[0,496,992,1536], row:470 },
   10: { name:'skycheep', vfx:'skycheep-vfx', cuts:[0,512,1024,1536], row:512 },
-  // Ignore the very faint glow above the flame when checking the sheet edge.
-  11: { name:'torch', vfx:'torch-vfx', cuts:[0,512,1024,1536], row:500, alphaCutoff:20, vfxSize:192 },
 };
 function paintedFrame(sheet, stage, {cuts,row}) {
   const col = (stage - 1) % 3, x = cuts[col], w = cuts[col+1] - x;
@@ -413,7 +411,7 @@ export async function buildRelics(output) {
   for (const folder of ['weapon','vfx']) {
     const target = path.join(output,folder);
     await mkdir(target,{recursive:true});
-    for (const id of Object.keys(sheets).map(Number)) {
+    for (let id=7; id<=10; id++) {
       const spec = sheets[id], effect = folder==='vfx';
       const painted = effect ? spec.vfx : spec.cuts && spec.name;
       const src = painted ? painted+'.png' : spec.name+'.json';
@@ -428,7 +426,7 @@ export async function buildRelics(output) {
         });
         if (previous && previous.mtimeMs >= updated) continue;
         if (painted) sheet ??= await loadImage(await readFile(asset));
-        const canvas = trim(sheet ? paintedFrame(sheet,stage,spec) : illustration(id,stage,effect),spec.alphaCutoff,effect?spec.vfxSize:undefined);
+        const canvas = trim(sheet ? paintedFrame(sheet,stage,spec) : illustration(id,stage,effect));
         const temp = file+'.'+process.pid+'.tmp';
         await writeFile(temp,await canvas.encode('webp',94));
         await rename(temp,file);

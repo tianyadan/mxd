@@ -8,9 +8,9 @@ export interface Route {
   guest?: string;
 }
 type Chapter = [id:string, level:number, title:string, field:string, lair:string, mob:string, boss:string,
-  trial:Trial, sigil:string, pattern:Pattern, spell:string, story:string, guest?:string, rare?:string];
+  trial:Trial, sigil:string, pattern:Pattern, spell:string, story:string, guest?:string];
 const chapters: Chapter[] = [
-  ['glow-grotto',20,'萤火航道','萤灯石窟','流光王座','萤灯虫','流萤女王','beacon','萤灯','summon','千灯夜雨','司钟交出一张空白海图。洞里的萤火落在纸上，拼出一条沉入海底的航线。','01','11'],
+  ['glow-grotto',20,'萤火航道','萤灯石窟','流光王座','萤灯虫','流萤女王','beacon','萤灯','summon','千灯夜雨','司钟交出一张空白海图。洞里的萤火落在纸上，拼出一条沉入海底的航线。','01'],
   ['coral-bay',22,'珊瑚月湾','碎浪浅滩','赤珊瑚礁','珊瑚钳蟹','寄居大公','hunt','珊瑚珠','surge','破甲巨浪','航线穿过蟹群的领地。寄居大公把第一枚潮汐钥匙藏在了背壳下。'],
   ['wreck-port',24,'沉帆港','失色船坞','黑帆残骸','海盗浣熊','铁钩船长','siege','锚锁','storm','黑帆齐射','海盗抢走了海图。循着掉落的银纽扣，追进废弃的战船。'],
   ['lantern-cliff',26,'长夜灯塔','断桥礁岸','雾号灯室','灯塔雏鸮','守夜鸮骑士','echo','灯芯','eclipse','失明钟声','灯塔已经熄灭七年。循着守夜人最后留下的闪光，唤醒沉睡的海门。'],
@@ -38,8 +38,8 @@ const patterns: Record<Pattern,string> = {
   surge:'避开两侧潮涌', storm:'躲开雷区与全场冲击', summon:'阻止援军围攻', eclipse:'辨认真身与幻影', frost:'摆脱冻结区域',
 };
 export function newChapters(): Dungeon[] {
-  return chapters.map(([id,level,name,field,lair,mob,boss,trial,sigil,pattern,spell,story,guest,rare],i) => ({
-    id,level,name,stages:[field,lair],boss,story,rare,rule:'expedition',art:String(i+9).padStart(2,'0'),
+  return chapters.map(([id,level,name,field,lair,mob,boss,trial,sigil,pattern,spell,story,guest],i) => ({
+    id,level,name,stages:[field,lair],boss,story,rule:'expedition',art:String(i+9).padStart(2,'0'),
     route:{trial,sigil,pattern,spell,mob,guest},
     goals:[trials[trial],patterns[pattern]+'，击败'+boss],
     requires:[i ? chapters[i-1]![0] : 'star-tide-court'],

@@ -1,4 +1,3 @@
-import {imageURL} from './resources';
 // Keep the decoded images used by the canvas; the browser can still evict
 // inactive resources. Remove failed entries so a retry really fetches them.
 type Picture={image:HTMLImageElement,ready:Promise<void>};
@@ -12,8 +11,7 @@ function picture(name:string) {
   }
   const image=new Image();
   image.decoding='async';
-  image.crossOrigin='anonymous';
-  image.src=imageURL(name);
+  image.src='/game-art/'+name+'.webp';
   const ready=image.decode().then(()=>{
     let pixels=0;
     for(const [id,p] of Array.from(pictures).reverse()){

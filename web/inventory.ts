@@ -1,4 +1,3 @@
-import {imageURL} from './resources';
 import { OrbView, type OrbDialog } from './orb-view';
 import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../assets/scripts/online/orbs';
 import { formName, mainArt, steps } from './weapon-forms';
@@ -83,7 +82,7 @@ const escapeText = (value: unknown) => String(value).replace(/&/g, '&amp;').repl
   .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const keys = <K extends string>(table: Record<K, unknown>) => Object.keys(table) as K[];
 const img = (path: string, cls = '') =>
-  `<img draggable="false" class="${cls}" alt="" src="${escapeText(imageURL(path))}">`;
+  `<img draggable="false" class="${cls}" alt="" src="/game-art/${escapeText(path)}.webp">`;
 const packArt = (key:string, cls='') => img('pack/'+key,cls);
 const ui = (key: string, cls = '') => img(`ui/${key}`, cls);
 const weaponFor = (id: string) => weapons.find(w => w.id === id)!;

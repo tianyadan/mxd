@@ -1,4 +1,3 @@
-import {artFile} from './resources';
 import type { Look, Gender } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
 import type { StarterRig } from './starter-2d';
@@ -38,7 +37,7 @@ export async function loadRig(key:string) {
   if (!key.startsWith('starter-2d-') || rigs.has(key)) return;
   const src = '/starter-2d/runtime.js';
   const [lib, response]: [typeof import('./starter-2d'), Response] = await Promise.all([
-    import(src), fetch(artFile('doll/'+key+'.json')),
+    import(src), fetch('/game-art/doll/'+key+'.json'),
   ]);
   if (!response.ok) throw Error('无法读取新手角色骨骼');
   rigs.set(key,new lib.StarterRig(await response.json()));

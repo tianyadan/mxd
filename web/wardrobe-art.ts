@@ -95,13 +95,13 @@ export type Replacement = (ctx:Ctx, slot:string,attachment:string)=>boolean;
 // Non-default faces and hair stay on the modular portrait layers.
 export const skinScale=[[1,1,1],[1,.93,.87],[.98,.86,.78],[.91,.77,.65],[.78,.60,.51],[.62,.44,.41]] as const;
 const variants=new WeakMap<HTMLImageElement,Map<string,HTMLCanvasElement>>();
-export function garmentImage(source:HTMLImageElement | undefined, key:string, skin:string, create:()=>HTMLCanvasElement) {
+export function garmentImage(source:HTMLImageElement | undefined, key:string, skin:string) {
   const tint=skinScale[Number(skin)-1];
   if (!source || !tint || skin==='01' || !(key.startsWith('silk-') || key.startsWith('starter-2d-'))) return source;
   const found=variants.get(source)?.get(skin);
   if (found) return found;
-  const sheet=create();
-  sheet.width=source.naturalWidth||source.width;sheet.height=source.naturalHeight||source.height;
+  const sheet=document.createElement('canvas');
+  sheet.width=source.naturalWidth;sheet.height=source.naturalHeight;
   const c=sheet.getContext('2d')!;
   c.drawImage(source,0,0);
   const pixels=c.getImageData(0,0,sheet.width,sheet.height), p=pixels.data;
@@ -158,8 +158,7 @@ function drawSummerShin(ctx:Ctx,skin:string) {
 export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,time=0):Replacement {
   const girl=fit.suit==='female';
   const {blouse,skirt,footwear,portrait}=fit;
-  const layer=(id:string)=>id?images(textile(id)):undefined;
-  const upper=layer(blouse),lower=layer(skirt),boot=layer(footwear);
+  const upper=images(textile(blouse)), lower=images(textile(skirt)), boot=images(textile(footwear));
   const rainbow=blouse===sorbetId || skirt===sorbetId || footwear===sorbetId;
   const head=portrait && images(portrait);
   const style=portrait.split('-')[1]!;

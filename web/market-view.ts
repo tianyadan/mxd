@@ -1,4 +1,3 @@
-import {imageURL} from './resources';
 import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } from '../assets/scripts/online/market';
 import { daisyId, sorbetId, summerShelf } from '../assets/scripts/online/fashion';
 import { weapons } from '../assets/scripts/online/progression-data';
@@ -25,7 +24,7 @@ const groups = new Map([['outfit','套装'],['bubble','泡泡'],['egg','宠物�
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const img = (path: string, alt = '') =>
-  `<img alt="${escapeHTML(alt)}" src="${escapeHTML(imageURL(path))}" draggable="false">`;
+  `<img alt="${escapeHTML(alt)}" src="/game-art/${escapeHTML(path)}.webp" draggable="false">`;
 const number = (n: number) => n.toLocaleString('zh-CN');
 function price(p: Profile, g: Goods, count = 1) {
   const total = quote(p,g) * count;

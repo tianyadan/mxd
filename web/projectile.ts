@@ -4,7 +4,6 @@ import starplume from '../art-source/weapon/starplume.json';
 import bamboo from '../art-source/weapon/bamboo.json';
 import lunacrest from '../art-source/weapon/lunacrest.json';
 import skycheep from '../art-source/weapon/skycheep.json';
-import torch from '../art-source/weapon/torch.json';
 import { artIndex, weaponKey } from './weapon-forms';
 
 export const artKey = (p: Pick<Fighter, 'weapon' | 'form'>) => weaponKey(p.weapon, p.form);
@@ -25,15 +24,13 @@ const formColors: Record<string, Palette[]> = {
   '08': bamboo as Palette[],
   '09': lunacrest as Palette[],
   '10': skycheep as Palette[],
-  '11': torch as Palette[],
 };
 export const palette = (id: string, form = 0) =>
   formColors[id]?.[artIndex(form) - 1] ?? colors[id] ?? colors['01']!;
 
-export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';
+export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick';
 export const relicMotifs: Partial<Record<string, RelicMotif>> = {
   '07': 'starplume', '08': 'bamboo', '09': 'lunacrest', '10': 'chick',
-  '11': 'torch',
 };
 
 // Sizes are only used by the renderer. The collision radius, flight path and

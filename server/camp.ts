@@ -135,12 +135,9 @@ export class Camp {
       seedPools(this.store);
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
-        // Grove 7 adds a weapon and a future drop. Existing fighters and
-        // already-dealt cards still use their saved combat-11 snapshots.
-        const compatible = r.version?.replace(/^grove-6\+/, 'grove-7+');
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===compatible+'+duel-1')) {
-          r.version=CONTENT_VERSION;
-        }
+        // Duel support is additive. Keep ongoing combat-11 expeditions intact,
+        // while requiring older browser tabs to refresh their protocol.
+        if (!r.duel && CONTENT_VERSION===r.version+'+duel-1') r.version=CONTENT_VERSION;
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
           this.db
