@@ -876,7 +876,7 @@ test('新春版升级接续上一版双人远征，保留装备和角色，旧�
   assert.throws(()=>h.execute(host,{...h.packet(host,{type:'leave'}),version:old}),/刷新/);
 });
 
-for(const version of [6,7]) test('新增装备后接续 grove-'+version+' 战局，旧客户端需要刷新',async t=>{
+for(const version of [6,7,8]) test('竞技场升级后接续远征 grove-'+version+' 战局，旧客户端需要刷新',async t=>{
   const h=fixture(t),id=await h.player('炬光');
   h.send(id,{type:'create',...seed,solo:true,password:''});
   h.send(id,{type:'start'});

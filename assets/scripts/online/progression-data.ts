@@ -1,4 +1,5 @@
 import { fashion } from './fashion';
+import { duelRecovery, duelRules } from './combat';
 // 同类物品的编号与美术图板一致。不同类别允许使用相同编号。
 export const limits = {
   level: 70, petLevel: 10, petXp: 50, stars: 5, enhance: 12, offhand: 10, tier: 3,
@@ -119,17 +120,21 @@ export const weapons: Weapon[] = [
 ];
 
 export const offhands: (Entry & { quality:Quality })[] = [
-  { id: '01', name: '晨露铃', quality:'精良', description: '恢复自身 30 生命 · 副本翻卡可得',
+  { id: '01', name: '晨露铃', quality:'精良', description: '副本恢复 30 生命，竞技场恢复生命上限的 15%',
     currency: 'gold', price: 150, activation: 0, bonus: '生命 +4', attributes: { hp: 4 } },
-  { id: '02', name: '叶脉护符', quality:'精良', description: '本轮敌方阶段每次直接受伤减 4',
+  { id: '02', name: '叶脉护符', quality:'精良', description: '副本本轮每次直伤减 4，竞技场抵挡下次直伤，最多生命上限的 15%',
     currency: 'gold', price: 200, activation: 30, bonus: '防御 +1', attributes: { defense: 1 } },
   { id: '03', name: '星羽天使', quality:'史诗', description: '恢复自身生命上限的 30%，向上取整。满血时不消耗次数。',
     currency: 'gold', price: 350, activation: 60, bonus: '生命 +6', attributes: { hp: 6 } },
 ];
 
-export function offhandHeal(id:string|undefined, maxHp:number) {
-  if(id==='01') return 30;
-  if(id==='03') return Math.ceil(maxHp*3/10);
+export function offhandWard(maxHp:number, duel:boolean) {
+  return duel ? Math.ceil(maxHp*duelRules.wardPercent/100) : 4;
+}
+
+export function offhandHeal(id:string|undefined, maxHp:number, duelTurn=0) {
+  if(id==='01') return duelTurn ? duelRecovery(Math.ceil(maxHp*15/100),duelTurn) : 30;
+  if(id==='03') return duelRecovery(Math.ceil(maxHp*3/10),duelTurn);
   return 0;
 }
 

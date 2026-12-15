@@ -1,3 +1,4 @@
+import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
 import { isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
 import { profileMarkup } from './battle-profile';
@@ -144,7 +145,14 @@ export class BattleHud {
   }
   enter(a: Arena) {
     this.close();
-    const rules = a.duel ? ['生命耗尽或中途退出',a.limit+' 回合后剩余生命比例较低'] : lossConditions(a);
+    this.conditions.querySelector('strong')!.textContent=a.duel?'竞技场规则':'失败条件';
+    this.conditions.setAttribute('aria-label',a.duel?'收起竞技场规则':'收起失败条件');
+    this.quest.setAttribute('aria-label',a.duel?'回合与竞技场规则':'回合与失败条件');
+    const rules = a.duel ? [
+      '击倒对手即胜，退出判负。'+a.limit+' 回合后比较剩余生命比例',
+      `连击和三叉合计，直伤上限为最大生命的 ${duelRules.basicLimit}%，必杀为 ${duelRules.ultimateLimit}%`,
+      `第 ${duelRules.pressureStart} 回合起每两回合增伤、减疗各 ${duelRules.pressureStep} 个百分点，最多 ${duelRules.maxPressure}%`,
+    ] : lossConditions(a);
     this.conditions.querySelector('span')!.replaceChildren(...rules.map(text => {
       const line = document.createElement('span');
       line.textContent = text;

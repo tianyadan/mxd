@@ -1,4 +1,6 @@
-import { botWaitMs, duelLimit } from '../assets/scripts/online/duel';
+import { duelRules } from '../assets/scripts/online/combat';
+import { fighter } from '../assets/scripts/online/progression';
+import { botWaitMs, duelLimit, duelStats } from '../assets/scripts/online/duel';
 import { turnMs, type Snapshot } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
 import { pic, safe } from './views';
@@ -82,14 +84,16 @@ export function versus(s:Snapshot) {
   }
   const badge=verdict||'星雪竞技场';
   const action=verdict||queuing?'leave':'match';
-  const rules=`每次行动 ${turnMs/1000} 秒，移动和道具会增加出手延迟。<br>击倒对方即可获胜，${duelLimit} 回合后比较剩余生命比例。`;
+  const preview=arena?undefined:duelStats(fighter(s.profile,s.self));
+  const stats=preview?`场内生命 ${preview.hp}　体力 ${preview.stamina}　基础伤害 ${preview.damage}`:'';
+  const rules=`每次行动 ${turnMs/1000} 秒，移动和道具共用体力，都会延后下次出手。<br>击倒对手即胜。第 ${duelRules.pressureStart} 回合起增伤减疗，${duelLimit} 回合后比较剩余生命比例。`;
   const waiting=`优先匹配玩家，${botWaitMs/1000} 秒后可由空闲机器人补位。<br>匹配期间可以随时取消。`;
   return `<section class="star-versus ${r?'full':''}" aria-label="星雪竞技场" role="dialog">
     <small>${verdict?'战斗结算　·　第 '+arena!.turn+' 回合':'实时对战　·　1 对 1'}</small>
     <h1>${badge}</h1>
     <div class="star-duel">${side(me,true)}<em>VS</em>${side(rival,false)}</div>
     <footer>
-      <b>${verdict?safe(arena!.message):queuing?'正在匹配 · <time>00:00</time>':'携带当前装备出战'}</b>
+      <b>${verdict?safe(arena!.message):queuing?'正在匹配 · <time>00:00</time>':stats}</b>
       <p>${verdict?'本场为自由对战，不消耗副本道具。':queuing?waiting:rules}</p>
       <button class="star-cta" data-go="${action}">${verdict?'返回大厅':queuing?'取消匹配':'开始匹配'}</button>
     </footer>

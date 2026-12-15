@@ -1,3 +1,4 @@
+import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
 import { drawAvatar, type AvatarOptions } from './avatar';
@@ -102,10 +103,16 @@ class PlayerLayer {
     scene.save();
     scene.translate(x + center, y);
     contact(scene, active);
-    scene.shadowColor = p.rage >= 100 ? '#fff892' : '#270e24d9';
-    scene.shadowBlur = (p.rage >= 100 ? 8 : 2) * pixels;
+    const fury=p.rage>=100 && p.hp>0, ms=reduced?0:now, force=reduced?0:motion.charge??0;
+    if(fury) drawRage(scene,ms,dir,force,false);
+    scene.shadowColor = fury ? '#fff994' : '#270e24d9';
+    scene.shadowBlur = (fury ? 5+Math.sin(ms*.007)*1.5 : 2) * pixels;
     scene.shadowOffsetY = pixels;
     scene.drawImage(this.layer, -150 - center, -160, 300, 210);
+    if(fury) {
+      scene.shadowColor='transparent';
+      drawRage(scene,ms,dir,force,true);
+    }
     scene.restore();
   }
 }

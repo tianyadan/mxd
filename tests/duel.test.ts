@@ -172,3 +172,19 @@ test('连续放弃行动的两个真人在回合上限打平，不领取奖励',
   assert.equal(room(alice).arena!.duel!.winner,'');
   assert.equal(room(alice).board,undefined);
 });
+
+test('旧版竞技房归档，玩家保留原档案并可重新匹配',async t=>{
+  const {alice,bob,state,room,store,match,load,restart}=await pair(t);
+  const key=state(alice).profileKey;
+  match(alice); match(bob); load(alice);
+  const before=load(bob);
+  const old=CONTENT_VERSION.replace(/duel-2$/, 'duel-1');
+  store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
+  restart();
+  assert.equal(room(alice),null);
+  assert.equal(room(bob),null);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM retired_rooms WHERE json_extract(body,'$.code')=?").get(before.code)?.n,1);
+  assert.equal(state(alice).profileKey,key);
+  match(alice);
+  assert.equal(match(bob).phase,'loading');
+});

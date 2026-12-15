@@ -32,37 +32,6 @@ function sparkle(c:Canvas,x:number,y:number,r:number) {
   c.fill();
 }
 
-// World-space flame stays behind the avatar so faces and clothes remain legible.
-export function rageAura(c:Canvas,x:number,y:number,ms:number) {
-  c.save();
-  c.translate(x,y);
-  const f=ms/230;
-  light(c,0,-63,117+7*Math.sin(f),'#fff36beb');
-  const flame=c.createLinearGradient(0,-146,0,0);
-  flame.addColorStop(0,'#ff8d0d35');
-  flame.addColorStop(.46,'#ff5405da');
-  flame.addColorStop(.82,'#ffcf23ef');
-  flame.addColorStop(1,'#ffffae');
-  c.fillStyle=flame;
-  for(let i=-4;i<=4;i++) {
-    const base=i*14, sway=Math.sin(f*2+i*4)*10;
-    const h=114-7*Math.abs(i)+23*Math.cos(f*1.7+i*5);
-    c.beginPath(); c.moveTo(base-5,-2);
-    c.bezierCurveTo(base-35,-h*.46,base+sway-6,-h*.55,base+sway*1.5,-h);
-    c.bezierCurveTo(base+sway+5,-h*.58,base+27,-h*.36,base+6,-2);
-    c.fill();
-  }
-  c.strokeStyle='#fff59f'; c.lineWidth=2.2;
-  c.beginPath(); c.ellipse(0,-6,79,11,0,0,tau); c.stroke();
-  c.globalCompositeOperation='lighter';
-  for(let i=0;i<13;i++) {
-    const v=(ms/920+i*.618)%1;
-    c.globalAlpha=Math.sin(v*Math.PI);
-    sparkle(c,Math.sin(i*45+v)*75,-6-v*139,i%3+2);
-  }
-  c.restore();
-}
-
 function halo(c:Canvas,x:number,y:number,t:number) {
   c.save();
   c.translate(x,y);

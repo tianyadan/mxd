@@ -1,3 +1,4 @@
+import { gameAudio } from './game-audio';
 import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
 import { startFriends } from './summer-party';
@@ -73,6 +74,7 @@ const initialLoad = curtain.begin('正在点亮星轨');
 function reveal(title:string,host:HTMLElement,paths:string[]=[],jobs:Promise<unknown>[]=[],ticket=curtain.begin(title)){
   return curtain.prepare(ticket,paths,jobs,host).catch(failure).finally(()=>curtain.end(ticket));
 }
+gameAudio.install();
 installMeter(host);
 let settingsListeners: AbortController | undefined;
 const client: CampTransport = new BrowserCamp();

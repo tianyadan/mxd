@@ -9,12 +9,13 @@ const options = (key: keyof Preferences, label: string, choices: string[][]) =>
     `<button data-setting="${key}" data-value="${v}">${name}</button>`).join('')}</div></div>`;
 const check = (key: keyof Preferences, name: string) =>
   `<button class="ms-check" data-setting="${key}"><i></i>${name}</button>`;
-const slider = (key: 'volume'|'alerts', name: string) =>
+const slider = (key: 'volume'|'alerts'|'music', name: string) =>
   `<label class="ms-row"><span>${name}</span><input aria-label="${name}" type="range" min="0" max="100" data-volume="${key}"><b></b></label>`;
+const soundSettings = () => `${slider('volume','游戏音效')}${slider('music','副本音乐')}${slider('alerts','提醒音量')}`;
 function preferences() {
   return `${options('quality','画面品质',[['low','流畅'],['medium','标准'],['high','高清']])}
     ${options('fps','帧率上限',[['30','低帧率 30'],['60','高帧率 60']])}
-    ${slider('volume','战斗音效')}${slider('alerts','提醒音量')}
+    ${soundSettings()}
     ${check('monitor','性能监控　F3')}`;
 }
 function profile(p: Snapshot['profile']) {
@@ -30,7 +31,7 @@ export function settingsMarkup(s?: Snapshot) {
   const display = `<div class="ms-display">${preferences()}</div>`;
   const battle = `<div class="ms-grid">${check('assist', '自动预选目标')}${check('trails','投射拖尾')}
     ${check('petals','大厅飘雪特效')}${check('monitor','性能监控　F3')}</div>
-    ${slider('volume','战斗音效')}${slider('alerts','提醒音量')}`;
+    ${soundSettings()}`;
   const notices = `<div class="ms-grid">${check('turn','我的回合提示音')}${check('countdown','最后 3 秒提示音')}
     ${check('warning','敌方预警气泡')}${check('notifications','后台回合通知')}</div>
     <div class="ms-info" role="status"></div>`;
@@ -56,7 +57,7 @@ export function bindSettings(root: HTMLElement, defaultAim: boolean, signal: Abo
       e.setAttribute('aria-pressed', String(String(value) === (e.dataset.value ?? 'true')));
     });
     root.querySelectorAll<HTMLInputElement>('[data-volume]').forEach(el => {
-      el.value = String(prefs[el.dataset.volume as 'alerts'|'volume']);
+      el.value = String(prefs[el.dataset.volume as 'alerts'|'volume'|'music']);
       el.style.setProperty('--fill', el.value + '%');
       el.nextElementSibling!.textContent = el.value;
     });

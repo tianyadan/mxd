@@ -224,7 +224,7 @@ test('星羽天使在副本和对战中只治疗自己，向上取整并仅显�
   const hero=fighter(profile,'1');
   assert.equal(hero.hp,166);
   const use = {type:'skill',skill:'offhand'} as const;
-  for(const duel of [false,true]) for(const missing of [100,4]) {
+  for(const duel of [false,true]) for(const missing of duel?[400,100,4]:[100,4]) {
     const a=createArena('first-seed',1,[hero,team(2)[1]!],2,'easy',duel);
     const p=a.players[0]!;
     assert.throws(()=>act(a,p.id,use),/生命未满/);
@@ -234,8 +234,11 @@ test('星羽天使在副本和对战中只治疗自己，向上取整并仅显�
     act(a,p.id,use);
     const e=a.events.find(e=>e.kind==='heal')!;
     assert.deepEqual([e.source,e.target,e.text,e.cast],['1','1','星羽天使','星羽天使']);
-    assert.deepEqual([e.before,e.after,e.amount],[166-missing,p.hp,Math.min(50,missing)]);
-    assert.equal(p.hp,Math.min(166,166-missing+50));
+    if(duel) assert.ok(p.maxHp>hero.hp);
+    else assert.equal(p.maxHp,166);
+    const expected=Math.min(missing,Math.ceil(p.maxHp*3/10));
+    assert.deepEqual([e.before,e.after,e.amount],[p.maxHp-missing,p.hp,expected]);
+    assert.equal(p.hp,p.maxHp-missing+expected);
     assert.equal(p.uses,2);
   }
 });

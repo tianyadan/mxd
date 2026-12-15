@@ -28,6 +28,7 @@ const mime: Record<string, string> = {
   '.map': 'application/json',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.mp3': 'audio/mpeg',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',

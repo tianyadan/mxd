@@ -2,7 +2,7 @@ import { orbIcon } from './orb-art';
 import { orbTypes, orbUnlock } from '../assets/scripts/online/orbs';
 import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
-import { traitNames, type Trait } from '../assets/scripts/online/combat';
+import { duelRules, traitNames, type Trait } from '../assets/scripts/online/combat';
 import { presetLook } from '../assets/scripts/online/look';
 import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/pack';
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
@@ -35,7 +35,8 @@ function effectRows(p: Player) {
   if (p.rooted) add('定身','skill/03','剩余 '+p.rooted+' 轮，无法移动');
   if (p.poison) add('中毒','pack/violet','每轮损失 '+p.poison.amount+' 点生命，剩余 '+p.poison.left+' 轮');
   if (p.guide) add('引路','skill/05','本轮显示投射落点');
-  if (p.ward) add('叶脉护符','offhand/02','本轮减免 4 点直接伤害');
+  if (p.frost) add('寒霜','skill/03','下一击伤害降低 '+p.frost+'%');
+  if (p.ward) add('叶脉护符','offhand/02',p.duelTempo?`抵挡下次直伤，最多生命上限的 ${duelRules.wardPercent}%`:'本轮减免 4 点直接伤害');
   if (p.pet) add('出战伙伴','pet/'+p.pet,'宠物能量 '+p.petEnergy+' / 60');
   const main = gear(p)[0]!;
   if (p.weaponLevel) add('武器强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);

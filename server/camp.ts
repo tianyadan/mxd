@@ -135,10 +135,11 @@ export class Camp {
       seedPools(this.store);
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
-        // Grove 7 and 8 only add equipment and future drops. Existing
-        // fighters and already-dealt cards keep their combat-11 snapshots.
+        // Grove 7/8 add equipment. Duel 2 changes PvP combat snapshots
+        // only. Keep older co-op battles, never mix PvP rating systems.
         const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+');
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===compatible+'+duel-1')) {
+        const pve = compatible?.replace(/\+duel-1$/, '');
+        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-2')) {
           r.version=CONTENT_VERSION;
         }
         if (r.version !== CONTENT_VERSION) {

@@ -1,9 +1,49 @@
-import type { Arena, Player, Target } from './arena';
+import type { Arena, Fighter, Player, ShotSkill, Target } from './arena';
+import { duelRules, duelPressure, maxStamina, type Ratings } from './combat';
 import { aim, ground } from './arena-aim';
 
 export const duelLimit = 30;
 export const duelMap = 'snow-observatory';
 export const botWaitMs = 7000;
+
+// Arena-only curves. The same half-saturation rule lets equipment keep
+// improving without importing unbounded custom item rolls into a duel.
+const growth = (rating:number, half:number) => rating/(rating+half);
+
+export function duelStats(p:Fighter) {
+  const agility=p.agility??0;
+  // Fighter.damage already includes attack. Applying attack again would
+  // count level, training and weapon bonuses twice.
+  const damage=Math.round(138+104*growth(p.damage,420));
+  const hp=Math.round(900+250*growth(p.hp,360)+70*growth(p.defense??0,100));
+  // Keep the 305-point combo breakpoint at 1950 agility. Beyond that,
+  // extra stamina is for movement and utility, not unlimited travel.
+  const stamina=agility<=1950 ? maxStamina(agility) : 305+Math.floor(35*growth(agility-1950,1050));
+  const duelTempo=Math.round(1570+55*growth(p.attack??0,100)-245*growth(agility,1200)-85*growth(p.speed??0,120));
+  return {hp,maxHp:hp,damage,stamina,maxStamina:stamina,duelTempo};
+}
+
+// A given attack rolls its critical hit once. Later waves penetrate more
+// armor; the spread of a single wave does not grant extra penetration.
+export function duelMultiplier(attacker:Ratings, target:Ratings, wave:number, critical:boolean) {
+  const defense=Math.max(0,(target.defense??0)-(attacker.pierce??0)-(attacker.luck??0)*.5);
+  const armor=Math.max(0,(target.armor??0)-(attacker.shred??0)-65*wave);
+  const reduction=Math.min(.15,(target.reduction??0)/1000);
+  const bonus=critical ? .35+.25*growth(attacker.surge??0,250) : 0;
+  return (1-.21*growth(defense,85))*(1-.14*growth(armor,120))*(1-reduction)*(1+bonus);
+}
+
+// Smooth the *combined* burst, including procs, before fixed absorption.
+// At the 16% knee the slope is 1. Additional contact always has value,
+// but a full opening volley cannot take more than 36% (ultimate 48%).
+export function duelImpact(total:number,maxHp:number,skill:ShotSkill,turn:number) {
+  const factor=1+duelPressure(turn)/100;
+  const knee=.16*maxHp*factor;
+  if(total*factor<=knee) return total*factor;
+  const limit=skill==='ultimate' ? duelRules.ultimateLimit : duelRules.basicLimit;
+  const room=limit/100*maxHp-knee;
+  return knee+room*growth(total*factor-knee,room);
+}
 
 export function duelTarget(a:Arena):Target {
   // Only use a collision volume while resolving a shot. Never render a second
@@ -24,7 +64,8 @@ export function duelTurn(a:Arena) {
   a.windSeed=(Math.imul(a.windSeed,1664525)+1013904223)>>>0;
   a.wind=a.windSeed%25-12;
   a.events=a.events.filter(e=>e.turn>=a.turn-1);
-  a.objective='星雪竞技场 · 击败对手';
+  const pressure=duelPressure(a.turn);
+  a.objective=pressure ? '增伤 +'+pressure+'% · 治疗 −'+pressure+'%' : '星雪竞技场 · 击败对手';
   a.hint='注意风向与行动延迟，回合上限时比较剩余生命比例';
 }
 

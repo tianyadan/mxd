@@ -43,14 +43,26 @@ export function tally(c: Combo, table = comboPrices) {
 export function perBullet(c?: Combo) {
   return c ? ([1, 0.9, 0.6][c.extra]! * (c.fork ? 0.5 : 1) * (100 + c.boost)) / 100 : 1;
 }
-export function actionDelay(p: Ratings & { moved?: number; extraDelay?: number }, c?: Combo) {
+export function actionDelay(p: Ratings & { moved?: number; extraDelay?: number; duelTempo?: number }, c?: Combo) {
+  const cost = (p.extraDelay ?? 0) + walkCost(p.moved ?? 0) * 2 + (c ? tally(c, delays) : 0);
+  // The HUD and server share this clock. In a duel even the most expensive
+  // legal combo plus movement takes less than two unmodified fast turns.
+  if (p.duelTempo !== undefined) return p.duelTempo + Math.round(900 * cost / (1300 + cost));
   const agi = p.agility ?? 0;
-  return (
-    Math.max(800, 1600 - Math.floor((1200 * agi) / (agi + 1200)) + (p.attack ?? 0) - (p.speed ?? 0)) +
-    (p.extraDelay ?? 0) +
-    walkCost(p.moved ?? 0) * 2 +
-    (c ? tally(c, delays) : 0)
-  );
+  return Math.max(800, 1600 - Math.floor((1200 * agi) / (agi + 1200)) + (p.attack ?? 0) - (p.speed ?? 0)) + cost;
+}
+// Both sides share the same two-action pressure tier. The first ten
+// actions play at full recovery and without a damage modifier.
+export const duelRules = {
+  pressureStart:11, pressureStep:20, maxPressure:90,
+  basicLimit:36, ultimateLimit:48, wardPercent:15,
+} as const;
+export function duelPressure(turn:number) {
+  const tier=1+Math.floor((turn-duelRules.pressureStart)/2);
+  return Math.min(duelRules.maxPressure,duelRules.pressureStep*Math.max(0,tier));
+}
+export function duelRecovery(amount:number, turn:number) {
+  return Math.ceil(amount*(100-duelPressure(turn))/100);
 }
 export const enemyPeriod = 1600;
 export function multiplier(a: Ratings, b: Ratings) {

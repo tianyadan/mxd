@@ -1,3 +1,4 @@
+import { classicFury } from './classic-fury';
 import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
 import { litTorch, torchVolley } from './torch-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
@@ -337,9 +338,11 @@ export class BattleArt {
     c.save();
     c.translate(x, y);
     c.scale(sign, 1);
+    const lean = reduced ? 0 : .055 * windup - .085 * swing + .08 * recoil + .023 * stride + fall * (boss ? .25 : .88);
+    const stretch = enter < 1 ? .65 + .35 * rise(enter, 0, .6) : 1;
     if (!reduced) {
-      c.rotate(.055 * windup - .085 * swing + .08 * recoil + .023 * stride + fall * (boss ? .25 : .88));
-      if (enter < 1) c.scale(1, .65 + .35 * rise(enter, 0, .6));
+      c.rotate(lean);
+      if (enter < 1) c.scale(1, stretch);
     }
     const joints = reduced || useFrame ? undefined : pose(id, beat, flap, windup, swing - recoil * .56, stride);
     this.sprite(useFrame?frame:id, 0, -height / 2, size, joints);
@@ -396,6 +399,12 @@ export class BattleArt {
       } else this.hostile(t.guard??family, { x: x + sign * sourceX * size, y: y - height * sourceY }, cue.to, time, color, boss, reduced);
     }
     c.restore();
+    // Return the very same image-space anchor used by this pose, including
+    // patrol, recoil, leaps and changing aspect ratios of the animation frames.
+    if (!dying && height > 0) return {
+      x:x + sign * sin(lean) * height * stretch,
+      y:y - cos(lean) * height * stretch,
+    };
   }
 
   private hostile(id: string, from: Point, to: Point, time: number, color: string, boss: boolean, reduced: boolean) {
@@ -617,6 +626,11 @@ export class BattleArt {
     const lastBeat = bullets[bullets.length - 1]!.delay;
     const split = bullets.length > 1 && bullets[0]!.delay === bullets[1]!.delay;
     const style = projectileStyle(p, split);
+    const id = p.effect ?? p.weapon;
+    if (skill==='ultimate' && Number(id)>=1 && Number(id)<=10) {
+      classicFury(this.c,id,this.image,this.pool,style,bullets,elapsed,flightMs,reduced);
+      return;
+    }
     if (style.motif==='torch') {
       torchVolley(this.c,this.image,this.pool,style,bullets,elapsed,flightMs,reduced,skill);
       return;
@@ -635,7 +649,7 @@ export class BattleArt {
           if (!branch && !reduced && age<240 && path.length>1) {
             const from=path[0]!, to=path[1]!;
             c.save();c.translate(from.x,from.y);c.rotate(Math.atan2(to.y-from.y,to.x-from.x));
-            festivalRelease(c,motif,style,style.radius,age/240);
+            festivalRelease(c,motif,style,style.radius,age/240,skill==='ultimate');
             c.restore();
           }
           const points=flightRibbon(path,age/flightMs,prefs.trails && !reduced ? style.length : 0,this.pool);

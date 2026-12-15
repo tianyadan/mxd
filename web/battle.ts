@@ -1,9 +1,11 @@
+import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
 import { offhands, offhandHeal } from '../assets/scripts/online/progression-data';
 import { drawBlessing, drawHealNumber, healDuration, healGreen } from './healing';
 import { canvasImage } from './scene-load';
 import { dangerZone, bossFrames } from './boss-fx';
 import { inDanger } from '../assets/scripts/online/arena-enemies';
-import { paintUltimate, rageAura } from './ultimate';
+import { paintUltimate } from './ultimate';
+import { gameAudio } from './game-audio';
 import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
 import { BattleHud, hudMarkup, hpFraction } from './battle-hud';
@@ -12,7 +14,7 @@ import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
 import { planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
-import { actionDelay, availableWalk, toolsCost, comboPrices } from '../assets/scripts/online/combat';
+import { duelRules, actionDelay, availableWalk, toolsCost, comboPrices } from '../assets/scripts/online/combat';
 import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
@@ -28,10 +30,14 @@ import type { Room, Input } from '../assets/scripts/online/protocol';
 type Command = Input;
 type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
 type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate';
-type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; sounded: number };
+type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; launched: number; sounded: number };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
 type Presentation = { end: number; actions: TimedEvent[] };
-type Bubble = { id: string; text: string; until: number; warning: boolean };
+type BubbleSize = { width: number; height: number };
+type Bubble = {
+  id: string; text: string; until: number; warning: boolean;
+  normal?: BubbleSize; compact?: BubbleSize; nextWarning?: NpcCue;
+};
 const clearCombo = (): Combo => ({ extra: 0, fork: false, boost: 0 });
 const difficultyTitles = { easy: '简单', normal: '普通', hard: '困难' };
 const boostLevels = [10, 20, 30, 40, 50];
@@ -113,7 +119,7 @@ const markup = `
       <div class="mb-power"><i></i><s></s><b></b><em></em></div>
     </div>
     <div class="mb-vitals">${['生命', '体力', '宠物能量'].map((name, index) => `<div class="mb-value mb-v${index}"><span>${name}</span><div><i></i><b></b></div></div>`).join('')}</div>
-    <button class="mb-ultimate" title="必杀 (R)"><span>必杀</span><b></b></button>
+    <button class="mb-ultimate" title="激怒 · 必杀 (R)"><span>必杀</span><b></b></button>
     <button class="mb-shoot" aria-label="按住蓄力" title="按住蓄力，松开发射 (空格)"><b></b><span></span></button>
   </div>
   <div class="mb-spirit" hidden>
@@ -161,7 +167,9 @@ export class BattleView {
   private waitingUntil = 0;
   private combo = clearCombo();
   private bubble?: Bubble;
-  private speech = new Map<string, number>();
+  private speech = new DialogueHistory();
+  private speaker?: Point;
+  private cartZone?: ScreenRect;
   private map: BattleMap;
   private camera = 0;
   private cameraAt = 0;
@@ -197,7 +205,6 @@ export class BattleView {
   private readonly gate = new FrameGate();
   private turnAlert = 0;
   private reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private audio?: AudioContext;
   private frame = 0;
   private replay?: Replay;
   private move?: Crawl;
@@ -300,6 +307,7 @@ export class BattleView {
     if (first) {
       this.region = Math.max(0, dungeons.findIndex(d => d.id === arena.dungeonId));
       this.art = dungeons[this.region]!.art;
+      gameAudio.stage(arena.duel?0:Number(this.art));
       this.move = this.playback = this.replay = this.bubble = undefined;
       this.floats = [];
 
@@ -372,8 +380,10 @@ export class BattleView {
       // A fresh wind, a new target or a reconnect must never re-aim their shot.
       this.restoreAim();
       this.prediction = '';
-      if (prefs.warning && !first && before.round !== arena.round) this.warn();
-      if (this.mine && prefs.turn) this.chime(520,830,.17,true);
+      if (prefs.warning && (first || before.round !== arena.round)) {
+        this.say(npcWarning(arena,followX(arena,this.active.x)),true);
+      }
+      if (this.mine && prefs.turn) gameAudio.chime(520,830,.17,true);
     } else {
       const oldX = before.players.find(p => p.id === this.active.id)?.x;
       if (oldX !== undefined && oldX !== this.active.x) {
@@ -412,7 +422,7 @@ export class BattleView {
     this.root.remove();
     this.playerArt.clear();
     this.images.clear();
-    void this.audio?.close().catch(() => undefined);
+    gameAudio.leaveBattle();
   }
 
   private prepare() {
@@ -488,7 +498,10 @@ export class BattleView {
       cursor += e.duration;
       // The next turn may already have refilled stamina in the latest snapshot.
       if (e.source === this.active.id && e.staminaAfter !== undefined) this.active.stamina = e.staminaAfter;
-      if (e.kind === 'ultimate' && e.source === this.active.id) this.active.rage = 0;
+      if (e.kind === 'ultimate' && e.source === this.active.id) {
+        this.active.rage = 0;
+        this.mode = 'basic';
+      }
       if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
         const shooter = previous.players.find(p => p.id === e.source);
         if (shooter) {
@@ -499,7 +512,7 @@ export class BattleView {
           // A fork can still land when the center branch flies out of the map.
           const focus = bullets.find(b => b.damage) ?? bullets.find(b => !b.offMap) ?? bullets[0]!;
           this.replay = { shot:{...shot,bullets}, player:shooter, track:focus.path, start:from, impact:cursor,
-            end:cursor + (focus.offMap ? 0 : impactMs), sounded:-1 };
+            end:cursor + (focus.offMap ? 0 : impactMs), launched:-1, sounded:-1 };
         }
       }
       let at = cursor;
@@ -566,17 +579,10 @@ export class BattleView {
     if (e.flight && e.text) this.notice(e.text);
     if (p && e.flight && e.to && e.flight.hit) p.x=e.to.x;
     const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
-    if (e.bubble) this.say(e.kind === 'block' ? e.target : e.source, e.bubble);
-    else if (this.room?.seats.some(s => s.id === e.source && s.bubble)) {
-      if (e.kind === 'assist') this.say(e.source, '加油，我来帮你！');
-      if (e.kind === 'shield') this.say(e.source, '交给我守护！');
-      if (e.kind === 'heal') this.say(e.source, '恢复一下！');
-      if (e.kind === 'shoot' && !this.replay?.shot.bullets.every(b => b.offMap)) this.say(e.source, '看我的！');
-    }
+    this.say(npcReaction(this.arena,e));
     const interrupt = e.kind === 'block' && !!e.duration && !!t;
     if (interrupt) {
       this.effects.set(e.target, { start: now, end: now + 380, cue: { kind: 'interrupt', t: 0 } });
-      if (!e.bubble) this.say(e.target, this.line('interrupt'));
       if (e.text) this.notice(e.text);
       return;
     }
@@ -592,14 +598,13 @@ export class BattleView {
     if (e.kind === 'death') {
       this.effects.delete(e.target);
       if (p && e.text) this.notice(e.text);
-      if (t) this.say(e.target, this.line('flee'));
+      if (this.bubble?.id === e.target) this.bubble = undefined;
     }
     if (e.kind === 'mechanism' || e.kind === 'item' || e.kind === 'skip') {
       if (e.text) this.notice(e.text);
       if (e.kind === 'mechanism' && !e.bubble && /(打断|驱赶|压制|破裂|解除|获救|止风|封住)/.test(e.text ?? '')) {
         const id = this.arena.stage === 1 ? 'mob0' : 'boss';
         this.effects.set(id, { start: now, end: now + 380, cue: { kind: 'interrupt', t: 0 } });
-        this.say(id, this.line('interrupt'));
       }
     }
     const hit = e.kind === 'hit', heal = e.kind === 'heal', blocked = e.kind === 'block';
@@ -612,8 +617,7 @@ export class BattleView {
       }
       this.effects.set(e.target, { start: now, end: now + 295, cue: { kind: heal ? 'heal' : 'hit', t: 0 } });
       if (hit && p) {
-        this.chime(270, 85, .13);
-        if (!this.bubble || this.bubble.until < now) this.say(e.source, this.line('hit'));
+        gameAudio.chime(270, 85, .13);
       }
     }
     // Instant feedback belongs in the HUD, clear of the angle readout.
@@ -671,37 +675,81 @@ export class BattleView {
     return { kind: 'idle', t: 0 };
   }
 
-  private line(kind: 'interrupt' | 'lock' | 'hit' | 'flee') {
-    const a = this.arena;
-    const interrupt = ['我的花苞……开了？', '牙都震麻了！', '谁把月铃敲响了？', '齿轮怎么空转了？', '谁融了我的星幕？', '风向变了？', '又少了一面镜子！', '钟声……断了。'];
-    if (kind === 'interrupt' && isFinal(a)) return interrupt[this.region] ?? '击破星印';
-    return ({
-      interrupt: ['咦？刚还在那儿！', '这下得缓一缓了。'], lock: ['我看见你啦！', '这次可要躲好！'],
-      hit: ['接住啦！', '这招够快吧？'], flee: ['我先撤啦！', '下次再会！'],
-    })[kind][a.round % 2]!;
-  }
-
-  private warn() {
-    const a = this.arena;
-    if (a.status !== 'playing') return;
-    const intent = a.intents.find(i => i.all || i.radius > 0) ?? a.intents[0];
-    if (intent) {
-      const lines: Record<string, string> = {
-        落露: '水滴要落下啦！', 金铃回响: '听，整个草甸都响了！',
-        酸莓飞星: '这颗莓果送给你！', 盾叶冲撞: '小心我的橡壳盾！',
-        啃车: '车轮交给我！', 啃船: '木板脆脆的！', 吐籽: '我瞄准那片叶子啦！', 落枝: '树冠要摇起来了！',
-        逆潮: '潮水要漫过' + (a.threat === 'left' ? '左' : '右') + '岸了！',
-        卷浪: '抓紧船舷！', 结霜: '冰晶要凝结了！', 回波: '脚下的光会回来的！',
-      };
-      this.say(intent.source, lines[intent.text] ?? (intent.radius ? this.line('lock') : intent.text + '！'), true);
+  private say(cue?: NpcCue, warning = false) {
+    if (!cue) return;
+    const current = this.bubble;
+    // Several events may resolve in one frame. Let a fresh reaction finish
+    // instead of replacing it at once with the next turn's forecast.
+    if (current && !current.warning && current.until > performance.now()+750 &&
+        this.arena.targets.some(t => t.id === current.id)) {
+      if (warning) current.nextWarning = cue;
+      return;
     }
+    const text = this.speech.choose(cue,this.arena.round);
+    if (text) this.bubble = { id:cue.id,text,until:warning ? 0 : performance.now()+2150,warning };
   }
 
-  private say(id: string, text: string, warning = false) {
-    if (!id || !text || (this.bubble?.warning && !warning && this.bubble.until > performance.now())) return;
-    if ((this.speech.get(text) ?? -20) + 2 > this.arena.round) return;
-    this.speech.set(text, this.arena.round);
-    this.bubble = { id, text, until: performance.now() + 1800, warning };
+  private showBubble(now:number) {
+    const speech = this.bubble, box = this.el('.mb-bubble');
+    const head = this.speaker;
+    if (speech?.until && now >= speech.until) {
+      box.hidden = true;
+      this.bubble = undefined;
+      if (prefs.warning && this.arena.status === 'playing') this.say(speech.nextWarning,true);
+      return;
+    }
+    if (!speech || !head || !!this.watch || !this.cinematic.hidden ||
+        !this.el('.mb-conditions').hidden || this.gesture?.role === 'charge' && !speech.warning) {
+      box.hidden = true;
+      return;
+    }
+    // Start only when the introduction clears and the sprite is available.
+    if (!speech.until) speech.until = now + 2150;
+    if (!speech.normal) {
+      box.hidden = false;
+      box.textContent = speech.text;
+      box.dataset.speaker = speech.id;
+      box.classList.remove('compact');
+      speech.normal = {width:box.offsetWidth,height:box.offsetHeight};
+    }
+    const blocked:ScreenRect[] = [
+      {left:565,top:93,right:715,bottom:207},
+      {left:0,top:93,right:240,bottom:226},
+      this.root.classList.contains('mb-near-right') ? {left:1000,top:209,right:1280,bottom:290} :
+        {left:1201,top:248,right:1280,bottom:536},
+    ];
+    if (this.cartZone) blocked.push(this.cartZone);
+    const locator = this.el('.mb-offscreen');
+    if (!locator.hidden) {
+      const x = locator.offsetLeft;
+      blocked.push({left:x-5,top:229,right:x+locator.offsetWidth+5,bottom:281});
+    }
+    if (now < this.noteUntil) {
+      const w = this.el('.mb-note').offsetWidth/2 + 5;
+      blocked.push({left:640-w,top:200,right:640+w,bottom:248});
+    }
+    for (const t of this.arena.targets) if (t.kind === 'mechanism') {
+      const x = t.x-this.camera, r = t.radius;
+      blocked.push({left:x-r-8,top:t.y-r-38,right:x+r+8,bottom:t.y+r+5});
+    }
+    const crown = {x:head.x-this.camera,y:head.y};
+    let pos = placeBubble(crown,speech.normal.width,speech.normal.height,blocked);
+    // Between a lamp and the right-hand skill bar a single line may not fit.
+    // Cache both sizes as the NPC can walk/crouch past an obstacle mid-cue.
+    const compact = !pos && speech.normal.width > 138;
+    box.classList.toggle('compact',compact);
+    if (compact) {
+      if (!speech.compact) {
+        box.hidden = false;
+        speech.compact = {width:box.offsetWidth,height:box.offsetHeight};
+      }
+      pos = placeBubble(crown,speech.compact.width,speech.compact.height,blocked);
+    }
+    box.hidden = !pos;
+    if (!pos) return;
+    box.style.left = pos.left+'px';
+    box.style.top = pos.top+'px';
+    box.style.setProperty('--tail',pos.tail+'px');
   }
 
   private notice(text: string) {
@@ -709,24 +757,6 @@ export class BattleView {
     this.write('.mb-note', text);
     this.noteUntil = performance.now() + 1800;
     this.el('.mb-note').hidden = false;
-  }
-
-  private chime(from: number, to: number, duration: number, alert = false) {
-    const volume = alert ? prefs.alerts : prefs.volume;
-    if (!volume || this.disposed || typeof AudioContext === 'undefined') return;
-    try {
-      if (!this.audio && !navigator.userActivation?.hasBeenActive) return;
-      const audio = this.audio ??= new AudioContext();
-      if (audio.state === 'suspended') void audio.resume().catch(() => undefined);
-      const sound = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
-      sound.frequency.setValueAtTime(from, t);
-      sound.frequency.exponentialRampToValueAtTime(to, t + duration);
-      gain.gain.setValueAtTime(0.05 * volume / 100, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-      sound.connect(gain).connect(audio.destination);
-      sound.start(t);
-      sound.stop(t + duration);
-    } catch { /* Audio may be unavailable in an embedded WebView. */ }
   }
 
   // Match screen pixels without changing the 1280 × 720 input coordinates.
@@ -758,7 +788,7 @@ export class BattleView {
       this.auto=false;
       this.cardOpen=false;
       this.prediction='';
-      this.chime(650,1120,.12);
+      gameAudio.item();
       this.refresh();
     });
     onClick('.mb-item', () => {
@@ -1038,7 +1068,9 @@ export class BattleView {
   }
 
   private setAngle(angle: number, direction: Direction) {
+    const before=this.centerAngle;
     this.aim = { ...this.aim, angle: clamp(angle, ...angleRange(this.self.weapon)), direction };
+    if(before!==this.centerAngle) gameAudio.angle(this.centerAngle);
     this.auto = false;
     this.target = '';
     this.refresh();
@@ -1080,7 +1112,7 @@ export class BattleView {
       band.style.width = (high - low) + '%';
     }
     if (clicked) {
-      if (predicted) this.chime(580, 880, .13);
+      if (predicted) gameAudio.chime(580, 880, .13);
       else this.notice(target?.kind === 'plate' ? '请用左右移动键踏上光板' : '无法直接瞄准，尝试先移动');
       this.refresh();
     }
@@ -1171,7 +1203,7 @@ export class BattleView {
     this.mode=key;
     this.prediction='';
     if(this.target) this.choose(this.target,false);
-    this.chime(440, 770, .13);
+    gameAudio.item();
     this.refresh();
   }
 
@@ -1193,6 +1225,7 @@ export class BattleView {
     }
     const oldFork = this.combo.fork;
     this.combo = candidate;
+    if(key==='clear' && this.mode==='ultimate') this.mode='basic';
     if (key !== 'clear' && this.mode === 'offhand') {
       this.mode = 'basic';
       this.notice('已切换为普通投射');
@@ -1202,7 +1235,7 @@ export class BattleView {
       if (this.target) this.choose(this.target, false);
       if (shifted) this.notice('三叉自动向内收角，请确认中路');
     }
-    this.chime(540, cost ? 920 : 380, .1);
+    if(key!=='clear') gameAudio.item();
     this.refresh();
   }
 
@@ -1233,19 +1266,20 @@ export class BattleView {
     const plane = this.flying || (spectator && this.room?.chargingPlane) || this.playback?.actions.some(t => t.action.flight);
     const skill = fired?.skill ?? (spectator ? this.room?.chargingSkill : this.playback ? undefined : this.mode);
     const used = this.el('.mb-used');
-    const badges = [this.active.hidden && '隐身', plane && '飞行', c.extra && '+' + c.extra,
-      c.fork && '三叉', c.boost && c.boost + '%', skill && skill !== 'basic' && skills[skill]];
+    const badges = [skill==='ultimate' && '激怒', this.active.hidden && '隐身', plane && '飞行', c.extra && '+' + c.extra,
+      c.fork && '三叉', c.boost && c.boost + '%', skill && skill !== 'basic' && skill !== 'ultimate' && skills[skill]];
     const cast = this.playback?.actions.find(t => t.action.source === this.active.id && t.action.cast)?.action.cast;
     if (cast && !badges.includes(cast)) badges.push(cast);
     used.replaceChildren();
     for (const label of badges) if (label) {
       const tag = document.createElement('b');
-      const icon = label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
+      const icon = label==='激怒'?'ultimate':label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
         label==='+1'?'plus1':label==='+2'?'plus2':label.endsWith('%')?'boost':undefined;
       if (icon) tag.innerHTML=tile(icon, c.boost);
       else tag.textContent = label;
-      tag.title=label;
-      tag.className = label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
+      tag.title=label==='激怒'?'激怒 · '+finisher(this.active.weapon).name:label;
+      tag.setAttribute('aria-label',tag.title);
+      tag.className = label==='激怒'?'mb-rage-item':label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
       used.append(tag);
     }
     const cost = comboCost(c);
@@ -1254,7 +1288,7 @@ export class BattleView {
     const name=finisher(this.active.weapon);
     const count = (1 + c.extra) * (c.fork || (special&&name.fork) ? 3 : 1);
     const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c);
-    const info = [count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
+    const info = [(a.duel?'基础 ':'')+count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
       actionDelay(this.active,c)+' D'];
     this.write('.mb-load span', info.join(' · '));
     this.el('.mb-load').hidden = !cost && !special;
@@ -1321,7 +1355,7 @@ export class BattleView {
     if (key === 'basic') return '';
     if (key === 'offhand') {
       if (!p.uses) return '副手使用次数已用完';
-      if (offhandHeal(p.offhand,p.maxHp)>0 && p.hp >= p.maxHp) return '生命已满';
+      if (offhandHeal(p.offhand,p.maxHp,this.arena.duel?this.arena.turn:0)>0 && p.hp >= p.maxHp) return '生命已满';
       return '';
     }
     return '';
@@ -1371,11 +1405,12 @@ export class BattleView {
     // A release near the end of the ten-second window may precede the charge acknowledgement.
     this.deadline=hold.started+chargeCycleMs;
     this.currentPower = 0;
-    this.chime(340, 600, .18);
+    gameAudio.charge(0);
     this.refresh();
     const skill = this.mode === 'ultimate' ? this.mode : 'basic';
     void this.send(this.flying ? { type:'charge', plane:true } : { type: 'charge', skill, combo: this.combo }).catch(error => {
       if (this.disposed || hold !== this.gesture) return;
+      gameAudio.charge(null);
       this.deadline=originalDeadline;
       this.gesture = undefined;
       this.notice(String(error));
@@ -1392,6 +1427,7 @@ export class BattleView {
     const held = this.gesture?.role === 'charge';
     this.gesture = undefined;
     if (held) {
+      gameAudio.charge(null);
       this.currentPower = 0;
       // Cancellation rotates the server token. Wait for its replacement before rearming.
       this.commit({ type: 'cancel' });
@@ -1403,6 +1439,7 @@ export class BattleView {
   private release() {
     if (this.gesture?.role !== 'charge') return;
     const skill = this.mode;
+    gameAudio.charge(null);
     this.currentPower = this.power;
     this.gesture = undefined;
     if (this.mine && this.flying) {
@@ -1417,6 +1454,7 @@ export class BattleView {
   private commit(action: ArenaAction | {type: 'cancel'}) {
     if (this.locked || this.disposed) return;
     this.locked = true;
+    if(action.type==='hide' || action.type==='item' || action.type==='assist') gameAudio.item();
     this.refresh();
     void this.send(action).catch(error => {
       this.currentPower = 0;
@@ -1488,6 +1526,7 @@ export class BattleView {
     this.el('.mb-ultimate').classList.toggle('fired-up',p.rage===100);
     this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100);
     this.el('.mb-ultimate').classList.toggle('chosen', this.mode === 'ultimate');
+    this.el('.mb-ultimate').setAttribute('aria-pressed',String(this.mode==='ultimate'));
     this.root.querySelectorAll('[data-step]').forEach(b => b.classList.toggle('dim', !canWalk));
     this.write('.mb-dial b', this.centerAngle + '°');
     const dial = this.el<HTMLCanvasElement>('.mb-dial canvas');
@@ -1511,8 +1550,8 @@ export class BattleView {
       case 'offhand': {
         const item=offhands.find(o=>o.id===p.offhand);
         if (!item) return '未装备副手';
-        const heal=offhandHeal(item.id,p.maxHp);
-        return item.name+' · '+(heal ? '恢复自身 '+Math.min(heal,p.maxHp-p.hp)+' 生命' : item.description);
+        const heal=offhandHeal(item.id,p.maxHp,this.arena.duel?this.arena.turn:0);
+        return item.name+' · '+(heal ? '恢复自身 '+Math.min(heal,p.maxHp-p.hp)+' 生命' : this.arena.duel && item.id==='02'?`抵挡下次直伤，最多生命上限的 ${duelRules.wardPercent}%`:item.description);
       }
       case 'ultimate': return finisher(p.weapon).name+' · 消耗全部怒气';
       default: return '按住空格或右侧大圆键蓄力';
@@ -1525,7 +1564,7 @@ export class BattleView {
     this.previewPower = power;
     this.el('.mb-power i').style.width = power + '%';
     this.write('.mb-shoot b', !this.mine || this.instant ? '' : this.gesture?.role === 'charge' || this.locked ? power + '%' : '');
-    if (this.gesture?.role === 'charge' && this.auto && power === this.aim.power) this.chime(900, 1250, .075);
+    if (this.gesture?.role === 'charge' && this.auto && power === this.aim.power) gameAudio.chime(900, 1250, .075);
   }
 
   private paint = (now: number) => {
@@ -1537,6 +1576,7 @@ export class BattleView {
     if (this.hold && this.canStep && now >= this.hold.next) this.step(this.hold.dx);
     if (this.noteUntil < now && !this.el('.mb-note').hidden) this.el('.mb-note').hidden = true;
     const hold = this.gesture?.role === 'charge' ? this.gesture : undefined;
+    gameAudio.charge(hold && this.mine ? this.power : null);
     const frozen = this.charging ? this.room?.remainingMs : hold?.frozen;
     const remaining = frozen ?? (this.deadline - (hold?.started ?? now));
     const seconds = Math.max(0, Math.ceil(remaining / 1000));
@@ -1549,8 +1589,8 @@ export class BattleView {
     this.el('.mb-clock').classList.toggle('frozen', !!this.charging || this.gesture?.role==='charge');
     if (visible && this.mine && prefs.countdown && seconds <= 3 && !this.soundedSeconds.has(seconds)) {
       this.soundedSeconds.add(seconds);
-      this.chime(1320 - seconds * 150, 640, .24, true);
-      this.chime(2140 - seconds * 230, 980, .13, true);
+      gameAudio.chime(1320 - seconds * 150, 640, .24, true);
+      gameAudio.chime(2140 - seconds * 230, 980, .13, true);
     }
     this.refreshPower();
     const scene = this.arena;
@@ -1561,6 +1601,8 @@ export class BattleView {
     c.clearRect(0, 0, 1280, 720);
     c.save();
     c.translate(-this.camera,0);
+    this.speaker = undefined;
+    this.cartZone = undefined;
     this.environment(scene, now);
     if (this.flying || this.playback?.actions.some(e=>e.action.flight)) {
       c.save();
@@ -1589,7 +1631,7 @@ export class BattleView {
     if (this.replay) this.drawShot(this.replay, now);
     const special = this.playback?.actions.find(e=>e.action.kind==='ultimate' && now>=e.start && now<e.end);
     if (special && actor) {
-      if (this.cinematic.hidden) this.chime(144,820,.56);
+      if (this.cinematic.hidden) gameAudio.chime(144,820,.56);
       this.cinematic.hidden=false;
       paintUltimate(this.cinematic,actor,(now-special.start)/(special.end-special.start),key=>this.image(key),this.reduced);
     } else if (!this.cinematic.hidden) this.cinematic.hidden=true;
@@ -1619,30 +1661,7 @@ export class BattleView {
         if (drawAvatar(c, p.look ?? presetLook(p.outfit), { x: 50, y: 100, height: 100, pose: 'face', time: 0 })) c.canvas.dataset.ready = '1';
       });
     }
-    const speech = this.bubble;
-    const box = this.el('.mb-bubble');
-    const point = speech && this.pointFor(speech.id);
-    const anchor = point && {x:point.x-this.camera, y:point.y};
-    box.hidden = !speech || !anchor || anchor.x < 0 || anchor.x > 1280 || now >= speech.until || !!this.watch || this.gesture?.role === 'charge' && !speech.warning;
-    if (!box.hidden && anchor && speech) {
-      this.write('.mb-bubble', speech.text);
-      box.dataset.skin = this.room?.seats.find(s => s.id === speech.id)?.bubble ?? '';
-      box.classList.toggle('friend', speech.id === 'cart');
-      const boss = speech.id === 'boss';
-      const nearRight = anchor.x > 955;
-      let x = clamp(anchor.x - (nearRight ? 172 : boss ? 193 : 62), 337, 1060);
-      const y = boss ? 205 : clamp(anchor.y - 194, 208, 269);
-      const blocks = (x: number, y: number) => scene.targets.some(t => t.kind === 'mechanism' &&
-        Math.abs(t.x - this.camera - x) < 125 + t.radius && Math.abs(t.y - y) < 66 + t.radius);
-      if (blocks(x, y)) {
-        const space = [anchor.x - 228, anchor.x + 226, 808, 495, 347, 640].find(candidate =>
-          candidate > 308 && candidate < 1080 && !blocks(candidate, y) && Math.abs(candidate - anchor.x) > 130);
-        if (space) x = space;
-        else box.hidden = true;
-      }
-      box.style.left = x + 'px';
-      box.style.top = y + 'px';
-    }
+    this.showBubble(now);
   };
 
   private sprite(path: string, x: number, y: number, w: number, h: number, flip = false, anchor = 1) {
@@ -1760,6 +1779,8 @@ export class BattleView {
         kind: 'enemy', hp: a.durability, maxHp: 90, lit: false, radius: 55, burn: 0 };
       const moving = this.playback?.actions.find(t => t.action.kind === 'mechanism' && t.action.source === 'cart' && now >= t.start && now < t.end);
       if (moving) cart.x += 223 * clamp((now - moving.start) / moving.action.duration);
+      const x = cart.x - this.camera;
+      this.cartZone = {left:x-80,top:ground-263,right:x+80,bottom:ground-90};
       // The rails are on the raised rear platform. Separate the cart and the
       // first seat visually even when their world x coordinates coincide.
       c.save();
@@ -1842,7 +1863,8 @@ export class BattleView {
       const cue = this.cue(t.id, now);
       if(t.poison && t.hp>0) this.label('毒 −'+t.poison.amount+' ×'+t.poison.left,t.x,this.tagY(t)+28,17,'#ffd4ff','#481061');
       if (!t.hp && t.maxHp > 0 && cue.kind !== 'dead' && cue.kind !== 'hit') { c.restore(); return; }
-      this.artboard.enemy(this.arena, t, this.art, cue, now, this.reduced);
+      const head = this.artboard.enemy(this.arena, t, this.art, cue, now, this.reduced);
+      if (this.bubble?.id === t.id) this.speaker = head;
       const guarded = boss && t.guarded;
       if (guarded) {
         this.oval(x, ground - 128, 144, 133, '#57c7fd31', '#8cf6ff', 4);
@@ -1906,7 +1928,8 @@ export class BattleView {
           c.lineWidth = 4; c.strokeStyle = selected ? '#7affff' : '#fff549'; c.stroke();
         }
       }
-      if (tag > 197) this.label('▼', x, tag - 28 + pulse * 4, 25, selected ? '#7affff' : '#fff14d', '#633813');
+      if (tag > 197 && (this.bubble?.id !== t.id || this.el('.mb-bubble').hidden))
+        this.label('▼', x, tag - 28 + pulse * 4, 25, selected ? '#7affff' : '#fff14d', '#633813');
     }
     if (unit) this.label(t.name, x, ground + 28, 18, t.guard?'#fff4b2':'#ff5441', '#2b0804', 128);
     else if (t.kind !== 'plate') this.label(t.name, clamp(x, 72, this.arena.width - 72), tag < 170 ? y + r + 21 : tag, 21, t.lit ? '#fff66b' : '#fff', '#41200d', 130);
@@ -2005,7 +2028,6 @@ export class BattleView {
     }
     const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
-    if (p.rage>=100) rageAura(c,x+playerLayout(x,dir,this.arena.width).center,y,this.reduced?0:now);
     if (p.pet) {
       const petCue: ArtCue = cue.kind === 'hit' || cue.kind === 'heal' ? cue :
         step < 1 ? { kind: 'move', t: step } : { kind: 'idle', t: 0 };
@@ -2074,9 +2096,14 @@ export class BattleView {
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
     this.artboard.volley(player, bullets, now - start, flight, this.reduced, shot.skill);
     const wave=currentWave(replay,now);
+    // One sound per wave. Split branches share a launch and impact.
+    if(wave.elapsed<flight && replay.launched!==wave.index) {
+      replay.launched=wave.index;
+      if(wave.elapsed<240) gameAudio.launch(player.weapon,shot.skill==='ultimate');
+    }
     if(wave.elapsed>=flight && replay.sounded!==wave.index) {
       replay.sounded=wave.index;
-      if(!wave.focus.offMap) this.chime(420,970,.24);
+      if(!wave.focus.offMap && wave.elapsed-flight<300) gameAudio.impact(player.weapon,shot.skill==='ultimate');
     }
     if (now < impact) return;
     if (shot.critical && shot.damage) {

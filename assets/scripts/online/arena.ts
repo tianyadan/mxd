@@ -1,12 +1,12 @@
-import { type Ratings, actionDelay, critBonus, critRate, enemyPeriod, maxStamina,
+import { type Ratings, actionDelay, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
-import { offhands, offhandHeal } from './progression-data';
+import { offhands, offhandHeal, offhandWard } from './progression-data';
 import { guardDamage } from './arena-enemies';
-import { duelLimit, duelOver, duelTarget, duelTurn } from './duel';
+import { duelLimit, duelOver, duelTarget, duelTurn, duelStats, duelMultiplier, duelImpact } from './duel';
 import type { Guard } from './meadow';
 import type { Look } from './look';
 import type { Slot, Study } from './pack';
@@ -52,6 +52,7 @@ export interface Fighter extends Ratings {
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
+  duelTempo?: number; frost?:number;
   orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
   skills:Tactic[]; hideUses:number; hideUntil:number; hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
@@ -188,6 +189,7 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   };
   if(duel) {
     if(seats.length!==2) throw new Error('竞技场需要两名对手');
+    for(const p of seats) Object.assign(p,duelStats(p));
     a.duel={};
     a.width=distanceUnit*10;
     a.windSeed=a.critSeed ^ 0x56c4179a;
@@ -204,9 +206,16 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   return a;
 }
 
-// 同刻按稳定座次，敌方时钟优先。一个敌方阶段只结算一次地图机关。
+// PVE ties keep stable seats and enemy priority. In a PvP mirror, always
+// preferring seat 0 would let the opener win every perfect-aim duel.
+// Take the high bit of the already committed wind seed on exact ties;
+// nextActor, reconnects and settlement all see the same order.
 function soonest(a:Arena, ready=(p:Player)=>p.readyAt):Player {
-  return a.players.filter(p=>p.hp>0).reduce((x,y)=>ready(x)<=ready(y)?x:y);
+  return a.players.filter(p=>p.hp>0).reduce((x,y)=>{
+    const delta=ready(x)-ready(y);
+    if(a.duel && !delta) return a.windSeed>>>31 ? y : x;
+    return delta<=0 ? x : y;
+  });
 }
 export function nextActor(a:Arena, combo?:Combo):string {
   const current=a.players.find(p=>p.id===a.active);
@@ -310,10 +319,10 @@ function useSkill(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'skil
   if (!item || p.uses < 1) throw new Error('副手不可用');
   if (item.id==='02') {
     p.ward = true;
-    support(a, p, p, 'shield', item.name, 0, 4);
+    support(a, p, p, 'shield', item.name, 0, offhandWard(p.maxHp,!!a.duel));
     a.message = item.name+'抵挡伤害';
   } else {
-    heal(a, p, p, offhandHeal(item.id, p.maxHp), item.name);
+    heal(a, p, p, offhandHeal(item.id,p.maxHp,a.duel?a.turn:0), item.name);
     a.message = item.name+'恢复生命';
   }
   p.uses--;
@@ -385,20 +394,22 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
   for (const [t, impacts] of contacts) {
     let hp = t.hp;
     // 一次行动共用一次随机数，各目标按自己的抗暴判断。护甲按整组结算。
-    const crit=a.critSeed/4294967296 < critRate(p,t);
+    const opponent=a.duel ? a.players.find(q=>q.id===t.id) : undefined;
+    const chance=critRate(p,t);
+    const crit=a.critSeed/4294967296 < (opponent ? Math.min(.30,chance) : chance);
     const cut=orb?.kind==='breach' ? 1-orbTypes.breach.value(orb.level)/100 : 1;
     const defense=cut===1?t:{...t,armor:(t.armor??0)*cut,defense:(t.defense??0)*cut};
     const waves=new Set<number>();
     let sum=0;
-    const amounts=impacts.map(hit=>{
+    const cumulative=impacts.map(hit=>{
       waves.add(shot.bullets[hit.bullet!]!.delay);
-      const before=Math.round(sum);
-      sum+=unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
-      return Math.round(sum)-before;
+      sum+=opponent ? unit*duelMultiplier(p,defense,waves.size-1,crit)
+        : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
+      return sum;
     });
-    const total=Math.round(sum);
-    const opponent=a.duel ? a.players.find(q=>q.id===t.id) : undefined;
-    const guard=opponent && guardDamage(a,opponent,p.id,Math.max(0,total-(opponent.absorb??0)-(opponent.ward?4:0)));
+    const total=Math.round(opponent ? duelImpact(sum,t.maxHp,shot.skill,a.turn) : sum);
+    const ward=opponent?.ward ? offhandWard(opponent.maxHp,true) : 0;
+    const guard=opponent && guardDamage(a,opponent,p.id,Math.max(0,total-(opponent.absorb??0)-ward));
     if(opponent) opponent.ward=false;
     let remaining = guard ? Math.min(hp,guard.damage) : a.status === 'playing' ? strike(a, t, total) : 0;
     if(guard) t.hp-=remaining;
@@ -418,13 +429,16 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
       opponent.hp=t.hp;
       opponent.rage=Math.min(100,opponent.rage+15);
       if(!guard.cleanse) opponent.poison=t.poison;
-      if(t.chill) opponent.readyAt+=Math.round(t.chill*10);
+      if(t.chill) opponent.frost=Math.max(opponent.frost??0,t.chill);
       if(!opponent.hp) emit(a,{kind:'death',source,target:t.id,duration:240,text:opponent.name+' 倒下了'});
-      else if(guard.recover) heal(a,opponent,opponent,guard.recover,'回春宝珠');
+      else if(guard.recover) heal(a,opponent,opponent,duelRecovery(guard.recover,a.turn),'回春宝珠');
     }
+    // Spread mitigation proportionally across connected projectiles. Never
+    // apply the duel curve separately to each of the nine possible hits.
+    const scale=guard && sum>0 ? guard.damage/sum : 1;
     for (const [index, impact] of impacts.entries()) {
       // 累计后相减，避免九枚各自取整失真。锁血后的余弹不再扣血。
-      const nominal = amounts[index]!;
+      const nominal = Math.round(cumulative[index]!*scale)-Math.round((cumulative[index-1]??0)*scale);
       const dealt = Math.min(remaining, nominal);
       const projectile = shot.bullets[impact.bullet!]!;
       projectile.damage += dealt;
@@ -439,7 +453,8 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
       }
     }
   }
-  if (Math.round(recovery)>0 && p.hp<p.maxHp) heal(a,p,p,Math.round(recovery),'吸血');
+  const drained=Math.round(recovery);
+  if (drained>0 && p.hp<p.maxHp) heal(a,p,p,a.duel?duelRecovery(drained,a.turn):drained,'吸血');
 }
 
 // Derive a separate roll from immutable combat input. This leaves the existing
@@ -494,6 +509,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   let unit=p.damage*ratio;
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
+  if(a.duel && p.frost) {
+    unit*=1-p.frost/100;
+    delete p.frost;
+  }
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   a.lastShot = shot;
@@ -595,7 +614,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
     if(!--p.poison.left) delete p.poison;
     if(!p.hp) {
       emit(a,{kind:'death',source:'poison',target:p.id,text:'中毒倒下'});
-      if(!a.players.some(u=>u.hp>0)) finish(a,false,'所有队员都已倒下');
+      if(!a.duel && !a.players.some(u=>u.hp>0)) finish(a,false,'所有队员都已倒下');
     }
   }
   advanceTurn(a);

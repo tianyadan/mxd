@@ -153,16 +153,87 @@ function gust(c:Canvas,col:string,phase:number){
   c.restore();
 }
 
+// The burning heads trace mint vortices. Small coils stay on the real path
+// instead of orbiting empty space when a volley curves back in the wind.
+function flamePath(c:Canvas,points:Ribbon,fx:ProjectileStyle,spin:number,branch:number) {
+  const r=fx.radius, head=points[0]!, tail=points[points.length-1]!;
+  const grad=c.createLinearGradient(tail.x,tail.y,head.x,head.y);
+  grad.addColorStop(0,'#1cff9900');
+  grad.addColorStop(.24,'#068f5c83');
+  grad.addColorStop(.76,'#1ffbd9bc');
+  grad.addColorStop(1,'#fff7a0');
+  c.beginPath();
+  for(const side of [-1,1]) {
+    for(let k=0;k<points.length;k++) {
+      const q=points[side<0?k:points.length-1-k]!;
+      const width=r*q.weight*(1.24*side+sin(spin*1.2-9*q.weight)*.37);
+      c.lineTo(q.x+q.nx*width,q.y+q.ny*width);
+    }
+  }
+  c.fillStyle=grad;c.fill();
+  const n=3+Math.round(6*effectScale());
+  const alpha=c.globalAlpha;
+  let cursor=1;
+  for(let i=0;i<n;i++) {
+    const w=1-(i+.55)/n;
+    while(cursor<points.length && points[cursor]!.weight>w)cursor++;
+    if(cursor>=points.length)break;
+    const a=points[cursor-1]!,b=points[cursor]!;
+    const u=(a.weight-w)/(a.weight-b.weight);
+    const angle=spin*1.46+w*10+branch*2.1;
+    const s=r*(.7+.32*w);
+    const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u;
+    c.globalAlpha=alpha*Math.min(1,1.64*w);
+    c.save();c.translate(x,y);c.rotate(Math.atan2(-b.nx,b.ny));
+    for(const side of [-1,1]){
+      const color=side===-1?'#ffba27':'#1ad957';
+      const segment=angle+(side<0?PI:0);
+      c.beginPath();c.ellipse(0,0,s*.52,s*1.29,.28,segment,segment+PI*1.36);
+      c.strokeStyle='#295534c4';c.lineWidth=r*.19;c.stroke();
+      c.strokeStyle=color;c.lineWidth=r*.115;c.stroke();
+      c.beginPath();c.ellipse(0,0,s*.52,s*1.29,.28,segment+.16,segment+1.18);
+      c.strokeStyle='#ffffbb';c.lineWidth=r*.06;c.stroke();
+    }
+    c.restore();
+  }
+  c.globalAlpha=alpha;
+}
+
+// A golden curl with a jade underside chases the two ends of the torch.
+function emberScroll(c:Canvas,spin:number) {
+  const d=.59+.018*sin(spin*1.6);
+  const g=c.createLinearGradient(-.56,0,.21,-.53);
+  g.addColorStop(0,'#2effb600');g.addColorStop(.56,'#44ffcc');
+  g.addColorStop(.9,'#fff3a2');g.addColorStop(1,'#ffab0a');
+  c.beginPath();
+  c.moveTo(-.57,.27);c.bezierCurveTo(-.83,-.16,-.31,-.8,.21,-d);
+  c.bezierCurveTo(.48,-.45,.14,-.23,.09,-.42);
+  c.bezierCurveTo(.16,-.35,.28,-.48,.15,-.51);
+  c.bezierCurveTo(-.24,-.62,-.62,-.15,-.57,.27);
+  c.fillStyle=g;c.fill();
+  c.beginPath();c.arc(0,0,d+.053,3.55,4.83);
+  c.lineWidth=.027;c.strokeStyle='#ffffc6';c.stroke();
+  spark(c,.19,-d,.135,spin*.44);
+}
+
 function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
-                         travel:number,branch:number,reduced:boolean){
+                         travel:number,branch:number,reduced:boolean,ultimate:boolean){
   const {x,y,ny}=points[0]!;
   const phase=reduced?0:age*.0116;
-  if(points.length>1 && !reduced)wake(c,points,fx,travel,phase);
+  if(points.length>1 && !reduced){
+    if(ultimate) flamePath(c,points,fx,phase,branch);
+    wake(c,points,fx,travel,phase);
+  }
   c.translate(x,y);
-  const length=fx.radius*2.45+23;
+  const length=fx.radius*(ultimate?2.72:2.45)+23;
   c.scale(length,length);
   const angle=.75+(ny<0?-1:1)*phase+(branch===0?0:branch===1?-.29:.29);
   c.rotate(angle);
+  if(ultimate){
+    haze(c,0,0,.81,'#0dfccbce');
+    c.beginPath();c.arc(0,0,.54,0,tau);
+    c.strokeStyle='#75ffe74f';c.lineWidth=.17;c.stroke();
+  }
   haze(c,0,0,.72,fx.light+'80');
   for(let side=0;side<2;side++){
     c.save();
@@ -173,6 +244,7 @@ function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
       gust(c,fx.accent,phase+side);c.restore();
     }
     gust(c,side?'#62fff5':fx.light,phase+side);
+    if(ultimate)emberScroll(c,phase);
     if(!reduced){
       for(let i=0;i<4;i++){
         const p=(phase*.21+i*.25)%1;
@@ -182,7 +254,7 @@ function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
     }
     c.restore();
   }
-  return {x,y,angle,length};
+  return {x,y,angle,length,phase};
 }
 
 // The dim trailing end of each cloud leads into an illuminated curl.
@@ -229,10 +301,56 @@ export function cloudWreath(c:Canvas,r:number,t:number,offset:number){
   }
 }
 
+// The first pulse opens at the point of contact. The colourful aftercloud
+// climbs above it so a hit on the ground can show the whole curling crest.
+function risingClouds(c:Canvas,r:number,t:number,branch:number) {
+  const open=ease(t*2.2);
+  c.save();
+  c.globalAlpha*=clamp((1-t)*3.4);
+  c.translate(0,-r*.52*open);
+  const count=!branch && effectScale()>.5?10:6;
+  for(let i=0;i<count;i++) {
+    const u=clamp(t-(i%3)*.041);
+    if(!u)continue;
+    const a=i*tau/count+.47*branch+u*.68;
+    const d=r*ease(u*2)*(.85+.1*cos(i*7+u*4));
+    const x=cos(a)*d, y=sin(a)*.76*d;
+    const index=(i+branch*2)%6;
+    const size=r*(.27+.21*ease(u*3))*(1+.17*cos(i*12+u*6));
+    c.save();c.translate(x,y);
+    c.globalAlpha*=clamp(u*9);
+    haze(c,0,0,size*1.94,clouds[index]![1]+'e2');
+    c.rotate(a+u*1.05);c.scale(size,size);
+    cloud(c,index);
+    c.restore();
+  }
+  const hot=r*(.35+.62*open)*(1-t);
+  haze(c,0,0,hot*1.53,'#ff6308df');
+  haze(c,0,0,hot,'#ffff86f3');
+  c.restore();
+}
+
+function kindle(c:Canvas,x:number,y:number,r:number,t:number) {
+  c.save();c.translate(x,y);
+  c.globalAlpha*=clamp((1-t)*2.2);
+  haze(c,0,0,r*4*(1-t),'#f0ffa7');
+  for(let i=0;i<5;i++) {
+    c.save();
+    c.rotate(tau*(i/5+t*.24));
+    c.translate(0,-r*(.9+2.69*ease(t)));
+    c.scale(r*.82,r*.82);
+    cloud(c,i);
+    spark(c,.31,.1,.69,t);
+    c.restore();
+  }
+  c.restore();
+}
+
 function bloomTorch(c:Canvas,sheet:HTMLImageElement,fx:ProjectileStyle,ms:number,duration:number,
                            branch:number,ultimate:boolean,reduced:boolean){
   const r=fx.bloom*(reduced ? .75 : 1),t=reduced ? .29 : ms/duration;
   c.save();
+  if(ultimate)risingClouds(c,r,t,branch);
   c.rotate(branch*.87);
   haze(c,0,0,r*1.15,'#ff7b0d'+Math.round(205*(1-t)**2).toString(16).padStart(2,'0'));
   if(sheet.naturalWidth){
@@ -285,6 +403,7 @@ function bloomTorch(c:Canvas,sheet:HTMLImageElement,fx:ProjectileStyle,ms:number
 // particularly near the boss. The last wake must not cover the lead torch.
 export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool:RibbonPool, fx:ProjectileStyle,
                             bullets:Bullet[], elapsed:number, flightMs:number, reduced:boolean, skill:ShotSkill){
+  const ultimate=skill==='ultimate';
   const models:ReturnType<typeof flyTorch>[]=[];
   const split=bullets.length>1 && bullets[0]!.delay===bullets[1]!.delay;
   const last=bullets[bullets.length-1]!.delay;
@@ -298,7 +417,10 @@ export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool
     if(!end || age<0 || after>=duration || (b.offMap && after>=0))continue;
     c.save();
     if(after<0){
-      if(!reduced && age<470 && !branch)releaseRings(c,path[0]!.x,path[0]!.y,age,fx.radius);
+      if(!reduced && age<470 && !branch){
+        if(ultimate)kindle(c,path[0]!.x,path[0]!.y,fx.radius,age/470);
+        releaseRings(c,path[0]!.x,path[0]!.y,age,fx.radius);
+      }
       const progress=age/flightMs;
       const points=flightRibbon(path,progress,prefs.trails&&!reduced?fx.length:0,pool);
       const cursor=progress*(path.length-1);
@@ -307,11 +429,11 @@ export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool
         const a=path[j]!,next=path[j+1]!;
         travel+=Math.hypot(next.x-a.x,next.y-a.y)*Math.min(1,cursor-j);
       }
-      models.push(flyTorch(c,points,fx,age,travel,branch,reduced));
+      models.push(flyTorch(c,points,fx,age,travel,branch,reduced,ultimate));
     }else{
       c.translate(end.x,Math.max(0,end.y));
       if(delay<last)c.globalAlpha*=clamp((duration-after)/110);
-      bloomTorch(c,image('vfx/torch-embers'),fx,after,duration,branch,skill==='ultimate',reduced);
+      bloomTorch(c,image('vfx/torch-embers'),fx,after,duration,branch,ultimate,reduced);
     }
     c.restore();
   }
@@ -320,6 +442,10 @@ export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool
     c.translate(pose.x,pose.y);c.scale(pose.length,pose.length);c.rotate(pose.angle);
     model(c,image(fx.image));
     haze(c,0,-.465,.17,'#ceffffe8');
+    if(ultimate) {
+      c.translate(0,-.46);c.rotate(-.38);
+      torchFlame(c,.285,pose.phase,.65);
+    }
     c.restore();
   }
 }
