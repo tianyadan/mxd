@@ -1,11 +1,12 @@
 import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } from '../assets/scripts/online/market';
-import { daisyId, sorbetId, summerShelf } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId, starShelf, summerShelf } from '../assets/scripts/online/fashion';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
 import {
   type Gender, type LookPart, type Look, applyPreset, changePart, lookLabels, pieces, sameLook, starterLook,
 } from '../assets/scripts/online/look';
 import { avatarHtml } from './avatar';
+import { stageCostume } from './star-stage';
 import { pieceIcon } from './avatar-art';
 import { canopy, decorations, knot } from './market-festival';
 
@@ -37,7 +38,7 @@ const genderIcon = (gender: Gender) =>
 // Pair the two clothing collections across the two shelves.
 function shelfOrder(items: Goods[]) {
   const sets = items.filter(g=>g.kind==='outfit');
-  const featured = [...summerShelf,sorbetId,daisyId].flatMap(id=>sets.filter(g=>g.key==='outfit:'+id));
+  const featured = [...starShelf,...summerShelf,sorbetId,daisyId].flatMap(id=>sets.filter(g=>g.key==='outfit:'+id));
   const male = sets.filter(g=>g.gender==='male' && !featured.includes(g));
   const female = sets.filter(g=>g.gender==='female' && !featured.includes(g));
   const pairs: Goods[] = [...featured];
@@ -399,7 +400,7 @@ export class MarketView {
     const code = JSON.stringify(o);
     if (avatar.dataset.code!==code) {
       avatar.dataset.code = code;
-      avatar.innerHTML = avatarHtml(o,'stand','','wave');
+      avatar.innerHTML = avatarHtml(o,'stand','',stageCostume(o)?'idle':'wave');
     }
     this.find('.mk-rails').innerHTML = column(['hat','frontHair','faceType','glasses','face'])+
       column(['coat',o.dress?'dress':'top',o.dress?'backHair':'bottom','shoes','back']);

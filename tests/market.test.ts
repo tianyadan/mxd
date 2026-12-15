@@ -202,10 +202,11 @@ test('旧礼盒、合成保持绑定，宠物蛋兑换关闭，翻卡和购买�
   assert.throws(()=>edit({type:'sell',revision:0,key:'piece:hat:17',count:1,bound:false}),/使用中/);
 });
 
-for(const [id,name,gender] of [
-  ['27','雏菊学园','female'], ['28','菠萝晴空','female'],
-  ['29','蓝莓之夏','male'], ['30','春日假期','male'],
-  ['31','夏日龙约','female'], ['32','喵酱','female'],
+for(const [id,name,gender,dye] of [
+  ['27','雏菊学园','female','03'], ['28','菠萝晴空','female','03'],
+  ['29','蓝莓之夏','male','05'], ['30','春日假期','male','06'],
+  ['31','夏日龙约','female','04'], ['32','喵酱','female','02'],
+  ['33','星轨王子','male','03'], ['34','虹音公主','female','03'],
 ] as const) {
   test(name+'在售，先买刘海再补齐按整套计价，七件保存后仅限对应性别穿戴',async t=>{
     const {store,user,give,post,edit,profile,a}=await game(t);
@@ -228,11 +229,16 @@ for(const [id,name,gender] of [
     assert(parts.every(p=>complete.wardrobe.includes(p.key)));
     assert.notEqual(complete.look.frontHair,id);
     const wear={type:'equip',kind:'outfit',id} as const;
-    edit(wear,buyer);
-    assert.deepEqual(profile(buyer).look,presetLook(id));
+    const worn=edit(wear,buyer);
+    assert.deepEqual(worn.look,presetLook(id));
+    assert.equal(worn.look.hairColor,dye);
+    assert.deepEqual(fighter(profile(buyer),buyer).look,worn.look);
+    assert.deepEqual(stats(worn),stats(complete));
+    assert(parts.every(p=>boundCount(worn,'piece:'+p.key)===1));
     give([{key:suit.key,count:1,bound:false}],other);
     post({type:'claimAll'},other);
     assert(profile(other).outfits.includes(id));
+    assert(giftable(profile(other),catalogFor(store).data.items).some(row=>row.key===suit.key));
     assert.throws(()=>edit(wear,other),/性别/);
   });
 }

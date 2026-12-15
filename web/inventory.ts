@@ -22,7 +22,8 @@ import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
-import { isSummerSet } from '../assets/scripts/online/fashion';
+import { stageCostume } from './star-stage';
+import { isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 import { petMotion } from './pet-motion';
@@ -1142,7 +1143,7 @@ export class Inventory {
     const p = this.player;
     const missing = missingPieces(this.draft, p.wardrobe);
     const wearing = sameLook(this.draft, p.look);
-    const poses = this.strip({ stand: '站姿', prone: '战斗趴姿', face: '头像' }, this.pose, pose => { this.pose = pose; });
+    const poses = this.strip({ stand: stageCostume(this.draft)?'舞台':'站姿', prone: '战斗趴姿', face: '头像' }, this.pose, pose => { this.pose = pose; });
     const common = { idle:'待机', blink:'眨眼', charge:'蓄力', hurt:'受击' };
     if (this.pose !== 'stand' && this.expression === 'wave') this.expression = 'idle';
     const expressions = this.pose === 'stand'
@@ -1249,8 +1250,9 @@ export class Inventory {
     };
     let cards: string, line: string, footer: string;
     if (part === 'set') {
+      const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
       const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer)
-        .sort((a,b)=>Number(isSummerSet(b.id))-Number(isSummerSet(a.id)));
+        .sort((a,b)=>priority(b.id)-priority(a.id));
       const selected = sets.find(set => wearsPreset(draft, set.id)) ?? sets.find(set => set.id === this.selected.outfit);
       const basic = sameLook(draft, starter);
       cards = tile(starterSets[wearer].name, starter, basic, sameLook(p.look, starter), 0, () => this.tryLook(starter)) +

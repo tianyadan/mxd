@@ -1,7 +1,7 @@
 import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
-import { rearBox, salonHead, summerFace, summerHair } from './salon';
+import { rearBox, salonHead, layeredFace, layeredHair } from './salon';
 import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
@@ -9,6 +9,7 @@ import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-ar
 import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 
 import { stance, type Stance } from './expressions';
+import { drawStage } from './star-stage';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -236,8 +237,16 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const rig=fit && (source?.rig ?? findRig(fit.key));
   const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
   const atlas=fit && image(fit.key);
+  if (fit?.stage && opts.walk===undefined && !pull && !hurt && !kick && !win && !opts.spirit &&
+      (!opts.action || opts.action==='idle' || opts.action==='blink')) {
+    const stage=image(fit.stage);
+    if (stage) {
+      drawStage(c,stage,o.top,opts,opts.action==='blink');
+      return;
+    }
+  }
   const brim=Math.max(a.hat ? -hatBox(o.hat)[1] : 0,
-    -(summerHair[o.frontHair]?.fringe[1]??0), -(summerHair[o.backHair]?.rear[1]??0));
+    -(layeredHair[o.frontHair]?.fringe[1]??0), -(layeredHair[o.backHair]?.rear[1]??0));
   const salon=fit?.salon;
   const academy=salon?.id===daisyId;
   const braided=salon?.id===sorbetId;
@@ -332,15 +341,15 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     drawProneBody(c,o,a,low,sprite);
     drawProneArm(c,o,low,false);
   }
-  const summerAccessories=(ctx:Ctx)=>{
+  const faceAccessories=(ctx:Ctx)=>{
     if (a.mark) sprite(ctx,a.mark,81,-49,25,24);
     if (a.glasses) sprite(ctx,a.glasses,-113,-117,213,88);
   };
   if (suit?.head) {
     suit.paint('head',ctx=>{
-      if (salon && summerHair[salon.id]) {
+      if (salon && layeredHair[salon.id]) {
         salonHead(ctx,salon,pose);
-        summerAccessories(ctx);
+        faceAccessories(ctx);
         if (a.hat) sprite(ctx,a.hat,...hatBox(o.hat));
         return;
       }
@@ -376,10 +385,10 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     const portrait = closed ? a.closed : (blink || pull > (low ? .8 : .35)) ? a.focus : a.base;
     c.save();
     if (low) c.translate(-10,0);
-    if (summerHair[o.faceType]) {
+    if (layeredHair[o.faceType]) {
       c.translate(0,126);
-      sprite(c,portrait,...summerFace);
-      summerAccessories(c);
+      sprite(c,portrait,...layeredFace);
+      faceAccessories(c);
     } else {
       sprite(c,portrait,-131,-118,262,245);
       if (a.mark) sprite(c,a.mark,62,77,25,24);
@@ -387,7 +396,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     }
     c.restore();
     const fw = [338,286,283,297,275,280,286][+o.frontHair] ?? 319;
-    const box=summerHair[o.frontHair]?.fringe;
+    const box=layeredHair[o.frontHair]?.fringe;
     if(box) sprite(c,a.fringe,box[0],box[1]+126,box[2],box[3]);
     else if(o.frontHair===sorbetId) sprite(c,a.fringe,-176,-161,361,327);
     else if(o.frontHair===daisyId) sprite(c,a.fringe,-fw/2,-166,fw,318);

@@ -20,7 +20,7 @@ test('新旧套装和收费散件都有穿戴性别，预设中被遮住的分�
   assert.equal(presetLook('04').top,'00');
   assert.equal(presetLook('04').bottom,'00');
   for (const {id} of outfits) {
-    const gender = ['01','03','07','08','09','10','11','12','13','14','15','16','29','30'].includes(id) ? 'male' : 'female';
+    const gender = ['01','03','07','08','09','10','11','12','13','14','15','16','29','30','33'].includes(id) ? 'male' : 'female';
     const other = gender === 'male' ? 'female' : 'male';
     assert.equal(genderForSet(id), gender);
     const look = presetLook(id);
@@ -76,18 +76,18 @@ test('跨性别切换套装预览不能带入被锁定或被裙装遮住的异�
   assert.equal(suit.skin,'05');
 });
 
-test('基础二十套和六款专属造型时装按件定价，整套含所需发型和脸型', () => {
-  assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:26},(_,i)=>num(i+7)));
-  assert.equal(fashion.length,26);
-  assert.equal(new Set(fashion.map(x=>x.name)).size,26);
-  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [12,14]);
+test('基础二十套和八款专属造型时装按件定价，整套含所需发型和脸型', () => {
+  assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:28},(_,i)=>num(i+7)));
+  assert.equal(fashion.length,28);
+  assert.equal(new Set(fashion.map(x=>x.name)).size,28);
+  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [13,15]);
   const products = new Map(defaultCatalog().items.map(item=>[item.key,item]));
   const names = new Set<string>();
   for (const {id,price,gender,quality} of fashion) {
     const look = presetLook(id);
     const parts = pieces.filter(p=>p.id===id);
     assert.ok(designs[id]);
-    assert.deepEqual(parts.map(p=>p.part),['27','28','29','30','31','32'].includes(id)?['frontHair','backHair','faceType',...slots]:slots);
+    assert.deepEqual(parts.map(p=>p.part),['27','28','29','30','31','32','33','34'].includes(id)?['frontHair','backHair','faceType',...slots]:slots);
     assert.deepEqual(missingPieces(look,starter),parts);
     assert.deepEqual(missingPieces(look,ownedPieces([id])),[]);
     assert.equal(setPrice(starter,id),price);
@@ -106,7 +106,7 @@ test('基础二十套和六款专属造型时装按件定价，整套含所需�
       assert.ok(pieceIcon(part.part,look).includes('/game-art/'+art+'.webp'));
     }
   }
-  assert.equal(names.size,122);
+  assert.equal(names.size,136);
 });
 
 test('同一性别的四款散件可保存并同步到战斗，帽子隐藏仍检查归属，不新增战力', () => {
@@ -157,7 +157,8 @@ test('新旧上下装和鞋子在三种姿态及六种肤色下使用有效图�
         assert.ok(coords.every(Number.isFinite),key);
         drawn.add(key);
       };
-      paintAvatar(c,look,a,{pose,x:width/2,y:height,height,time:50,walk:.25},draw);
+      // Freeze the open-eye frame. Animated blink offsets vary by hairstyle.
+      paintAvatar(c,look,a,{pose,x:width/2,y:height,height,time:0,walk:.25},draw);
       assert.ok(c.getTransform().isIdentity);
       assert.ok(drawn.has('hats-'+id));
       assert.ok(drawn.has('portraits-'+look.faceType+'-'+skin));

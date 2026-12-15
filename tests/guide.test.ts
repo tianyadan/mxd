@@ -1,3 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { stageFrames, drawStage } from '../web/star-stage';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
@@ -14,7 +18,8 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
     const p=newProfile('图鉴',gender), before=structuredClone(p);
     const suits=guideEntries(p,'outfit');
     assert.equal(suits.length,outfits.length+2);
-    assert.deepEqual(suits.slice(0,4).map(set=>[set.name,set.gender]),[
+    assert.deepEqual(suits.slice(0,6).map(set=>[set.name,set.gender]),[
+      ['星轨王子','male'],['虹音公主','female'],
       ['蓝莓之夏','male'],['夏日龙约','female'],['春日假期','male'],['喵酱','female'],
     ]);
     assert.deepEqual(suits.filter(e=>e.kind==='starter' && e.owned).map(e=>e.gender),[gender]);
@@ -98,8 +103,8 @@ test('所有时装在站姿、侧身、头像都选择对应的 2D 骨骼，单�
   }
 });
 
-test('六套专属发型独立染色，混搭后恢复单件渲染并保留隐藏发饰', () => {
-  for(const [id,other] of [['28','27'],['27','28'],['29','30'],['30','29'],['31','32'],['32','31']] as const) {
+test('八套专属发型独立染色，混搭后恢复单件渲染并保留隐藏发饰', () => {
+  for(const [id,other] of [['28','27'],['27','28'],['29','30'],['30','29'],['31','32'],['32','31'],['33','30'],['34','31']] as const) {
     const o={...presetLook(id),hairColor:'04',skin:'06',hideHat:true};
     const layers=additionalTextures(fitting(o,'face')!,'face');
     assert.deepEqual(layers,['portraits-'+id+'-06','portraits-blink-'+id+'-06',
@@ -108,9 +113,9 @@ test('六套专属发型独立染色，混搭后恢复单件渲染并保留隐�
     assert.equal(fitting(mixed,'stand')!.salon,undefined);
     const shown=artwork(mixed,'face');
     assert.equal(shown.hat,'');
-    const dye=['27','28'].includes(id) ? '03-mix' : '03';
-    assert.equal(shown.rear,'rear-'+other+'-'+dye);
-    assert.equal(shown.fringe,'bangs-'+id+'-'+dye);
+    const dye=(key:string)=>['27','28','33','34'].includes(key) ? '03-mix' : '03';
+    assert.equal(shown.rear,'rear-'+other+'-'+dye(other));
+    assert.equal(shown.fringe,'bangs-'+id+'-'+dye(id));
   }
 });
 
@@ -139,5 +144,54 @@ test('时装原画的各个图集区有有效像素，挥手、鞋和趴姿使�
         assert.ok(!use('prone'));
       } else assert.ok(use('prone') && use('heel'));
     }
+  }
+});
+
+test('星轨、虹音仅在默认整套待机时使用舞台，分件更换不沿用整套画面', () => {
+  for(const id of ['33','34']) {
+    const look=presetLook(id);
+    const keys=(o:typeof look,pose:'stand'|'prone'|'face')=>additionalTextures(fitting(o,pose)!,pose);
+    for(const pose of ['stand','prone','face'] as const) {
+      assert.equal(keys(look,pose).includes('duet-'+id),pose==='stand');
+    }
+    const starter=starterLook(genderForSet(id));
+    for(const part of ['hat','shoes','top','bottom','frontHair','backHair','faceType'] as const) {
+      assert.ok(!keys(changePart(look,part,starter[part]),'stand').includes('duet-'+id));
+    }
+    for(const change of [{hideHat:true},{skin:'02'},{hairColor:'01'}]) {
+      assert.ok(!keys({...look,...change},'stand').includes('duet-'+id));
+    }
+  }
+});
+
+test('两套舞台导出的头、身体、眨眼及伴唱均有独立内容，完整绘制后复原画布', async t => {
+  const root='../tools/starter-2d/';
+  const {buildDuet}=await import(root+'star-salon.mjs');
+  const dir=await mkdtemp(path.join(tmpdir(),'stage-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=(key:string)=>path.join(dir,key+'.webp');
+  await buildDuet(file);
+  for(const id of ['33','34']) {
+    const img=await loadImage(file('duet-'+id));
+    const c=createCanvas(img.width,img.height).getContext('2d');
+    c.drawImage(img,0,0);
+    for(const [name,[x,y,w,h]] of Object.entries(stageFrames)) {
+      const pixels=c.getImageData(x,y,w,h).data;
+      let ink=0;
+      for(let i=3;i<pixels.length;i+=4) if(pixels[i]!>150) ink++;
+      if(name==='bird' && id==='33') assert.equal(ink,0);
+      else assert.ok(ink>w*h*.15,id+' '+name);
+    }
+    const scene=createCanvas(400,546).getContext('2d');
+    const frame=(blink:boolean)=>{
+      scene.clearRect(0,0,400,546);
+      drawStage(scene as unknown as CanvasRenderingContext2D,img as unknown as HTMLImageElement,id,
+        {x:200,y:546,height:546},blink);
+      assert.ok(scene.getTransform().isIdentity);
+      return scene.getImageData(0,0,400,546).data;
+    };
+    const open=frame(false), closed=frame(true);
+    assert.notDeepEqual(open,closed);
+    assert.deepEqual(open.slice(400*345*4),closed.slice(400*345*4));
   }
 });

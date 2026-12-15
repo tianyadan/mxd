@@ -1,4 +1,4 @@
-import { daisyId, sorbetId, summerShelf } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId, isStarSet, starShelf, summerShelf } from '../assets/scripts/online/fashion';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
@@ -46,7 +46,7 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
         : '橘花绑起卷发，花瓣裙和丝带随每一步轻轻摇曳。',
     }));
     // A spread pairs contrasting designs. Additional sets join the end.
-    const first=[...summerShelf,sorbetId,'16',daisyId,'11','24','08','21','10'];
+    const first=[...starShelf,...summerShelf,sorbetId,'16',daisyId,'11','24','08','21','10'];
     const featured=(e:Entry)=>first.includes(e.id)?first.indexOf(e.id):first.length;
     return sets.sort((a,b)=>featured(a)-featured(b)).concat(starters);
   }
@@ -205,7 +205,7 @@ export class Guide {
     const bamboo=e.kind==='weapon' && e.id==='08';
     const torch=e.kind==='weapon' && e.id==='11';
     if(isClothing(e)){
-      choices=modes;
+      choices=isStarSet(e.id)?['舞台',...modes.slice(1)]:modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
     } else if(e.kind==='pet') {
       choices=['Lv.1','Lv.'+limits.petLevel];

@@ -4,6 +4,9 @@ export const sorbetId = '28';
 export const summerIds = { berry:'29', spring:'30', dragon:'31', kitty:'32' } as const;
 export const summerShelf = [summerIds.berry, summerIds.dragon, summerIds.spring, summerIds.kitty] as const;
 export const isSummerSet = (id:string) => summerShelf.some(set=>set===id);
+export const starIds = { prince:'33', singer:'34' } as const;
+export const starShelf = [starIds.prince, starIds.singer] as const;
+export const isStarSet = (id:string) => starShelf.some(set=>set===id);
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -31,6 +34,8 @@ export const fashion = [
   { id:summerIds.spring, name:'春日假期', gender:'male', quality:'史诗', price:160, description:'橘框墨镜映着湖光，系好条纹领带，背上小书包去露营。' },
   { id:summerIds.dragon, name:'夏日龙约', gender:'female', quality:'史诗', price:160, description:'星星发带系在银色双丸髻上，小龙带着彩虹泳圈赴约啦。' },
   { id:summerIds.kitty, name:'喵酱', gender:'female', quality:'史诗', price:160, description:'粉色双马尾轻轻一晃，水手领上的小铃铛就响了。喵！' },
+  { id:starIds.prince, name:'星轨王子', gender:'male', quality:'史诗', price:160, description:'头戴小金冠，紫披风上缀满星光。坐上金色星环，去听今晚的第一首歌。' },
+  { id:starIds.singer, name:'虹音公主', gender:'female', quality:'史诗', price:160, description:'彩珠在鬓边轻晃，金色话筒前响起歌声，花瓣裙后飘出一道彩虹。' },
 ] as const;
 
 type Design = {
@@ -42,6 +47,16 @@ type Design = {
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  [starIds.prince]: {
+    hair:[starIds.prince,starIds.prince,'03'], salon:{frontHair:'浅金斜刘海',backHair:'星芒短碎发',faceType:'流星幻瞳'},
+    names:['曜金小王冠','紫星披风衫','星链渐变长裤','流光系带鞋'],
+    dyes:['#fff9ef','#8851cd','#432268','#49d1ee','#ffde55'],
+  },
+  [starIds.singer]: {
+    hair:[starIds.singer,starIds.singer,'03'], salon:{frontHair:'香槟卷刘海',backHair:'蜜金高盘发',faceType:'虹彩星眸'},
+    names:['彩珠蝶结冠','星光演出衫','虹音花瓣裙','金扣小舞鞋'],
+    dyes:['#fff8ed','#ff9cb8','#98598c','#6fe0f1','#ffda66'],
+  },
   [summerIds.berry]: {
     hair:[summerIds.berry,summerIds.berry,'05'], salon:{frontHair:'冰蓝挑染刘海',backHair:'蓝莓碎发',faceType:'海盐蓝眸'},
     names:['冰星圆墨镜','蓝莓背带衫','星标牛仔短裤','蓝星运动鞋'],

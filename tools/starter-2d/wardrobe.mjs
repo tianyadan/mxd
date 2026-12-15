@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { daisyId, sorbetId, summerIds }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
+const { daisyId, sorbetId, summerIds, starIds }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
@@ -93,6 +93,7 @@ async function icons(id,sheet,file) {
   const school=id===daisyId;
   const rainbow=id===sorbetId;
   const hatHeight={
+    [starIds.prince]:271, [starIds.singer]:584,
     [summerIds.berry]:139, [summerIds.spring]:102, [summerIds.dragon]:249, [summerIds.kitty]:198,
   };
   const hat=canvas(332,hatHeight[id]??(rainbow?163:school?449:285));

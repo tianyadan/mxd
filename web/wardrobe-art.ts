@@ -1,4 +1,5 @@
-import { daisyId, sorbetId, summerIds, isSummerSet } from '../assets/scripts/online/fashion';
+import { daisyId, sorbetId, summerIds, isSummerSet, isStarSet, starIds } from '../assets/scripts/online/fashion';
+import { stageCostume } from './star-stage';
 import { uniformSlot } from './daisy';
 import { salonLayers, drawSalonLayer } from './salon';
 import { sorbetSlot } from './sorbet';
@@ -18,6 +19,7 @@ type Ctx = CanvasRenderingContext2D;
 export type ImageLookup = (key:string) => HTMLImageElement | HTMLCanvasElement | undefined;
 export type Fitting = StarterFit & {
   salon?:ReturnType<typeof salonLayers>;
+  stage?:string;
   blouse:string; skirt:string; footwear:string; portrait:string;
 };
 export const textile = (id:string) => 'silk-'+id;
@@ -48,7 +50,7 @@ export function fitting(o:Look,pose:Pose):Fitting | undefined {
   const mixed=pose==='prone' && (blouse||skirt||footwear);
   if(mixed) return {suit,head,salon,key:'starter-2d-'+suit,top:true,bottom:true,shoes:true,
     blouse:top,skirt:bottom,footwear:o.shoes,portrait};
-  return {suit,head,salon,key:'starter-2d-'+suit,top:body,bottom:body,shoes:body,
+  return {suit,head,salon,stage:pose==='stand' ? stageCostume(o) : undefined,key:'starter-2d-'+suit,top:body,bottom:body,shoes:body,
     blouse:body?blouse:'',skirt:body?skirt:'',footwear:body?footwear:'',portrait};
 }
 
@@ -57,6 +59,7 @@ export function additionalTextures(fit:Fitting,pose:Pose):string[] {
   if (pose!=='face') {
     for(const id of [fit.blouse,fit.skirt,fit.footwear]) if(id) keys.push(textile(id));
   }
+  if (pose==='stand' && fit.stage) keys.push(fit.stage);
   return keys.filter(Boolean);
 }
 
@@ -75,6 +78,7 @@ const millinery:Record<string,[number,number,number,number]>={
   [sorbetId]:[6,-234,249,121],
   [summerIds.berry]:[-12,-306,258,107], [summerIds.spring]:[-9,-112,221,69],
   [summerIds.dragon]:[9,-268,375,184], [summerIds.kitty]:[7,-284,282,152],
+  [starIds.prince]:[48,-266,153,125], [starIds.singer]:[96,-235,88,155],
 };
 export function hatBox(id:string) {
   const [x,y,w,h]=millinery[id] ?? [0,-300,272,149];
@@ -141,7 +145,7 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
 }
 
 // Draw the shin on the shoe's joint so the cuff never separates on a stride.
-function drawSummerShin(ctx:Ctx,skin:string) {
+function drawShin(ctx:Ctx,skin:string) {
   const tone=skinScale[Number(skin)-1]!;
   const color=(...rgb:number[])=>'rgb('+rgb.map((v,i)=>Math.round(v*tone[i]!)).join(',')+')';
   const leg=ctx.createLinearGradient(0,18,0,70);
@@ -163,7 +167,7 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
   const head=portrait && images(portrait);
   const style=portrait.split('-')[1]!;
   const prone=pose==='prone';
-  const summerShoes=!prone && isSummerSet(footwear);
+  const shortShoes=!prone && (isSummerSet(footwear) || isStarSet(footwear));
   return (ctx,slot,attachment)=>{
     const draw=(img:CanvasImageSource,area:Area,x:number,y:number,w:number,h:number)=>{
       const [u,v,a,b]=regions[area];
@@ -201,6 +205,12 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
     } else if (upper && slot==='top') {
       const w=girl?148:114;
       draw(upper,'top',-w/2,girl?-58:-82,w,girl?60:84);
+    } else if (!prone && lower && skirt===starIds.prince && slot==='bottom') {
+      // Split the long trousers at the knee so the cuffs follow each boot.
+      ctx.drawImage(lower,4,164,310,111,-57,-1,114,50);
+    } else if (!prone && lower && skirt===starIds.prince && (slot==='legL'||slot==='legR')) {
+      const right=slot==='legR';
+      ctx.drawImage(lower,right?170:32,269,119,95,right?-14:-24,-1,41,74);
     } else if (lower && slot==='bottom') {
       const w=girl?148:114;
       draw(lower,'bottom',-w/2,-1,w,girl?97:74);
@@ -213,14 +223,14 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
       draw(upper,'wave',-12,-35,95,90);
     } else if (upper && slot==='palm' && blouse!=='01') {
       // The waving hand is already painted into this sleeve.
-    } else if (boot && summerShoes && (slot==='legL'||slot==='legR')) {
+    } else if (boot && shortShoes && (slot==='legL'||slot==='legR')) {
       // The short socks are drawn together with the shin on the boot slot.
     } else if (boot && (slot==='bootL'||slot==='bootR')) {
       const right=slot==='bootR';
       if (!right) ctx.scale(-1,1);
-      if (summerShoes) {
+      if (shortShoes) {
         ctx.translate(girl?6:8,0);
-        drawSummerShin(ctx,o.skin);
+        if(skirt!==starIds.prince) drawShin(ctx,o.skin);
         const tall=footwear===summerIds.kitty;
         draw(boot,'boot',-15,tall?35:61,55,tall?88:62);
       } else draw(boot,'boot',right?-18:-12,48,girl?43:46,right?75:76);
