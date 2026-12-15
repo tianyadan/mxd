@@ -10,6 +10,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
 import { adminQuests, questBoard, saveQuest } from './quests';
 import { farmRequest } from './farm';
+import { gachaConfig, saveGacha } from './farm-gacha';
 import { expireLetters } from './overflow';
 import { adminGifts, redeemGift } from './gifts';
 import { adminBots, saveBot } from './bots';
@@ -123,7 +124,7 @@ export function gameServer(database: string, dist = 'dist') {
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
         const input = posted ? await body(req) : null;
-        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests'||url==='/api/admin/gifts'||url==='/api/admin/bots') {
+        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests'||url==='/api/admin/gifts'||url==='/api/admin/bots'||url==='/api/admin/gacha') {
           const secret = process.env.MOSS_ADMIN_KEY;
           if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
           const header = Buffer.from(req.headers.authorization ?? '');
@@ -137,6 +138,11 @@ export function gameServer(database: string, dist = 'dist') {
           if(url==='/api/admin/bots') {
             if(posted) validate(()=>saveBot(store,input));
             json(adminBots(store));
+            return;
+          }
+          if(url==='/api/admin/gacha') {
+            json(posted?validate(()=>saveGacha(store,input)):gachaConfig(store));
+            if(posted) push(undefined,undefined,'farm');
             return;
           }
           if(url==='/api/admin/quests') {
@@ -213,6 +219,7 @@ export function gameServer(database: string, dist = 'dist') {
           const board=validate(()=>farmRequest(store,id,input));
           json(board);
           if(input.action && board.owner!==id) push(id,new Set([board.owner]),'farm');
+          if(board.draw?.mailed) push(undefined,new Set([id]),'social');
           return;
         }
         if(!posted && url==='/api/quests') {

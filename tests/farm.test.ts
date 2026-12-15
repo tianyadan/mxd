@@ -1,11 +1,14 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { crops,farmLevel,land,production,growthTime,thresholds,type FarmAction } from '../assets/scripts/online/farm';
+import { crops,farmLevel,land,production,growthTime,thresholds,type FarmAction,type GachaConfig } from '../assets/scripts/online/farm';
 import { farmRequest } from '../server/farm';
+import { gameServer } from '../server/http';
+import { gachaConfig, saveGacha } from '../server/farm-gacha';
 import { Store } from '../server/store';
 import { socialRequest } from '../server/post';
 import { boundCount,owned } from '../assets/scripts/online/market';
@@ -43,6 +46,7 @@ test('开荒、购种、照料、离线成熟、收获和出售都以服务端�
   const {a,act,store,view,file,setTime}=await game(t);
   const home=view().home!;
   assert.equal(home.gold,10000);
+  assert.equal(home.coins,10);
   assert.equal(view().plots[0]!.soil,0);
   assert.throws(()=>act({type:'sow',plot:0,crop:0}));
   assert.throws(()=>act({type:'buy',item:3,count:1}),/解锁/);
@@ -62,6 +66,7 @@ test('开荒、购种、照料、离线成熟、收获和出售都以服务端�
   setTime(start+36000);
   const h=act({type:'harvest',plot:0});
   assert.equal(h.home!.stock[0],5);
+  assert.equal(h.home!.coins,15);
   assert.equal(h.xp,5);
   assert.throws(()=>act({type:'harvest',plot:0}));
   assert.equal(act({type:'sell',crop:0,count:5}).home!.gold,9933);
@@ -71,22 +76,25 @@ test('开荒、购种、照料、离线成熟、收获和出售都以服务端�
     const b=farmRequest(reopened,a,{},start+86400000);
     assert.equal(b.xp,5);
     assert.equal(b.home!.gold,9933);
+    assert.equal(b.home!.coins,15);
     assert(b.plots[4]!.plant!.ready<b.now);
     assert.equal(b.home!.stock[0],0);
   } finally {reopened.close()}
 });
-test('收成兑换绑定道具、领养、喂养、出战和满级保护',async t=>{
+test('关闭旧领养接口后仍可兑换绑定道具、喂养已有伙伴、出战和满级保护',async t=>{
   const {a,act,view,store}=await game(t);
   assert.deepEqual(store.profile(a).pets,{});
-  assert.throws(()=>act({type:'adopt',pet:'01',crop:1}));
+  assert.throws(()=>act({type:'feed',pet:'01',crop:1,count:1}),/尚未拥有/);
   act({type:'harvest',plot:'all'});
   act({type:'exchange',recipe:0,count:1});
   assert.equal(boundCount(store.profile(a),'material:sand'),1);
   assert.equal(owned(store.profile(a),'material:sand'),1);
   assert.equal(view().home!.stock[0],2);
   assert.throws(()=>act({type:'exchange',recipe:0,count:1}));
-  act({type:'adopt',pet:'01',crop:1});
-  assert.throws(()=>act({type:'adopt',pet:'01',crop:1}));
+  assert.throws(()=>act({type:'adopt',pet:'01',crop:1} as unknown as FarmAction),/操作无效/);
+  const existing=store.profile(a);
+  existing.pets['01']={level:1,xp:0,stars:1,active:0};
+  store.save(a,existing);
   act({type:'follow',pet:'01'});
   assert.equal(store.profile(a).pet,'01');
   const p=store.profile(a);
@@ -116,6 +124,7 @@ test('好友只能摘成熟果实，每人每茬一次且合计最多三分之�
     socialRequest(store,id,{action:'accept',target:a});
     assert.equal(view(id,a).home,undefined);
     assert.throws(()=>act({type:'harvest',plot:1},id,a));
+    assert.throws(()=>act({type:'draw',currency:'coins',count:1,configVersion:1},id,a),/不能操作/);
     assert.throws(()=>steal(id,4));
   }
   assert.equal(view(b).home!.friends[0]!.ripe,4);
@@ -124,9 +133,11 @@ test('好友只能摘成熟果实，每人每茬一次且合计最多三分之�
   assert.throws(()=>steal(b));
   assert.throws(()=>steal(c));
   assert.equal(view(b).home!.stock[0],1);
+  assert.equal(view(b).home!.coins,10);
   assert.equal(view(c).home!.stock[0],0);
   assert.throws(()=>farmRequest(store,a,{nonce:nonce(),revision:first.revision,action:{type:'harvest',plot:1}},start),/更新/);
   assert.equal(act({type:'harvest',plot:1}).home!.stock[0],4);
+  assert.equal(view(a).home!.coins,14);
   assert.throws(()=>steal(b));
   steal(b,5); steal(c,5);
   assert.equal(act({type:'harvest',plot:5}).home!.stock[2],5);
@@ -203,4 +214,176 @@ test('好友采摘请求重放不重复入库，换茬可再摘，解除好友�
   socialRequest(store,a,{action:'remove',target:guest});
   assert.throws(()=>view(guest,a),/好友/);
   assert.throws(()=>farmRequest(store,guest,input,start+60000),/好友/);
+});
+
+const single={type:'draw',currency:'coins',count:1,configVersion:1} as const;
+const fixedPools:GachaConfig={
+  version:1,
+  coins:{price:2,rewards:[{key:'material:sand',count:3,weight:1}]},
+  diamonds:{price:8,rewards:[{key:'material:stones',count:2,weight:1}]},
+};
+
+test('旧农场首次赠币，扭蛋结果和账本落盘，重启和换奖池后重试也不重复扣款或发奖',async t=>{
+  const {a,act,view,store,file}=await game(t);
+  act({type:'water',plot:4});
+  store.db.prepare("UPDATE farms SET body=json_remove(body,'$.coins') WHERE user_id=?").run(a);
+  const board=view(),home=board.home!;
+  assert.equal(home.coins,10);
+  assert.equal(home.gacha.coins.price,10);
+  assert.equal(home.gacha.diamonds.price,5);
+  assert.equal(home.diamonds,0);
+  const order={nonce:nonce(),revision:board.revision,action:single};
+  const result=farmRequest(store,a,order,start);
+  assert.equal(result.home!.coins,0);
+  assert.equal(result.home!.gold,home.gold);
+  assert.match(result.home!.log[0]!.text,/扭蛋 1 次，花费 10 农场币/);
+  assert.equal(result.draw!.rewards.length,1);
+  const reward=result.draw!.rewards[0]!;
+  assert(home.gacha.coins.rewards.some(x=>x.key===reward.key && x.count===reward.count));
+  assert.equal(boundCount(store.profile(a),reward.key),reward.count);
+  assert.throws(()=>act(single),/农场币不足/);
+  assert.throws(()=>farmRequest(store,a,{...order,action:{...single,count:10}},start),/复用/);
+  const row=store.db.prepare('SELECT previous,balance,item FROM ledger WHERE user=? AND source=?').get(a,'farm/'+order.nonce)!;
+  assert.equal(JSON.parse(String(row.previous)).coins,10);
+  assert.equal(JSON.parse(String(row.balance)).coins,0);
+  assert.deepEqual(JSON.parse(String(row.item)).draw,result.draw);
+  const config=saveGacha(store,fixedPools);
+  store.close();
+  const reopened=new Store(file);
+  try {
+    const retry=farmRequest(reopened,a,order,start+10);
+    assert.deepEqual(retry.draw,result.draw);
+    assert.equal(retry.revision,result.revision);
+    assert.equal(retry.home!.coins,0);
+    assert.deepEqual(retry.home!.gacha,config);
+    assert.equal(owned(reopened.profile(a),reward.key),reward.count);
+  } finally {reopened.close()}
+});
+
+test('两池独立计价，单抽和十连返回每一抽的奖励，统一入包且绑定',async t=>{
+  const {a,act,view,store}=await game(t);
+  const {version}=saveGacha(store,fixedPools);
+  const p=store.profile(a);
+  p.diamonds=88;
+  store.save(a,p);
+  const harvested=act({type:'harvest',plot:'all'}).home!;
+  assert.equal(harvested.coins,10+harvested.stock.reduce((sum,n)=>sum+n,0));
+  for(const currency of ['coins','diamonds'] as const) {
+    const pool=fixedPools[currency],{key,count:n}=pool.rewards[0]!;
+    for(const count of [1,10] as const) {
+      const before=view().home!;
+      const after=act({type:'draw',currency,count,configVersion:version});
+      const cost=count*pool.price;
+      assert.deepEqual(after.draw,{currency,cost,rewards:Array(count).fill({key,count:n}),mailed:false});
+      assert.equal(after.home!.gold,before.gold);
+      assert.equal(after.home!.coins,before.coins-(currency==='coins'?cost:0));
+      assert.equal(after.home!.diamonds,before.diamonds-(currency==='diamonds'?cost:0));
+    }
+    assert.equal(owned(store.profile(a),key),11*n);
+    assert.equal(boundCount(store.profile(a),key),11*n);
+  }
+  assert.equal(store.profile(a).diamonds,0);
+  assert.throws(()=>act({...single,configVersion:version,currency:'diamonds'}),/钻石不足/);
+});
+
+test('拒绝无效币种、抽数、伪造价格或奖励及已过期的农场和奖池版本',async t=>{
+  const {a,act,view,store}=await game(t);
+  const board=view();
+  const before=store.profile(a);
+  for(const patch of [{currency:'gold'},{currency:'__proto__'},{price:0},{rewards:[]},{configVersion:'1'},
+    ...[0,2,11,.5,-1,'1',true,null].map(count=>({count}))]) {
+    assert.throws(()=>act({...single,...patch} as FarmAction));
+  }
+  assert.throws(()=>act({...single,count:10}),/农场币不足/);
+  assert.throws(()=>act({...single,currency:'diamonds'}),/钻石不足/);
+  assert.throws(()=>farmRequest(store,a,{nonce:nonce(),revision:board.revision+1,action:single}),/农场已更新/);
+  assert.throws(()=>farmRequest(store,a,{revision:board.revision,action:single}),/操作编号/);
+  saveGacha(store,fixedPools);
+  assert.throws(()=>act(single),/奖池已更新/);
+  assert.equal(view().revision,board.revision);
+  assert.equal(view().home!.coins,10);
+  assert.deepEqual(store.profile(a),before);
+});
+
+test('配置必须完整且版本一致，拒绝负数、超范围数值、非法物品或单侧修改失败',async t=>{
+  const {store}=await game(t);
+  const initial=gachaConfig(store);
+  const pool=fixedPools.coins,entry=pool.rewards[0]!;
+  for(const patch of [null,{price:1},{...pool,extra:1},{...pool,price:'8'},{...pool,price:1.5},
+    {...pool,price:0},{...pool,price:1000001},{...pool,rewards:[]},{...pool,rewards:Array(21).fill(entry)},
+    ...[{key:'currency:diamonds'},{count:0},{count:1000},{weight:-1},{weight:0},{weight:1.5},{weight:1000001},
+      {weight:'1'},{bound:false}].map(r=>({...pool,rewards:[{...entry,...r}]}))]) {
+    assert.throws(()=>saveGacha(store,{...fixedPools,diamonds:patch} as GachaConfig));
+  }
+  assert.deepEqual(gachaConfig(store),initial);
+  const saved=saveGacha(store,fixedPools);
+  assert.equal(saved.version,initial.version+1);
+  assert.throws(()=>saveGacha(store,initial),/更新/);
+  assert.deepEqual(gachaConfig(store),saved);
+});
+
+test('满包奖励合并寄存，账本写入失败回滚货币、发奖、邮件和操作编号',async t=>{
+  const {a,store,view}=await game(t);
+  const {version}=saveGacha(store,fixedPools);
+  const p=store.profile(a);
+  p.diamonds=80;
+  p.trade.reserve=Array.from({length:75},()=>({key:'potion:1',count:1,bound:true}));
+  store.save(a,p);
+  const board=view();
+  const order={nonce:nonce(),revision:board.revision,action:{...single,currency:'diamonds',count:10,configVersion:version} as const};
+  const mail=()=>store.db.prepare('SELECT attachments FROM letters JOIN letter_expiry ON id=letter WHERE recipient=?').all(a);
+  store.db.exec("CREATE TRIGGER fail_draw BEFORE INSERT ON ledger BEGIN SELECT raise(ABORT,'cannot log'); END");
+  assert.throws(()=>farmRequest(store,a,order,start),/cannot log/);
+  assert.deepEqual(view(),board);
+  assert.deepEqual(store.profile(a),p);
+  assert.equal(mail().length,0);
+  store.db.exec('DROP TRIGGER fail_draw');
+  const result=farmRequest(store,a,order,start);
+  assert.equal(result.draw!.mailed,true);
+  assert.equal(result.home!.diamonds,0);
+  assert.equal(store.profile(a).stones,0);
+  assert.deepEqual(farmRequest(store,a,order,start).draw,result.draw);
+  const letters=mail();
+  assert.equal(letters.length,1);
+  assert.deepEqual(JSON.parse(String(letters[0]!.attachments)),[{key:'material:stones',count:20,bound:true}]);
+});
+
+test('管理员授权读写扭蛋配置，在线玩家须重新确认新价格并按更新后的奖池结算',async t=>{
+  const old=process.env.MOSS_ADMIN_KEY,key='farm-gacha-local-test-key-only';
+  process.env.MOSS_ADMIN_KEY=key;
+  const root=mkdtempSync(join(tmpdir(),'farm-api-'));
+  const {server,stop}=gameServer(':memory:',root);
+  t.after(async()=>{
+    if(old===undefined) delete process.env.MOSS_ADMIN_KEY;
+    else process.env.MOSS_ADMIN_KEY=old;
+    const closed=once(server,'close');
+    stop();
+    await closed;
+    rmSync(root,{recursive:true,force:true});
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  assert(address && typeof address!=='string');
+  const url='http://127.0.0.1:'+address.port+'/api/';
+  const request=(path:string,headers:Record<string,string>,body?:object)=>fetch(url+path,{
+    method:body?'POST':'GET',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),
+  });
+  const signup=await request('register',{},{name:'农场玩家',gender:'female',password:'123456'});
+  assert.equal(signup.status,200);
+  const player={Cookie:signup.headers.get('set-cookie')!.split(';')[0]!};
+  const admin={Authorization:'Bearer '+key};
+  assert.equal((await request('admin/gacha',player)).status,403);
+  assert.equal((await request('admin/gacha',player,fixedPools)).status,403);
+  const home=(await (await request('farm',player,{})).json()).home;
+  assert.deepEqual((await (await request('admin/gacha',admin)).json()),home.gacha);
+  assert.equal((await request('admin/gacha',admin,{...fixedPools,coins:null})).status,400);
+  const config=await (await request('admin/gacha',admin,fixedPools)).json();
+  assert.deepEqual(config,{...fixedPools,version:2});
+  const order={nonce:nonce(),revision:0,action:single};
+  assert.equal((await request('farm',player,order)).status,400);
+  const result=await (await request('farm',player,{...order,action:{...single,configVersion:2}})).json();
+  assert.deepEqual(result.home.gacha,config);
+  assert.equal(result.home.coins,8);
+  assert.deepEqual(result.draw.rewards,[{key:'material:sand',count:3}]);
 });

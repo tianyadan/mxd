@@ -1,27 +1,15 @@
-// Coordinates are foot positions on the 1408 × 880 painted meadow.
-export type Foot = {x:number;y:number};
-type Edge = [number,number,number];
-// Fence / water line and foreground hedge, sampled left to right.
-const bounds: Edge[] = [
-  [104,510,550],[210,456,694],[234,302,715],[435,208,743],[610,184,768],
-  [880,200,768],[1060,263,716],[1160,320,699],[1220,556,670],[1300,575,625],
-];
-export function fieldPoint(x:number,y:number):Foot {
-  x=Math.max(bounds[0]![0],Math.min(bounds[bounds.length-1]![0],x));
-  const i=bounds.findIndex(p=>p[0]>=x);
-  const [x0,lo,hi]=bounds[Math.max(0,i-1)]!, [x1,top,bottom]=bounds[i]!;
-  const u=(x-x0)/(x1-x0||1);
-  return {x,y:Math.max(lo+(top-lo)*u,Math.min(hi+(bottom-hi)*u,y))};
-}
+import { advance, farmRoute, farmStride, keyboardStep, type Foot } from './farm-layout';
+export { fieldPoint, type Foot } from './farm-layout';
 
+const speed=172;
 const directions:Record<string,[number,number]>={
   ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],
   KeyA:[-1,0],KeyD:[1,0],KeyW:[0,-1],KeyS:[0,1],
 };
 export class FarmWalk {
   private pos:Foot={x:270,y:392};
-  private goal?:Foot;
-  private left=false;
+  private route:Foot[]=[];
+  private left=true;
   private distance=0;
   private keys=new Set<string>();
   private frame=0;
@@ -31,30 +19,31 @@ export class FarmWalk {
   private mark?:HTMLElement;
   private reduced=matchMedia('(prefers-reduced-motion: reduce)');
   constructor(private allow:()=>boolean,private follow:(foot:Foot)=>void,signal:AbortSignal) {
-    const clear=()=>this.keys.clear();
     window.addEventListener('keydown',e=>{
       if (!(e.code in directions) || e.altKey || e.ctrlKey || e.metaKey || !this.allow() ||
         (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return;
       e.preventDefault();
-      this.keys.add(e.code);this.goal=undefined;this.start();
+      this.keys.add(e.code);this.route=[];this.start();
     },{signal});
     window.addEventListener('keyup',e=>this.keys.delete(e.code),{signal});
-    window.addEventListener('blur',clear,{signal});
+    window.addEventListener('blur',()=>this.stop(),{signal});
     signal.addEventListener('abort',()=>cancelAnimationFrame(this.frame),{once:true});
   }
+  get foot():Readonly<Foot> {return this.pos}
   attach(field:Element) {
     this.player=field.querySelector<HTMLElement>('.fm-player')!;
     this.avatar=this.player.querySelector<HTMLElement>('moss-avatar')!;
     this.mark=field.querySelector<HTMLElement>('.fm-destination')!;
-    this.paint(false);
+    this.paint(!!this.frame);
   }
   go(x:number,y:number) {
-    this.goal=fieldPoint(x,y);
+    this.route=farmRoute(this.pos,x,y);
+    if(!this.route.length) return this.stop();
     this.keys.clear();
     this.start();
   }
   stop() {
-    this.goal=undefined;this.keys.clear();
+    this.route=[];this.keys.clear();
     cancelAnimationFrame(this.frame);this.frame=0;
     this.paint(false);
   }
@@ -66,37 +55,38 @@ export class FarmWalk {
   private step=(now:number)=>{
     this.frame=0;
     if(!this.allow()) return this.stop();
-    const travel=Math.min(50,Math.max(1,now-this.last))*.32;
+    const travel=Math.min(50,Math.max(0,now-this.last))*speed/1000;
     this.last=now;
-    const {x,y}=this.pos;
-    let dx=0,dy=0;
-    if(this.goal) {dx=this.goal.x-x;dy=this.goal.y-y}
-    else for(const k of this.keys) {
-      const [vx,vy]=directions[k]!;
-      dx+=vx*travel;dy+=vy*travel;
+    const from=this.pos, waypoint=this.route[0];
+    if(waypoint) {
+      this.pos=advance(from,waypoint,travel);
+      if(this.pos===waypoint) this.route.shift();
+    } else {
+      let dx=0,dy=0;
+      for(const key of this.keys) {
+        const [vx,vy]=directions[key]!;
+        dx+=vx;dy+=vy;
+      }
+      this.pos=keyboardStep(from,dx,dy,travel);
     }
-    const d=Math.hypot(dx,dy);
-    if(!d) return this.stop();
-    const u=Math.min(1,travel/d);
-    this.pos=fieldPoint(x+dx*u,y+dy*u);
-    const step=Math.hypot(this.pos.x-x,this.pos.y-y);
-    if (Math.abs(dx)>.01) this.left=dx<0;
+    const dx=this.pos.x-from.x, step=Math.hypot(dx,this.pos.y-from.y);
+    if(Math.abs(dx)>.01) this.left=dx<0;
     this.distance+=step;
-    if (this.goal && d<=travel) this.goal=undefined;
-    this.paint(step>0);
-    this.follow(this.pos);
-    if(this.goal || this.keys.size) this.frame=requestAnimationFrame(this.step);
-    else this.paint(false);
+    const active=!!(this.route.length || this.keys.size);
+    this.paint(active && step>.01);
+    if(step>.01) this.follow(this.pos);
+    if(active) this.frame=requestAnimationFrame(this.step);
   };
   private paint(moving:boolean) {
     if (!this.player || !this.avatar || !this.mark) return;
     const {x,y}=this.pos;
     this.player.style.transform=`translate3d(${x-82}px,${y-173}px,0)`;
     this.player.style.zIndex=String(10+Math.floor((y-292)/52));
-    this.avatar.style.transform=`scaleX(${this.left?-1:1})`;
-    if(moving && !this.reduced.matches) this.avatar.dataset.stride=String((this.distance/124)%1);
+    this.avatar.style.transform=`scaleX(${this.left?1:-1})`;
+    if(moving && !this.reduced.matches) this.avatar.dataset.stride=String((this.distance/farmStride)%1);
     else delete this.avatar.dataset.stride;
-    this.mark.hidden=!this.goal;
-    if(this.goal) this.mark.style.transform=`translate(${this.goal.x}px,${this.goal.y}px)`;
+    const goal=this.route[this.route.length-1];
+    this.mark.hidden=!goal;
+    if(goal) this.mark.style.transform=`translate(${goal.x}px,${goal.y}px)`;
   }
 }

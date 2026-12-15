@@ -114,7 +114,13 @@ export const migrations = [`
     expires_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS remembered_user ON remembered_logins(user_id);
-`, giftSchema, botSchema, welcomeMigration] as const;
+`, giftSchema, botSchema, welcomeMigration, `
+  CREATE TABLE IF NOT EXISTS farm_gacha (
+    version INTEGER PRIMARY KEY,
+    body TEXT NOT NULL CHECK(json_type(body)='object'),
+    created INTEGER NOT NULL
+  ) STRICT;
+`] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
 // JSON 文本保持原始序列化，避免重排键影响资料摘要。账号切换排序规则前需检查重名。
@@ -251,6 +257,11 @@ CREATE TABLE farms (
   user_id VARCHAR(36) PRIMARY KEY,
   body LONGTEXT NOT NULL CHECK(JSON_VALID(body) AND JSON_TYPE(body)='OBJECT'),
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE farm_gacha (
+  version BIGINT PRIMARY KEY,
+  body LONGTEXT NOT NULL CHECK(JSON_VALID(body) AND JSON_TYPE(body)='OBJECT'),
+  created BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE quest_progress (
   user_id VARCHAR(36) NOT NULL,

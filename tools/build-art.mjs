@@ -1,3 +1,4 @@
+import { buildFarm } from './build-farm.mjs';
 import { buildAtlas } from './build-atlas.mjs';
 import { buildBeasts } from './build-beasts.mjs';
 import { buildRelics } from './build-relics.mjs';
@@ -231,9 +232,7 @@ export async function buildArt() {
         box:[xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row]]};
     }));
   }
-  await exportSheet('../farm/soil','farm',Array.from({length:4},(_,i)=>({
-    name:'soil-'+i,box:[i%2*836,i<2?0:477,836,i<2?477:464],
-  })));
+  await buildFarm(output);
   await exportSheet('scenes/bamboo-moon', 'dock', [{ name: 'bamboo-moon' }]);
   await exportSheet('v15/bellbridge-night', 'stage', [{ name: '02-night' }]);
   await exportSheet('v15/gatekeeper', 'boss', [{ name: '02-night', box: [0, 0, 1254, 1254] }]);

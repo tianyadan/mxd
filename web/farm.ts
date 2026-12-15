@@ -1,8 +1,10 @@
 import { crops, exchanges, farmLevel, pickable, type FarmAction, type FarmBoard, type FarmRequest } from '../assets/scripts/online/farm';
 import type { Profile } from '../assets/scripts/online/progression';
 import { clock, dialogView, fieldView, phase, plotFeedback, type Page, type Selection } from './farm-view';
+import { animateDraw } from './farm-gacha';
+import { plotAt } from './farm-layout';
 import { FarmWalk } from './farm-walk';
-import { request, requestId } from './transport';
+import { request, requestId, ServiceError } from './transport';
 
 const clamp=(n:number,max:number)=>Math.max(0,Math.min(n,max));
 export class FarmView {
@@ -16,7 +18,8 @@ export class FarmView {
   private busy=false;
   private dirty=false;
   private resumeSow=false;
-  private state:Selection={page:'',plot:-1,item:0,amount:1,pet:'01',eating:false};
+  private state:Selection={page:'',plot:-1,item:0,amount:1,pet:'01',eating:false,gacha:{currency:'coins'}};
+  private cancelDraw?:()=>void;
   private walker:FarmWalk;
   private camera={x:64,y:80,zoom:1};
 
@@ -26,10 +29,10 @@ export class FarmView {
     this.root.className='fm';
     this.root.innerHTML='<div class="fm-field">正在打开农场…</div><div class="fm-overlay"></div>';
     host.replaceChildren(this.root);
-    this.walker=new FarmWalk(()=>!!this.board && !this.state.page && !this.root.hidden,foot=>{
+    this.walker=new FarmWalk(()=>!!this.board && !this.state.page && this.state.plot<0 && !this.root.hidden,foot=>{
       const c=this.camera, x=foot.x*c.zoom-c.x, y=foot.y*c.zoom-c.y;
       c.x+=x-Math.max(126,Math.min(1154,x));
-      c.y+=y-Math.max(218,Math.min(566,y));
+      c.y+=y-Math.max(173*c.zoom+69,Math.min(580-30*c.zoom,y));
       this.moveMap();
     },signal);
     this.panMap();
@@ -40,8 +43,11 @@ export class FarmView {
       else if(event.target.matches('.fm-shade')) this.dismiss();
       else if (this.board && !this.state.page && event.target.closest('.fm-world')) {
         const rect=event.target.closest('.fm-world')!.getBoundingClientRect();
+        const x=(event.clientX-rect.left)*1408/rect.width,y=(event.clientY-rect.top)*880/rect.height;
+        const index=plotAt(x,y);
+        if(index>=0) return this.click('plot:'+index);
         this.dismiss();
-        this.walker.go((event.clientX-rect.left)*1408/rect.width,(event.clientY-rect.top)*880/rect.height);
+        this.walker.go(x,y);
       }
     },{signal});
     window.addEventListener('keydown',e=>{
@@ -63,6 +69,7 @@ export class FarmView {
   }
   destroy() {
     clearInterval(this.timer);
+    this.cancelDraw?.();
     this.events.abort();
     this.root.remove();
   }
@@ -82,20 +89,33 @@ export class FarmView {
   private async load(owner?:string,action?:FarmAction,quiet=false) {
     if(this.busy) return;
     this.busy=true;
+    if(action?.type==='draw') this.root.querySelector('.fm-gacha')?.setAttribute('aria-busy','true');
     const previous=this.board;
     this.checkAt=performance.now()+(previous?.home&&this.state.page!=='friends'?45000:15000);
     let returnHome=false;
     const input:FarmRequest=action?{owner,action,nonce:requestId(),revision:previous!.revision}:{owner};
     try {
-      const data=await request<FarmBoard>('farm',input);
+      // A lost response may already have debited the wallet. Replay the exact nonce once.
+      const data=await request<FarmBoard>('farm',input).catch(e=>{
+        if(action?.type==='draw' && !this.events.signal.aborted && e instanceof ServiceError && !e.status)
+          return request<FarmBoard>('farm',input);
+        throw e;
+      });
       if(action) this.refresh();
       if(this.events.signal.aborted) return;
       this.stamp=performance.now();
       this.board=data;
       if(quiet && previous?.revision===data.revision && previous.home?.gold===data.home?.gold &&
-        previous.buddy===data.buddy && JSON.stringify(previous.home?.friends)===JSON.stringify(data.home?.friends)) return;
+        previous.home?.coins===data.home?.coins && previous.home?.diamonds===data.home?.diamonds &&
+        previous.home?.gacha.version===data.home?.gacha.version && previous.buddy===data.buddy && JSON.stringify(previous.home?.friends)===JSON.stringify(data.home?.friends)) return;
       const s=this.state;
+      if(s.gacha.confirm && previous?.home?.gacha.version!==data.home?.gacha.version) {
+        s.gacha.confirm=undefined;
+        this.toast('奖池已更新，请重新查看价格和奖励');
+      }
       if(previous?.owner!==data.owner) {
+        this.walker.stop();
+        s.gacha={currency:'coins'};
         s.plot=-1;s.page='';s.item=0;s.pet=data.buddy||'01';s.eating=false;
         this.resumeSow=false;
         this.camera={x:64,y:80,zoom:1};
@@ -108,12 +128,23 @@ export class FarmView {
           s.page='sow';
         }
         if(data.home && s.page==='pets' && !data.home.stock[s.item]) s.item=this.firstFood();
-        if(data.message) this.toast(data.message);
+        if(action.type==='draw' && data.draw) {
+          s.gacha={currency:data.draw.currency,result:data.draw,spinning:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+        } else if(data.message) this.toast(data.message);
       }
-      this.render();
+      this.renderField();
+      // Background sync must not restart a reveal or discard its rewards.
+      if(!this.cancelDraw) this.renderDialog();
+      if(s.gacha.spinning && !this.cancelDraw) {
+        this.cancelDraw=animateDraw(this.root,s.gacha.result!,()=>this.finishDraw());
+      }
       if(previous && action && 'plot' in action) this.showChanges(previous,action.type);
     } catch(e) {
       if(this.events.signal.aborted) return;
+      if(action?.type==='draw') {
+        this.state.gacha.confirm=undefined;
+        this.renderDialog();
+      }
       if(!previous) this.close();
       else if(action) this.dirty=true;
       else if(!previous.home && quiet) returnHome=true;
@@ -142,29 +173,41 @@ export class FarmView {
     });
   }
   private renderField() {
-    this.root.querySelector('.fm-field')!.innerHTML=fieldView(this.board!,this.state,this.now(),this.player);
+    const field=this.root.querySelector<HTMLElement>('.fm-field')!;
+    field.innerHTML=fieldView(this.board!,this.state,this.now(),this.player);
     this.walker.attach(this.root);
     this.moveMap();
   }
   private renderDialog() {
+    this.root.querySelector<HTMLElement>('.fm-field')!.inert=!!this.state.page;
     const target=this.root.querySelector('.fm-overlay')!;
     const scroll=target.querySelector('.fm-grid,.fm-list')?.scrollTop??0;
     target.innerHTML=dialogView(this.board!,this.state);
     const grid=target.querySelector('.fm-grid,.fm-list');
     if(grid) grid.scrollTop=scroll;
   }
-  private render() {this.renderField();this.renderDialog()}
+  private finishDraw() {
+    this.cancelDraw?.();
+    this.cancelDraw=undefined;
+    this.state.gacha.spinning=false;
+    this.renderDialog();
+  }
   private dismiss() {
     const s=this.state;
+    if(s.page==='gacha') {
+      if(s.gacha.spinning) return this.finishDraw();
+      if(s.gacha.confirm) {s.gacha.confirm=undefined;this.renderDialog();return}
+      s.gacha={currency:s.gacha.currency};
+    }
     if(s.page) {s.page='';s.eating=false;this.resumeSow=false;this.renderDialog()}
     else if(s.plot>=0) {s.plot=-1;this.renderField()}
   }
   private firstFood() {
     const stock=this.board!.home!.stock;
-    const n=stock.findIndex(x=>x>=3);
-    return n<0?Math.max(0,stock.findIndex(x=>x>0)):n;
+    return Math.max(0,stock.findIndex(x=>x>0));
   }
   private open(page:Page,item=0) {
+    this.walker.stop();
     this.resumeSow=page==='shop'&&this.state.page==='sow';
     Object.assign(this.state,{page,item,amount:1,eating:false});
     this.root.querySelector('.fm-overlay')!.replaceChildren();
@@ -186,20 +229,17 @@ export class FarmView {
       case 'home': void this.load();return;
       case 'visit': void this.load(arg);return;
       case 'social': this.close();this.social();return;
-      case 'plot': {
-        const f=b.plots[index]!;
-        const col=index%4, row=Math.floor(index/4);
-        this.walker.go(704+(col-row)*100-88,292+(col+row)*52+30);
-        if(!h) {
-          if(pickable(f,this.now())) this.run({type:'steal',plot:index});
-          else this.toast(f.plant?.mine?'这茬已经摘过啦':'只能摘取有「偷菜」标记的成熟作物');
-        } else if(f.plant && f.plant.ready<=this.now()) this.run({type:'harvest',plot:index});
-        else {s.plot=s.plot===index?-1:index;this.renderField()}
+      case 'plot':
+        this.walker.stop();
+        s.plot=index;
+        this.renderField();
         return;
-      }
+      case 'steal':
+        if(!h && plot>=0 && pickable(b.plots[plot]!,this.now())) this.run({type:'steal',plot});
+        return;
     }
     if(!h) return;
-    if(plot>=0 && (cmd==='pets'||cmd==='shop'||cmd==='stock')) {
+    if(plot>=0 && (cmd==='pets'||cmd==='shop'||cmd==='stock'||cmd==='gacha')) {
       s.plot=-1;
       this.renderField();
     }
@@ -227,12 +267,27 @@ export class FarmView {
       case 'shop': case 'diary': this.open(cmd);return;
       case 'friends': this.open(cmd);void this.load(b.owner,undefined,true);return;
       case 'stock': this.open('stock',this.firstFood());return;
-      case 'pets': this.open('pets',this.firstFood());return;
+      case 'pets':
+        if(!h.pets[s.pet]) s.pet=Object.keys(h.pets)[0]||'';
+        this.open('pets',this.firstFood());return;
+      case 'gacha': this.open('gacha');return;
+      case 'currency':
+        if(arg==='coins'||arg==='diamonds') s.gacha={currency:arg};
+        break;
+      case 'collect': s.gacha={currency:s.gacha.currency};break;
+      case 'skip': this.finishDraw();return;
+      case 'draw': case 'confirm': {
+        const {currency,confirm,result}=s.gacha;
+        const n=cmd==='confirm'?confirm:index;
+        if(s.page!=='gacha'||result||(n!==1&&n!==10)||h[currency]<h.gacha[currency].price*n) return;
+        if(currency==='diamonds'&&cmd!=='confirm') {s.gacha.confirm=n;break}
+        this.run({type:'draw',currency,count:n,configVersion:h.gacha.version});
+        return;
+      }
       case 'pet': s.pet=arg!;s.amount=1;s.eating=false;break;
       case 'exchange': this.open('exchange',Math.max(0,exchanges.findIndex(r=>h.stock[r.crop]!>=r.count)));return;
       case 'feed': this.run({type:'feed',crop,pet,count});return;
       case 'follow': this.run({type:'follow',pet:h.active===pet?'':pet});return;
-      case 'adopt': this.run({type:'adopt',crop,pet});return;
       case 'fertilizerShop': this.open('shop',-1);return;
       case 'buySeed': this.open('shop',crop);return;
       case 'buy': this.run({type:'buy',item:crop<0?'fertilizer':crop,count});return;
@@ -246,7 +301,11 @@ export class FarmView {
     const c=this.camera;
     c.x=clamp(c.x,1408*c.zoom-1280);
     c.y=clamp(c.y,880*c.zoom-720);
-    this.root.querySelector<HTMLElement>('.fm-world')!.style.transform=`translate(${-c.x}px,${-c.y}px) scale(${c.zoom})`;
+    const world=this.root.querySelector<HTMLElement>('.fm-world')!;
+    world.style.transform=`translate(${-c.x}px,${-c.y}px) scale(${c.zoom})`;
+    const foot=this.walker.foot;
+    // Fade the sign at the river bank, where the camera cannot pan up any farther.
+    this.root.classList.toggle('fm-under-sign', Math.abs(foot.x*c.zoom-c.x-640)<210 && (foot.y-173)*c.zoom-c.y<62);
   }
   private zoom(by:number) {
     const c=this.camera;

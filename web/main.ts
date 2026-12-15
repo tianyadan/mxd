@@ -731,7 +731,7 @@ async function choose(key: string) {
       notice.hidden=true;
       panel.hidden=false;
       farm=new FarmView(panel,s.profile,closeBag,toast,refresh,failure,()=>social?.open('friends'));
-      void reveal('前往宠物农场',panel,['farm/meadow','farm/barn','farm/sprout','farm/young','farm/soil-0',
+      void reveal('前往宠物农场',panel,['farm/meadow','farm/field','farm/machine','farm/token','farm/barn','farm/sprout','farm/young','farm/soil-0',
         'farm/soil-1','farm/soil-2','farm/soil-3','farm/shop','farm/basket'],[farm.ready]);
       return;
     case 'collection': return openGuide();

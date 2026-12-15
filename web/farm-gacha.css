@@ -1,0 +1,75 @@
+.fm-window.fm-gacha {width:1010px;height:584px;padding:0;gap:0;position:relative}
+.fm-gacha header {margin:0;z-index:1;height:46px}
+.fm-gacha header h2 {letter-spacing:3px}
+.fm-lottery {position:relative;flex:1;min-height:0;display:flex;overflow:hidden;border-radius:0 0 17px 17px}
+.fm-lottery canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.fm-booth {position:relative;isolation:isolate;width:41%;display:grid;place-items:center;
+  background:linear-gradient(#fff9b122,#fffbee00 55%,#ffefb432),url(/game-art/farm/meadow.webp) 14% 10% /auto 110%}
+.fm-booth:before {content:'';position:absolute;inset:0;z-index:-1;backdrop-filter:blur(2px);
+  background:radial-gradient(ellipse,#fff6bd 5%,#fff8ae80 40%,#ffed8000 79%)}
+.fm-base {position:absolute;bottom:12px;width:87%;height:84px;border-radius:50%;
+  background:radial-gradient(ellipse,#985517,#d9913b 59%,#ffe290 60%,#ffd460 65%,#ab5017 66%,#793513 70%,transparent 71%);
+  box-shadow:0 9px 0 #9b4217,0 13px 0 #572908,0 17px 9px #552f1088}
+.fm-device {position:relative;width:285px;margin-top:-8px;filter:drop-shadow(0 6px 3px #5d230960)}
+.fm-device img {display:block;width:100%}
+.fm-device i {position:absolute;width:29%;aspect-ratio:1;left:35.75%;top:56.65%;border-radius:50%;
+  background:url(/game-art/farm/machine.webp) 50.35% 69.35% /344.83% auto;
+  animation:fm-crank .88s cubic-bezier(.45,-.05,.4,1.15) forwards}
+@keyframes fm-crank {to {transform:rotate(360deg)}}
+.fm-offer {position:relative;isolation:isolate;overflow:hidden;width:59%;padding:23px 28px;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;border-left:4px solid #ab5e29;
+  background:radial-gradient(ellipse at center,#fffcee,#fff1cf 67%,#ffde9e);box-shadow:inset 0 0 0 3px #fff1c0,inset 0 0 14px #ab642e82}
+.fm-rays {position:absolute;z-index:-1;width:130%;aspect-ratio:1;opacity:.33;
+  background:repeating-conic-gradient(#ffcd59 0deg 9deg,transparent 10deg 23deg);
+  mask-image:radial-gradient(circle,#000,transparent 67%);animation:fm-rays 28s linear infinite}
+@keyframes fm-rays {to {transform:rotate(360deg)}}
+.fm-gacha[aria-busy=true]:after {content:'正在抽取…';position:absolute;inset:0;z-index:2;
+  display:grid;place-items:center;background:#3b241ba1;border-radius:18px;color:white;text-shadow:0 2px 3px #532d0d;
+  animation:fm-wait .22s .25s both}
+@keyframes fm-wait {from {opacity:0}}
+.fm-pools,.fm-draw-actions {display:flex;gap:17px;align-items:stretch;align-self:stretch}
+.fm-pools button {flex:1;display:flex;align-items:center;justify-content:center;gap:14px;text-align:left;
+  border:2px solid #ce9654;border-radius:16px;padding:7px;background:linear-gradient(#fffbe5,#ffe3a5);box-shadow:0 3px #ae662d}
+.fm-pools img {width:56px;height:56px;filter:drop-shadow(0 2px 1px #82410d4a)}
+.fm-pools span {font-size:18px;line-height:1.25}
+.fm-pools b {display:block;font-size:23px;font-variant-numeric:tabular-nums}
+.fm-pools [aria-pressed=true] {background:linear-gradient(#59cb91,#128570);border-color:#27633c;color:#fffde2;
+  text-shadow:0 2px 2px #175834;box-shadow:0 3px #206137,inset 0 0 0 2px #beffb7}
+.fm-offer h3 {font-size:22px;display:flex;align-items:center;justify-content:center;gap:14px;margin:19px 0 12px;color:#8a4617}
+.fm-offer h3:before,.fm-offer h3:after {content:'';height:2px;width:85px;background:linear-gradient(90deg,transparent,#e39535)}
+.fm-offer h3:after {transform:scaleX(-1)}
+.fm-prizes {display:flex;justify-content:center;align-items:stretch;gap:20px;height:173px;width:100%}
+.fm-prize {width:181px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  border:2px solid #e4af5a;border-radius:17px;color:#764320;font-size:20px;
+  background:radial-gradient(circle at 50% 29%,#fff,#ffebbf);box-shadow:inset 0 0 0 3px #fffdf0,0 3px 4px #b66c1833}
+.fm-prize img {width:88px;height:88px;filter:drop-shadow(0 4px 3px #a5642857)}
+.fm-prize small {font-size:18px;color:#1c8260;border-radius:22px;padding:1px 18px;background:#dfefc9}
+.fm-prizes.many {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-content:start;
+  overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-color:#bb7836 #ffe3a8}
+.fm-prizes.many .fm-prize {width:100%;height:82px;display:grid;grid-template-columns:49px 1fr;font-size:16px;gap:0;align-content:center}
+.fm-prizes.many img {grid-row:span 2;width:48px;height:52px}
+.fm-prizes.many small {justify-self:start;font-size:16px;padding:2px 10px}
+.fm-offer p {text-align:center;color:#8b5628;font-size:18px;margin:18px 0}
+.fm-draw-actions .fm-cta {flex:1;font-size:26px;border-radius:19px;display:grid;place-items:center;gap:2px;padding:6px}
+.fm-draw-actions span {display:flex;align-items:center;justify-content:center;gap:6px;
+  background:#69240852;min-width:111px;font-size:21px;border-radius:20px;padding:2px 14px}
+.fm-draw-actions img {width:29px;height:29px}
+.fm-pay,.fm-result {display:flex;flex-direction:column;align-items:center;width:100%}
+.fm-pay>img {width:114px;height:110px}
+.fm-pay h3,.fm-result h3 {font-size:30px;margin:5px auto 20px;color:#b5430c}
+.fm-pay p {font-size:22px;margin:5px}
+.fm-pay strong {color:#c54311;font-size:28px}
+.fm-pay .fm-draw-actions {margin-top:36px;height:62px}
+.fm-rolling {position:absolute;top:44px;color:#93532c}
+.fm-rolling+button {position:absolute;bottom:19px;right:22px;z-index:1}
+.fm-prizes.ten {display:grid;height:auto;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-bottom:16px}
+.fm-prizes.ten .fm-prize {width:100%;height:119px;font-size:15px;text-align:center}
+.fm-prizes.ten img {width:66px;height:66px}
+.fm-prizes.one {height:224px}
+.fm-prizes.one .fm-prize {width:224px;font-size:24px}
+.fm-prizes.one img {width:142px;height:142px}
+.fm-result .fm-prize {animation:fm-win .36s var(--delay) cubic-bezier(.18,.86,.28,1.3) both}
+.fm-result .fm-cta {min-width:208px;font-size:24px}
+.fm-result p {margin:9px 0 16px}
+@keyframes fm-win {from {transform:translateY(16px) scale(.48);opacity:0}}
+@media(prefers-reduced-motion:reduce){.fm-result .fm-prize,.fm-device i,.fm-rays {animation:none}}

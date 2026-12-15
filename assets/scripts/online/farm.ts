@@ -25,7 +25,7 @@ export const land = [
   {name:'红土',cost:240,level:2,extra:2,speed:10},
   {name:'黑土',cost:680,level:4,extra:5,speed:20},
 ];
-export const fertilizerPrice=8, adoptionCost=3;
+export const fertilizerPrice=8;
 export const care={water:15,fertilize:25};
 export const growthTime=(crop:number,soil:number)=>crops[crop]!.minutes*600*(100-land[soil]!.speed);
 export const production=(crop:number,soil:number)=>crops[crop]!.yieldCount+land[soil]!.extra;
@@ -37,6 +37,26 @@ export const exchanges = [
   {crop:4,count:5,key:'potion:2'},
   {crop:7,count:6,key:'potion:3'},
 ];
+export type GachaCurrency = 'coins'|'diamonds';
+export interface GachaPrize {
+  key:'material:sand'|'material:stones';
+  count:number;
+}
+export interface GachaPool {
+  price:number;
+  rewards:(GachaPrize & {weight:number})[];
+}
+export interface GachaConfig {
+  version:number;
+  coins:GachaPool;
+  diamonds:GachaPool;
+}
+export interface GachaDraw {
+  currency:GachaCurrency;
+  cost:number;
+  rewards:GachaPrize[];
+  mailed:boolean;
+}
 export type FarmAction =
   | {type:'land';plot:number}
   | {type:'buy';item:number|'fertilizer';count:number}
@@ -45,7 +65,7 @@ export type FarmAction =
   | {type:'fertilize'|'steal';plot:number}
   | {type:'sell';crop:number;count:number}
   | {type:'exchange';recipe:number;count:number}
-  | {type:'adopt';crop:number;pet:string}
+  | {type:'draw';currency:GachaCurrency;count:1|10;configVersion:number}
   | {type:'feed';crop:number;pet:string;count:number}
   | {type:'follow';pet:string};
 
@@ -60,13 +80,14 @@ export interface Plot {
   plant?:Plant & {picked:number;mine:boolean};
 }
 export interface Barn {
-  seeds:number[]; stock:number[]; fertilizer:number;
+  seeds:number[]; stock:number[]; fertilizer:number; coins:number;
   log:{at:number;text:string}[];
 }
 export interface FarmBoard {
   owner:string; name:string; revision:number; now:number; xp:number;
   plots:Plot[]; buddy:string;
-  home?:Barn & {gold:number;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
+  home?:Barn & {gold:number;diamonds:number;gacha:GachaConfig;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
+  draw?:GachaDraw;
   message?:string;
 }
 export const pickable=(plot:Plot,now:number)=>{

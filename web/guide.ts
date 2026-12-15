@@ -147,7 +147,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
     <div class="gd-values">${stats({生命:s.hp,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
     <p>每级成长</p><div class="gd-values">${stats({生命:entry.growth.hp,攻击:entry.growth.attack,
     防御:entry.growth.defense,敏捷:entry.growth.agility,幸运:entry.growth.luck})}</div>
-    <p>${entry.bonus}　·　${p.pets[id]?'已领养':'宠物农场领养'}</p>`;
+    <p>${entry.bonus}　·　${p.pets[id]?'已拥有':'暂未获得'}</p>`;
 }
 
 export class Guide {

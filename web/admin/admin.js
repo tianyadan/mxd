@@ -5,6 +5,7 @@ import { createPlayers } from './players.js';
 import { createGifts } from './gifts.js';
 import { createBots } from './bots.js';
 import { createPools } from './pools.js';
+import { createGacha } from './gacha.js';
 import { createQuests } from './quests.js';
 
 const workspace = $('#workspace'), login = $('#login');
@@ -16,10 +17,11 @@ const players = createPlayers(data, save, async player => {
   if (await mail.address(player)) navigate('mail');
 });
 const pools = createPools(pool => update('pools', pool, '已保存，新牌局将使用此版本'));
+const gacha = createGacha(data, payload => update('gacha', payload, '农场扭蛋配置已生效'));
 const quests = createQuests(data, payload => update('quests', payload, '任务已保存'));
 const gifts = createGifts(data, request);
 const bots = createBots(payload => update('bots', payload, '机器人配置已保存'));
-const pages = { gifts: gifts.render, bots: bots.render, shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render, quests: quests.render };
+const pages = { gifts: gifts.render, bots: bots.render, shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render, gacha: gacha.render, quests: quests.render };
 
 async function request(endpoint, update) {
   const abort = new AbortController();
@@ -59,6 +61,7 @@ function navigate(next) {
   $('#mail').hidden = page !== 'mail';
   $('#players').hidden = page !== 'players';
   $('#editor').hidden = page !== 'pools';
+  $('#gacha').hidden = page !== 'gacha';
   $('#quests').hidden = page !== 'quests';
   pages[page](page);
   if (changed) {
@@ -75,11 +78,14 @@ login.onsubmit = async event => {
   $('button', login).disabled = true;
   $('[role=alert]', login).textContent = '';
   try {
-    const [snapshot, rewards, missions, rivals] = await Promise.all([request('manage'), request('pools'), request('quests'), request('bots')]);
+    const [snapshot, rewards, missions, rivals, draws] = await Promise.all([
+      request('manage'), request('pools'), request('quests'), request('bots'), request('gacha'),
+    ]);
     apply(snapshot);
     pools.update(rewards);
     quests.update(missions);
     bots.update(rivals);
+    gacha.update(draws);
     navigate('shop');
     login.reset();
     $('#gate').hidden = true;
@@ -103,6 +109,7 @@ async function update(endpoint, payload, success) {
   try {
     const snapshot = await request(endpoint, payload);
     if (endpoint === 'pools') pools.update(snapshot);
+    else if (endpoint === 'gacha') gacha.update(snapshot);
     else if (endpoint === 'quests') quests.update(snapshot, payload?.quest);
     else if (endpoint === 'bots') bots.update(snapshot);
     else apply(snapshot);
@@ -119,7 +126,8 @@ async function update(endpoint, payload, success) {
 $('#refresh').onclick = async () => {
   if (page === 'gifts') return gifts.render();
   if (page === 'pools' && !await pools.canDiscard()) return;
-  await update(page === 'pools' || page === 'quests' || page === 'bots' ? page : 'manage', undefined, '数据已刷新');
+  if (page === 'gacha' && !await gacha.canDiscard()) return;
+  await update(['pools', 'quests', 'bots', 'gacha'].includes(page) ? page : 'manage', undefined, '数据已刷新');
 };
 
 // Background presence updates should neither move focus in the search field
@@ -139,9 +147,9 @@ async function refreshPresence() {
 }
 setInterval(refreshPresence, 20000);
 
-const dirty = () => pools.dirty() || mail.dirty();
+const dirty = () => pools.dirty() || gacha.dirty() || mail.dirty();
 $('#exit').onclick = async () => {
-  if (dirty() && !await confirmAction('退出管理', '确认退出', '未保存的卡池改动和邮件草稿将被清空。')) return;
+  if (dirty() && !await confirmAction('退出管理', '确认退出', '未保存的改动和邮件草稿将被清空。')) return;
   key = '';
   window.onbeforeunload = null;
   location.reload();

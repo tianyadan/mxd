@@ -1,13 +1,15 @@
-import { adoptionCost, care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land,
+import { care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land,
   pickable, production, thresholds, type FarmBoard, type Plot } from '../assets/scripts/online/farm';
 import { limits, pets } from '../assets/scripts/online/progression-data';
 import type { Profile } from '../assets/scripts/online/progression';
-import { avatarHtml } from './avatar';
+import { farmAvatar } from './farm-avatar';
+import { plotCenter } from './farm-layout';
+import { gachaView, type GachaState } from './farm-gacha';
 import { goods } from './catalog';
 import { petMotion } from './pet-motion';
 import { pic, safe } from './views';
 
-export type Page = ''|'sow'|'shop'|'stock'|'seeds'|'exchange'|'pets'|'friends'|'diary'|'help';
+export type Page = ''|'sow'|'shop'|'stock'|'seeds'|'exchange'|'pets'|'gacha'|'friends'|'diary'|'help';
 export interface Selection {
   page:Page;
   plot:number;
@@ -15,6 +17,7 @@ export interface Selection {
   amount:number;
   pet:string;
   eating:boolean;
+  gacha:GachaState;
 }
 type Home=NonNullable<FarmBoard['home']>;
 const art=(name:string,cls='')=>pic('farm/'+name,cls);
@@ -54,7 +57,7 @@ export function plotFeedback(old:Plot,field:Plot) {
 }
 
 function plotView(field:Plot,i:number,now:number,own:boolean,selected:boolean) {
-  const x=i%4,y=Math.floor(i/4),z=x+y, b=field.plant;
+  const {x,y}=plotCenter(i), b=field.plant;
   const stage=phase(field,now);
   const canPick=own||pickable(field,now);
   const mature=stage==='ripe';
@@ -66,7 +69,7 @@ function plotView(field:Plot,i:number,now:number,own:boolean,selected:boolean) {
     : own?(field.soil?'<b class="fm-plus">＋</b>':'<b class="fm-wild">开垦</b>'):'';
   return `<button type="button" data-farm="plot:${i}" data-phase="${stage}" aria-pressed="${selected}"
     aria-label="${i+1} 号地 · ${name} · ${status}" class="fm-plot ${b?.water?'wet':''}"
-    style="left:${704+(x-y)*100}px;top:${292+z*52}px;z-index:${10+z}">
+    style="left:${x}px;top:${y}px;z-index:${10+i%4+Math.floor(i/4)}">
     ${art('soil-'+field.soil,'fm-soil')}<i class="fm-diamond"></i>
     ${b?art(mature?'plants-'+b.crop:stage,'fm-plant '+stage):''}
     ${b&&!mature&&b.fertilize?art('fertilizer','fm-fed'):''}
@@ -74,21 +77,28 @@ function plotView(field:Plot,i:number,now:number,own:boolean,selected:boolean) {
 }
 
 function plotMenu(board:FarmBoard,s:Selection,now:number) {
-  const f=board.plots[s.plot]!,b=f.plant,next=land[f.soil+1],h=board.home!;
-  let title=land[f.soil]!.name, subtitle='', buttons='';
+  const f=board.plots[s.plot]!,b=f.plant,next=land[f.soil+1],h=board.home;
+  const soil=land[f.soil]!;
+  let title=soil.name, subtitle='', buttons='';
   if(b) {
-    title=crops[b.crop]!.name+' · '+land[f.soil]!.name;
-    subtitle=`预计收获 ${production(b.crop,f.soil)-b.picked} 份　<b data-until="${b.ready}">${clock(b.ready-now)}</b>`;
-    if(b.ready<=now) buttons=cta('harvest','收获');
+    const ripe=b.ready<=now, amount=production(b.crop,f.soil)-b.picked;
+    title=crops[b.crop]!.name+' · '+soil.name;
+    subtitle=ripe?`已成熟 · 剩余 ${amount} 份`:
+      `预计收获 ${amount} 份　距成熟 <b data-until="${b.ready}">${clock(b.ready-now)}</b>`;
+    if(!h) {
+      if(pickable(f,now)) buttons=cta('steal','偷菜 · 1 份');
+      else if(ripe) subtitle+=b.mine?' · 本茬已摘':' · 留给主人';
+    } else if(ripe) buttons=cta('harvest','收获 '+amount+' 份');
     else buttons=cta('water',b.water?'已浇水':'浇水 −'+care.water+'%',b.water,true)
       +cta('fertilize',b.fertilize?'已施肥':h.fertilizer?'施肥 −'+care.fertilize+'% · 余'+h.fertilizer:'购买肥料',b.fertilize);
   } else {
-    if(f.soil) buttons=cta('sow','选择种子',false,true);
-    if(next) {
+    subtitle=!f.soil?'开垦后就可以播种了':soil.extra?`每茬增产 ${soil.extra} 份 · 缩时 ${soil.speed}%`:'空闲 · 适合播种';
+    if(h&&f.soil) buttons=cta('sow','选择种子',false,true);
+    if(h&&next) {
       const locked=next.level>farmLevel(board.xp);
-      subtitle=f.soil?`${next.name} · 增产 ${next.extra} 份，缩时 ${next.speed}%`:'开垦后就可以播种了';
+      if(f.soil) subtitle+=`　升级至${next.name}后增产 ${next.extra} 份 · 缩时 ${next.speed}%`;
       buttons+=cta('land',locked?'农场 '+next.level+' 级可升级':(f.soil?'升级':'开垦')+' '+coins(next.cost),locked);
-    } else subtitle='满级 · 增产 5 份，缩时 20%';
+    }
   }
   return `<div class="fm-context">${b?fruit(b.crop):art(f.soil?"seed":"hoe")}<div><strong>${s.plot+1} 号地 · ${title}</strong><small>${subtitle}</small></div>
     ${buttons}${dismiss()}</div>`;
@@ -98,30 +108,29 @@ export function fieldView(board:FarmBoard,s:Selection,now:number,profile:Profile
   const h=board.home, level=farmLevel(board.xp),goal=thresholds[level],base=thresholds[level-1]!;
   const owned=!!h, title=h?'宠物农场':safe(board.name)+'的农场';
   const ripe=board.plots.filter(f=>f.plant&&f.plant.ready<=now).length;
-  const pet=board.buddy;
-  const partner=pet?pets.find(p=>p.id===pet)!.name:'领养宠物';
+  const buddy=pets.find(p=>p.id===board.buddy);
   const field=board.plots.map((plot,i)=>plotView(plot,i,now,owned,s.plot===i)).join('');
   return `<div class="fm-world">
     <div class="fm-canvas"></div>
     <i class="fm-waterlight"></i>
-    ${field}
+    ${art('field','fm-ground')}${field}
     <i class="fm-destination" hidden></i>
-    <div class="fm-player">${avatarHtml(profile.look)}<b>${safe(profile.name)}</b></div>
+    <div class="fm-player">${farmAvatar(profile)}<b>${safe(profile.name)}</b></div>
     ${h?action('shop','种子商店','fm-place fm-stall')+action('stock','农场仓库','fm-place fm-house'):''}
-    ${pet||h?`<button class="fm-animal" ${h?'data-farm="pets"':'inert'}>
-      ${pet?petMotion(pet):art('pet','fm-adopt')}<b>${partner}</b></button>`:''}
+    ${h?action('gacha',art('machine')+'<b>丰收扭蛋机</b>','fm-machine'):''}
+    ${buddy?`<button class="fm-animal" ${h?'data-farm="pets"':'inert'}>
+      ${petMotion(buddy.id)}<b>${buddy.name}</b></button>`:''}
     </div>
     <div class="fm-top">
       ${action('help',`${art('sprout')}<span>农场 Lv.${level}<i><u style="width:${goal?100*(board.xp-base)/(goal-base):100}%"></u>
         <b>${goal?(board.xp-base)+' / '+(goal-base):'已满级'}</b></i></span>`,'fm-xp')}
       <h1>${title}</h1>
-      <div>${h?coins(h.gold):''}${action('help','?','fm-round')+action(h?'exit':'home',h?'返回':'回家','fm-return')}</div>
+      <div>${h?action('gacha',art('token')+h.coins.toLocaleString('en-US'),'fm-price fm-wallet')+coins(h.gold):''}${action('help','?','fm-round')+action(h?'exit':'home',h?'返回':'回家','fm-return')}</div>
     </div>
     <div class="fm-zoom">${action('in','＋','fm-round')+action('reset','定位','fm-round')+action('out','−','fm-round')}</div>
-    ${!h?`<div class="fm-guest">点击成熟作物偷菜 · 每茬每人限摘 1 份 ${cta('home','返回我的农场')}</div>`:
-      s.plot>=0?plotMenu(board,s,now):
+    ${s.plot>=0?plotMenu(board,s,now):!h?`<div class="fm-guest">选中成熟作物后可偷菜 · 每茬每人限摘 1 份 ${cta('home','返回我的农场')}</div>`:
       `<nav class="fm-dock"><div>${icon('sowAll','seed','一键播种')+icon('waterAll','water','一键浇水')+icon('harvestAll','basket','一键收获',ripe)}</div>
-       <div>${icon('shop','shop','商店')+icon('stock','barn','仓库')+icon('pets','pet','伙伴')+icon('friends','friends','好友',h.friends.filter(f=>f.ripe>0).length)+icon('diary','log','动态')}</div></nav>`}`;
+       <div>${icon('shop','shop','商店')+icon('stock','barn','仓库')+icon('gacha','machine','扭蛋')+(Object.keys(h.pets).length?icon('pets','pet','伙伴'):'')+icon('friends','friends','好友',h.friends.filter(f=>f.ripe>0).length)+icon('diary','log','动态')}</div></nav>`}`;
 }
 
 const picker=(id:number,image:string,name:string,info:string,current:number,locked=false)=>
@@ -183,21 +192,21 @@ function exchangePanel(h:Home,s:Selection) {
 
 function petsPanel(b:FarmBoard,s:Selection) {
   const h=b.home!,pet=h.pets[s.pet], active=h.active===s.pet;
+  if(!pet) return empty('还没有伙伴');
   const c=crops[s.item]!,n=h.stock[c.id]!;
-  const left=pet?(limits.petLevel-pet.level)*limits.petXp-pet.xp:0;
+  const left=(limits.petLevel-pet.level)*limits.petXp-pet.xp;
   const max=Math.min(n,Math.ceil(left/c.food));
   const portrait=`<aside class="fm-companion">
-    <div class="fm-tabs">${pets.map(p=>action('pet:'+p.id,p.name,p.id===s.pet?'on':'')).join('')}</div>
+    <div class="fm-tabs">${pets.filter(p=>h.pets[p.id]).map(p=>action('pet:'+p.id,p.name,p.id===s.pet?'on':'')).join('')}</div>
     ${petMotion(s.pet,s.eating)}
-    ${pet?`<b>Lv.${pet.level}　${left?'经验 '+pet.xp+' / '+limits.petXp:'已满级'}</b>
-      ${cta('follow',active?'休息':'设为出战',false,true)}`:bar('收获后带 3 份同种果蔬来领养')}</aside>`;
+    <b>Lv.${pet.level}　${left?'经验 '+pet.xp+' / '+limits.petXp:'已满级'}</b>
+    ${cta('follow',active?'休息':'设为出战',false,true)}</aside>`;
   const food=crops.filter(k=>h.stock[k.id]).map(k=>picker(k.id,fruit(k.id),k.name+' × '+h.stock[k.id],
-    pet?'经验 +'+k.food:'领养需要 '+adoptionCost+' 份',s.item,!pet&&h.stock[k.id]!<adoptionCost));
+    '经验 +'+k.food,s.item));
   if(!food.length) return portrait+`<div class="fm-food">${empty('仓库里还没有果蔬')+cta('dismiss','去田里收获')}</div>`;
   const feed=steps(s,max,'份')+cta('feed',left?'喂养 · 经验 +'+Math.min(left,c.food*Math.min(max,s.amount)):'已满级',!max);
-  const adopt=cta('adopt',!b.xp?'先收获一茬':n<adoptionCost?'同种作物不足':c.name+' × 3　确认领养',!b.xp||n<adoptionCost);
   return portrait+`<div class="fm-food"><div class="fm-grid">${food.join('')}</div>
-    <div>${pet?feed:adopt}</div></div>`;
+    <div>${feed}</div></div>`;
 }
 
 const headers={sow:'选择种子',shop:'农场商店',seeds:'农场仓库',stock:'农场仓库',exchange:'农场仓库',
@@ -205,10 +214,10 @@ const headers={sow:'选择种子',shop:'农场商店',seeds:'农场仓库',stock
 function instructions(b:FarmBoard) {
   return `<div class="fm-help">
     <article><h3>耕作与丰收</h3>
-    <p>点击地面行走，也能用方向键或 WASD 移动。点荒地开垦，选空地播种。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
+    <p>点击草地自动绕田行走，也能用方向键或 WASD 移动。点田块查看信息，再选择开垦、播种或收获。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
     <p>每茬可免费浇水一次、用肥料一次，分别减去地块生长时间的 15% 和 25%。离线照常生长，最长 24 小时。</p>
     <p>空闲的沃土可以升为红土或黑土。红土每茬多 2 份、缩时 10%，黑土多 5 份、缩时 20%。</p>
-    <h3>果蔬与伙伴</h3><p>收成可在仓库卖金币或兑换道具。收获后用 3 份相同作物领养伙伴，继续投喂可升到 10 级。</p>
+    <h3>丰收扭蛋机</h3><p>自家每收获 1 份作物得 1 枚农场币。可用农场币或钻石扭蛋，获得绑定道具。果蔬还能卖金币、兑换道具或喂养已有伙伴。</p>
     <p>拜访好友时可偷菜，每人每块地每茬 1 份，合计不超过产量的三分之一。拖动地图可查看四周。</p></article>
     <aside><h3>等级与解锁 · 累计 ${b.xp} 经验</h3>
     ${thresholds.map((goal,i)=>`<div class="${b.xp>=goal?'met':''}"><b>Lv.${i+1}</b><span>${goal}</span>
@@ -221,6 +230,7 @@ export function dialogView(b:FarmBoard,s:Selection) {
   let content='',tabs='';
   if(page==='help') content=instructions(b);
   else if(!h) return '';
+  else if(page==='gacha') return gachaView(h,s.gacha);
   else if(page==='friends') {
     content=`<section class="fm-list">${h.friends.map(f=>`<article>${art('friends')}<strong>${safe(f.name)}</strong>
       <span>${!f.open?'还未开通农场':f.ripe?'可偷菜 '+f.ripe+' 块':'暂无可摘作物'}</span>

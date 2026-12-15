@@ -4,12 +4,13 @@ import type { Layer, StarterRig } from './starter-2d';
 import { rearBox, salonHead, layeredFace, layeredHair } from './salon';
 import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
-import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look';
+import { lookParts, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 
 import { stance, type Stance } from './expressions';
 import { drawStage } from './star-stage';
+import { drawOveralls, farmStep } from './avatar-overalls';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -24,6 +25,7 @@ export interface AvatarOptions {
   fire?: number;
   hurt?: number;
   walk?: number;
+  uniform?: Gender;
   spirit?: boolean;
   guard?: number;
   victory?: number;
@@ -256,10 +258,14 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     : o.backHair===daisyId && !low ? Math.min(hatScale,.94) : hatScale;
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
-  const rise=pose==='stand' && opts.walk!==undefined ? 7*Math.abs(Math.sin(opts.walk*Math.PI*2))*factor : 0;
+  const step = opts.uniform && pose === 'stand' ? farmStep(opts.walk, pad) : undefined;
+  const rise=!step && pose==='stand' && opts.walk!==undefined ? 7*Math.abs(Math.sin(opts.walk*Math.PI*2))*factor : 0;
   c.translate(opts.x,opts.y-rise);
   c.scale(opts.right === false ? -factor : factor, factor);
   c.translate(-w/2, -h);
+  // The collar, back hair and portrait share one gait. Feet compensate
+  // for this bob so the supporting boot stays on the ground.
+  if (step) c.translate(step.sway, step.bob);
   if (braided && !low) c.translate(-12,pose==='face'?-46:0);
   else if (academy && !low) c.translate(pose==='face'?-40:-51,pose==='face'?-13:0);
   else if (o.backHair===daisyId && !low) c.translate(-23,0);
@@ -274,7 +280,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   let suit:Costume|undefined;
   if (fit && rig && atlas) {
-    rig.pose(pose,opts,fit);
+    rig.pose(pose,step ? { ...opts, walk: undefined } : opts,fit);
     const replace=costumeSlots(fit,o,pose,image,time);
     suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate,replace,fit.blouse===daisyId)};
   }
@@ -333,7 +339,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     });
     c.restore();
   }
-  const frontArms=pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
+  if (step && opts.uniform) drawOveralls(c, opts.uniform, o.skin, step);
+  const frontArms=!step && pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
   if (low && suit?.top) {
     suit.paint('prone');
     if (a.coat) sprite(c,a.coat,208,232,149,82);
@@ -409,7 +416,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     c.restore();
   }
   frontArms?.();
-  if (pose==='stand' && suit?.top) suit.paint('wave');
+  if (!step && pose==='stand' && suit?.top) suit.paint('wave');
   if (low && !suit?.top) drawProneArm(c,o,low,true,a.sleeve ? () => sprite(c,a.sleeve,-124,-65,50,50) : undefined);
   c.restore();
 }
@@ -437,9 +444,10 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
 
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
 // stop immediately when a page is replaced. Thumbnails need just one frame.
-export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle'): string {
+export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', uniform?: Gender): string {
   const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack].join('.');
-  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}" role="img" aria-label="冒险家"></moss-avatar>`;
+  const outfit = uniform ? ` data-uniform="${uniform}"` : '';
+  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}"${outfit} role="img" aria-label="冒险家"></moss-avatar>`;
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
@@ -464,6 +472,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       };
       const pose = this.dataset.pose as Pose;
       const action = this.dataset.action as AvatarExpression;
+      const uniform = this.dataset.uniform as Gender | undefined;
       const layers = artwork(look,pose);
       const fit = fitting(look,pose);
       if (fit) {
@@ -501,7 +510,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
         const walk=this.dataset.stride;
-        paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,action:walk?'idle':action,time,
+        paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,uniform,action:walk?'idle':action,time,
           walk:walk?Number(walk):undefined,
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
           victory:action==='victory' ? 1 : 0 });

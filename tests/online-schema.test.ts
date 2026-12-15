@@ -15,7 +15,7 @@ test('各版 SQLite 升级后与新库及 MySQL 建表参考保持同名同序�
       [name, db.prepare('SELECT name FROM pragma_table_info(?) ORDER BY cid').all(String(name)).map(row=>row.name)]));
   const mysql = Object.fromEntries(Array.from(mysqlSchema.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\) ENGINE/g),
     m => [m[1], Array.from(m[2]!.matchAll(/^  `?(\w+)`? (?:BIGINT|CHAR|VARCHAR|VARBINARY|LONGTEXT)\b/gm), c=>c[1])]));
-  assert.equal(Object.keys(mysql).length,24);
+  assert.equal(Object.keys(mysql).length,25);
   for (let version=0;version<=migrations.length;version++) {
     const path=join(dir,version+'.sqlite');
     const db=new DatabaseSync(path);

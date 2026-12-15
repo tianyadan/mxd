@@ -40,6 +40,7 @@
         <button data-page="items"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5M7.5 4.5l9 5"/></svg>物品管理</button>
         <button data-page="weapons"><svg viewBox="0 0 24 24"><path d="M7 13 17 3l4-1-1 5-10 9M4 11l9 9M4 20l4-4M2 18l4 4"/></svg>武器管理</button>
         <button data-page="pools"><svg viewBox="0 0 24 24"><path d="M11 2 22 6 16 22 5 18ZM7 3H2v14M14 8l1 4-3 2-1-4Z"/></svg>副本卡池</button>
+        <button data-page="gacha"><svg viewBox="0 0 24 24"><path d="M7 13a7 7 0 1 1 10 0M5 13h14l1 8H4Zm5 8v-3h4v3m1-5h1"/><circle cx="9" cy="9" r="2"/><circle cx="14" cy="8" r="2"/></svg>农场扭蛋</button>
         <button data-page="quests"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H5a1 1 0 0 0-1 1v16h16V5a1 1 0 0 0-1-1h-3M8 14l3 3 5-6"/></svg>任务管理</button>
         <small>玩家服务</small>
         <button data-page="gifts"><svg viewBox="0 0 24 24"><path d="M3 8h18v5H3ZM5 13v8h14v-8M12 8v13M12 8Q4 8 5 4T12 8Q20 8 19 4T12 8"/></svg>SDK 礼包码</button>
@@ -56,6 +57,16 @@
       </header>
       <section id="gifts" hidden></section>
       <section id="bots" hidden></section>
+      <section id="gacha" class="stack" hidden>
+        <div id="gacha-pools" class="stack"></div>
+        <div class="sheet bar gacha-actions">
+          <div><span id="gacha-version" class="badge"></span><small role="alert"></small></div>
+          <div class="actions">
+            <button id="gacha-reset">撤销改动</button>
+            <button id="gacha-save" class="primary">保存并生效</button>
+          </div>
+        </div>
+      </section>
       <section id="catalog" class="sheet" hidden>
         <div class="filters">
           <input type="search" id="goods-query" aria-label="搜索物品" placeholder="搜索名称或编号">
@@ -267,6 +278,22 @@
         <label class="enhance" hidden>强化<select></select></label>
         <label class="check customize" hidden><input type="checkbox">定制武器</label>
       </div>
+    </article>
+  </template>
+  <template id="gacha-template">
+    <article class="sheet">
+      <div class="bar padded">
+        <div class="identity"><img alt=""><div><h2></h2><small></small></div></div>
+        <div class="gacha-price">
+          <label>单抽价格 <input type="number" required min="1" max="1000000" aria-label="单抽价格"></label>
+          <p>十连共需 <b></b></p>
+        </div>
+        <button class="gacha-add">＋ 添加奖励</button>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>奖励物品</th><th>每份数量</th><th>权重</th><th>单抽概率</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
     </article>
   </template>
   <template id="pool-template">

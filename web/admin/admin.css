@@ -308,6 +308,34 @@ output.error:not(:empty) { background:#963a2f }
 #quest-items { gap:10px }
 #quest-items .attachment { padding:12px }
 
+/* Farm gacha */
+#gacha article .bar {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(376px,1.2fr) auto;
+  padding-block:18px;
+}
+#gacha article :is(input,button,select) { scroll-margin-bottom:140px }
+body:has(#gacha:not([hidden])) > output { bottom:auto; top:20px }
+#gacha article .bar img { width:42px; height:42px; object-fit:contain }
+#gacha input:invalid { border-color:var(--error); background:#fff7f3 }
+#gacha td input { width:120px }
+#gacha td select { width:158px }
+#gacha td img { width:40px; height:40px; object-fit:contain }
+#gacha td:nth-child(4) { min-width:126px; font-weight:600 }
+.gacha-price { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px }
+.gacha-price label { display:flex; align-items:center; gap:10px }
+.gacha-price input { width:120px }
+.gacha-price b { color:var(--teal) }
+.gacha-actions {
+  position:sticky;
+  bottom:12px;
+  padding:14px var(--pad);
+  box-shadow:0 4px 14px #103f3e12;
+  flex-wrap:wrap;
+}
+.gacha-actions small:not(:empty) { margin-top:4px }
+.gacha-actions .actions { margin-left:auto }
+
 /* Dungeon rewards */
 #editor .filters { padding:0 0 20px; justify-content:flex-start }
 #editor .segments { margin-left:0 }
@@ -329,6 +357,13 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   main { padding:28px 24px 48px }
   td,th { padding-inline:10px }
 }
+@media (min-width:1101px) and (max-height:870px) {
+  aside { padding-block:20px 12px }
+  .brand { padding-bottom:16px }
+  aside button { min-height:42px; margin-top:3px }
+  nav { padding-bottom:14px }
+  nav small { margin-block:16px 8px }
+}
 @media (max-width:1100px) {
   #workspace { margin-left:0 }
   aside { position:static; display:grid; width:100%; grid-template-columns:1fr auto; align-items:center; gap:12px; padding:14px 24px }
@@ -336,12 +371,18 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .brand img { width:36px }
   .brand small { display:inline; margin-left:12px; letter-spacing:.08em }
   #exit { grid-column:2; grid-row:1; border:0; width:auto; margin:0; padding:0; min-height:36px }
-  nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(7,1fr); padding:0; border:0; gap:4px }
+  nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); padding:0; border:0; gap:4px }
   nav small { display:none }
-  nav button { justify-content:center; padding:5px 6px; margin:0; gap:8px; min-height:42px; font-size:14px }
+  nav button { justify-content:center; flex-direction:column; padding:5px 6px; margin:0; gap:3px; min-height:42px; font-size:14px }
+}
+@media (max-width:940px) {
+  nav { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  nav button { flex-direction:row; gap:6px }
 }
 @media (max-width:900px) {
   #mail { grid-template-columns:1fr }
+  #gacha td select { width:120px }
+  #gacha td input { width:106px; padding-inline:8px }
   #editor td select { width:160px }
   #editor td input { width:82px }
   .scene { background-position:center }
@@ -356,9 +397,12 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
 @media (max-width:760px) {
   :root { --pad:16px }
   aside { padding:12px 16px }
-  nav { grid-template-columns:repeat(12,minmax(0,1fr)) }
-  nav button { min-height:40px; grid-column:span 3 }
-  nav button:nth-last-of-type(-n+3) { grid-column:span 4 }
+  nav button { min-height:40px }
+  #gacha article .bar { grid-template-columns:minmax(0,1fr) auto }
+  .gacha-price { order:1; grid-column:1/-1 }
+  #gacha td input,#gacha td select { width:100% }
+  #gacha td:nth-child(4) { min-width:0 }
+  #gacha article .bar button { padding-inline:10px }
   main { padding:20px 14px 40px }
   main > header { margin-bottom:16px }
   main > header p { font-size:13px }
@@ -411,6 +455,7 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 @media (max-width:660px) {
+  nav button { flex-direction:column; gap:3px }
   #gate { padding:18px }
   #login { grid-template-columns:1fr; max-width:400px }
   .scene { min-height:150px; background-position:center 65% }
@@ -419,8 +464,15 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   .login-fields > img { display:none }
   .brand small { display:none }
 }
+@media (max-width:520px) {
+  nav { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  nav button { grid-column:span 2; flex-direction:row; font-size:13px; gap:5px }
+  nav button:nth-last-of-type(-n+4) { grid-column:span 3 }
+  .gacha-actions { padding-block:10px }
+  .gacha-actions button { padding-inline:10px }
+  #gacha tbody tr { grid-template-columns:minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1fr) }
+}
 @media (max-width:480px) {
-  nav button { flex-direction:column; font-size:13px; gap:3px }
   #new-quest { width:100% }
   #quest-title code { display:block; margin-left:0 }
   .quest-layout .quest-dates { grid-template-columns:minmax(0,1fr) }

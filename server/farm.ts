@@ -1,10 +1,11 @@
 import {
-  adoptionCost, care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land, pickable,
+  care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land, pickable,
   production, type Barn, type FarmAction, type FarmBoard, type FarmRequest, type Plant, type Plot,
 } from '../assets/scripts/online/farm';
 import { editProfile, limits, pets, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
 import type { Attachment } from '../assets/scripts/online/market';
 import { amount, catalogFor, check, fields } from './catalog';
+import { drawGacha, gachaConfig } from './farm-gacha';
 import { storeOverflow } from './overflow';
 import { isFriend } from './relations';
 import { recordHash, type Store } from './store';
@@ -19,6 +20,7 @@ interface Farm extends Barn {
   xp:number;
   plots:Field[];
 }
+const openingCoins=10;
 const plant = (crop:number,soil:number,sown:number) => ({
   crop,sown,ready:sown+growthTime(crop,soil),water:false,fertilize:false,visitors:[] as string[],
 });
@@ -30,13 +32,14 @@ function opening(now:number):Farm {
     plots[i]!.plant=plant(crop,1,now-growthTime(crop,1));
   plots[4]!.plant=plant(1,1,now-70000);
   plots[6]!.plant=plant(2,1,now-20000);
-  return {revision:0,xp:0,plots,seeds:crops.map(c=>c.level===1?3:0),
-    stock:crops.map(()=>0),fertilizer:3,log:[{at:now,text:'农场开张，田里已有四块地可以收获。'}]};
+  return {revision:0,xp:0,coins:openingCoins,plots,seeds:crops.map(c=>c.level===1?3:0),
+    stock:crops.map(()=>0),fertilizer:3,log:[{at:now,text:'农场开张，赠送 '+openingCoins+' 农场币，田里已有四块地可以收获。'}]};
 }
 
 function load(store:Store,id:string) {
   const row=store.db.prepare('SELECT body FROM farms WHERE user_id=?').get(id);
-  return row ? JSON.parse(String(row.body)) as Farm : undefined;
+  // Older saves get the same starting balance. Preserve an explicit zero after spending it.
+  return row ? {coins:openingCoins,...JSON.parse(String(row.body))} as Farm : undefined;
 }
 function save(store:Store,id:string,f:Farm) {
   store.db.prepare(`INSERT INTO farms(user_id,body) VALUES(?,?)
@@ -162,9 +165,10 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
       }
       check(count,'还没有成熟的作物');
       f.xp+=xp;
+      f.coins+=count;
       const level=farmLevel(f.xp);
       const unlock=crops.filter(c=>c.level>old && c.level<=level).map(c=>c.name);
-      return '收获 '+count+' 份，农场经验 +'+xp+(unlock.length?'，升至 '+level+' 级，解锁'+unlock.join('、'):'');
+      return '收获 '+count+' 份，农场币 +'+count+'，农场经验 +'+xp+(unlock.length?'，升至 '+level+' 级，解锁'+unlock.join('、'):'');
     }
     case 'sell': {
       const c=take(f,a.crop,a.count),gold=c.sell*a.count;
@@ -180,7 +184,7 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
       storeOverflow(store,id,excess);
       return '兑换'+catalog.keyed.get(recipe.key)!.name+' × '+a.count+(excess.length?'，已寄至邮箱':'，已放入背包');
     }
-    case 'adopt': case 'feed': case 'follow': {
+    case 'feed': case 'follow': {
       const species=pets.find(x=>x.id===a.pet);
       check(species || a.type==='follow' && a.pet==='','请选择宠物');
       const pet=p.pets[a.pet];
@@ -188,14 +192,7 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
         editProfile(p,{type:'equip',kind:'pet',id:a.pet});
         return species?species.name+' 已出战':'伙伴已休息';
       }
-      if(a.type==='adopt') {
-        check(!pet,'已领养这只宠物');
-        check(f.xp>0,'先收获一茬作物再来领养吧');
-        take(f,a.crop,adoptionCost);
-        p.pets[a.pet]={level:1,xp:0,stars:1,active:0};
-        return '领养了'+species!.name+'，可以投喂和出战了';
-      }
-      check(pet,'请先领养这只宠物');
+      check(pet,'尚未拥有这只宠物');
       const room=(limits.petLevel-pet.level)*limits.petXp-pet.xp;
       check(room>0,'宠物已满级');
       const c=take(f,a.crop,a.count);
@@ -213,7 +210,7 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
 const actionFields:Record<FarmAction['type'],string[]> = {
   land:['plot'],buy:['item','count'],sow:['plot','crop'],water:['plot'],fertilize:['plot'],
   harvest:['plot'],steal:['plot'],sell:['crop','count'],exchange:['recipe','count'],
-  adopt:['crop','pet'],feed:['crop','pet','count'],follow:['pet'],
+  draw:['currency','count','configVersion'],feed:['crop','pet','count'],follow:['pet'],
 };
 
 // One write lock covers the owner's plant, the visitor's basket and any profile rewards.
@@ -231,7 +228,8 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
       save(store,id,f);
     }
     const host=visiting?store.profile(owner):p;
-    let message:string|undefined;
+    const gacha=gachaConfig(store);
+    let message:string|undefined,draw:FarmBoard['draw'];
     if(action!==undefined) {
       check(action && typeof action.type==='string' && Object.prototype.hasOwnProperty.call(actionFields,action.type),'农场操作无效');
       const keys=actionFields[action.type];
@@ -242,11 +240,17 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
       const prior=store.db.prepare('SELECT fingerprint FROM requests WHERE user=? AND nonce=?').get(id,nonce);
       if(prior) {
         check(prior.fingerprint===fingerprint,'请勿复用操作编号');
+        if(action.type==='draw') {
+          const row=store.db.prepare('SELECT item FROM ledger WHERE user=? AND source=?').get(id,'farm/'+nonce);
+          check(row,'未找到本次扭蛋记录');
+          draw=JSON.parse(String(row.item)).draw;
+        }
         message='操作已处理，农场已刷新';
       } else {
         check(!store.db.prepare('SELECT 1 FROM seats WHERE user=?').get(id),'请先退出队伍，再经营农场');
         check(revision===f.revision,'农场已更新，请重新确认');
-        const before=walletSnapshot(p);
+        const balance=()=>({...walletSnapshot(p),coins:visiting?undefined:f.coins});
+        const before=balance();
         if(action.type==='steal') {
           const visitor=load(store,id);
           check(visitor,'请先开通自己的农场');
@@ -255,7 +259,8 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
           note(visitor,now,message);
           save(store,id,visitor);
         } else {
-          message=tend(store,id,p,f,action,now);
+          if(action.type==='draw') ({draw,message}=drawGacha(store,id,p,f,gacha,action));
+          else message=tend(store,id,p,f,action,now);
           if(p.gold<crops[0]!.price && !f.stock.some(Boolean) && !f.seeds.some(Boolean) && !f.plots.some(x=>x.plant)) {
             f.seeds[0]=1;
             message+='，补给胡萝卜种子 × 1';
@@ -266,12 +271,13 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
         save(store,owner,f);
         store.db.prepare('INSERT INTO requests(user,nonce,fingerprint,created) VALUES(?,?,?,?)').run(id,nonce,fingerprint,now);
         store.db.prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES(?,?,?,?,?,?)')
-          .run(id,'farm/'+nonce,JSON.stringify({owner,action,message}),JSON.stringify(before),JSON.stringify(walletSnapshot(p)),now);
+          .run(id,'farm/'+nonce,JSON.stringify({owner,action,message,draw}),JSON.stringify(before),JSON.stringify(balance()),now);
       }
     }
     return {owner,name:host.name,now,revision:f.revision,xp:f.xp,plots:f.plots.map(x=>visible(x,id)),
-      buddy:host.pet||Object.keys(host.pets)[0]||'',message,
-      home:visiting?undefined:{gold:p.gold,active:p.pet,seeds:f.seeds,stock:f.stock,fertilizer:f.fertilizer,log:f.log,
+      buddy:host.pet||Object.keys(host.pets)[0]||'',message,draw,
+      home:visiting?undefined:{gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
+        active:p.pet,seeds:f.seeds,stock:f.stock,fertilizer:f.fertilizer,log:f.log,
         pets:p.pets,friends:friends(store,id,now)}};
   });
 }
