@@ -19,7 +19,7 @@ test('v2 展开旧套装为散件和第一方案，保留钱包和装备进度�
   const { look, looks, wardrobe, activeLook, records, ...old } = fresh;
   const saved = {
     ...old, version: 2, gold: 0, pollen: 123, outfit: '04', outfits: ['01', '04'],
-    weapons: { ...old.weapons, '01': { level: 8, tier: 0, active: true } },
+    weapon: '01', weapons: { '01': { level: 8, tier: 0, active: true } },
     pets: { '01': { level: 2, stars: 3, xp: 12, active: 1 } }, pet: '01',
     cleared: { 'first-seed': { stars: 3, bestRounds: 8 } },
   };
@@ -30,6 +30,7 @@ test('v2 展开旧套装为散件和第一方案，保留钱包和装备进度�
   assert.deepEqual(p.wardrobe, ownedPieces(saved.outfits));
   assert.deepEqual(p.records, { normal: {}, hard: {} });
   assert.equal(p.activeLook, 0);
+  assert.equal(p.weapons['16'],undefined);
   assert.deepEqual(p.weapons['01'], { level:8, tier:0, active:true, bound:true });
   assert.deepEqual(p.pets,{});
   assert.equal(p.pet,'');
@@ -305,15 +306,18 @@ test('v8 仅修复各方案中性别不符的散件，保留所有权和有效�
   assert.throws(()=>upgradeProfile({...profile,looks:[profile.looks[0],mixed,profile.look]}));
 });
 
-test('新角色仅有自己的初始形象、一把已绑定武器和一万金币，重登不补发', () => {
+test('新角色穿戴神风，保留原初始武器、形象和一万金币，重登不补发', () => {
   const a = newProfile('甲','male'), b = newProfile('乙','female');
   assert.deepEqual(stats(a),stats(b));
   for (const p of [a,b]) {
     assert.deepEqual(p.look, starterLook(p.gender));
     assert.deepEqual(p.looks, [p.look,null,null]);
     assert.deepEqual(walletSnapshot(p),{gold:10000,pollen:0,diamonds:0,sand:0,stones:0});
-    assert.deepEqual(Object.keys(p.weapons),['01']);
-    assert.deepEqual(stock(p,defaultCatalog().items).map(row=>row.key),['weapon:01']);
+    assert.deepEqual(Object.keys(p.weapons).sort(),['01','16']);
+    assert.deepEqual(stock(p,defaultCatalog().items).map(row=>row.key),['weapon:01','weapon:16']);
+    assert.equal(p.weapon,'16');
+    assert.equal(fighter(p,'a').weapon,'16');
+    assert.equal(p.weapons['16']?.bound,true);
     assert.equal(p.weapons['01']?.bound,true);
     assert.deepEqual(p.offhands,{});
     assert.deepEqual(p.pets,{});
@@ -328,6 +332,9 @@ test('新角色仅有自己的初始形象、一把已绑定武器和一万金�
     assert.throws(()=>editProfile(p, {type:'saveLook', slot:1, look:other}),/性别/);
     assert.throws(()=>editProfile(p, {type:'enhance', id:p.weapon}),/强化石/);
     p.gold = 0;
+    editProfile(p,{type:'equip',kind:'weapon',id:'01'});
+    assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))),p);
+    delete p.weapons['16'];
     assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))),p);
   }
 });

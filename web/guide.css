@@ -156,20 +156,20 @@
 }
 @keyframes gd-bamboo-wind {to {transform:translateY(-50%) rotate(-30deg) scale(.9,1.12)}}
 @keyframes gd-fireflies {to {transform:translate(8px,-17px);opacity:.32}}
-/* Only the torch's left page uses the firefly cave behind the moving effects. */
-.gd-picture.gd-torch {
-  background:linear-gradient(#09163080,#0b143067 48%,#081933bb),#152244 url(/game-art/stage/09-1.webp) center/cover;
+/* Reuse the stage art behind animated previews. */
+.gd-picture.gd-live {
+  background:linear-gradient(#09163080,#0b143067 48%,#081933bb),#152244 var(--gd-sky) center/cover;
   box-shadow:inset 0 -2px #f9c561,inset -4px 0 12px #08163280;
 }
-.gd-torch h2 {color:#fff1aa;text-shadow:0 2px #59280e,0 0 8px #101934}
-.gd-torch .gd-gear {filter:drop-shadow(0 4px 4px #12142a) drop-shadow(0 0 10px #ffb64766)}
-.gd-book:has(.gd-torch) .gd-held {transform:rotate(-15deg);transform-origin:23% 76%}
-.gd-torch .gd-damage {background:#272035ed;border:1px solid #ffd275}
-.gd-picture.gd-torch .gd-stage[data-fx=true] {inset:47px 22px 146px}
-.gd-torch .gd-stage[data-fx=true]::before,.gd-torch .gd-stage[data-fx=true]::after {content:none}
-.gd-throw {width:100%;height:100%;position:absolute;pointer-events:none;
+.gd-live h2 {color:#fff1aa;text-shadow:0 2px #59280e,0 0 8px #101934}
+.gd-live .gd-gear {object-fit:contain;filter:drop-shadow(0 4px 4px #12142a) drop-shadow(0 0 10px #ffb64766)}
+.gd-book:has(.gd-live[data-id="11"]) .gd-held {transform:rotate(-15deg);transform-origin:23% 76%}
+.gd-live .gd-damage {background:#272035ed;border:1px solid #ffd275}
+.gd-picture.gd-live[data-kind=weapon] .gd-stage[data-fx=true] {inset:47px 22px 146px}
+.gd-live .gd-stage[data-fx=true]::before,.gd-live .gd-stage[data-fx=true]::after {content:none}
+.gd-throw {object-fit:contain;width:100%;height:100%;position:absolute;pointer-events:none;
   mask-image:linear-gradient(90deg,transparent,#000 7%)}
-.gd-torch .gd-shots {bottom:98px;background:#272035ed}
+.gd-live .gd-shots {bottom:98px;background:#272035ed}
 .gd-shots button {min-height:34px}
 .gd-detail,.gd-heading button,.gd-switch {
   border:2px solid #b36222;border-radius:13px;color:#fffced;min-width:178px;height:45px;padding:0 23px;font-size:21px;

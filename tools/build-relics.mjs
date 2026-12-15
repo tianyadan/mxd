@@ -1,9 +1,10 @@
 // Resolve the highlights on the painted and vector masters and
 // crop once at build time so HUD, inventory and combat share the same WebPs.
+import { buildStarShots } from './make-star-shots.mjs';
 import { buildTorch } from './torch-art.mjs';
 import { buildTorchEmbers } from './torch-embers.mjs';
 import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import starplume from '../art-source/weapon/starplume.json' with { type: 'json' };
 import bambooColors from '../art-source/weapon/bamboo.json' with { type: 'json' };
@@ -399,8 +400,15 @@ const sheets = {
   8: { name:'bamboo' }, // Both sprites are vector drawn, with a shared palette.
   9: { name:'lunacrest', cuts:[0,496,992,1536], row:470 },
   10: { name:'skycheep', vfx:'skycheep-vfx', cuts:[0,512,1024,1536], row:512 },
+  12: { name:'bubble.webp', shots:true, cuts:[0,508,1006,1536], row:490 },
+  13: { name:'celadon.webp', shots:true, cuts:[0,512,1024,1536], row:493 },
+  14: { name:'scalpel.webp', shots:true, cuts:[0,512,1024,1536], row:490 },
+  15: { name:'orchard.webp', shots:true, cuts:[0,506,1013,1536], row:490 },
+  16: { name:'zephyr.webp', shots:true, cuts:[0,512,1024,1536], row:508 },
+  17: { name:'comet.webp', shots:true, cuts:[0,500,994,1536], lowerCuts:[0,489,994,1536], row:497 },
 };
-function paintedFrame(sheet, stage, {cuts,row}) {
+function paintedFrame(sheet, stage, {cuts,row,lowerCuts}) {
+  if (stage>3 && lowerCuts) cuts=lowerCuts;
   const col = (stage - 1) % 3, x = cuts[col], w = cuts[col+1] - x;
   const y = stage <= 3 ? 0 : row, h = y ? sheet.height - y : row;
   const frame = createCanvas(w,h);
@@ -409,16 +417,20 @@ function paintedFrame(sheet, stage, {cuts,row}) {
 }
 
 export async function buildRelics(output) {
+  await mkdir(path.join(output,'offhand'),{recursive:true});
+  await copyFile(new URL('../art-source/weapon/angel.webp',import.meta.url),path.join(output,'offhand','03.webp'));
+  await buildStarShots(output);
   await buildTorch(output);
   await buildTorchEmbers(output);
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
   for (const folder of ['weapon','vfx']) {
     const target = path.join(output,folder);
     await mkdir(target,{recursive:true});
-    for (let id=7; id<=10; id++) {
+    for (const id of Object.keys(sheets).map(Number)) {
       const spec = sheets[id], effect = folder==='vfx';
+      if(effect && spec.shots) continue;
       const painted = effect ? spec.vfx : spec.cuts && spec.name;
-      const src = painted ? painted+'.png' : spec.name+'.json';
+      const src = painted ? (path.extname(painted) ? painted : painted+'.png') : spec.name+'.json';
       const asset = new URL('../art-source/weapon/'+src,import.meta.url);
       const updated = Math.max(changed,(await stat(asset)).mtimeMs);
       let sheet;

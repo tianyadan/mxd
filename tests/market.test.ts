@@ -46,6 +46,34 @@ for(const [id,oldName,name] of [['07','爱心回力标','星翎回环'],['08','�
   });
 }
 
+test('新史诗装备在商城按金币结算，旧角色可购买神风，绑定赠品不会覆盖',async t=>{
+  const {store,a,edit,profile}=await game(t);
+  const list=catalogFor(store).keyed;
+  const starter=profile();
+  assert.equal(starter.weapon,'16');
+  const duplicate=edit({type:'checkout',revision:0,lines:[{key:'weapon:16',count:1}]});
+  assert.deepEqual(duplicate.weapons,starter.weapons);
+  assert.deepEqual(duplicate.trade.reserve,[{key:'weapon:16',bound:false,count:1}]);
+  starter.weapon='01';
+  delete starter.weapons['16'];
+  store.save(a,starter);
+  const keys=['weapon:13','weapon:14','weapon:15','weapon:16','offhand:03'];
+  for(const key of keys) {
+    const item=list.get(key)!;
+    assert.deepEqual([item.quality,item.currency,item.listed,item.price],['史诗','gold',true,key==='offhand:03'?350:450]);
+  }
+  const p=edit({type:'checkout',revision:0,lines:keys.map(key=>({key,count:1}))});
+  assert.equal(p.gold,starter.gold-4*450-350);
+  assert.equal(p.weapon,'01');
+  assert.deepEqual(Object.keys(p.weapons).sort(),['01','13','14','15','16']);
+  assert.deepEqual(Object.keys(p.offhands),['03']);
+  for(const key of ['weapon:12','weapon:17']) {
+    assert.equal(list.get(key)?.quality,'卓越');
+    assert.throws(()=>edit({type:'checkout',revision:0,lines:[{key,count:1}]}));
+  }
+  assert.deepEqual(profile(),p);
+});
+
 test('三币种的价格以服务端为准，下架、改价与余额不足都不扣款或部分交付',async t=>{
   const {store,admin,profile,edit,give,post}=await game(t);
   const list=catalogFor(store).keyed;
@@ -145,6 +173,7 @@ test('全服属性与定制装备互不覆盖，备用装备能切换，赠送�
   const {a,user,profile,post,give,befriend,edit,admin}=await game(t);
   const b=await user('小花');
   befriend(b);
+  for(const id of [a,b]) edit({type:'equip',kind:'weapon',id:'01'},id);
   const key='weapon:01',custom:Tune={damage:255,base:[160,23,32,61],effect:'05'};
   admin({type:'item',revision:0,key,patch:{quality:'传说',weapon:{damage:137,base:[80,26,13,7],effect:'03'}}});
   assert.equal(fighter(profile(),a).effect,'03');
@@ -353,11 +382,12 @@ test('混合分堆须确认后才全绑，不改变纯未绑定道具，批量�
   const p=edit({type:'organize',bind:true});
   assert.equal(boundCount(p,key),15);
   assert.equal(boundCount(p,'material:sand'),0);
-  assert.deepEqual(bagSize(p,items),{gear:4,items:2,style:0});
+  assert.deepEqual(bagSize(p,items),{gear:5,items:2,style:0});
   const lines=bagRows(p,items).filter(r=>r.key==='weapon:04'||r.key===key).map(({key,count,bound,slot})=>({key,count,bound,slot}));
   const sale={type:'sellMany',revision:0,lines} as const;
   assert.throws(()=>edit({...sale,lines:[...lines,lines[0]!]}),/重复/);
   assert.throws(()=>edit({...sale,lines:[...lines,{key:'weapon:01',count:1,bound:true}]}),/不可出售/);
+  assert.throws(()=>edit({...sale,lines:[...lines,{key:'weapon:16',count:1,bound:true}]}),/使用中/);
   assert.throws(()=>edit({...sale,revision:1}),/更新/);
   assert.deepEqual(profile(),p);
   const sold=edit(sale);
@@ -393,7 +423,7 @@ test('装备第 76 格与领取超量附件寄存七天，部分领取不重置�
   const {store,camp,a,profile,edit,give,post}=await game(t);
   const p=profile();
   const items=catalogFor(store).data.items;
-  p.trade.reserve=Array.from({length:74},()=>({key:'weapon:01',bound:false,count:1}));
+  p.trade.reserve=Array.from({length:75-bagSize(p,items).gear},()=>({key:'weapon:01',bound:false,count:1}));
   store.save(a,p);
   const key='weapon:04';
   edit({type:'checkout',lines:[{key,count:1}],revision:0});

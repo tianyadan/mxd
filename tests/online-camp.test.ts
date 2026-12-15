@@ -396,7 +396,7 @@ test('内容包换版保留上个版本的快照，只释放旧席位，不改�
 
 test('困难首领房、单人计时、蓄力锁定与取消、重登后时间和资产不变', async t => {
   const h = fixture(t), id = await h.player('雨点');
-  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90) WHERE id=?").run(id);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90,'$.weapon','01') WHERE id=?").run(id);
   const base = { type:'create', ...seed, solo:true, password:'', difficulty:'hard' } as const;
   assert.throws(() => h.send(id, base), /前置/);
   assert.throws(() => h.send(id, { ...base, trial:'01' }), /试装/);
@@ -454,12 +454,12 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   assert.deepEqual(h.room(b).chargingCombo,combo);
   h.play(a,{type:'cancel'});
   assert.equal(h.room(b).chargingCombo,undefined);
-  assert.equal(h.room(b).arena!.players[0]!.stamina,240);
+  assert.equal(h.room(b).arena!.players[0]!.stamina,260);
 });
 
 test('正式挑战逐档解锁，三关结算按难度保存且重启后不重复发首通资源', async t => {
   const h = fixture(t), id = await h.player('新芽');
-  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90) WHERE id=?").run(id);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90,'$.weapon','01') WHERE id=?").run(id);
   for (let i = 0; i < 12; i++) {
     h.send(id, { type: 'edit', profileKey: h.state(id).profileKey, action: { type: 'enhance', id: '01' } });
   }
@@ -508,7 +508,7 @@ test('邀请房必须整备后开局，消息与飞行动作同步，松手力�
   h.tick(480);
   const r=h.play(a,release).room!;
   assert.equal(r.arena!.players[0]!.x,418);
-  assert.equal(r.arena!.players[0]!.stamina,90);
+  assert.equal(r.arena!.players[0]!.stamina,110);
   assert.equal(r.remainingMs,10_000);
   assert.deepEqual(r.arena,h.room(b).arena);
   h.tick(r.playbackMs+9999);
@@ -840,9 +840,8 @@ test('整备房直达首领保留队员和密码，拒绝重复换图扣款，�
   assert.equal(h.state(a).profile.diamonds,5);
   h.start(a,b);
   h.db.exec("UPDATE rooms SET body=json_set(body,'$.arena.round',200)");
-  // The shared round ends after both seats act and the enemy responds.
-  h.play(a,{type:'skip'});
-  h.play(b,{type:'skip'});
+  // Extra turns from agility must finish before the shared round ends.
+  for(let i=0;i<6 && h.room(a).arena!.status==='playing';i++) h.play(h.room(a).arena!.active,{type:'skip'});
   const lost=h.room(a);
   assert.equal(lost.arena!.status,'lost');
   h.tick(lost.playbackMs);
@@ -877,14 +876,14 @@ test('新春版升级接续上一版双人远征，保留装备和角色，旧�
   assert.throws(()=>h.execute(host,{...h.packet(host,{type:'leave'}),version:old}),/刷新/);
 });
 
-test('加入祥云火炬后接续上一版战局，旧客户端需要刷新',async t=>{
+for(const version of [6,7]) test('新增装备后接续 grove-'+version+' 战局，旧客户端需要刷新',async t=>{
   const h=fixture(t),id=await h.player('炬光');
   h.send(id,{type:'create',...seed,solo:true,password:''});
   h.send(id,{type:'start'});
   h.load(id);
   h.shoot(id);
   const before=h.room(id);
-  const old='grove-6+look-4+pack-4+combat-11+market-3+quests-2+duel-1';
+  const old='grove-'+version+'+look-4+pack-4+combat-11+market-3+quests-2+duel-1';
   h.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
   h.restart();
   assert.equal(h.room(id).phase,'battle');

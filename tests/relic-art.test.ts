@@ -7,11 +7,16 @@ import { BattleArt } from '../web/battle-art';
 import { prefs } from '../web/preferences';
 import { impactMs, projectileStyle } from '../web/projectile';
 
+const festival = [
+  ['12','bubble'], ['13','porcelain'], ['14','scalpel'],
+  ['15','orchard'], ['16','gale'], ['17','comet'],
+] as const;
 const themes = [
+  ...festival,
   ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'], ['11', 'torch'],
 ] as const;
 
-test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
+test('主题武器各有独立弹体、尾迹配色和六套贴图', () => {
   const colors = new Set();
   for (const [weapon, motif] of themes) {
     const images = new Set();
@@ -27,7 +32,10 @@ test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
   assert.equal(colors.size, themes.length);
 });
 
-for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11'],['11','祥云火炬','#ffb827']] as const) {
+for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11'],['11','祥云火炬','#ffb827'],
+  ['12','虹糖泡泡','#ffbf2b'],['13','青瓷破浪','#ffb134'],['14','星芒手术刀','#ffbc43'],
+  ['15','引力果篮','#ffb72a'],['16','神风旋扇','#ffb529'],['17','星河飞帚','#ffb82e'],
+] as const) {
   test(`${name}进阶一、二共用外观，进阶三使用金色特效`, () => {
     const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon,form},false));
     assert.equal(new Set(effects.map(fx=>fx.light)).size,6);
@@ -39,7 +47,7 @@ for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵�
   });
 }
 
-test('五种卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
+test('主题弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
   const original = globalThis.Path2D, trails = prefs.trails;
   Object.assign(globalThis, { Path2D });
   t.after(() => { Object.assign(globalThis, { Path2D:original }); prefs.trails = trails; });
@@ -107,4 +115,37 @@ test('祥云火炬用真实技能区分普通三叉和虹焰流云，连击逐�
   assert.ok(!draw(2060,'ultimate',true).some(x=>x));
   assert.ok(!draw(1900+impactMs,'ultimate').some(x=>x));
   assert.deepEqual(waves,before);
+});
+
+test('六款主题的普攻和必杀在实际弹道上分波显示，出界时不显示命中特效', () => {
+  const c=createCanvas(660,340).getContext('2d') as unknown as CanvasRenderingContext2D;
+  const requested:string[]=[];
+  const art=new BattleArt(c,key=>{
+    requested.push(key);
+    return {naturalWidth:0} as HTMLImageElement;
+  });
+  const waves=[0,1100].flatMap(delay=>[-1,0,1].map(branch=>({
+    delay,angle:45+branch*4,hit:'',damage:0,
+    path:[{x:70,y:290},{x:242,y:145},{x:400+branch*140,y:195}],
+  })));
+  const saved=structuredClone(waves);
+  for(const [weapon] of festival){
+    const draw=(ms:number,skill:'basic'|'ultimate',offMap=false)=>{
+      c.clearRect(0,0,660,340);requested.length=0;
+      art.volley({weapon:'01',effect:weapon,form:5},offMap?waves.map(b=>({...b,offMap})):waves,ms,800,false,skill);
+      assert.ok(c.getTransform().isIdentity);
+      return c.getImageData(0,0,660,340).data;
+    };
+    for(const age of [70,400,920]){
+      const ordinary=draw(age,'basic');
+      if(age<800)assert.deepEqual(requested,Array(3).fill('vfx/'+weapon+'-05'));
+      assert.notDeepEqual(draw(age,'ultimate'),ordinary,weapon);
+    }
+    draw(1100,'ultimate');
+    assert.deepEqual(requested,Array(3).fill('vfx/'+weapon+'-05'));
+    assert.equal(c.getImageData(399,194,3,3).data.some(v=>v),false);
+    assert.ok(!draw(2010,'ultimate',true).some(v=>v));
+    assert.ok(!draw(1900+impactMs,'ultimate').some(v=>v));
+  }
+  assert.deepEqual(waves,saved);
 });

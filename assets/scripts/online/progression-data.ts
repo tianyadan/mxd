@@ -98,14 +98,40 @@ export const weapons: Weapon[] = [
   { id: '11', name: '祥云火炬', description: '萤火照亮银色云纹，三道炬火绽成五彩祥云。进阶三时炬身化金。', damage: 140,
     quality:'卓越', style:'均衡', ultimate:'虹焰流云', fork:true, base:[6, 4, 2, 5], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '12', name: '虹糖泡泡', description: '庆典的惊喜藏在七彩泡泡里。三串泡泡一起升空，化作缤纷礼雨。', damage: 139,
+    quality:'卓越', style:'范围', ultimate:'缤纷礼雨', fork:true, base:[5, 4, 2, 6], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '13', name: '青瓷破浪', description: '小小青瓷缸里藏着一片海。瓷甲碎裂时，浪花向四周涌开。', damage: 130,
+    quality:'史诗', style:'防御', ultimate:'惊涛碎玉', base:[5, 7, 1, 2],
+    currency: 'gold', price: 450, activation: 60, bonus: '防御 +1', attributes: { defense: 1 } },
+  { id: '14', name: '星芒手术刀', description: '星光凝成一道银芒，在夜空中划出细长的弧线。', damage: 132,
+    quality:'史诗', style:'强攻', ultimate:'银星切线', base:[7, 2, 2, 4],
+    currency: 'gold', price: 450, activation: 60, bonus: '攻击 +1', attributes: { attack: 1 } },
+  { id: '15', name: '引力果篮', description: '苹果沿着看不见的星轨打转，丰收时节，鲜果成群落下。', damage: 128,
+    quality:'史诗', style:'幸运', ultimate:'丰收星雨', fork:true, base:[4, 3, 1, 7],
+    currency: 'gold', price: 450, activation: 60, bonus: '幸运 +2', attributes: { luck: 2 } },
+  { id: '16', name: '神风旋扇', description: '迎风展开轻盈的扇面，千羽随风起舞。新角色获赠一把。', damage: 126,
+    quality:'史诗', style:'灵巧', ultimate:'千羽风暴', base:[4, 3, 4, 4],
+    currency: 'gold', price: 450, activation: 60, bonus: '敏捷 +150', attributes: { agility: 1 } },
+  { id: '17', name: '星河飞帚', description: '飞帚掠过夜空，扫落一捧星屑。三道彗尾划过星河。', damage: 138,
+    quality:'卓越', style:'灵巧', ultimate:'彗星巡游', fork:true, base:[5, 3, 5, 4], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
 ];
 
-export const offhands: Entry[] = [
-  { id: '01', name: '晨露铃', description: '恢复自身 30 生命 · 副本翻卡可得',
+export const offhands: (Entry & { quality:Quality })[] = [
+  { id: '01', name: '晨露铃', quality:'精良', description: '恢复自身 30 生命 · 副本翻卡可得',
     currency: 'gold', price: 150, activation: 0, bonus: '生命 +4', attributes: { hp: 4 } },
-  { id: '02', name: '叶脉护符', description: '本轮敌方阶段每次直接受伤减 4',
+  { id: '02', name: '叶脉护符', quality:'精良', description: '本轮敌方阶段每次直接受伤减 4',
     currency: 'gold', price: 200, activation: 30, bonus: '防御 +1', attributes: { defense: 1 } },
+  { id: '03', name: '星羽天使', quality:'史诗', description: '恢复自身生命上限的 30%，向上取整。满血时不消耗次数。',
+    currency: 'gold', price: 350, activation: 60, bonus: '生命 +6', attributes: { hp: 6 } },
 ];
+
+export function offhandHeal(id:string|undefined, maxHp:number) {
+  if(id==='01') return 30;
+  if(id==='03') return Math.ceil(maxHp*3/10);
+  return 0;
+}
 
 export const pets: Pet[] = [
   { id: '01', name: '苔团', description: '守护型 · 生命与防御成长',

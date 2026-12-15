@@ -67,7 +67,7 @@ SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON
 
 ### 角色存档 v9 与旧版本迁移
 
-服务端注册时写入 gender、新手装备和第一套方案。旧账号的 gender 为 null，可用 chooseGender 一次性补选。已选性别的角色可用 `changeGender` 提交目标性别和卡片绑定状态。服务端同一事务内校验并消耗一张 `genderCard`、更新三套搭配、撤销会话及全部设备的登录凭证。服务端检查所有搭配和隐藏部件。试穿不绑定，保存并穿戴时绑定。房间 Seat 公开角色性别与当前搭配。
+服务端注册时写入 gender、新手装备和第一套方案。新账号同时获得绑定武器 01 和 16，默认装备 16。旧账号按存档读取，不补发或替换。旧账号的 gender 为 null，可用 chooseGender 一次性补选。已选性别的角色可用 `changeGender` 提交目标性别和卡片绑定状态。服务端同一事务内校验并消耗一张 `genderCard`、更新三套搭配、撤销会话及全部设备的登录凭证。服务端检查所有搭配和隐藏部件。试穿不绑定，保存并穿戴时绑定。房间 Seat 公开角色性别与当前搭配。
 
 每份 Look 使用 faceType 记录整张脸型，face 仍表示脸饰。v3 迁移时同步转换当前外观、三套方案和已购 eyes 权益，移除旧的免费眼色、眉、嘴字段。套装原价和抵扣规则不变。数据库升级到 v6 前会生成快照，读取角色时校验并写回升级后的 JSON。
 
@@ -115,7 +115,7 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 
 ## 验证边界
 
-运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 57 关 × 11 把武器 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
+运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 57 关 × 17 把武器 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
 
 Linux Chromium 两个独立会话已实测创房、邀请加入、准备、换席、模拟触控和战局同步。单人实测了键盘蓄力、首个副本的连战与奖励、困难夜桥连发、单件购买和换装保存。全关卡的通关覆盖来自规则测试，不能据此推算真人通关率。尚未验证 macOS 实机、跨设备 Wi-Fi 或微信环境。
 

@@ -31,7 +31,7 @@ test('28 本的预览概率合计为 1，限定品只能出现在指定首领卡
   const store=new Store(':memory:');
   seedPools(store);
   t.after(()=>store.close());
-  const expected=['07','08','09','10','10','11'];
+  const expected=['07','08','09','10','10','11','12',undefined,'17'];
   assert.equal(dungeons.length,28);
   for(const [i,d] of dungeons.entries()) {
     assert.equal(d.rare,expected[i-3]);
@@ -58,8 +58,11 @@ test('28 本的预览概率合计为 1，限定品只能出现在指定首领卡
   assert.deepEqual(adminData(store).maps.find(d=>d.id===dungeon)!.special,{name:'星翎回环',chance:.00001});
   assert.deepEqual(adminData(store).maps.find(d=>d.id==='snow-observatory')!.special,{name:'竹灵团团',chance:.00001});
   assert.deepEqual(adminData(store).maps.find(d=>d.id==='sky-harbor')!.special,{name:'曜晶裂月',chance:.00001});
-  assert.deepEqual(adminData(store).maps.find(d=>d.id==='glow-grotto')!.special,{name:'祥云火炬',chance:.00001});
-  assert(!adminData(store).items.some(t=>t.key==='weapon/11'));
+  const admin=adminData(store);
+  for(const [id,weapon,name] of [['glow-grotto','11','祥云火炬'],['coral-bay','12','虹糖泡泡'],['lantern-cliff','17','星河飞帚']]) {
+    assert.deepEqual(admin.maps.find(d=>d.id===id)!.special,{name,chance:.00001});
+    assert(!admin.items.some(t=>t.key==='weapon/'+weapon));
+  }
   for(const id of ['dew-gallery','star-tide-court']) {
     assert.deepEqual(adminData(store).maps.find(d=>d.id===id)!.special,{name:'啾啾飞航',chance:.00001});
   }
@@ -88,7 +91,7 @@ test('不同品质的强化系数一致，限定卓越武器不走商城与合�
   assert.deepEqual(new Set(weapons.map(w=>w.quality)),new Set(Object.keys(qualityColors)));
   const bases=weapons.map(w=>w.damage);
   assert(Math.max(...bases)-Math.min(...bases)<=150);
-  assert.equal(weapons.filter(w=>w.dropOnly).length,5);
+  assert.equal(weapons.filter(w=>w.dropOnly).length,7);
   for(const w of weapons){
     assert.equal(weaponDamage(w.id,0),w.damage);
     assert.equal(weaponDamage(w.id,12),Math.round(w.damage*3.14));
@@ -175,7 +178,7 @@ test('祥云火炬为限定卓越装备，激活图鉴与穿戴分开计入，�
   const drop={key:'weapon/11',count:1,weight:1};
   const before=fighter(p,'a'),gold=p.gold;
   grantCard(p,drop);
-  assert.equal(p.weapon,'01');
+  assert.equal(p.weapon,before.weapon);
   editProfile(p,{type:'activate',kind:'weapon',id:'11'});
   assert.equal(p.gold,gold-100);
   assert.equal(fighter(p,'a').hp,before.hp+5);

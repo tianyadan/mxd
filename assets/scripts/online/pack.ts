@@ -50,6 +50,7 @@ export function gearLines(kind:'weapon'|'offhand',id:string,level:number,alterna
   if(alternate) return kind==='offhand'
     ? [['reduction',30+level*5],['speed',80],['antidote',80]]
     : [['pierce',10],['crit',120],['shred',40],['drain',45]];
+  if(kind==='offhand' && id==='03') return [['reduction',28+level*5],['resist',90],['antidote',85]];
   if(kind==='offhand') return id==='01'
     ? [['reduction',25+level*4],['antidote',117],['drain',35]]
     : [['reduction',40+level*6],['armor',45],['resist',125]];
@@ -64,6 +65,12 @@ export function gearLines(kind:'weapon'|'offhand',id:string,level:number,alterna
     '08':[['pierce',12],['shred',80],['venom',56]],
     '09':[['armor',52],['resist',110],['shred',65]],
     '10':[['crit',150],['surge',145],['speed',42]],
+    '12':[['crit',125],['pierce',9],['surge',138]],
+    '13':[['armor',48],['shred',52],['resist',80]],
+    '14':[['pierce',11],['crit',108],['surge',110]],
+    '15':[['crit',120],['drain',34],['antidote',70]],
+    '16':[['speed',42],['shred',20],['antidote',30]],
+    '17':[['speed',55],['pierce',10],['drain',42]],
   };
   return table[id]??[];
 }

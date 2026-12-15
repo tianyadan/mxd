@@ -15,6 +15,7 @@ function rejected(profile: Profile, action: unknown) {
 
 test('首通、升级、一次强化和换装在重载后保留，战局沿用开局资料', () => {
   const player = newProfile('苔苔','female');
+  editProfile(player, {type:'equip', kind:'weapon', id:'01'});
   player.xp=30; player.pollen=60; player.sand=5;
   const before = fighter(player, 'a');
   assert.equal(stats(player).power, 2153);
@@ -40,6 +41,7 @@ test('首通、升级、一次强化和换装在重载后保留，战局沿用�
 
 test('购买与图鉴合并结算，余额不足、重复激活或伪造命令均不改变存档', () => {
   const player = newProfile('试衣镜');
+  editProfile(player, {type:'equip', kind:'weapon', id:'01'});
   const purchase = { type: 'buy', kind: 'weapon', id: '04', activate: true } as const;
   player.gold = 349;
   rejected(player, purchase);
@@ -130,6 +132,7 @@ test('每把武器都有七个演出阶段，+12 达到基础伤害的 314%，�
 
 test('副手可独立强化与卸下，激活效果常驻，缺少材料时不扣金币', () => {
   const player = newProfile('守护者');
+  editProfile(player, {type:'equip', kind:'weapon', id:'01'});
   const id = '02';
   editProfile(player, { type: 'buy', kind: 'offhand', id });
   editProfile(player, { type: 'activate', kind: 'offhand', id });

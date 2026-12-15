@@ -49,7 +49,7 @@ test('昵称与短 ID 可搜到玩家，通配符不是查全部的捷径，详�
   assert.equal(info.name, 'Bob森');
   assert.ok(info.power > 0);
   assert.equal(info.fighter.display?.power, info.power);
-  assert.equal(info.fighter.weapon, '01');
+  assert.equal(info.fighter.weapon, '16');
   assert.doesNotMatch(JSON.stringify([info,...find('森')]), /"(gold|pack|weapons|wardrobe|shards|profile|salt|password_hash|token_hash)":/);
   assert.deepEqual(read(), before);
   assert.throws(() => act(alice, {action:'inspect',target:'unknown'}), AuthError);
@@ -231,6 +231,7 @@ test('世界刷屏不会挤掉私聊或系统提示，按发送先后返回，�
 test('查看旧角色不会回写其存档，公开战力使用当前商品配置', t => {
   const { store, db, act } = fixture(t);
   const { trade, ...prior } = newProfile('Bob森','female');
+  prior.weapon='01'; delete prior.weapons['16'];
   const bytes = JSON.stringify({...prior,version:7});
   db.prepare('UPDATE users SET profile=? WHERE id=?').run(bytes,bob);
   const inspect = () => act(alice,{action:'inspect',target:bob}).inspected!;

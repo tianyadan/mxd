@@ -3,7 +3,8 @@ import { trials } from '../assets/scripts/online/protocol';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { presetLook } from '../assets/scripts/online/look';
 import { drawAvatar } from './avatar';
-import { artKey } from './projectile';
+import { artKey, palette, relicMotifs } from './projectile';
+import { festival, festivalHalo } from './festival-fx';
 import { cloudWreath, litTorch } from './torch-fx';
 
 type Canvas = CanvasRenderingContext2D;
@@ -132,7 +133,13 @@ const dawn:CutIn=(c,p,t,get,reduced)=>{
   c.restore();
   const rise=ease((t-.055)/.3);
   const wx=839+325*(1-rise)+launch*352, wy=286+77*(1-rise)-launch*190;
-  halo(c,wx,wy,t);
+  const motif=relicMotifs[p.weapon];
+  if (!p.trial && festival(motif)) {
+    const [light,shade,accent]=palette(p.weapon,p.form);
+    c.save();c.translate(wx,wy);
+    festivalHalo(c,motif,{light,shade,accent},t);
+    c.restore();
+  } else halo(c,wx,wy,t);
   const image=get(p.trial?'relic/'+p.trial:'weapon/'+artKey(p));
   if(p.weapon==='11' && !p.trial) {
     c.save();

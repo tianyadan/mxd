@@ -1,17 +1,18 @@
 import { daisyId, sorbetId, isStarSet, starShelf, summerShelf } from '../assets/scripts/online/fashion';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
-import { outfits, weapons, pets, offhands, qualityColors, rareDenominator, limits,
+import { outfits, weapons, pets, offhands, offhandHeal, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
-import { petStats, offhandUses, weaponStats, weaponForm, type Profile } from '../assets/scripts/online/progression';
+import { stats as playerStats, petStats, offhandUses, weaponStats, weaponForm, type Profile } from '../assets/scripts/online/progression';
 import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, changePart, lookLabels,
   type LookPart, type Gender } from '../assets/scripts/online/look';
+import { recipes } from '../assets/scripts/online/pack';
 import { goods } from './catalog';
 import { formName, mainArt, steps } from './weapon-forms';
 import { palette } from './projectile';
 import { avatarHtml } from './avatar';
 import { pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
-import { previewTorch } from './torch-preview';
+import { previewWeapon } from './weapon-preview';
 import { safe, pic, genderIcon } from './views';
 
 const sections={outfit:'衣服',weapon:'武器',pet:'宠物'};
@@ -29,6 +30,9 @@ const lookOf=(e:Entry)=>e.kind==='starter'?starterLook(e.gender):presetLook(e.id
 const modes=['站姿','挥手','趴姿','头像'];
 const levels=[0,5,9,limits.enhance];
 const pageSize=8;
+const previewScenes:Record<string,string>={
+  '11':'09','12':'10','13':'18','14':'26','15':'15','16':'14','17':'12',
+};
 
 // Only read the public template and current ownership. Inspecting an entry
 // never invokes purchase, activation, equip or any other profile command.
@@ -57,10 +61,10 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
       return {id,kind:'weapon',name:item?.name??name,description:item?.description??description,
         art:mainArt(id,form??0),quality:item?.quality??quality,owned:!!gear,form};
     });
-    for(const {id,name,description} of offhands){
+    for(const {id,name,description,quality} of offhands){
       const item=goods('offhand:'+id);
       result.push({id,kind:'offhand',name:item?.name??name,description:item?.description??description,
-        art:'offhand/'+id,quality:item?.quality??'精良',owned:!!p.offhands[id]});
+        art:'offhand/'+id,quality:item?.quality??quality,owned:!!p.offhands[id]});
     }
     return result;
   }
@@ -105,8 +109,10 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
     const entry=guideWeapon(id,step);
     const s=entry.stats;
     const chance='翻卡 '+(100/rareDenominator)+'%';
+    const craft=recipes.find(r=>r.kind==='weapon' && r.output===id);
     const source=drops.length ? drops[0]!.name+' · '+chance :
-      id==='01'?'新手装备':goods('weapon:'+id)?.listed?'商城':'';
+      [id==='01'||id==='16'?'新手赠送':'',goods('weapon:'+id)?.listed?'商城':'',
+        craft?craft.cost+' 枚武器碎片合成':''].filter(Boolean).join(' · ');
     const locations=drops.length>1 ? `<div class="gd-locations" role="group" aria-label="切换掉落副本场景">
         <span>掉落副本</span>
         ${drops.map((d,i)=>`<button data-scene="${i}" aria-pressed="${i===scene}">
@@ -114,7 +120,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
         <span>${chance}</span>
       </div>` : source?`<p>${safe(source)}</p>`:'';
     return `<div class="gd-scene">
-      ${pic('stage/'+(drops[scene]?.art??'04')+'-1','gd-landscape')}
+      ${pic('stage/'+(drops[scene]?.art??previewScenes[id]??'04')+'-1','gd-landscape')}
       <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
       <span>${steps[step]} · ${formName(id,step)}</span>
       </div>
@@ -127,8 +133,11 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
     const item=offhands.find(x=>x.id===id)!;
     const gear=p.offhands[id];
     const level=gear?.level??0;
+    const maxHp=playerStats(p).hp;
     return `<p>副手 · ${gear?'当前':'初始'}强化 +${level}</p>
-      <div class="gd-values">${stats({'每关可用次数':offhandUses(level),'强化上限':limits.offhand})}</div>
+      <div class="gd-values">${stats({'每场可用次数':offhandUses(level),'强化上限':limits.offhand})}</div>
+      ${offhandHeal(id,maxHp)?`<p>当前生命上限 ${maxHp} · 每次最多恢复 ${offhandHeal(id,maxHp)} 点生命</p>`:''}
+      ${goods('offhand:'+id)?.listed?'<p>获取途径　商城</p>':''}
       <p>图鉴加成　${item.bonus}　${gear?.active?'已激活':'未激活'}</p>`;
   }
   const entry=pets.find(x=>x.id===id)!;
@@ -151,7 +160,7 @@ export class Guide {
   private step?:number;
   private scene=0;
   private showEffect=false;
-  private ultimate=false;
+  private shot=0;
   private stopPreview?:()=>void;
   private expanded=false;
   private readonly events=new AbortController();
@@ -175,7 +184,7 @@ export class Guide {
       } else if(d.mode!==undefined) this.step=Number(d.mode);
       else if(d.scene!==undefined) this.scene=Number(d.scene);
       else if(d.effect!==undefined) this.showEffect=!this.showEffect;
-      else if(d.shot!==undefined) this.ultimate=d.shot==='1';
+      else if(d.shot!==undefined) this.shot=Number(d.shot);
       else if(d.expand!==undefined) this.expanded=!this.expanded;
       else return;
       this.render();
@@ -194,7 +203,7 @@ export class Guide {
     this.step=undefined;
     this.scene=0;
     this.showEffect=false;
-    this.ultimate=false;
+    this.shot=0;
     this.expanded=false;
   }
   private reset(){
@@ -203,7 +212,8 @@ export class Guide {
   private preview(e:Entry,step:number){
     let stage,toggle='',shots='',choices:string[]=[];
     const bamboo=e.kind==='weapon' && e.id==='08';
-    const torch=e.kind==='weapon' && e.id==='11';
+    const angel=e.kind==='offhand' && e.id==='03';
+    const scene=e.kind==='weapon'?previewScenes[e.id]:angel?'07':undefined;
     if(isClothing(e)){
       choices=isStarSet(e.id)?['舞台',...modes.slice(1)]:modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
@@ -214,19 +224,24 @@ export class Guide {
       const {art,effect,stats}=guideWeapon(e.id,step);
       const label=this.showEffect ? (step===5?'双环特效':'特效预览') : '伤害 '+stats.damage;
       const breeze=bamboo ? `<i class="gd-breeze" aria-hidden="true" style="color:${palette(e.id,step)[2]}"></i>` : '';
-      if(torch && this.showEffect){
+      if(scene && this.showEffect){
         const ultimate=weapons.find(w=>w.id===e.id)!.ultimate;
-        stage=`<canvas class="gd-throw" aria-label="${formName(e.id,step)} · ${this.ultimate?ultimate:'普攻'}"></canvas>`;
+        const labels=['普攻','必杀 · '+ultimate,'三叉'];
+        stage=`<canvas class="gd-throw" aria-label="${formName(e.id,step)} · ${labels[this.shot]}"></canvas>`;
         shots=`<div class="gd-mode gd-shots" role="group" aria-label="切换投射特效">
-          ${tabs(['普攻','必杀 · '+ultimate],Number(this.ultimate),'shot')}</div>`;
+          ${tabs(labels,this.shot,'shot')}</div>`;
       } else {
         stage=breeze+pic(this.showEffect?effect:art,'gd-gear')+
           `<span class="gd-damage">${formName(e.id,step)}　·　${label}</span>`;
       }
       toggle=`<button class="gd-switch" data-effect>${pic(this.showEffect?art:effect)}
         ${this.showEffect?'装备外观':'特效预览'}</button>`;
+    } else if(angel) {
+      stage=this.showEffect?'<canvas class="gd-throw" aria-label="星羽天使 · 回血预览"></canvas>':pic(e.art,'gd-gear');
+      toggle=`<button class="gd-switch" data-effect>${pic(e.art)}${this.showEffect?'装备外观':'回血预览'}</button>`;
     } else stage=pic(e.art,'gd-gear');
-    return `<div class="gd-picture${bamboo?' gd-bamboo':torch?' gd-torch':''}" data-kind="${e.kind}">
+    return `<div class="gd-picture${bamboo?' gd-bamboo':scene?' gd-live':''}" data-kind="${e.kind}" data-id="${e.id}"
+      ${scene?`style="--gd-sky:url(/game-art/stage/${scene}-1.webp)"`:''}>
        <h2>${e.gender?genderIcon(e.gender):''}${safe(e.name)} ${badge(e)}</h2>
        <button class="gd-stage" data-fx="${this.showEffect}" data-echo="${step===5}" data-expand aria-label="切换详情">${stage}</button>
        ${shots}
@@ -285,6 +300,9 @@ export class Guide {
           </div>`:spread}</div>
       </section></div>`;
     const canvas=this.panel.querySelector<HTMLCanvasElement>('.gd-throw');
-    this.stopPreview=canvas?previewTorch(canvas,step,this.ultimate?'ultimate':'basic',goods('weapon:11')?.weapon?.effect):undefined;
+    this.stopPreview=canvas && entry?previewWeapon(canvas,entry.kind==='offhand'
+      ? {heal:offhandHeal(entry.id,playerStats(this.profile).hp)}
+      : {weapon:entry.id,form:step,mode:this.shot===1?'ultimate':this.shot===2?'fork':'basic',
+         effect:goods('weapon:'+entry.id)?.weapon?.effect}):undefined;
   }
 }

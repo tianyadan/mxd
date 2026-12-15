@@ -130,22 +130,23 @@ test('管理员可添加、编辑和移除机器人，配置的装扮、武器�
   assert.ok(!adminBots(store).bots.some(b => b.id === id));
 });
 
-test('祥云火炬可用于机器人和定制特效，但不能通过商品编辑改成在售', t => {
+for (const [weapon,name] of [['11','祥云火炬'],['12','虹糖泡泡'],['17','星河飞帚']] as const)
+test(name+'可用于机器人和定制特效，但不能通过商品编辑改成在售', t => {
   const store = new Store(':memory:');
   t.after(() => store.close());
   const data = adminBots(store);
-  assert.deepEqual(data.weapons.find(w => w.id === '11'), { id: '11', name: '祥云火炬', art: 'weapon/11-01' });
-  assert.throws(() => patchItem(store, 'weapon:11', 0, { listed: true, price: 2000 }), /不支持上架/);
+  assert.deepEqual(data.weapons.find(w => w.id === weapon), { id: weapon, name, art: 'weapon/'+weapon+'-01' });
+  assert.throws(() => patchItem(store, 'weapon:'+weapon, 0, { listed: true, price: 2000 }), /不支持上架/);
   saveBot(store, { type: 'count', count: 0 });
-  const bot = { ...data.bots[0]!, enabled: true, weapon: '11' };
+  const bot = { ...data.bots[0]!, enabled: true, weapon };
   saveBot(store, { type: 'save', bot });
   const player = fighter(newProfile('炬光'), 'p');
-  assert.equal(botFighter(pickBot(store)!, player).weapon, '11');
-  patchItem(store, 'weapon:01', 0, { weapon: { damage: 120, base: [1, 2, 3, 4], effect: '11' } });
+  assert.equal(botFighter(pickBot(store)!, player).weapon, weapon);
+  patchItem(store, 'weapon:01', 0, { weapon: { damage: 120, base: [1, 2, 3, 4], effect: weapon } });
   saveBot(store, { type: 'save', bot: { ...bot, weapon: '01' } });
   const opponent = botFighter(pickBot(store)!, player);
   assert.equal(opponent.weapon, '01');
-  assert.equal(opponent.effect, '11');
+  assert.equal(opponent.effect, weapon);
 });
 
 test('拒绝越界数量、异常等级、不存在的武器、异性装扮、冒名编辑和重复名，不更改原阵容', t => {

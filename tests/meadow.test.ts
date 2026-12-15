@@ -7,7 +7,8 @@ import { fighter, newProfile } from '../assets/scripts/online/progression';
 import { guards, guardSprites } from '../assets/scripts/online/meadow';
 
 const starter = fighter(newProfile('朝露'), 'p1');
-const meadow = () => createArena('first-seed', 2, [starter]);
+const acorn = fighter({...newProfile('朝露'),weapon:'01'},'p1');
+const meadow = (hero=starter) => createArena('first-seed', 2, [hero]);
 function shoot(a: Arena, id = a.recommended) {
   const prediction = aim(a, id);
   assert.ok(prediction, id);
@@ -64,7 +65,7 @@ test('新号在 15 距草甸依次打完三波，不刷重复目标，清场才�
 });
 
 test('落空不增加进度，盾卫会逼近，离开蓝圈只躲开落露，点名仍然生效', () => {
-  const a = meadow();
+  const a = meadow(acorn);
   const start = a.targets[0]!.x, player = a.players[0]!;
   const locked = a.intents.find(i => i.source==='mob2')!.x;
   act(a, player.id, {type:'move', dx:90});
@@ -89,7 +90,7 @@ test('同一投射按玩家攻击、目标护甲与队伍配置结算，击退�
   assert.ok(damage(70,78)>damage(35,78));
   assert.ok(damage(70,78)<damage(70,0));
   const a = meadow();
-  const party = createArena('first-seed',2,[starter,{...starter,id:'p2'}],2,'hard');
+  const party = createArena('first-seed',2,[acorn,{...acorn,id:'p2'}],2,'hard');
   assert.ok(party.targets[0]!.maxHp > a.targets[0]!.maxHp);
   act(party,'p1',{type:'skip'});
   act(party,'p2',{type:'skip'});

@@ -93,7 +93,7 @@ function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): value 
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
-function item<T extends { id: string }>(items: T[], id: string): T {
+function item<T extends { id: string }[]>(items: T, id: string): T[number] {
   const entry = items.find(candidate => candidate.id === id);
   check(entry, '物品编号无效');
   return entry;
@@ -156,10 +156,18 @@ function wardrobeState(id: string | null, sets: string[], gender: Gender | null 
 }
 
 export function newProfile(name: string, gender: Gender | null = null): Profile {
+  const p = baseProfile(name,gender);
+  p.weapon = '16';
+  p.weapons[p.weapon] = { ...starterWeapon(), bound:true };
+  return p;
+}
+
+// Existing archives predate the fan. Reading or migrating one must never
+// grant registration rewards or change the weapon that was equipped.
+function baseProfile(name: string, gender: Gender | null): Profile {
   check(gender === null || isGender(gender), '角色性别无效');
   check(typeof name === 'string' && name.trim() && [...name.trim()].length <= 12, '昵称需要 1–12 个字符');
   const sets = outfits.filter(entry => !entry.price).map(entry => entry.id);
-  // New accounts have one bound weapon and their intrinsic starter appearance.
   return {
     version: profileVersion, pack:{...newPack(),gift:0}, trade:newTrade(), gender, name: name.trim(), level: 1, xp: 0,
     ...openingWallet,
@@ -293,7 +301,7 @@ export function upgradeProfile(value: unknown): Profile {
   if (legacy) check(integer(value.pollen) && record(value.cleared), '旧存档缺少进度');
   const name = legacy ? '苔苔' : value.name;
   check(typeof name === 'string', '玩家存档缺少昵称');
-  const defaults = newProfile(name);
+  const defaults = baseProfile(name,null);
   if (typeof value.version === 'number' && value.version >= 2) {
     const added = Object.keys(wardrobeState('01', ['01']));
     check(Object.keys(defaults).every(key => value[key] !== undefined ||

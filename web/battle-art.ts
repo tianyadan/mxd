@@ -1,3 +1,4 @@
+import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
 import { litTorch, torchVolley } from './torch-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
 import { guardArt, guards } from '../assets/scripts/online/meadow';
@@ -628,7 +629,22 @@ export class BattleArt {
       const repeated = delay < lastBeat;
       if (!end || age < 0 || (offMap && after >= 0) || after >= (repeated ? 300 : impactMs)) continue;
       c.save();
-      if (after < 0) {
+      if (festival(style.motif)) {
+        const motif=style.motif, branch=split?i%3:0;
+        if (after<0) {
+          if (!branch && !reduced && age<240 && path.length>1) {
+            const from=path[0]!, to=path[1]!;
+            c.save();c.translate(from.x,from.y);c.rotate(Math.atan2(to.y-from.y,to.x-from.x));
+            festivalRelease(c,motif,style,style.radius,age/240);
+            c.restore();
+          }
+          const points=flightRibbon(path,age/flightMs,prefs.trails && !reduced ? style.length : 0,this.pool);
+          festivalFlight(c,motif,points,style,age,branch,skill==='ultimate',reduced,this.image(style.image));
+        } else {
+          c.translate(end.x,end.y);
+          festivalImpact(c,motif,style,after/(repeated?300:impactMs),branch,skill==='ultimate',reduced);
+        }
+      } else if (after < 0) {
         if (age < 175 && delay !== bullets[i - 1]?.delay && !reduced && path.length > 1) {
           this.launch(path[0]!, path[1]!, age / 175, style);
         }
@@ -668,6 +684,7 @@ export class BattleArt {
 
   private relicMote(motif: RelicMotif, x: number, y: number, r: number, angle: number, i: number, color = '#fff296') {
     const c = this.c;
+    if (festival(motif)) return festivalMote(c,motif,x,y,r,angle,i,color);
     c.save();
     c.translate(x,y);
     c.scale(r,r);

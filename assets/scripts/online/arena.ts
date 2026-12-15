@@ -4,6 +4,7 @@ import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSki
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
+import { offhands, offhandHeal } from './progression-data';
 import { guardDamage } from './arena-enemies';
 import { duelLimit, duelOver, duelTarget, duelTurn } from './duel';
 import type { Guard } from './meadow';
@@ -305,14 +306,17 @@ function assist(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'assist
 function useSkill(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'skill'}>): void {
   if(action.skill!=='offhand') throw new Error('未装备该技能');
   if(action.target!==undefined && action.target!==p.id) throw new Error('副手仅可对自己使用');
-  if (!p.offhand || p.uses < 1) throw new Error('副手不可用');
-  if (p.offhand === '01') heal(a, p, p, 30, '晨露铃');
-  else {
+  const item=offhands.find(o=>o.id===p.offhand);
+  if (!item || p.uses < 1) throw new Error('副手不可用');
+  if (item.id==='02') {
     p.ward = true;
-    support(a, p, p, 'shield', '叶脉护符', 0, 4);
+    support(a, p, p, 'shield', item.name, 0, 4);
+    a.message = item.name+'抵挡伤害';
+  } else {
+    heal(a, p, p, offhandHeal(item.id, p.maxHp), item.name);
+    a.message = item.name+'恢复生命';
   }
   p.uses--;
-  a.message = p.offhand === '01' ? '晨露铃恢复生命' : '叶脉护符抵挡伤害';
 }
 
 export function shotPattern(weapon:string, skill:ShotSkill, combo?:Combo):Combo|undefined {

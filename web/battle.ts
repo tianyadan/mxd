@@ -1,3 +1,5 @@
+import { offhands, offhandHeal } from '../assets/scripts/online/progression-data';
+import { drawBlessing, drawHealNumber, healDuration, healGreen } from './healing';
 import { canvasImage } from './scene-load';
 import { dangerZone, bossFrames } from './boss-fx';
 import { inDanger } from '../assets/scripts/online/arena-enemies';
@@ -46,7 +48,10 @@ type Gesture = FieldGesture | { role:'dial'; id:number }
 type Crawl = { duration: number; id: string; from: number; to: number; start: number };
 const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / move.duration);
 const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
-type FloatText = Point & { start: number; text: string; color: string; id: string };
+type FloatText = Point & {
+  start: number; text: string; color: string; id: string; amount: number; heal:boolean;
+  angel?: {x:number;side:-1|1};
+};
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
 const src = (name: string) => '/game-art/' + name + '.webp';
@@ -425,11 +430,12 @@ export class BattleView {
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
-      if (!p.trial) this.image('weapon/' + artKey(p));
-      if ((p.effect??p.weapon)==='11') {
-        this.image('vfx/torch-embers');
+      if (!p.trial) {
+        this.image('weapon/' + artKey(p));
         this.image(projectileStyle(p,false).image);
       }
+      if ((p.effect??p.weapon)==='11') this.image('vfx/torch-embers');
+      if (p.offhand) this.image('offhand/'+p.offhand);
       if (p.pet) this.image('pet/' + p.pet);
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
@@ -618,19 +624,26 @@ export class BattleView {
       const text = hit ? (e.source==='poison'?'毒 −':'−') + n : heal ? (e.text==='吸血'?'吸血 +':'+') + n :
         blocked ? '抵挡' + (n || '') : e.text || '护盾';
       const color = e.source==='poison'?'#e6a8ff':hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
-        heal ? '#c5ff76' : '#b3faff';
+        heal ? healGreen : '#b3faff';
       if (e.bullet !== undefined) {
         const simultaneous = this.floats.find(f => f.id === e.target && f.start === now && f.color === color);
         if (simultaneous) {
-          if (hit) simultaneous.text = '−' + (Number(simultaneous.text.slice(1)) + n);
+          if (hit || heal) {
+            simultaneous.amount = simultaneous.amount + n;
+            simultaneous.text = text.replace(/\d+$/,String(simultaneous.amount));
+          }
           return;
         }
       }
       const near = this.floats.filter(f => Math.abs(f.x - pos.x) < 60 && now - f.start < 440).length;
       const clearance = volley ? projectileStyle(volley.player, !!shotPattern(volley.player.weapon,volley.shot.skill,volley.shot.combo)?.fork).bloom + 16 : 35;
-      this.floats.push({ id: e.target, start: now, text, color,
-        x: clamp(pos.x + (near % 3 - 1) * 18, 70, this.arena.width - 90),
-        y: clamp(pos.y - clearance - (near % 3) * 38, 185, 466) });
+      // Keep healing clear of the aim readout and the player's name at the edges too.
+      const side = pos.x - this.camera < 640 ? 1 : -1;
+      const angel = heal && p?.offhand==='03' && e.source===p.id && !!e.cast;
+      this.floats.push({ id:e.target, start:now, text, color, amount:n, heal,
+        angel:angel ? {x:pos.x,side} : undefined,
+        x:clamp(pos.x + (heal && p ? side*106 : (near % 3 - 1)*18),70,this.arena.width-90),
+        y:angel ? ground-133 : clamp(pos.y-clearance-(near % 3)*38,185,466) });
     }
   }
 
@@ -1308,7 +1321,7 @@ export class BattleView {
     if (key === 'basic') return '';
     if (key === 'offhand') {
       if (!p.uses) return '副手使用次数已用完';
-      if (p.offhand === '01' && p.hp >= p.maxHp) return '生命已满';
+      if (offhandHeal(p.offhand,p.maxHp)>0 && p.hp >= p.maxHp) return '生命已满';
       return '';
     }
     return '';
@@ -1495,7 +1508,12 @@ export class BattleView {
   private description(key: Move) {
     const p = this.self;
     switch (key) {
-      case 'offhand': return p.offhand === '01' ? '晨露铃 · 恢复自身 30 生命' : '叶脉护符 · 本轮减免 4 点直接伤害';
+      case 'offhand': {
+        const item=offhands.find(o=>o.id===p.offhand);
+        if (!item) return '未装备副手';
+        const heal=offhandHeal(item.id,p.maxHp);
+        return item.name+' · '+(heal ? '恢复自身 '+Math.min(heal,p.maxHp-p.hp)+' 生命' : item.description);
+      }
       case 'ultimate': return finisher(p.weapon).name+' · 消耗全部怒气';
       default: return '按住空格或右侧大圆键蓄力';
     }
@@ -1575,10 +1593,16 @@ export class BattleView {
       this.cinematic.hidden=false;
       paintUltimate(this.cinematic,actor,(now-special.start)/(special.end-special.start),key=>this.image(key),this.reduced);
     } else if (!this.cinematic.hidden) this.cinematic.hidden=true;
-    this.floats = this.floats.filter(f => now - f.start < 850);
+    this.floats = this.floats.filter(f => now - f.start < (f.heal ? healDuration : 850));
     for (const f of this.floats) {
+      if (now < f.start) continue;
+      if (f.heal) {
+        const age=(now-f.start)/healDuration;
+        if(f.angel) drawBlessing(c,this.image('offhand/03'),f.angel.x,ground,f.angel.side,age,this.reduced);
+        drawHealNumber(c,f.text,f.x,f.y,age,this.reduced);
+        continue;
+      }
       const age = (now - f.start) / 850;
-      if (age < 0) continue;
       c.save();
       c.globalAlpha = clamp(3 * (1 - age));
       this.label(f.text, f.x, f.y - age * 76, f.text.length > 5 ? 21 : 33, f.color, '#61250e', 170);

@@ -27,7 +27,9 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
     const gear=guideEntries(p,'weapon');
     assert.equal(gear.length,weapons.length+offhands.length);
     assert.equal(new Set(gear.map(e=>e.kind+e.id)).size,gear.length);
-    assert.deepEqual(gear.filter(e=>e.owned).map(e=>e.name),[weapons[0]!.name]);
+    assert.deepEqual(gear.filter(e=>e.owned).map(e=>e.id),['01','16']);
+    const angel=gear.find(e=>e.kind==='offhand' && e.id==='03')!;
+    assert.deepEqual([angel.name,angel.art,angel.quality],['星羽天使','offhand/03','史诗']);
     assert.ok(gear.some(e=>e.quality==='传说' && !e.owned));
     const species=guideEntries(p,'pet');
     assert.equal(species.length,pets.length);
@@ -40,13 +42,14 @@ test('图鉴列出所有款式，未收集和下架的条目也能预览，不�
   }
 });
 
-for (const [id,name] of [['07','星翎回环'],['08','竹灵团团'],['09','曜晶裂月'],['10','啾啾飞航'],['11','祥云火炬']] as const) {
+for (const [id,name] of [['07','星翎回环'],['08','竹灵团团'],['09','曜晶裂月'],['10','啾啾飞航'],['11','祥云火炬'],
+    ['12','虹糖泡泡'],['13','青瓷破浪'],['14','星芒手术刀'],['15','引力果篮'],['16','神风旋扇'],['17','星河飞帚']] as const) {
   test(`${name}的图鉴封面跟随持有进度，预览其他外观不改变进阶`, () => {
     const p=newProfile('星羽','female');
     const cover=()=>guideEntries(p,'weapon').find(e=>e.id===id && e.kind==='weapon')!;
     assert.equal(cover().name,name);
     assert.equal(cover().art,'weapon/'+id+'-01');
-    assert.equal(cover().form,undefined);
+    assert.equal(cover().form,id==='16'?0:undefined);
     p.weapons[id]={level:12,tier:3,active:true};
     assert.equal(cover().art,'weapon/'+id+'-06');
     assert.equal(guideWeapon(id,0).art,'weapon/'+id+'-01');

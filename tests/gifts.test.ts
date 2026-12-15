@@ -179,7 +179,7 @@ test('战斗或记账失败不会消耗兑换资格，满包只寄存溢出的�
   const {admin,claim,player,store}=game(t);
   const user=player('星光');
   const profile=store.profile(user);
-  profile.trade.reserve=Array.from({length:74},()=>({key:'weapon:01',bound:false,count:1}));
+  profile.trade.reserve=Array.from({length:75-Object.keys(profile.weapons).length},()=>({key:'weapon:01',bound:false,count:1}));
   store.save(user,profile);
   const input=issue(), gear={key:'weapon:04',bound:true,count:1};
   const {codes,batch}=admin({...input,rewards:[...input.rewards,gear]});

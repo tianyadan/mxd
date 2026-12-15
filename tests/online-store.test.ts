@@ -330,6 +330,7 @@ test('v8 营地迁移按累计经验只换算一次等级，保留货币、旧�
   const {trade,diamonds,...v7}=old.profile(id);
   for(const w of Object.values(v7.weapons)) delete w.bound;
   v7.version=7;
+  v7.weapon='01'; delete v7.weapons['16'];
   v7.level=23;
   v7.xp=104303;
   v7.pollen=704;
@@ -366,6 +367,7 @@ test('v9 库内离线角色批量重算等级，回收宠物，绑定身上装�
     ids.push(id);
     const v8=old.profile(id);
     v8.version=8;v8.xp=xp;
+    v8.weapon='01'; delete v8.weapons['16'];
     v8.pet='01';v8.pets['01']={level:6,xp:70,active:1,stars:2};
     v8.weapons['01']!.bound=false;
     v8.trade.reserve=Array.from({length:76},()=>({key:'weapon:01',bound:false,count:1,level:5}));

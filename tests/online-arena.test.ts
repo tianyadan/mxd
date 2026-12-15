@@ -1,5 +1,5 @@
 import { stageOrder } from '../assets/scripts/online/arena-data';
-import { fighter, newProfile } from '../assets/scripts/online/progression';
+import { editProfile, fighter, newProfile } from '../assets/scripts/online/progression';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { weapons } from '../assets/scripts/online/progression-data';
@@ -210,6 +210,36 @@ test('救援第七轮仍能破冰，失败时生命恢复无效', () => {
   assert.equal(b.message, '冰笼已冻结');
 });
 
+test('星羽天使在副本和对战中只治疗自己，向上取整并仅显示实际恢复，失败不扣次数', () => {
+  const profile = newProfile('星羽');
+  const gear = {kind:'offhand',id:'03'} as const;
+  editProfile(profile, {type:'buy',...gear,activate:true});
+  assert.equal(profile.gold,10000-350-60);
+  editProfile(profile, {type:'equip',...gear});
+  profile.sand=65;
+  for(let level=0;level<=10;level++) {
+    if(level) editProfile(profile,{type:'enhance',...gear});
+    assert.equal(fighter(profile,'1').uses,1+Math.floor(level/5));
+  }
+  const hero=fighter(profile,'1');
+  assert.equal(hero.hp,166);
+  const use = {type:'skill',skill:'offhand'} as const;
+  for(const duel of [false,true]) for(const missing of [100,4]) {
+    const a=createArena('first-seed',1,[hero,team(2)[1]!],2,'easy',duel);
+    const p=a.players[0]!;
+    assert.throws(()=>act(a,p.id,use),/生命未满/);
+    p.hp-=missing;
+    assert.throws(()=>act(a,p.id,{...use,target:'2'}),/自己/);
+    assert.equal(p.uses,3);
+    act(a,p.id,use);
+    const e=a.events.find(e=>e.kind==='heal')!;
+    assert.deepEqual([e.source,e.target,e.text,e.cast],['1','1','星羽天使','星羽天使']);
+    assert.deepEqual([e.before,e.after,e.amount],[166-missing,p.hp,Math.min(50,missing)]);
+    assert.equal(p.hp,Math.min(166,166-missing+50));
+    assert.equal(p.uses,2);
+  }
+});
+
 test('装备与技能快照、宠物能量、转场复原与人数倍率', () => {
   const roster = team(2);
   Object.assign(roster[0]!, { pet: '01', petStars: 3, offhand: '02', uses: 2 });
@@ -296,7 +326,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 7);
+  assert.equal(grove.version, 8);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -528,9 +558,10 @@ test('映潮镜只重放提示，错封不退档，正确封镜取消反击', ()
   assert.equal(a.players[0]!.hp, 127);
 });
 
-test('新号首个副本，原始橡果单发也能过简单档', () => {
-  for (const dungeon of ['first-seed']) for (const stage of stageOrder(dungeonFor(dungeon))) {
-    const a = createArena(dungeon, stage, [fighter(newProfile('萌新'),'1')]);
+test('新号首个副本，神风和原始橡果单发均能过简单档', () => {
+  const dungeon = 'first-seed';
+  for (const weapon of ['01','16']) for (const stage of stageOrder(dungeonFor(dungeon))) {
+    const a = createArena(dungeon, stage, [fighter({...newProfile('萌新'),weapon},'1')]);
     while (a.status === 'playing') {
       if (a.recommended) shot(a); else skip(a);
     }

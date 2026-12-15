@@ -102,7 +102,7 @@ test('图鉴各款武器与战斗必杀同名，三叉自带三条轨迹，单�
   assert.ok(basic.damage>0);
   for(const w of weapons) {
     const shot=fire(w.id,true);
-    const expected=['04','07','10','11'].includes(w.id)?3:1;
+    const expected=['04','07','10','11','12','15','17'].includes(w.id)?3:1;
     assert.equal(finisher(w.id).name,w.ultimate);
     assert.equal(shot.bullets.length,expected);
     assert.equal(new Set(shot.bullets.map(b=>b.angle)).size,expected);

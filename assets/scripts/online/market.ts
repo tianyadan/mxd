@@ -78,7 +78,7 @@ export function defaultCatalog():CatalogData {
   add('material:stones','进阶石','market/stones',currencies.stones.description,'史诗','道具',20,'pollen',15,{stack:true});
   for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
     '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{listed:w.price>0 && w.quality!=='传说' && !w.dropOnly,weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
-  for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,'精良','装备',o.price,'gold',30);
+  for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,o.quality,'装备',o.price,'gold',30);
   for(const p of pets) {
     const q=p.id==='01'?'精良':'史诗';
     add('egg:'+p.id,p.name+'宠物蛋','market/egg'+p.id,'暂未开放孵化。',q,

@@ -7,7 +7,8 @@ import { BattleArt } from '../web/battle-art';
 import { artKey, flightRibbon, impactMs, projectileStyle } from '../web/projectile';
 
 function player() {
-  return createArena('first-seed', 1, [fighter(newProfile('测试'), 'a')]).players[0]!;
+  const original={...newProfile('测试'),weapon:'01'};
+  return createArena('first-seed', 1, [fighter(original, 'a')]).players[0]!;
 }
 
 function renderer(t: TestContext) {
@@ -93,7 +94,7 @@ test('三叉加两次连发逐拍发射，飞出地图的九枚均无爆炸演�
   for (const [ms,count] of [[0,3],[145,3],[flight,0],[second,3],[second+flight,0],[third,3],[third+flight,0]] as const) {
     clear();
     art.volley(p,bullets,ms,flight,false);
-    assert.deepEqual(requested,Array(count).fill('vfx/01-01'));
+    assert.deepEqual(requested,Array(count).fill('vfx/16-01'));
   }
   assert.ok(!c.getImageData(0,0,1280,720).data.some(v=>v));
   art.volley(p,bullets,third+flight+20,flight,true);

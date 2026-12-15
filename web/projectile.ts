@@ -29,12 +29,47 @@ const formColors: Record<string, Palette[]> = {
     ['#4af2ff','#176caf','#ffb531'], ['#9cf6ff','#175bd5','#ff834a'],
     ['#65ffcc','#037e7f','#ffcb29'], ['#fff792','#d44e0f','#ffb827'],
   ],
+  '12': [
+    ['#7df6ff','#4662cb','#ff77c2'], ['#ff9dda','#a542bd','#6ffff5'],
+    ['#aaeeff','#355fdf','#ff83ec'], ['#f39aff','#6738c3','#49edff'],
+    ['#68ffda','#245ccb','#ff6699'], ['#fff3bb','#d86244','#ffbf2b'],
+  ],
+  '13': [
+    ['#66e8ff','#124f92','#a498ff'], ['#8fc8ff','#5044a8','#64f5e5'],
+    ['#67fff0','#006782','#996eff'], ['#b8afff','#3849b9','#3beaff'],
+    ['#4befff','#16578f','#ffc76c'], ['#fff7b1','#196090','#ffb134'],
+  ],
+  '14': [
+    ['#97ffed','#15617e','#8ec0ff'], ['#92dfff','#23549e','#92ffe5'],
+    ['#d9fbff','#0f6d8e','#42ffc7'], ['#5cfedf','#226dba','#ff88cd'],
+    ['#a1ffff','#5e52a4','#54ffde'], ['#fffad1','#258372','#ffbc43'],
+  ],
+  '15': [
+    ['#ff9481','#b02143','#baff43'], ['#ffd46a','#d14c25','#8bff57'],
+    ['#aeff70','#2e9240','#ff7663'], ['#ff7eae','#952764','#e2ff58'],
+    ['#ffbe59','#ca2542','#68fbae'], ['#ffef8e','#c42719','#ffb72a'],
+  ],
+  '16': [
+    ['#7affba','#056955','#50d4ff'], ['#56ffdf','#168081','#f9ff7c'],
+    ['#b3ff79','#218e71','#5aedff'], ['#7adfff','#144eaf','#5fffbc'],
+    ['#abffdf','#1763ad','#ffde60'], ['#f6ffab','#137156','#ffb529'],
+  ],
+  '17': [
+    ['#ce99ff','#5223a9','#ffcf51'], ['#a8aaff','#3336b4','#ff98e5'],
+    ['#62eaff','#523bbf','#ffe375'], ['#ff9efa','#7127b5','#93c5ff'],
+    ['#bea3ff','#382998','#ff9c46'], ['#fff4a7','#722fa7','#ffb82e'],
+  ],
 };
 export const palette = (id: string, form = 0) =>
   formColors[id]?.[artIndex(form) - 1] ?? colors[id] ?? colors['01']!;
 
-export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';
+export const festivalMotifs = {
+  '12':'bubble', '13':'porcelain', '14':'scalpel', '15':'orchard', '16':'gale', '17':'comet',
+} as const;
+export type FestivalMotif = typeof festivalMotifs[keyof typeof festivalMotifs];
+export type RelicMotif = FestivalMotif | 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';
 export const relicMotifs: Partial<Record<string, RelicMotif>> = {
+  ...festivalMotifs,
   '07': 'starplume', '08': 'bamboo', '09': 'lunacrest', '10': 'chick', '11': 'torch',
 };
 

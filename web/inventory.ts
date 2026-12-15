@@ -463,23 +463,35 @@ export class Inventory {
     return kind === 'weapon' ? mainArt(id, this.step(id)) : `${kind === 'outfit' ? 'hero' : kind}/${id}`;
   }
 
-  private cards(kind: ItemKind): string {
-    const p = this.player;
-    return `<div class="inv-grid inv-grid-${kind}">${catalog[kind].map(item => {
+  private cards(kind: Gear): string {
+    const p = this.player, items = catalog[kind];
+    const size = kind === 'weapon' ? 10 : 3;
+    const page = Math.floor(Math.max(0,items.findIndex(item => item.id===this.selected[kind]))/size);
+    const count = Math.ceil(items.length/size);
+    const turn = (to:number) => {
+      this.selected[kind] = items[to*size]!.id;
+      this.render();
+    };
+    const pager = count>1 ? `<nav class="inv-pages inv-forge-pages" aria-label="强化翻页">
+      ${this.button('‹ 上一页',()=>turn(page-1),'inv-sub','上一页',page===0)}
+      <b>${page+1} / ${count}</b>
+      ${this.button('下一页 ›',()=>turn(page+1),'inv-sub','下一页',page+1>=count)}
+    </nav>` : '';
+    return `<div class="inv-grid inv-grid-${kind}">${items.slice(page*size,(page+1)*size).map(item => {
       const { id, name } = item;
       const offer=goods(kind+':'+id);
       const owned = this.owned(kind, id);
       const weapon = kind === 'weapon' ? weaponFor(id) : undefined;
-      const equipped = kind === 'outfit' ? wearsPreset(p.look, id) : id === p[kind];
-      const gear = kind === 'weapon' ? p.weapons[id] : kind === 'offhand' ? p.offhands[id] : undefined;
+      const equipped = id === p[kind];
+      const gear = kind === 'weapon' ? p.weapons[id] : p.offhands[id];
       const state = !owned ? (weapon?.dropOnly ? '副本限定' : offer?.listed ? this.icon(offer.currency)+quote(p,offer) : '未上架')
         : equipped ? '使用中' : '已拥有';
-      return this.button(`<span class="inv-cell">${kind === 'outfit' ? avatarHtml(presetLook(id)) : img(this.picture(kind, id))}
+      return this.button(`<span class="inv-cell">${img(this.picture(kind, id))}
         ${equipped ? ui('check', 'inv-check') : !owned ? ui('lock', 'inv-check') : ''}
         ${gear ? `<b>+${gear.level}</b>` : ''}</span>
         <span>${name}</span><small class="${equipped ? 'inv-green' : ''}">${state}</small>`,
-        () => { this.selected[kind] = id; this.render(); }, 'inv-card', name, false, this.selected[kind] === id, weapon);
-    }).join('')}</div>`;
+        () => { this.selected[kind] = id; this.render(); }, 'inv-card', name, false, this.selected[kind] === id, offer??item);
+    }).join('')}</div>${pager}`;
   }
 
   private strip<K extends string>(options: Record<K, string>, selected: K, change: (key: K) => void): string {
@@ -1079,7 +1091,7 @@ export class Inventory {
       const alternate=spare?!state?.alternate:state?.alternate;
       const level=instance?.level??0;
       const picture=this.picture(slot,key);
-      const detail='每关可用 '+offhandUses(level)+' 次<br>'+item.description.split(' · ')[0];
+      const detail='每场可用 '+offhandUses(level)+' 次<br>'+item.description.split(' · ')[0];
       return this.gearCard(label+' · '+names[slot]+(alternate?' · 异纹':' · 原纹'),img(picture),item.name+' +'+level,detail,gearLines(slot,key,level,alternate),
         '图鉴 '+item.bonus+' · '+(state?.active?'已激活':'未激活'),'offhand:'+key,instance?!!instance.bound:undefined);
     };
@@ -1385,8 +1397,8 @@ export class Inventory {
       const step = main ? weaponForm({ level: lv, tier: rank }) : 0;
       const picture = main ? mainArt(id, step) : this.picture(kind, id);
       const values = main ? weaponStats(id,lv,rank,gear?.custom??p.tuning?.[id]) : undefined;
-      const stat = values ? '伤害 ' + values.damage : '每关可用 ' + offhandUses(lv) + ' 次';
-      return `<div class="inv-model"${qualityAttr(weapon)}>${img(picture, 'inv-model-img')}
+      const stat = values ? '伤害 ' + values.damage : '每场可用 ' + offhandUses(lv) + ' 次';
+      return `<div class="inv-model"${qualityAttr(goods(kind+':'+id)??item)}>${img(picture, 'inv-model-img')}
         ${tag(step > 3 ? `+12　${steps[step]}` : '+' + lv)}<strong>${stat}</strong>
         ${values ? statStrip(values) + `<small>四维合计　${statTotal(values)}</small>` : ''}</div>`;
     };
