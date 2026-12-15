@@ -144,13 +144,13 @@ export class BattleHud {
   }
   enter(a: Arena) {
     this.close();
-    const rules = lossConditions(a);
+    const rules = a.duel ? ['生命耗尽或中途退出',a.limit+' 回合后剩余生命比例较低'] : lossConditions(a);
     this.conditions.querySelector('span')!.replaceChildren(...rules.map(text => {
       const line = document.createElement('span');
       line.textContent = text;
       return line;
     }));
-    this.showConditions(a.status === 'playing' && !isMeadow(a));
+    this.showConditions(a.status === 'playing' && !a.duel && !isMeadow(a));
     this.conditions.classList.add('auto');
     this.collapseTimer = window.setTimeout(() => this.showConditions(false), 3000);
   }
@@ -186,7 +186,7 @@ export class BattleHud {
       boss.querySelector('span')!.textContent = role ? leader.hp+' / '+leader.maxHp : leader.maxHp ? Math.ceil(ratio*100)+'%' : leader.stance ? '架势' : '已压制';
     }
     this.quest.querySelector('.mb-round')!.textContent = '回合 '+(a.round+a.roundOffset)+' / '+(a.limit+a.roundOffset);
-    this.quest.querySelector('.mb-stage')!.textContent = '第 '+a.stage+' 关';
+    this.quest.querySelector('.mb-stage')!.textContent = a.duel?'1 对 1':'第 '+a.stage+' 关';
     this.quest.querySelector('.mb-goal')!.textContent = leader?.maxHp && a.objective.startsWith(leader.name) ?
       '击败'+leader.name : a.objective;
   }

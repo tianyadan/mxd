@@ -105,8 +105,8 @@ input:disabled { background:#f1f2ed }
   border-radius:24px;
   box-shadow:0 20px 70px #041f2455;
 }
-.scene { background:#8ed7fc url(/game-art/entrance.webp) 8% center/cover }
-.scene img { display:block; width:70%; margin:6% auto }
+.scene { display:grid;place-items:center;background:#8ed7fc url(/game-art/town.webp) center/cover }
+.scene img { display:block; width:80%;filter:drop-shadow(0 4px 2px #fff7d4) drop-shadow(0 5px 10px #09447b65) }
 .login-fields { padding:55px 46px; display:grid; gap:20px; text-align:center }
 .login-fields > img { width:74px; justify-self:center; margin-bottom:-12px }
 .login-fields label { text-align:left }
@@ -344,7 +344,7 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   #mail { grid-template-columns:1fr }
   #editor td select { width:160px }
   #editor td input { width:82px }
-  .scene { background-position:left center }
+  .scene { background-position:center }
   .login-fields { padding:40px 30px }
   .filters { gap:10px }
   #players .actions { flex-wrap:wrap }
@@ -414,7 +414,7 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   #gate { padding:18px }
   #login { grid-template-columns:1fr; max-width:400px }
   .scene { min-height:150px; background-position:center 65% }
-  .scene img { display:none }
+  .scene img { width:65% }
   .login-fields { padding:24px; gap:16px }
   .login-fields > img { display:none }
   .brand small { display:none }

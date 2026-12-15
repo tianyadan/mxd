@@ -7,6 +7,7 @@ import {
 } from '../assets/scripts/online/look';
 import { avatarHtml } from './avatar';
 import { pieceIcon } from './avatar-art';
+import { canopy, decorations, knot } from './market-festival';
 
 const wallets = { gold: '金币', pollen: '点券', diamonds: '钻石' } as const;
 const money = Object.keys(wallets) as (keyof typeof wallets)[];
@@ -54,7 +55,39 @@ const fashion = (key: string) => key.startsWith('piece:') || key.startsWith('out
 const has = (p: Profile, g: Goods) => !g.stack && !g.key.startsWith('weapon:') && owned(p,g.key) > 0;
 const countOf = (raw: string) => Math.max(1, Math.min(9999, Math.trunc(Number(raw)) || 1));
 
+function pageSlice<T>(rows: T[], requested: number, size: number) {
+  const total = rows.length;
+  const pages = Math.max(1,Math.ceil(total/size));
+  const page = Math.max(1,Math.min(requested,pages));
+  return {items:rows.slice((page-1)*size,page*size),total,page,pages};
+}
+
+interface MarketFilter {
+  category: string;
+  query?: string;
+  grade?: string;
+  gender?: string;
+  filter?: string;
+}
+
+// Filter the shared catalog first. Only the visible slice reaches card() and creates image URLs.
+export function marketPage(all: Goods[], criteria: MarketFilter, requested = 1) {
+  const {category,query,grade} = criteria;
+  const results = all.filter(g=>query ? g.name.toLowerCase().includes(query) : g.category===category);
+  const section = (g: Goods)=>query ? g.category : group(g.key,g.kind);
+  const sections = new Set(results.map(section).filter(Boolean));
+  const choices = [...new Set([...clothing,...sections])].filter(v=>sections.has(v));
+  const hasGender = results.some(g=>g.gender);
+  const gender = hasGender ? criteria.gender || '' : '';
+  const filter = criteria.filter && sections.has(criteria.filter) ? criteria.filter : '';
+  const matches = results.filter(g=>(!grade || g.quality===grade) &&
+    (!gender || g.gender===gender) && (!filter || section(g)===filter));
+  return {...pageSlice(matches,requested,6),choices,hasGender,gender,filter};
+}
+
 const glyphs = {
+  prev: '<path d="M15 5 8 12l7 7"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
   search: '<circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/>',
   cart: '<path d="M1 3h3l3.2 12.3q.2 1.2 1.5 1.2H19M6 6h16l-2.4 7H7M11 6l.6 7M17 6l-.6 7"/><circle cx="9" cy="20.5" r="1"/><circle cx="18" cy="20.5" r="1"/>',
   hanger: '<path d="M9 6a3 3 0 1 1 3 3v2l-9.5 6a1.6 1.6 0 0 0 1 3h17a1.6 1.6 0 0 0 1-3L12 11"/>',
@@ -69,28 +102,6 @@ const icon = (name: keyof typeof glyphs) => `<svg viewBox="0 0 24 24" fill="none
 const jewel = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 22 9 18 19 12 23 3 17 2 8Z"
   stroke="var(--ink)" stroke-width="1.5" fill="var(--gem)"/><path d="m2 8 10-7 10 8-6 1-4-5-5 6Z" fill="#fffc"/>
   <path d="m3 17 4-6 4 6 5-7 6-1-4 10-6 4Z" fill="var(--ink)" opacity=".55"/></svg>`;
-
-// One continuous shopfront. The stitched scallops project under the wallet bar.
-function awning() {
-  return `<svg class="mk-awning" viewBox="0 0 1280 102" aria-hidden="true">
-    <defs>
-    ${[['#fa9162','#fa594d','#dd3a3e','#b52b32'],['#fff3bc','#ffdc9b','#ffb675','#e99961']].map((colors,i)=>
-      `<linearGradient id="mk-fabric${i}" x2="0" y2="1">
-      ${colors.map((c,n)=>`<stop offset="${[0,.61,.77,1][n]}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('')}
-    <linearGradient id="mk-fold"><stop stop-color="#763408" stop-opacity=".23"/>
-      <stop offset=".09" stop-color="#fff" stop-opacity=".12"/><stop offset=".58" stop-color="#fff" stop-opacity=".04"/>
-      <stop offset=".9" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#6a210e" stop-opacity=".22"/></linearGradient>
-    <path id="mk-flap" d="M0 -5H80V69C80 106 0 106 0 69Z"/>
-    </defs>
-    ${Array.from({length:16},(_,i)=>`<g transform="translate(${80*i} 0)">
-      <use href="#mk-flap" fill="url(#mk-fabric${i%2})" stroke="#8e341d" stroke-width="3"/>
-      <use href="#mk-flap" fill="url(#mk-fold)"/>
-      <path d="M2 70C2 101 78 101 78 70" stroke="#fff1b9" stroke-width="2" stroke-dasharray="4 4" fill="none" opacity=".7"/>
-      <path d="M0 70H80" stroke="#832b1b" stroke-width="5" opacity=".24"/>
-      <path d="M0 67H80M4 73H76" stroke="#fff3c7" opacity=".5" stroke-width="2"/>
-      </g>`).join('')}
-  </svg>`;
-}
 
 // Curved gilt mirror and an oval, bevelled wooden display stand.
 const stage = `<svg class="mk-mirror" viewBox="0 0 404 458" aria-hidden="true">
@@ -134,6 +145,8 @@ export class MarketView {
   private wallet = '';
   private draft!: Look;
   private model?: { gender: Gender; look: Look };
+  private page = 1;
+  private cartPage = 1;
   private category = '';
   private filter = '';
   private grade = '';
@@ -156,34 +169,29 @@ export class MarketView {
     this.root.setAttribute('aria-modal','true');
     this.root.setAttribute('aria-label','商城');
     this.root.innerHTML = `<div class="mk-shop">
-      ${awning()}
+      ${canopy}
       <header>
         <button class="mk-back" data-act="back" aria-label="返回">${img('ui/back')}</button>
-        <h1 data-title="商城">商城</h1>
+        <h1 data-title="新春商城">新春商城</h1>
         <label class="mk-search">${icon('search')}<input type="search" aria-label="搜索商品" placeholder="搜索商品名称"
           maxlength="40" autocomplete="off" enterkeyhint="search"></label>
         <div class="mk-wallet"></div>
         <button data-act="cart" class="mk-cart mk-orange">${icon('cart')}购物车<b hidden></b></button>
       </header>
       <div class="mk-board">
-        <aside><nav aria-label="商品分类"></nav>${img('market/shopkeeper')}</aside>
-        <section class="mk-showcase" aria-label="试衣间和商品预览">${stage}<div class="mk-stage"></div></section>
+        <aside><nav aria-label="商品分类"></nav>${knot}${img('market/shopkeeper')}</aside>
+        <section class="mk-showcase" aria-label="试衣间和商品预览">${stage}${decorations}<div class="mk-stage"></div></section>
         <section class="mk-goods">
           <div class="mk-quality" role="group" aria-label="品质筛选">
             ${['',...qualities].map(q=>`<button data-act="quality" data-val="${q}" data-grade="${q}">${q ? jewel+q : '全部品质'}</button>`).join('')}
           </div>
           <div class="mk-filters"></div>
-          <div class="mk-shelf">
-            <div class="mk-list" aria-label="商品列表"></div>
-            <input type="range" class="mk-scroll" aria-label="滚动商品列表" min="0" value="0" hidden>
-          </div>
+          <div class="mk-list" aria-label="商品列表"></div>
+          <div class="mk-pager" role="group" aria-label="商品分页"></div>
         </section>
       </div>
     </div><div class="mk-overlay" hidden></div>`;
     host.append(this.root);
-    const list = this.find('.mk-list');
-    const scroll = this.find<HTMLInputElement>('.mk-scroll');
-    list.addEventListener('scroll',()=>scroll.valueAsNumber = list.scrollTop,{passive:true});
     this.root.addEventListener('click',this.onClick);
     this.root.addEventListener('input',this.onInput);
     this.root.addEventListener('focusout',this.onBlur);
@@ -243,55 +251,67 @@ export class MarketView {
         if (!g || (!this.pending && has(p,g))) this.cart.delete(k);
       }
       this.badge();
-      this.render(false);
+      this.render(this.page);
     } else if (reset) this.highlight();
     if (this.dialog && !this.pending && (balance || revised)) this.showDialog(this.dialog);
   }
 
-  private render(resetScroll = true) {
+  // Custom departments and long category names can exceed one row of buttons.
+  private dropdown(action: 'category' | 'filter', names: string[], current: string) {
+    const category = action==='category';
+    return `<select data-act="${action}" aria-label="${category?'更多分类':'商品子类'}">
+      <option value="" ${category?'disabled':''} ${names.includes(current)?'':'selected'}>${category?'更多':'全部'}</option>
+      ${names.map(name=>`<option value="${escapeHTML(name)}" ${name===current?'selected':''}>${escapeHTML(name)}</option>`).join('')}
+      </select>`;
+  }
+
+  private render(requested = 1) {
     const all = [...this.products.values()];
     const categories = new Set(all.map(g=>g.category));
     const sorted = [...new Set([...departmentArt.keys(),...categories])].filter(c=>categories.has(c));
     const nav = this.find('nav');
-    nav.innerHTML = sorted.map(c=>`<button data-act="category" data-val="${escapeHTML(c)}"
+    const tabs = sorted.length>5 ? sorted.slice(0,4) : sorted;
+    nav.innerHTML = tabs.map(c=>`<button data-act="category" data-val="${escapeHTML(c)}" title="${escapeHTML(c)}"
       aria-pressed="${!this.query && this.category===c}">${img(departmentArt.get(c) || 'market/shop')}
-      <span>${escapeHTML(c)}</span></button>`).join('');
-    const results = all.filter(g=>this.query ? g.name.toLowerCase().includes(this.query) : g.category === this.category);
-    const sections = new Set(results.map(g=>this.query ? g.category : group(g.key,g.kind)).filter(Boolean));
-    const choices = [...new Set([...clothing,...sections])].filter(v=>sections.has(v));
-    const hasGender = results.some(g=>g.gender);
-    if (!hasGender) this.gender = '';
-    if (!sections.has(this.filter)) this.filter = '';
+      <span>${escapeHTML(c)}</span></button>`).join('') +
+      (tabs.length<sorted.length ? this.dropdown('category',sorted.slice(tabs.length),this.query ? '' : this.category) : '');
+    const {category,query,grade,gender,filter} = this;
+    const shelf = marketPage(all,{category,query,grade,gender,filter},requested);
+    const {choices,hasGender,items,page,pages,total} = shelf;
+    this.gender = shelf.gender;
+    this.filter = shelf.filter;
+    this.page = page;
     this.root.querySelectorAll<HTMLElement>('.mk-quality button').forEach(btn=>
       btn.setAttribute('aria-pressed',String(btn.dataset.val===this.grade)));
-    this.find('.mk-filters').innerHTML = `<div role="group" aria-label="商品子类">
-      ${['',...choices].map(f=>`<button data-act="filter" data-val="${escapeHTML(f)}"
-        aria-pressed="${this.filter===f}">${escapeHTML(f || '全部')}</button>`).join('')}
-      </div>${hasGender ? `<span class="mk-genders" role="group" aria-label="性别筛选">
+    const filters = choices.length>9 || choices.join('').length>18 ?
+      this.dropdown('filter',choices,this.filter) :
+      ['',...choices].map(f=>`<button data-act="filter" data-val="${escapeHTML(f)}"
+        aria-pressed="${this.filter===f}">${escapeHTML(f || '全部')}</button>`).join('');
+    this.find('.mk-filters').innerHTML = `<div role="group" aria-label="商品子类">${filters}</div>
+      ${hasGender ? `<span class="mk-genders" role="group" aria-label="性别筛选">
         ${(['male','female'] as const).map(gender=>`<button data-act="gender" data-val="${gender}"
           aria-pressed="${this.gender===gender}">${genderIcon(gender)}</button>`).join('')}</span>` : ''}`;
-    const filters = this.find('.mk-filters div');
-    const active = this.find('.mk-filters div [aria-pressed=true]');
-    filters.scrollLeft = active.offsetLeft + active.offsetWidth / 2 - filters.clientWidth / 2;
-    const shown = results.filter(g=>
-      (!this.grade || g.quality===this.grade) && (!this.gender || g.gender===this.gender) &&
-      (!this.filter || this.filter===(this.query ? g.category : group(g.key,g.kind))));
-    const list = this.find('.mk-list');
-    if (!shown.some(g=>g.key===this.selected)) {
-      const item = shown[0];
-      this.selected = item && !fashion(item.key) && !shown.some(g=>fashion(g.key)) ? item.key : '';
+    if (!items.some(g=>g.key===this.selected)) {
+      this.selected = items.some(g=>fashion(g.key)) ? '' : items[0]?.key || '';
     }
-    const top = list.scrollTop;
-    list.innerHTML = shown.map(g=>this.card(g)).join('') || `<div class="mk-empty">
+    this.find('.mk-list').innerHTML = items.map(g=>this.card(g)).join('') || `<div class="mk-empty">
       ${img('market/shop')}${all.length ? '没有找到符合条件的商品' : '暂无在售商品'}
       ${all.length ? '<button data-act="clear" class="mk-orange">清除筛选</button>' : ''}</div>`;
-    list.scrollTop = resetScroll ? 0 : top;
-    const rail = this.find<HTMLInputElement>('.mk-scroll');
-    const max = list.scrollHeight - list.clientHeight;
-    rail.hidden = max<=0;
-    rail.max = String(max);
-    rail.valueAsNumber = list.scrollTop;
+    this.find('.mk-pager').innerHTML = total ? this.pager(page,pages,total) : '';
     this.preview();
+  }
+
+  private pager(page: number, pages: number, total: number, unit = '件') {
+    // Use seven slots on long lists to keep both arrows under the pointer.
+    const numbers = Array.from({length:pages},(_,i)=>i+1).filter(n=>
+      pages<=7 || n===1 || n===pages ||
+      (page<=4 ? n<=5 : page>=pages-3 ? n>=pages-4 : Math.abs(n-page)<=1));
+    return `<span role="status" aria-label="第 ${page} 页，共 ${pages} 页">共 ${total} ${unit}</span>
+      <button data-act="page" data-val="${page-1}" aria-label="上一页" ${page===1?'disabled':''}>${icon('prev')}上一页</button>
+      ${numbers.map((n,i)=>
+        (i && n>numbers[i-1]!+1 ? '<span aria-hidden="true">…</span>' : '')+
+        `<button data-act="page" data-val="${n}" aria-label="第 ${n} 页" ${n===page?'aria-current="page"':''}>${n}</button>`).join('')}
+      <button data-act="page" data-val="${page+1}" aria-label="下一页" ${page===pages?'disabled':''}>下一页${icon('next')}</button>`;
   }
 
   private quantity(g: Goods, count: number, cart = false) {
@@ -467,7 +487,7 @@ export class MarketView {
 
   private showDialog(id: string) {
     const overlay = this.find('.mk-overlay');
-    const top = this.root.querySelector('.mk-basket')?.scrollTop ?? 0;
+    if (this.dialog!=='cart') this.cartPage = 1;
     const product = this.products.get(id);
     if (!this.dialog && document.activeElement instanceof HTMLElement) this.restoreFocus = document.activeElement;
     this.dialog = id;
@@ -478,10 +498,7 @@ export class MarketView {
       <button data-act="dismiss" class="mk-close" aria-label="关闭">${img('ui/close')}</button>
       ${product ? this.details(product) : this.basket()}
       </section>`;
-    if (!product && this.cart.size) {
-      this.find('.mk-basket').scrollTop = top;
-      this.totals();
-    }
+    if (!product && this.cart.size) this.totals();
     this.find('.mk-box').focus({preventScroll:true});
   }
 
@@ -498,17 +515,20 @@ export class MarketView {
   private basket() {
     if (!this.cart.size) return `<div class="mk-empty">${img('market/shopkeeper')}购物车还是空的
       <button class="mk-orange" data-act="dismiss">去逛逛</button></div>`;
-    return `<div class="mk-basket">${[...this.cart.entries()].map(([key,count])=>{
+    const {items,page,pages,total} = pageSlice([...this.cart],this.cartPage,4);
+    this.cartPage = page;
+    return `<div class="mk-basket">${items.map(([key,count])=>{
       const g = this.products.get(key)!;
       const warning = this.overlap(g);
       return `<div class="mk-row" data-key="${escapeHTML(key)}" data-grade="${g.quality}">
         <span class="mk-thumb">${this.art(g)}</span>
-        <div><strong>${escapeHTML(g.name)}</strong><small>${this.tag(g)}${this.forModel(g)?' · 可赠送，无法穿戴':''}</small>
+        <div><strong title="${escapeHTML(g.name)}">${escapeHTML(g.name)}</strong><small>${this.tag(g)}${this.forModel(g)?' · 可赠送，无法穿戴':''}</small>
           ${warning?`<small>${warning}</small>`:''}</div>
         ${g.stack ? this.quantity(g,count,true) : '<span>× 1</span>'}${price(this.player,g,count)}
         <button class="mk-remove" data-act="remove" aria-label="移除${escapeHTML(g.name)}">${icon('bin')}</button>
         </div>`;
     }).join('')}</div>
+    ${pages>1 ? `<div class="mk-pager" role="group" aria-label="购物车分页">${this.pager(page,pages,total,'种')}</div>` : ''}
     <div class="mk-total"></div>
     <footer><button class="mk-light" data-act="dismiss">继续选购</button>
       <button class="mk-orange" data-act="checkout">确认购买</button></footer>`;
@@ -550,7 +570,7 @@ export class MarketView {
       this.amounts.clear();
       this.closeDialog();
       this.badge();
-      this.render(false);
+      this.render(this.page);
       this.toast('购买成功，商品已放入背包');
     } catch (error) {
       if (!this.disposed) this.toast(error instanceof Error ? error.message : '购买失败，请稍后重试');
@@ -586,10 +606,15 @@ export class MarketView {
 
   private onInput = (event: Event) => {
     const input = event.target;
+    if (input instanceof HTMLSelectElement) {
+      if (input.dataset.act==='category') {
+        this.category = input.value;
+        this.clearFilters();
+      } else this.filter = input.value;
+      return this.render();
+    }
     if (input instanceof HTMLInputElement) {
-      if (input.type==='range') {
-        this.find('.mk-list').scrollTop = input.valueAsNumber;
-      } else if (input.type==='search') {
+      if (input.type==='search') {
         this.query = input.value.trim().toLowerCase();
         this.filter = this.grade = this.gender = '';
         this.render();
@@ -632,6 +657,18 @@ export class MarketView {
     switch (button.dataset.act) {
       case 'back': return this.close();
       case 'dismiss': return this.closeDialog();
+      case 'page': {
+        if (button.hasAttribute('aria-current')) return;
+        const label = button.getAttribute('aria-label');
+        if (this.dialog==='cart') {
+          this.cartPage = +value;
+          this.showDialog('cart');
+        } else this.render(+value);
+        const pager = this.find(this.dialog ? '.mk-box .mk-pager' : '.mk-goods .mk-pager');
+        const next = pager.querySelector<HTMLButtonElement>(`[aria-label="${label}"]:enabled`);
+        (next || pager.querySelector<HTMLElement>('[aria-current]'))?.focus({preventScroll:true});
+        return;
+      }
       case 'category':
         this.category = value;
         this.clearFilters();

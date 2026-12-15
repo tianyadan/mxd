@@ -4,6 +4,8 @@ import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSki
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
+import { guardDamage } from './arena-enemies';
+import { duelLimit, duelOver, duelTarget, duelTurn } from './duel';
 import type { Guard } from './meadow';
 import type { Look } from './look';
 import type { Slot, Study } from './pack';
@@ -83,6 +85,7 @@ export type ArenaAction =
   | { type: 'assist'; skill: 'guide' | 'shield' | 'heal'; target?: string };
 
 export interface Arena {
+  duel?:{ winner?:string };
   dungeonId: string; stage: Stage; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
   difficulty: Difficulty; practice: boolean; seq: number; events: BattleEvent[]; prevWind: number;
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
@@ -145,12 +148,13 @@ function startTurn(a: Arena, p: Player): void {
   p.stamina=p.maxStamina;
   if (p.turns++ > 0 && p.pet) p.petEnergy = Math.min(60, p.petEnergy + 10);
   p.hidden=p.turns<p.hideUntil;
+  if(a.duel) { duelTurn(a); return; }
   p.guide = a.stage === 1 && dungeonFor(a.dungeonId).rule === 'first-seed';
   refresh(a);
 }
 
 export function createArena(dungeonId: string, stage: Stage, players: Fighter[], partySize = players.length,
-  difficulty: Difficulty = 'easy'): Arena {
+  difficulty: Difficulty = 'easy', duel = false): Arena {
   const dungeon = dungeonFor(dungeonId);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
   if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
@@ -181,6 +185,18 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     interrupt: '', waiting: false, recommended: '', threat: '',
     windSeed: dungeon.level * 83 + stage * 17, critSeed: Math.floor(Math.random() * 4294967296),
   };
+  if(duel) {
+    if(seats.length!==2) throw new Error('竞技场需要两名对手');
+    a.duel={};
+    a.width=distanceUnit*10;
+    a.windSeed=a.critSeed ^ 0x56c4179a;
+    a.limit=duelLimit;
+    seats[0]!.x=230;
+    seats[1]!.x=a.width-230;
+    seats[1]!.facing=-1;
+    startTurn(a,seats[0]!);
+    return a;
+  }
   spawn(a, partySize);
   beginRound(a);
   startTurn(a, seats[0]!);
@@ -197,10 +213,14 @@ export function nextActor(a:Arena, combo?:Combo):string {
   const nextTime=a.clock+actionDelay(current,combo);
   const ready=(p:Player)=>p===current?nextTime:p.readyAt;
   const next=soonest(a,ready);
-  return ready(next)>=a.enemyAt?'敌方':next===current?'自己':next.name;
+  return !a.duel && ready(next)>=a.enemyAt?'敌方':next===current?'自己':next.name;
 }
 function advanceTurn(a: Arena): void {
   if (a.status !== 'playing') return;
+  if(a.duel) {
+    if(!duelOver(a)) startTurn(a,soonest(a));
+    return;
+  }
   const next=soonest(a);
   // Start the next wave at a round boundary, without empty turns for teammates.
   if (isMeadow(a) && !a.targets.some(t=>t.hp)) a.enemyAt=Math.min(next.readyAt,a.enemyAt);
@@ -373,18 +393,30 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
       return Math.round(sum)-before;
     });
     const total=Math.round(sum);
-    let remaining = a.status === 'playing' ? strike(a, t, total) : 0;
+    const opponent=a.duel ? a.players.find(q=>q.id===t.id) : undefined;
+    const guard=opponent && guardDamage(a,opponent,p.id,Math.max(0,total-(opponent.absorb??0)-(opponent.ward?4:0)));
+    if(opponent) opponent.ward=false;
+    let remaining = guard ? Math.min(hp,guard.damage) : a.status === 'playing' ? strike(a, t, total) : 0;
+    if(guard) t.hp-=remaining;
     shot.damage += remaining;
     if(remaining>0) {
       shot.critical ||= crit;
       recovery+=stolen(p,t,remaining);
       if(orb?.kind==='siphon') recovery+=remaining*orbTypes.siphon.value(orb.level)/100;
       if(orb?.kind==='frost' && t.hp) t.chill=Math.max(t.chill??0,orbTypes.frost.value(orb.level));
-      const dot=poisonTick(p,t);
+      const dot=guard?.cleanse?0:poisonTick(p,t);
       if(dot && t.hp>0 && !(t.kind==='boss' && a.phase===2)) {
         t.poison={amount:Math.max(dot,t.poison?.amount??0),left:2};
         emit(a,{kind:'skill',source:p.id,target:t.id,text:'中毒 · 2 轮'});
       }
+    }
+    if(opponent && guard && remaining>0) {
+      opponent.hp=t.hp;
+      opponent.rage=Math.min(100,opponent.rage+15);
+      if(!guard.cleanse) opponent.poison=t.poison;
+      if(t.chill) opponent.readyAt+=Math.round(t.chill*10);
+      if(!opponent.hp) emit(a,{kind:'death',source,target:t.id,duration:240,text:opponent.name+' 倒下了'});
+      else if(guard.recover) heal(a,opponent,opponent,guard.recover,'回春宝珠');
     }
     for (const [index, impact] of impacts.entries()) {
       // 累计后相减，避免九枚各自取整失真。锁血后的余弹不再扣血。
@@ -478,6 +510,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
   const p = a.players[index];
   if (!p || !action || typeof action !== 'object') throw new Error('无效的行动者或指令');
   if (action.type !== 'shoot' && 'combo' in action) throw new Error('只有投射允许组合');
+  if (a.duel && (action.type==='assist' || action.type==='item')) throw new Error('竞技场不可使用副本支援');
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
   switch (action.type) {
@@ -492,7 +525,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       p.extraDelay+=toolsCost.delay;
       p.hideAt=p.turns+3;
       emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 2 回合 · 仍会受到范围伤害'});
-      refresh(a);
+      if(!a.duel) refresh(a);
       return;
     }
     case 'fly': {
@@ -522,10 +555,15 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       if (distance || p.facing !== direction) emit(a, { kind: 'move', source: p.id, target: p.id, from: { x: p.x, y: ground }, to: { x, y: ground } });
       p.facing = direction;
       p.x = x;
-      refresh(a);
+      if(!a.duel) refresh(a);
       return;
     }
-    case 'shoot': shoot(a, p, action); break;
+    case 'shoot':
+      if(a.duel) {
+        a.targets=[duelTarget(a)];
+        try { shoot(a,p,action); } finally { a.targets=[]; }
+      } else shoot(a,p,action);
+      break;
     case 'skill': {
       useSkill(a,p,action);
       const cast = a.events[a.events.length-1]!;

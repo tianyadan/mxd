@@ -1,4 +1,6 @@
-import { relationSchema, relationMysql } from './relations-schema';
+import { giftSchema, giftMysql } from './gifts-schema';
+import { botSchema, botMysql } from './bots-schema';
+import { relationSchema, relationMysql, welcomeMigration } from './relations-schema';
 // 迁移仅追加，索引 + 1 即 PRAGMA user_version。旧库先做一致性快照，再原子升级。
 export const migrations = [`
   CREATE TABLE users (
@@ -112,7 +114,7 @@ export const migrations = [`
     expires_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS remembered_user ON remembered_logins(user_id);
-`] as const;
+`, giftSchema, botSchema, welcomeMigration] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
 // JSON 文本保持原始序列化，避免重排键影响资料摘要。账号切换排序规则前需检查重名。
@@ -259,4 +261,6 @@ CREATE TABLE quest_progress (
   PRIMARY KEY(user_id,quest,period),
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+${giftMysql}
+${botMysql}
 `;

@@ -2,6 +2,8 @@ import { $, $$, confirmAction, notify } from './ui.js';
 import { createCatalog } from './catalog.js';
 import { createMail } from './mail.js';
 import { createPlayers } from './players.js';
+import { createGifts } from './gifts.js';
+import { createBots } from './bots.js';
 import { createPools } from './pools.js';
 import { createQuests } from './quests.js';
 
@@ -15,7 +17,9 @@ const players = createPlayers(data, save, async player => {
 });
 const pools = createPools(pool => update('pools', pool, '已保存，新牌局将使用此版本'));
 const quests = createQuests(data, payload => update('quests', payload, '任务已保存'));
-const pages = { shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render, quests: quests.render };
+const gifts = createGifts(data, request);
+const bots = createBots(payload => update('bots', payload, '机器人配置已保存'));
+const pages = { gifts: gifts.render, bots: bots.render, shop: catalog, items: catalog, weapons: catalog, mail: mail.render, players, pools: pools.render, quests: quests.render };
 
 async function request(endpoint, update) {
   const abort = new AbortController();
@@ -49,6 +53,8 @@ function navigate(next) {
     if (selected) $('#page-title').textContent = b.textContent;
     b.setAttribute('aria-current', selected ? 'page' : 'false');
   }
+  $('#gifts').hidden = page !== 'gifts';
+  $('#bots').hidden = page !== 'bots';
   $('#catalog').hidden = pages[page] !== catalog;
   $('#mail').hidden = page !== 'mail';
   $('#players').hidden = page !== 'players';
@@ -69,10 +75,11 @@ login.onsubmit = async event => {
   $('button', login).disabled = true;
   $('[role=alert]', login).textContent = '';
   try {
-    const [snapshot, rewards, missions] = await Promise.all([request('manage'), request('pools'), request('quests')]);
+    const [snapshot, rewards, missions, rivals] = await Promise.all([request('manage'), request('pools'), request('quests'), request('bots')]);
     apply(snapshot);
     pools.update(rewards);
     quests.update(missions);
+    bots.update(rivals);
     navigate('shop');
     login.reset();
     $('#gate').hidden = true;
@@ -97,6 +104,7 @@ async function update(endpoint, payload, success) {
     const snapshot = await request(endpoint, payload);
     if (endpoint === 'pools') pools.update(snapshot);
     else if (endpoint === 'quests') quests.update(snapshot, payload?.quest);
+    else if (endpoint === 'bots') bots.update(snapshot);
     else apply(snapshot);
     pages[page](page);
     notify(success);
@@ -109,8 +117,9 @@ async function update(endpoint, payload, success) {
   }
 }
 $('#refresh').onclick = async () => {
+  if (page === 'gifts') return gifts.render();
   if (page === 'pools' && !await pools.canDiscard()) return;
-  await update(page === 'pools' || page === 'quests' ? page : 'manage', undefined, '数据已刷新');
+  await update(page === 'pools' || page === 'quests' || page === 'bots' ? page : 'manage', undefined, '数据已刷新');
 };
 
 // Background presence updates should neither move focus in the search field

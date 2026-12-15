@@ -147,6 +147,7 @@ function detail(p: Player, index: number, round:number) {
 
 // Read-only view. Its only inputs are the public player snapshot and tab index.
 export function profileMarkup(p: Player, tab = -1, round=1) {
+  if(p.id.startsWith('bot:')) return '<p class="bp-empty">资料已隐藏</p>';
   const icons = [
     '<path d="M2 2L9 3L27 21L21 27L3 9ZM3 30L1 28L8 21L5 18L8 15L17 24L14 27L11 24ZM18 8L23 3L30 2L29 9L24 14ZM24 15L27 18L24 21L31 28L28 31L21 24L18 27L15 24Z"/>',
     '<path d="M12 2H20Q23 2 23 7Q29 9 29 17V27Q29 30 25 30H7Q3 30 3 27V17Q3 9 9 7Q9 2 12 2ZM12 6H20V5H12ZM9 12V15H23V12ZM8 19V26H24V19ZM11 21H21V24H11Z" fill-rule="evenodd"/>'

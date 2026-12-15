@@ -14,7 +14,7 @@ async function fixture(t: TestContext, onDisk = false) {
   const dir = mkdtempSync(join(tmpdir(), 'moss-http-'));
   const root = join(dir, 'public');
   mkdirSync(root);
-  writeFileSync(join(root, 'index.html'), '<h1>苔光投手</h1>');
+  writeFileSync(join(root, 'index.html'), '<h1>星轨序章</h1>');
   const database = onDisk ? join(dir, 'test.sqlite') : ':memory:';
   const { server, stop } = gameServer(database, root);
   t.after(async () => {
@@ -227,7 +227,7 @@ test('API 校验同源与请求类型，静态文件支持缓存并限制在站�
   const text = await fetch(origin + '/api/logout', { method: 'POST', body: '{}' });
   assert.equal(text.status, 415);
   const index = await fetch(origin + '/');
-  assert.equal(await index.text(), '<h1>苔光投手</h1>');
+  assert.equal(await index.text(), '<h1>星轨序章</h1>');
   assert.equal(index.headers.get('x-content-type-options'), 'nosniff');
   const etag = index.headers.get('etag');
   assert(etag);

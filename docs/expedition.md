@@ -1,4 +1,4 @@
-# 苔光投手 1.7 远征手册
+# 星轨序章 1.7 远征手册
 
 每个副本都有小关与首领关，共 28 本、57 关。正式挑战从小关开始，队伍共用 200 回合。每位队员都要达到入场等级，普通和困难还要求先通过上一难度。每关胜利演出 3 秒，翻卡后回房整备。房主可选择付费直达首领，或在失败后付费复活重试本关。详见[房间与流程](dungeon-rules.md#房间与流程)。
 
@@ -81,4 +81,4 @@
 
 ## 玩法参考
 
-查阅了[公开玩家整理的副本笔记](https://github.com/NekoCasterMHB/better-ddt-desktop/blob/main/src/DDTDesktop/MemoDefaults.cs)及[装备与属性笔记](https://github.com/JacksonW2110/ddtank_origin_notes)。魔蚁之巢的集火、小鸡快跑的目标次序和啵咕运动会的弱点选择提供了设计参考。未查到完整可靠的官方逐难度机关表。上表记录苔光投手的原创关卡与实际配置。
+查阅了[公开玩家整理的副本笔记](https://github.com/NekoCasterMHB/better-ddt-desktop/blob/main/src/DDTDesktop/MemoDefaults.cs)及[装备与属性笔记](https://github.com/JacksonW2110/ddtank_origin_notes)。魔蚁之巢的集火、小鸡快跑的目标次序和啵咕运动会的弱点选择提供了设计参考。未查到完整可靠的官方逐难度机关表。上表记录星轨序章的原创关卡与实际配置。

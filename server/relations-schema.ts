@@ -1,5 +1,11 @@
 const welcome = '欢迎来到苔光营地！可按昵称或角色 ID 搜索好友。请勿在聊天中透露密码或个人信息。';
 
+const starWelcome = welcome.replace('苔光营地','星轨序章');
+export const welcomeMigration = `
+  UPDATE social_chat SET body='${starWelcome}'
+    WHERE channel='system' AND sender IS NULL AND recipient IS NULL AND body='${welcome}';
+`;
+
 export const relationSchema = `
   CREATE TABLE IF NOT EXISTS social_links (
     sender TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -73,5 +79,5 @@ CREATE TABLE social_chat (
   FOREIGN KEY(recipient) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY(room) REFERENCES rooms(code) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
-INSERT INTO social_chat(channel,body,created) VALUES('system','${welcome}',ROUND(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000));
+INSERT INTO social_chat(channel,body,created) VALUES('system','${starWelcome}',ROUND(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000));
 `;

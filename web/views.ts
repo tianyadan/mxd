@@ -95,7 +95,7 @@ function skyParty() {
 export function entrance(register: boolean, invite: string) {
   return `<div class="entrance${register?' making':''}">
     ${skyParty()}
-    <img src="${art('logo')}" alt="苔光投手" class="brand">
+    <img src="${art('logo')}" alt="星轨序章" class="brand">
 
     <form class="paper passport${register ? ' creating' : ''}" id="account">
       <div class="garden-title"><i aria-hidden="true"></i>${invite ? '加入房间 ' + invite : '浮岛营地'}<i aria-hidden="true"></i></div>
@@ -141,6 +141,7 @@ export function town(state: Snapshot) {
     <button class="vip" data-go="vip">VIP</button>
     <div class="balances">${counter('gold', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '点券', 'wallet:pollen')}${counter('diamonds', p.diamonds, '钻石', 'wallet:diamonds')}</div>
     <nav class="town-links">
+      <button data-go="events" aria-label="活动">${pic('market/gift')}<b>活动</b></button>
       <button data-go="mail" aria-label="邮箱">${pic('market/mail')}<b>邮箱</b><span data-unread hidden></span></button>
     </nav>
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
@@ -298,8 +299,8 @@ export function arrival(r: Room) {
   const d = getDungeon(r.dungeon),
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
-    <h1>${d.name} · ${d.stages[stage - 1]}</h1>
-    <p>${difficultyNames[r.difficulty ?? 'easy']} · ${goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <h1>${r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
+    <p>${r.duel?'1 对 1 · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · '+goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {

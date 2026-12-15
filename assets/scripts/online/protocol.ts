@@ -4,7 +4,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-4+combat-11+market-3+quests-2';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-4+combat-11+market-3+quests-2+duel-1';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const victoryMs = 3000;
@@ -73,6 +73,7 @@ export interface CardBoard {
   introMs: number;
 }
 export interface Room extends Selection {
+  duel?: { waitedMs:number };
   board?: CardBoard;
   chargeMs?: number;
   code: string;
@@ -110,6 +111,7 @@ export interface Snapshot {
 }
 export type Input = ArenaAction | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
+  | { type: 'match' }
   | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)
   | ({ type: 'map'; boss?: ExpeditionCurrency } & Selection)
   | { type: 'revive'; currency: ExpeditionCurrency; token: string }

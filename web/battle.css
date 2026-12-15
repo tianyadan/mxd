@@ -364,6 +364,8 @@
 .mb-team span {inset:57px -3px auto; height:10px; box-shadow:0 1px 2px #220d05}
 .mb-team i,.mb-boss i {display:block; height:100%; background:linear-gradient(#93fcff,#1d9aff 37%,#0557c8)}
 .mb-team .self i {background:linear-gradient(#d3ff98,#5ae63b 37%,#149325)}
+.mb-team .rival i {background:linear-gradient(#ffcf92,#ff513a 37%,#c41336)}
+.mb-team .rival:disabled {filter:none;opacity:1;cursor:default}
 .mb-team button.current {border-color:#fff5a0; box-shadow:0 0 0 2px #ae5600,0 0 10px 2px #ffdf36}
 .mb-team .chosen,.mb-team button[aria-expanded=true] {outline:3px solid cyan}
 .mb-team .dead {filter:grayscale(1)}

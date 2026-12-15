@@ -104,7 +104,7 @@ function openCamera(root: HTMLElement, name: string) {
       canvas.focus();
     } else if(choice?.dataset.plaza==='save' && !shutter.disabled) {
       const link=document.createElement('a');
-      link.download=`苔光合影-${name}-${Date.now()}.png`;
+      link.download=`星轨序章合影-${name}-${Date.now()}.png`;
       link.href=canvas.toDataURL('image/png');
       link.click();
       tray.hidden=true;

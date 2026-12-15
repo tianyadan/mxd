@@ -1,0 +1,84 @@
+/* New year poster and the winter arena share lacquered gold edges. */
+.town-links [data-go="events"] img {transform:rotate(-9deg);filter:drop-shadow(0 2px 2px #8d210db3)}
+.town-links [data-go="events"]:hover img {transform:translateY(-3px) rotate(6deg)}
+.star-festival,.star-versus {
+  position:relative;border:5px solid #ffe4a1;border-radius:32px;width:978px;height:556px;
+  outline:4px solid #a13c23;box-shadow:0 10px 0 #771e16,0 24px 45px #28151ba8;
+  background:linear-gradient(135deg,#cc3924,#8d1526);text-align:center;color:#743213;
+}
+.star-close {position:absolute;right:-19px;top:-20px;width:62px;height:62px;z-index:1}
+.star-close img {width:100%;height:100%;object-fit:contain}
+.star-close:hover {transform:scale(1.07)}
+.star-festival {display:grid;grid-template-columns:239px 1fr;padding:10px 10px 10px 0}
+.star-festival nav {position:relative;display:flex;flex-direction:column;gap:16px;padding:0 13px;overflow:hidden}
+.star-festival nav h2 {font-size:38px;margin:22px 0 12px;letter-spacing:3px;color:#ffedb5;text-shadow:0 4px #8e2514}
+.star-festival nav button {
+  display:flex;align-items:center;justify-content:center;gap:8px;height:73px;
+  background:#8b102050;border:2px solid #f48452;border-radius:17px;
+  color:#ffedbe;font-size:23px;box-shadow:inset 0 3px 6px #71192360;
+}
+.star-festival nav button[aria-pressed="true"] {
+  background:linear-gradient(#fff9d8,#ffd783 62%,#ffba50);border-color:#fff3b0;
+  color:#a72b14;box-shadow:inset 0 -4px #e98830,0 5px #851724;
+}
+.star-festival nav button:hover {filter:brightness(1.13)}
+.star-festival nav img {height:42px;width:42px;object-fit:contain}
+.star-wish {margin:auto auto 42px;width:100px;line-height:1.25;font-size:36px;letter-spacing:4px;position:relative;color:#ffcd78}
+.star-wish:before {content:'';position:absolute;inset:-12px -7px;transform:rotate(-45deg);border:4px double #ffc565;outline:2px solid #ff926387;outline-offset:8px;border-radius:12px}
+.star-festival article {background:linear-gradient(#ffdeb0,#fffae8 70%,#ffe9ba);overflow:hidden;border-radius:23px;border:3px solid #ffcc71}
+.star-festival header {position:relative;height:250px;color:white;background:linear-gradient(105deg,#691127cf 5%,#aa2131cc 36%,#af24444a 70%,#a70d1e26),url(/game-art/town.webp) center 46%/cover;border-bottom:4px solid #ffba43}
+.star-festival header.ice {background:linear-gradient(100deg,#0a285eb5 12%,#08215019),url(/game-art/stage/05-1.webp) center 40%/cover}
+.star-festival header>div {position:absolute;left:82px;top:39px;text-shadow:0 2px 4px #7b1f20}
+.star-festival header small {font-size:18px;letter-spacing:3px;color:#fff6c9}
+.star-festival h1,.star-versus h1 {
+  font-size:68px;font-weight:1000;line-height:1.32;letter-spacing:4px;
+  color:#fff2b0;text-shadow:0 3px #e18029,0 6px #902012,0 9px 10px #85193799;
+  -webkit-text-stroke:2px #fffcd7;margin:3px 0 11px;transform:skew(-7deg);
+}
+.star-festival header svg {position:absolute;width:65px;top:-3px;left:11px;transform-origin:top;filter:drop-shadow(0 3px 4px #660d16)}
+.star-festival header img {position:absolute;right:52px;top:36px;width:185px;height:181px;object-fit:contain;transform:rotate(10deg);filter:drop-shadow(0 0 12px #ffffba) drop-shadow(0 7px 4px #971b2488)}
+.star-details {padding:14px 24px}
+.star-details h3 {font-size:29px;margin:0;color:#af3217;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.star-details h3:before,.star-details h3:after {content:'✦';font-size:24px;color:#ea922d;margin:0 13px}
+.star-details p {font-size:19px;line-height:1.65;margin:7px auto 20px;font-weight:700}
+.star-entry {display:flex;align-items:center;gap:12px;justify-content:center;margin-top:26px}
+.star-entry input {background:#fffdf5;border:3px solid #dfa363;border-radius:15px;height:65px;width:386px;padding:0 12px;box-shadow:inset 0 3px 7px #af512c24;letter-spacing:1px;text-transform:uppercase;text-align:center;font-size:22px}
+.star-entry input:focus {outline:3px solid #ffbd36;outline-offset:1px}
+.star-details output {display:block;font-size:18px;color:#ae1728;margin-top:15px}
+.star-prizes {display:flex;justify-content:center;gap:5px 10px;flex-wrap:wrap;margin:-10px auto 10px;max-height:68px;overflow:auto}
+.star-prizes span {display:inline-block;font-size:17px;color:#ab3118;background:#ffdd99;padding:3px 10px;border-radius:11px}
+.star-cta {min-width:177px;min-height:60px;padding:5px 24px;font-size:25px;color:#fffbd8;letter-spacing:2px;
+  border:3px solid #ffdf82;outline:2px solid #c14d16;border-radius:18px;
+  background:linear-gradient(#ff9054,#ff5222 48%,#e62e14 51%,#f44e12);
+  box-shadow:inset 0 2px #ffeab299,0 5px #a72d17,0 8px 8px #651e1755;text-shadow:0 2px #bb2d12}
+.star-cta:enabled:hover {filter:brightness(1.08)}
+.star-cta:enabled:active {transform:translateY(3px)}
+.star-cta:disabled {opacity:.65}
+.star-versus {
+  width:868px;height:588px;color:#fff;outline-color:#124579;box-shadow:0 10px 0 #113464,0 24px 45px #0c1b389e;
+  padding-top:14px;background:linear-gradient(#052a6866,#22447805 51%,#09275299 63%,#082455fa 77%),
+  url(/game-art/stage/05-1.webp) center/cover;
+}
+.star-versus.full {width:100%;height:100%;padding-top:53px;border:0;outline:0;border-radius:0}
+.star-versus>small,.star-versus footer b {color:#fff8ba;text-shadow:0 2px 4px #13207a;letter-spacing:3px}
+.star-versus h1 {text-shadow:0 3px #40a4ef,0 7px #153c82,0 11px 10px #14328496;margin:0;font-size:54px}
+.star-duel {display:flex;justify-content:center;gap:25px;align-items:center;position:relative;margin:1px auto 19px}
+.full .star-duel {margin:17px auto 53px;gap:87px}
+.star-rival {display:grid;width:255px;justify-items:center;position:relative}
+.star-rival moss-avatar,.star-rival i {width:202px;height:213px;filter:drop-shadow(0 6px 7px #27227188)}
+.full .star-rival moss-avatar,.full .star-rival i {height:240px;width:222px}
+.star-rival i {font:bold 139px/1.55 system-ui;color:#eafdff;text-shadow:0 4px #288cbf,0 8px 20px #092976}
+.star-rival strong {max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;background:linear-gradient(90deg,#073e8200,#063477e6 10% 90%,#073e8200);font-size:20px;padding:5px 24px;text-shadow:0 2px 3px #0f2462}
+.star-rival:last-child strong {background:linear-gradient(90deg,transparent,#972237dc 10% 90%,transparent)}
+.star-rival small {position:absolute;top:100%;font-size:17px;text-shadow:0 2px 3px #0b2658}
+.star-duel em {font:1000 italic 73px/1 system-ui;letter-spacing:-4px;color:#ffe257;-webkit-text-stroke:3px #fffcd1;text-shadow:0 5px #f08a29,0 9px #ad3412,0 11px 12px #4b004c}
+.star-versus footer b {font-size:24px}
+.star-versus footer p {font-size:18px;line-height:1.52;margin:6px 0 17px;text-shadow:0 1px #062454}
+.star-versus time {font-variant-numeric:tabular-nums}
+.star-versus .star-cta {min-width:220px}
+@media (prefers-reduced-motion:no-preference) {
+  .star-festival header svg {animation:lantern-sway 2.5s ease-in-out infinite alternate}
+  .star-festival header img,.star-rival i {animation:parcel 2.4s ease-in-out infinite alternate}
+  @keyframes lantern-sway {from{transform:rotate(-8deg)}to{transform:rotate(10deg)}}
+  @keyframes parcel {to{translate:0 -9px}}
+}

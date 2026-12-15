@@ -1,4 +1,4 @@
-# 苔光投手 · 主武器成长与趴姿战斗
+# 星轨序章 · 主武器成长与趴姿战斗
 
 [美术总览](../README.md) · [强化与进阶规则](../../../docs/game-design/weapons.md) · [战场动作规范](../../../docs/game-design/visual.md) · [六种命中对照短片](impacts.mp4)
 

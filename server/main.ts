@@ -11,7 +11,7 @@ server.on('error', (error) => {
 server.listen(port, host, () => {
   const address = server.address();
   if (!address || typeof address === 'string') return;
-  console.log('苔光投手 · H5 营地   http://' + (host === '0.0.0.0' ? '127.0.0.1' : host) + ':' + address.port);
+  console.log('星轨序章 · H5 营地   http://' + (host === '0.0.0.0' ? '127.0.0.1' : host) + ':' + address.port);
   if (host === '0.0.0.0') for (const url of lanUrls(address.port)) console.log('局域网   ' + url);
   console.log('SQLite   ' + database);
 });

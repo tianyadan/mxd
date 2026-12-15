@@ -125,7 +125,7 @@ export class BattleMap {
     this.track.style.setProperty('--placement', 'center ' + y + 'px / '+(panoramicWidth??W)+'px ' + height + 'px');
   }
 
-  paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean) {
+  paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean, self: string) {
     const tile = Math.floor(x/W), screens = a.width / W;
     if (!isMeadow(a) && this.lastTile !== tile) {
       this.lastTile = tile;
@@ -180,10 +180,12 @@ export class BattleMap {
     for(let i=1;i<a.width/distanceUnit;i++) c.fillRect(miniX(a.width,i*distanceUnit),46,1,i%5 ? 4 : 8);
     for(const t of [...a.targets,...a.players]) {
       const friend = !('kind' in t);
+      const rival = a.duel && friend && t.id!==self;
+      if(rival && t.hidden) continue;
       const enemy = !friend && (t.kind === 'boss' || t.kind === 'enemy');
       c.save();
       c.translate(miniX(a.width,t.x), friend || enemy ? 39 : 27);
-      c.fillStyle = friend ? t.hp ? '#0ec5ff':'#87889b' : enemy ? '#ed3742' : t.lit ? '#ffcf00':'#ff9435';
+      c.fillStyle = rival ? '#ff4146' : friend ? t.hp ? '#0ec5ff':'#87889b' : enemy ? '#ed3742' : t.lit ? '#ffcf00':'#ff9435';
       c.strokeStyle = '#fff'; c.lineWidth = friend || t.id === target ? 2 : 1;
       c.beginPath();
       if (friend) c.arc(0,0,3,0,7);

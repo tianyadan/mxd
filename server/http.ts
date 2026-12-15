@@ -11,6 +11,8 @@ import { adminData, savePool, preview } from './loot';
 import { adminQuests, questBoard, saveQuest } from './quests';
 import { farmRequest } from './farm';
 import { expireLetters } from './overflow';
+import { adminGifts, redeemGift } from './gifts';
+import { adminBots, saveBot } from './bots';
 import { dashboard, manage, socialRequest, validate } from './post';
 import { catalogFor } from './catalog';
 import { touch } from './relations';
@@ -121,13 +123,22 @@ export function gameServer(database: string, dist = 'dist') {
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
         const input = posted ? await body(req) : null;
-        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests') {
+        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests'||url==='/api/admin/gifts'||url==='/api/admin/bots') {
           const secret = process.env.MOSS_ADMIN_KEY;
           if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
           const header = Buffer.from(req.headers.authorization ?? '');
           const expected = Buffer.from('Bearer '+secret);
           if (header.length!==expected.length || !timingSafeEqual(header,expected))
             throw new AuthError('管理密钥无效',403);
+          if(url==='/api/admin/gifts') {
+            json(validate(()=>adminGifts(store,posted?input:undefined)));
+            return;
+          }
+          if(url==='/api/admin/bots') {
+            if(posted) validate(()=>saveBot(store,input));
+            json(adminBots(store));
+            return;
+          }
           if(url==='/api/admin/quests') {
             if(posted) {validate(()=>saveQuest(store,input));push();}
             json(adminQuests(store));
@@ -191,6 +202,13 @@ export function gameServer(database: string, dist = 'dist') {
         }
         const id = store.authenticate(session);
         touch(store,id);
+        if(posted && url==='/api/redeem') {
+          const result=validate(()=>redeemGift(store,id,input));
+          json(result);
+          push(undefined,new Set([id]));
+          if(result.overflow) push(undefined,new Set([id]),'social');
+          return;
+        }
         if(posted && url==='/api/farm') {
           const board=validate(()=>farmRequest(store,id,input));
           json(board);

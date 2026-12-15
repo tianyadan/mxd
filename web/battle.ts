@@ -287,7 +287,7 @@ export class BattleView {
         this.turnAlert = window.setTimeout(() => {
           if (prefs.notifications && document.hidden && this.latest.turn === arena.turn &&
               this.deadline > performance.now() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-            try { new Notification('苔光投手 · 轮到你行动', {body:arena.objective,tag:'moss-turn'}); } catch { /* WebView */ }
+            try { new Notification('星轨序章 · 轮到你行动', {body:arena.objective,tag:'moss-turn'}); } catch { /* WebView */ }
           }
         },left);
       }
@@ -420,7 +420,7 @@ export class BattleView {
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title', difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
+    this.write('.mb-title', a.duel?'星雪竞技场 · 1 对 1':difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
     for (const path of [scene, portrait, 'stage/fury-dawn', 'ui/fire-down',...(isFinal(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
@@ -431,7 +431,10 @@ export class BattleView {
       const button = document.createElement('button');
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
       button.querySelector('small')!.innerHTML = levelBadge(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
-      button.setAttribute('aria-label',p.name+' 的资料');
+      const privateRival=!!a.duel && p.id.startsWith('bot:');
+      button.classList.toggle('rival',!!a.duel && p.id!==this.selfId);
+      button.disabled=privateRival;
+      button.setAttribute('aria-label',p.name+(privateRival?' · 资料已隐藏':' 的资料'));
       button.setAttribute('aria-expanded','false');
       button.classList.toggle('self',p.id===this.selfId);
       button.onclick = () => {
@@ -1419,7 +1422,7 @@ export class BattleView {
     this.root.classList.toggle('mb-near-right', p.x - this.camera > 1060);
     this.root.classList.toggle('mb-simple', this.reduced);
     this.el('.mb-live').hidden = p.hp <= 0;
-    this.el('.mb-spirit').hidden = p.hp > 0;
+    this.el('.mb-spirit').hidden = !!a.duel || p.hp > 0;
     this.el('.mb-note').hidden = this.noteUntil <= performance.now();
     const team = this.el('.mb-team');
     if (team.children.length !== a.players.length) this.prepare();
@@ -1762,7 +1765,7 @@ export class BattleView {
   private healthBar(unit: Player | Target, x: number, y: number) {
     const c = this.ctx;
     const enemy = 'kind' in unit;
-    const color = enemy ? '#ff3926' : unit.id === this.selfId ? '#52ed46' : '#29a5ff';
+    const color = enemy || (this.arena.duel && unit.id!==this.selfId) ? '#ff3926' : unit.id === this.selfId ? '#52ed46' : '#29a5ff';
     const width = enemy && unit.kind === 'boss' ? 94 : 68;
     const left = x-width/2, top = y+5;
     c.save();
@@ -1901,6 +1904,8 @@ export class BattleView {
   }
 
   private drawPlayer(p: Player, actor: boolean, now: number) {
+    const rival=!!this.arena.duel && p.id!==this.selfId;
+    if(rival && p.hidden) return;
     const crawling = this.move?.id === p.id ? this.move : undefined;
     const step = crawling ? crawlProgress(crawling, now) : 1;
     const walking = !this.reduced && crawling && step<1 && crawling.to!==crawling.from;
@@ -1986,14 +1991,16 @@ export class BattleView {
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
       fire: wave && !this.reduced ? clamp(1 - wave.elapsed / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
-      victory: this.arena.status === 'won' ? 1 : 0,
+      victory: this.arena.status === 'won' && (!this.arena.duel || this.arena.duel.winner===p.id) ? 1 : 0,
     }, now, this.reduced, this.arena.width);
     c.restore();
     this.healthBar(p,x,y);
+    if(this.arena.duel && !actor) this.label(p.name,clamp(x,76,this.arena.width-76),y-128,19,
+      rival?'#ffd2ae':'#dbffef',rival?'#911b20':'#003858',150);
     if (actor) {
       const liftTag = aiming ? 46 : 0;
-      this.label('▼', x, y - 124 - liftTag + bob * 4, 24, '#32ceff', '#083f8a');
-      this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, this.arena.width - 90), y - 146 - liftTag, 20, '#eaffff', '#003858', 150);
+      this.label('▼', x, y - 124 - liftTag + bob * 4, 24, rival?'#ff7d78':'#32ceff', rival?'#8c092a':'#083f8a');
+      this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, this.arena.width - 90), y - 146 - liftTag, 20, rival?'#ffd2ae':'#eaffff', rival?'#911b20':'#003858', 150);
       if (aiming) {
         const cx = clamp(x-dir*27,48,this.arena.width-48);
         this.label('上回合 ' + (p.lastAim?.angle ?? 0) + '°', cx, y - 142, 16, '#fff', '#1d1518');
@@ -2079,7 +2086,7 @@ export class BattleView {
       this.camera = camera;
       this.root.classList.toggle('mb-near-right',this.self.x-camera>1060);
     }
-    this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined);
+    this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined,this.selfId);
     const dest = a.targets.find(t => t.id === (this.target || a.recommended));
     const button = this.el('.mb-offscreen');
     const left = dest && dest.x < camera;

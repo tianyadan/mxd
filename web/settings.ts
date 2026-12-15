@@ -29,7 +29,7 @@ export function settingsMarkup(s?: Snapshot) {
   const tabs = s ? ['基础','战斗','提醒'] : ['战斗','画面','提醒'];
   const display = `<div class="ms-display">${preferences()}</div>`;
   const battle = `<div class="ms-grid">${check('assist', '自动预选目标')}${check('trails','投射拖尾')}
-    ${check('petals','场景飘落特效')}${check('monitor','性能监控　F3')}</div>
+    ${check('petals','大厅飘雪特效')}${check('monitor','性能监控　F3')}</div>
     ${slider('volume','战斗音效')}${slider('alerts','提醒音量')}`;
   const notices = `<div class="ms-grid">${check('turn','我的回合提示音')}${check('countdown','最后 3 秒提示音')}
     ${check('warning','敌方预警气泡')}${check('notifications','后台回合通知')}</div>

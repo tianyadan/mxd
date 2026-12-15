@@ -1,7 +1,7 @@
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   act, abandon, defaultSkills, skillLoadout, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
-  type Arena, type Combo, type ShotSkill, type Player,
+  type Arena, type Fighter, type Combo, type ShotSkill, type Player,
 } from '../assets/scripts/online/arena';
 import {
   canEnter,
@@ -23,6 +23,10 @@ import {
   type Snapshot,
   type Tactic,
 } from '../assets/scripts/online/protocol';
+import { pickBot, botFighter } from './bots';
+import { botTurn, duelView } from './duel';
+import { botWaitMs, duelMap, finishDuel } from '../assets/scripts/online/duel';
+import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onVictory, questRevision, seedQuests } from './quests';
 import type { Attachment } from '../assets/scripts/online/market';
@@ -41,6 +45,7 @@ interface Member {
   skills: Tactic[];
 }
 interface RecordRoom extends Selection {
+  duel?: { since:number; bot?:ReturnType<typeof pickBot> };
   version: string;
   code: string;
   revision: number;
@@ -130,6 +135,9 @@ export class Camp {
       seedPools(this.store);
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
+        // Duel support is additive. Keep ongoing combat-11 expeditions intact,
+        // while requiring older browser tabs to refresh their protocol.
+        if (!r.duel && CONTENT_VERSION===r.version+'+duel-1') r.version=CONTENT_VERSION;
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
           this.db
@@ -139,6 +147,10 @@ export class Camp {
           continue;
         }
         for (const s of r.seats) this.seen.set(s.id, this.clock());
+        if (r.duel && (r.phase==='lobby' || r.phase==='loading')) {
+          this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
+          continue;
+        }
         if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
         if (r.phase === 'battle') {
           r.deadline = 0;
@@ -229,7 +241,8 @@ export class Camp {
     r.charge = 0;
     r.cancelled = false;
     r.opensAt = this.clock() + playback;
-    r.deadline = r.opensAt + turnMs;
+    const bot=r.duel?.bot;
+    r.deadline = r.opensAt + (bot && r.arena?.active===bot.id ? 1450 : turnMs);
   }
   private loading(r: RecordRoom) {
     for (const s of r.seats) s.loaded = false;
@@ -250,18 +263,20 @@ export class Camp {
   }
   private launch(r: RecordRoom) {
     // Rebuild from saved loadouts on every start, including newly invited seats.
-    const players = r.seats.map(s=>{
+    const players:Fighter[] = r.seats.map(s=>{
       const p=this.store.profile(s.id);
-      if (!eligible(p,r)) fail('队员尚未解锁该副本');
+      if (!r.duel && !eligible(p,r)) fail('队员尚未解锁该副本');
       const previous=r.carry?.[s.id];
       const current=fighter(p,s.id);
       const spent=previous?.spent[p.offhand]??0;
       return {...current,...previous?.cooldowns,uses:Math.max(0,(current.uses??0)-spent),skills:s.skills};
     });
+    if(r.duel?.bot) players.push(botFighter(r.duel.bot,players[0]!));
+    if(r.duel && randomInt(2)) players.reverse();
     r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
-    r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty);
+    r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel);
     r.arena.roundOffset = r.priorRounds;
-    r.arena.limit = dungeonRounds - r.priorRounds;
+    if(!r.duel) r.arena.limit = dungeonRounds - r.priorRounds;
     r.arena.practice = false;
     r.phase = 'battle';
     this.nextTurn(r);
@@ -273,6 +288,13 @@ export class Camp {
       return;
     }
     r.opensAt = this.clock() + playbackDuration(a, seq);
+    if(r.duel) {
+      r.phase='result';
+      r.deadline=r.opensAt+60000;
+      r.charge=0;
+      r.token=randomUUID();
+      return;
+    }
     if (a.status === 'won' && !isFinal(a) && a.round >= a.limit) {
       a.status = 'lost';
       a.message = '已达副本 200 回合上限';
@@ -444,6 +466,19 @@ export class Camp {
     if (!r.seats.length) return;
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
     r.notice = seat.name + ' 离开了房间';
+    if(r.duel) {
+      if(r.phase==='loading') {
+        r.duel={since:this.clock()};
+        this.reset(r,'对手已离开，正在重新匹配');
+        r.deadline=this.clock()+botWaitMs;
+      } else if(r.phase==='battle') {
+        const a=r.arena!, end=r.opensAt;
+        finishDuel(a,r.owner,seat.name+' 离开了对战');
+        this.check(r,a.turn,a.seq);
+        r.opensAt=Math.max(r.opensAt,end);
+      }
+      return;
+    }
     if (r.phase === 'loading') this.reset(r, '队员离开，请重新准备');
     if (r.phase === 'battle') {
       const { turn, seq } = r.arena!;
@@ -456,8 +491,9 @@ export class Camp {
       }
     }
   }
-  evict(id:string) {
+  evict(id:string, mode?:'pve'|'pvp') {
     const current=this.mine(id);
+    if(mode && (!current || !!current.duel!==(mode==='pvp'))) return;
     if(current) {
       this.remove(current,id);
       this.persist(current);
@@ -485,15 +521,31 @@ export class Camp {
   tick(): boolean {
     let changed = false;
     const now = this.clock();
-    for (const r of this.rooms()) {
+    const rooms=this.rooms();
+    const busy=new Set(rooms.flatMap(r=>r.duel?.bot && r.phase!=='result'?[r.duel.bot.id]:[]));
+    for (const r of rooms) {
       const expired = r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
       if (!expired.length && (!r.deadline || now < r.deadline)) continue;
       this.store.transaction(() => {
         for (const s of expired) this.remove(r, s.id);
         if (r.seats.length && r.deadline && now >= r.deadline) {
-          if (r.phase === 'battle') {
+          if(r.duel && r.phase==='lobby') {
+            if(until(this.store,r.owner,'pvp')) r.seats=[];
+            else {
+              const bot=this.online(r.owner) && pickBot(this.store,busy);
+              if(bot) {
+                r.duel.bot=bot;
+                busy.add(bot.id);
+                r.match=randomUUID();
+                this.loading(r);
+              } else r.deadline=now+2000;
+            }
+          } else if(r.duel && (r.phase==='loading' || r.phase==='result')) {
+            r.seats=[];
+          } else if (r.phase === 'battle') {
             const a = r.arena!, { turn, seq } = a;
-            act(a, a.active, { type: 'skip' });
+            if(r.duel?.bot?.id===a.active) botTurn(a);
+            else act(a, a.active, { type: 'skip' });
             this.check(r, turn, seq);
           } else if (r.phase === 'result' && r.deck) this.finishCards(r);
           else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
@@ -527,6 +579,10 @@ export class Camp {
     const c = e.command;
     const current = this.mine(id);
     if ((current?.code ?? '') !== e.room) fail('房间已经改变');
+    const duel=c.type==='match' || !!current?.duel;
+    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave')
+      fail('匹配或对战中，请先退出竞技场');
+    if(duel && c.type!=='leave' && until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
     if (c.type === 'edit') {
       if (current && current.phase !== 'lobby') fail('战局中不能变更装备');
       const p = this.store.profile(id),
@@ -545,26 +601,38 @@ export class Camp {
       return;
     }
     if(c.type==='signal' && until(this.store,id,'mute')) fail('禁言期间不能发送消息',403);
-    if(c.type!=='leave' && until(this.store,id,'pve')) fail('当前账号暂时无法参加 PVE',403);
-    if (c.type === 'create' || c.type === 'join') {
+    if(!duel && c.type!=='leave' && until(this.store,id,'pve')) fail('当前账号暂时无法参加 PVE',403);
+    if (c.type === 'match' || c.type === 'create' || c.type === 'join') {
       if (current) fail('请先离开原房间');
       const p = this.store.profile(id);
       const seat = makeSeat(id, p.name);
-      if (c.type === 'create') {
-        if (typeof c.solo !== 'boolean') fail('房间类型无效', 400);
+      if(c.type==='match') {
+        const queue=this.rooms().filter(r=>r.duel && r.phase==='lobby' && this.online(r.owner)
+          && !until(this.store,r.owner,'pvp')).sort((a,b)=>a.duel!.since-b.duel!.since);
+        const other=queue[0];
+        if(other) {
+          other.seats.push(seat);
+          other.match=randomUUID();
+          this.loading(other);
+          this.persist(other);
+          return;
+        }
+      }
+      if (c.type === 'create' || c.type==='match') {
+        if (c.type==='create' && typeof c.solo !== 'boolean') fail('房间类型无效', 400);
         let code: string;
         do {
           code = String(randomInt(10000, 100000));
         } while (this.find(code));
         const r: RecordRoom = {
-          ...selection(c),
+          ...(c.type==='match' ? {dungeon:duelMap,stage:1 as const,practice:false,duel:{since:this.clock()}} : selection(c)),
           version: CONTENT_VERSION,
           code,
           revision: 0,
           owner: id,
           seats: [seat],
-          solo: c.solo,
-          secret: password(c.password),
+          solo: c.type==='match' || c.solo,
+          secret: c.type==='match' ? '' : password(c.password),
           phase: 'lobby',
           match: '',
           token: '',
@@ -576,13 +644,20 @@ export class Camp {
           priorRounds: 0,
           notice: '房间已创建',
         };
+        if(c.type==='match') {
+          r.deadline=this.clock()+botWaitMs;
+          r.partySize=2;
+          r.notice='正在寻找对手';
+          this.persist(r);
+          return;
+        }
         if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');
         if(c.boss!==undefined) this.chooseBoss(r,c.boss,e.nonce);
         this.persist(r);
       } else {
         if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
         const r = this.find(c.code);
-        if (!r || r.phase !== 'lobby') return fail('房间不存在或已开战');
+        if (!r || r.duel || r.phase !== 'lobby') return fail('房间不存在或已开战');
         if (r.seats.length >= 4) fail('房间已满');
         if (r.secret) {
           const check = password(c.password, r.secret.split('.')[0]);
@@ -699,7 +774,8 @@ export class Camp {
         phase: r.phase,
         match: r.match,
         token: r.token,
-        arena: r.arena,
+        arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
+        duel: r.duel && {waitedMs:Math.max(0,now-r.duel.since)},
         notice: r.notice,
         partySize: r.partySize,
         paused: false,
@@ -720,7 +796,7 @@ export class Camp {
           return {
             ...s,
             online: this.online(s.id),
-            eligible: eligible(p, r),
+            eligible: !!r.duel || eligible(p, r),
             gender: p.gender,
             bubble: p.pack.bubble,
             outfit: p.outfit,
@@ -732,6 +808,10 @@ export class Camp {
           };
         }),
       };
+      const bot=r.duel?.bot;
+      if(bot) room.seats.push({...makeSeat(bot.id,bot.name),ready:true,loaded:true,online:true,
+        eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,form:0,pet:'',
+        outfit:bot.outfit,look:presetLook(bot.outfit)});
       if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {
         const row = this.db
           .prepare('SELECT won,stars,rounds,reward FROM results WHERE user=? AND match=?')

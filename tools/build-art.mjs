@@ -241,7 +241,7 @@ export async function buildArt() {
     ...rows(['01', '02', '03'], [0, 512, 1024, 1536], 0, 488),
     ...rows(['04', '05', '06'], [0, 512, 1024, 1536], 488, 1024),
   ]);
-  await exportSheet('screens/01-plaza', '', [{ name: 'town' }]);
+  await exportSheet('screens/01-winter', '', [{ name: 'town' }]);
   await exportSheet('bloom/meadow', '', [{ name: 'sky-garden' }]);
   await exportSheet('bloom/friends', '', [{ name: 'summer-friends' }]);
   const frames = [
@@ -251,7 +251,7 @@ export async function buildArt() {
   ];
   await exportSheet('bloom/guardians','boss',frames.flatMap(([pose,top,bottom,edges]) =>
     rows(['01','02','03','04','05'].map(key=>key+'-'+pose),edges,top,bottom)));
-  await exportSheet('components/05-logo', '', [{ name: 'logo' }]);
+  await exportSheet('components/star-title', '', [{ name: 'logo' }]);
   await exportSheet('components/06-dock', 'dock', [
     ...rows(['shop', 'bag', 'outfit'], [0, 512, 1024, 1536], 0, 512),
     ...rows(['pet', 'forge', 'team'], [0, 512, 995, 1536], 512, 1024)

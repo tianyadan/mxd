@@ -857,3 +857,22 @@ test('整备房直达首领保留队员和密码，拒绝重复换图扣款，�
   h.start(a,b);
   assert.equal(h.room(a).arena!.limit,200);
 });
+
+test('新春版升级接续上一版双人远征，保留装备和角色，旧页面需要刷新',async t=>{
+  const h=fixture(t);
+  const host=await h.player('雪夜'), guest=await h.player('寒光');
+  h.joinTeam(host,guest);
+  h.start(host,guest);
+  const before=h.state(host);
+  const old='grove-6+look-4+pack-4+combat-11+market-3+quests-2';
+  h.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.room!.code);
+  h.db.exec('DROP TABLE gift_claims; DROP TABLE gift_codes; DROP TABLE gift_batches; DROP TABLE pvp_bots; PRAGMA user_version=12;');
+  h.restart();
+  const next=h.state(host);
+  assert.equal(next.room?.phase,'battle');
+  assert.deepEqual(next.room?.arena?.players,before.room!.arena!.players);
+  assert.equal(next.profileKey,before.profileKey);
+  assert.equal(next.room?.code,h.room(guest).code);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pvp_bots').get()?.n,4);
+  assert.throws(()=>h.execute(host,{...h.packet(host,{type:'leave'}),version:old}),/刷新/);
+});

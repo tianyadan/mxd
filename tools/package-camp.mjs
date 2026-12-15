@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // Never overwrite a live camp's data directory on an upgrade.
 const root = fileURLToPath(new URL('../', import.meta.url));
 await mkdir(path.join(root, 'build'), { recursive: true });
-const out = await mkdtemp(path.join(root, 'build', 'Mosslight-'));
+const out = await mkdtemp(path.join(root, 'build', 'Star-Prologue-'));
 const result = await build({
   absWorkingDir: root,
   tsconfig: 'tsconfig.check.json',

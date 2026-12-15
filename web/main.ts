@@ -21,7 +21,8 @@ import { studies, type Study } from '../assets/scripts/online/pack';
 import { isGender } from '../assets/scripts/online/look';
 import QRCode from 'qrcode';
 import { dungeons } from '../assets/scripts/online/arena';
-import { canEnter, extensions, clearRecord } from '../assets/scripts/online/progression';
+import { festival, redeem, versus } from './star';
+import { canEnter, clearRecord } from '../assets/scripts/online/progression';
 import {
   CONTENT_VERSION, signals, expeditionPrices, victoryMs,
   difficultyNames,
@@ -68,7 +69,7 @@ const panel = document.querySelector<HTMLElement>('#panel')!;
 const dialog = document.querySelector<HTMLElement>('#dialog')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
 const curtain = new SceneLoad(host);
-const initialLoad = curtain.begin('正在唤醒苔光森林');
+const initialLoad = curtain.begin('正在点亮星轨');
 function reveal(title:string,host:HTMLElement,paths:string[]=[],jobs:Promise<unknown>[]=[],ticket=curtain.begin(title)){
   return curtain.prepare(ticket,paths,jobs,host).catch(failure).finally(()=>curtain.end(ticket));
 }
@@ -353,7 +354,7 @@ function loadStage(r: Room) {
   if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const id=curtain.begin('前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
+  const id=curtain.begin(r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
   const {paths,jobs}=stageResources(r);
   void curtain.prepare(id,paths,jobs,view).then(async valid=>{
     const room=session?.room;
@@ -377,7 +378,7 @@ function render() {
   if(!session) return;
   const r=session.room;
   social??=new SocialView(socialHost,toast,refresh);
-  social.update(session,listings,picking?'other':!r?'town':r.phase==='battle'?'battle':r.phase==='lobby'?'room':'other');
+  social.update(session,listings,picking || r?.duel?'other':!r?'town':r.phase==='battle'?'battle':r.phase==='lobby'?'room':'other');
 }
 function renderScene() {
   if (!session) return;
@@ -434,7 +435,21 @@ function renderScene() {
     view.innerHTML = '';
     lastView = '';
   }
-  if (r?.phase === 'loading') loadStage(r);
+  if(r?.duel && (r.phase==='lobby' || r.phase==='result')) {
+    show(versus(s));
+    const time=view.querySelector('time');
+    if(time && !stopTown) {
+      const started=performance.now()-r.duel.waitedMs;
+      const tick=()=>{
+        const seconds=Math.floor((performance.now()-started)/1000);
+        time.textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+      };
+      tick();
+      const timer=window.setInterval(tick,1000);
+      stopTown=()=>clearInterval(timer);
+    }
+  }
+  else if (r?.phase === 'loading') loadStage(r);
   else if (r?.board) {
     lastView = '';
     renderCards(view, r, s.self, Math.max(0,r.remainingMs-elapsed));
@@ -740,12 +755,23 @@ async function choose(key: string) {
       await enqueue(() => client.logout());
       register = false;
       return reset();
+    case 'events':
+      dialog.innerHTML=festival(arg==='1');
+      dialog.hidden=false;
+      return;
     case 'pvp':
       if(s.pvpUntil && s.pvpUntil>Date.now()) return toast('竞技场限制至 '+new Date(s.pvpUntil).toLocaleString('zh-CN'));
-      return popup(
-        '竞技场',
-        `<p>${extensions.pvp.description}。现在可以邀请朋友一起挑战副本。</p>${button('dismiss', '知道了')}`,
-      );
+      dialog.innerHTML=versus(s);
+      dialog.hidden=false;
+      return;
+    case 'match': {
+      const submit=dialog.querySelector<HTMLButtonElement>('[data-go="match"]');
+      if(!submit || submit.disabled) return;
+      submit.disabled=true;
+      try { await send({type:'match'}); }
+      finally { submit.disabled=false; }
+      return;
+    }
     case 'adventure':
       return pick();
     case 'back':
@@ -864,6 +890,8 @@ async function choose(key: string) {
       await send({ type: cmd, id: arg });
       return dismiss();
     case 'askleave':
+      if(r?.duel) return popup('离开竞技场',
+        `<p>${r.phase==='battle'?'离开将视为认输，确认退出本场对战？':'确认取消本场匹配？'}</p>${button('dismiss','继续游戏','teal')}${button('leave','确认离开','red')}`);
       return popup(
         '离开房间',
         `<p>${r!.phase === 'lobby' ? '确认离开当前队伍？' : '中途退出将放弃本局奖励。'}</p>${button('dismiss', '继续游戏', 'teal')}${button('leave', '确认离开', 'red')}`,
@@ -904,6 +932,10 @@ host.addEventListener('submit', (e) => {
   e.preventDefault();
   const target = e.target,
     values = new FormData(target);
+  if(target.id==='redeem') {
+    void redeem(target,refresh);
+    return;
+  }
   if (target.id === 'account') {
     void enter(target, values).catch((e) => toast(errorText(e)));
     return;

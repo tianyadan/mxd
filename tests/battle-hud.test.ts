@@ -60,7 +60,7 @@ test('小地图宽度按十距视口计算，十一距地图可平移且不被�
 test('脚下血条按实际生命填充，自己、队友和首领分别使用绿蓝红', () => {
   const a = createArena('first-seed',3,[self,friend]);
   const ctx = createCanvas(150,30).getContext('2d');
-  const view = Object.assign(Object.create(BattleView.prototype),{ctx,selfId:'self'});
+  const view = Object.assign(Object.create(BattleView.prototype),{ctx,selfId:'self',arena:a});
   const boss = a.targets.find(t=>t.kind==='boss')!;
   const colors = [[82,237,70],[41,165,255],[255,57,38]];
   for (const [i,unit] of [...a.players,boss].entries()) {
@@ -70,6 +70,9 @@ test('脚下血条按实际生命填充，自己、队友和首领分别使用�
     assert.deepEqual(Array.from(ctx.getImageData(64,19,1,1).data).slice(0,3),colors[i]);
     assert.deepEqual(Array.from(ctx.getImageData(85,19,1,1).data).slice(0,3),[53,23,9]);
   }
+  view.arena=createArena('snow-observatory',1,[self,friend],2,'easy',true);
+  view.healthBar(view.arena.players[1],75,10);
+  assert.deepEqual(Array.from(ctx.getImageData(64,19,1,1).data).slice(0,3),colors[2]);
 });
 
 test('战斗与背包资料仅含公开属性、当前状态和已穿戴物品，无法触发编辑', () => {

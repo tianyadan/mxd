@@ -57,13 +57,27 @@ export function animateTown(canvas: HTMLCanvasElement): () => void {
     }
     for (const [x,y] of [[596,187],[676,187],[956,313],[1150,414],[641,134]] as const)
       glow(x,y,22+5*sin(t*4+x),'#ffd345ca');
-    for(let i=0;i<34;i++){
-      const age=(t*(.055+i%4*.008)+i*.618)%1;
-      const x=(i*83+age*270+sin(age*18+i)*26)%1360-42;
-      const y=age*795-34+sin(i*2+age*29)*9;
-      c.save();c.translate(x,y);c.rotate(age*18+i);
-      c.beginPath();c.ellipse(0,0,3+i%5,1+Math.abs(cos(t*4+i))*2.2,0,0,tau);
-      c.fillStyle=['#ffaecc','#fff7d7','#feccde','#e9f59b'][i%4]!;c.fill();c.restore();
+    // Slower snow behind the stage, large crystals tumbling in front.
+    for(let i=0;i<132;i++) {
+      const depth=i%6, speed=19+depth*8;
+      const y=(t*speed+i*313.7)%775-28;
+      const x=(i*691+Math.sin(t*.78+i)*22+y*.22)%1360-44;
+      c.beginPath();
+      if(i%11===0) {
+        c.save(); c.translate(x,y); c.rotate(i+t*.66);
+        c.lineWidth=1.45; c.strokeStyle='#ffffffeb'; c.lineCap='round';
+        c.shadowColor='#5899dc'; c.shadowBlur=3;
+        const r=5+depth;
+        for(let j=0;j<6;j++) {
+          c.rotate(tau/6);
+          c.moveTo(0,0); c.lineTo(0,r);
+          c.moveTo(-r*.26,r*.78); c.lineTo(0,r*.55); c.lineTo(r*.26,r*.78);
+        }
+        c.stroke(); c.restore();
+      } else {
+        c.arc(x,y,.75+.39*depth,0,tau);
+        c.fillStyle='rgba(255,255,255,'+(.45+depth*.1)+')'; c.fill();
+      }
     }
   }
   function draw(ms:number) {

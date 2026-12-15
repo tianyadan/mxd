@@ -210,8 +210,8 @@ export class GameApp {
   }
   private renderMenu(renderer: Renderer): void {
     renderer.text('M O S S L I G H T', 70, 66, 18, '#ffffff', 'left', true);
-    renderer.text('苔光投手', 67, 123, 46, '#31425b', 'left', true);
-    renderer.text('苔光投手', 65, 120, 46, '#fff1cc', 'left', true);
+    renderer.text('星轨序章', 67, 123, 46, '#31425b', 'left', true);
+    renderer.text('星轨序章', 65, 120, 46, '#fff1cc', 'left', true);
     renderer.rect({ x: 738, y: 132, width: 464, height: 500 }, '#17243c55', 30);
     renderer.gradient({ x: 740, y: 127, width: 460, height: 500 }, '#354968f5', '#222f4bf5', 30);
     renderer.text('换上心情，', 785, 207, 42, C.ink, 'left', true);

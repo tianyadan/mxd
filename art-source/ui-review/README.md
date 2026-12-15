@@ -1,8 +1,10 @@
-# 苔光投手 · UI 与美术设定集
+# 星轨序章 · UI 与美术设定集
 
 [系统总纲](../../docs/game-design/README.md) · [十六关目标和判定](../../docs/game-design/dungeons.md) · [界面尺寸、操作和动画](../../docs/game-design/visual.md)
 
-**联机版主城更新**　[浮岛站台](screens/01-plaza.png)为角色、左侧武器和右侧宠物预留展位。另有[登录背景](screens/00-entrance.png)、[主城底图](screens/01-town-clean.png)、[标题](components/05-logo.png)与[底栏图标](components/06-dock.png)。[当前试玩版](../../docs/camp.md)使用美术源图构建网页素材。
+**新春版**　[星轨序章字标](components/star-title.png)和[冬日浮岛](screens/01-winter.png)用于联机版首页和大厅。角色、宠物与武器仍由原图层合成，雪花在客户端绘制。
+
+**往期主城设计**　[浮岛站台](screens/01-plaza.png)为角色、左侧武器和右侧宠物预留展位。另有[登录背景](screens/00-entrance.png)、[主城底图](screens/01-town-clean.png)、[标题](components/05-logo.png)与[底栏图标](components/06-dock.png)。[当前试玩版](../../docs/camp.md)使用美术源图构建网页素材。
 
 **原始评审稿**　 [主武器成长、进阶和趴姿战斗](growth/README.md) · [命中效果对照短片](growth/impacts.mp4)。共 91 张 PNG，含 35 张整屏状态、4 张角色及装备总览、16 张独立场景、4 张场景构图对照、8 张首领与小兵三视图、4 张透明底基础素材板、2 张趴姿动作板，以及 6 组主武器形态、受击分镜和透明光效共 18 张。原图置于引擎资源目录之外，供 Cocos Creator 3.8.8 横版 2D 项目后续制作。
 

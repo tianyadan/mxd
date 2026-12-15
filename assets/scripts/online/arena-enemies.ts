@@ -370,37 +370,7 @@ export function projectedLoss(a:Arena,p:Player,intents:Intent[]) {
 function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   const { source, text } = intent;
   const target = player.id, to = { x: player.x, y: ground - 48 };
-  let damage = incoming(a,player,intent);
-  let recover=0, cleanse=false;
-  for(const [i,orb] of (player.orbs??[]).entries()) {
-    const spec=orbTypes[orb.kind];
-    if(!damage || spec.family!=='guard' || !triggerOrb(a,player,orb,source+'/'+i)) continue;
-    const value=spec.value(orb.level), original=damage;
-    switch(orb.kind) {
-      case 'sturdy': damage=Math.max(0,damage-value); break;
-      case 'evade': damage=0; break;
-      case 'shell': player.barrier+=value; break;
-      case 'fury': player.rage=100; break;
-      case 'renewal': recover=Math.ceil(player.maxHp*value/100); break;
-      case 'cleanse':
-        cleanse=true;
-        delete player.poison;
-        player.rooted=0;
-        damage=Math.round(damage*(1-value/100));
-        break;
-    }
-    if(original>damage) emit(a,{kind:'block',source,target,to,amount:original-damage,text:spec.name});
-  }
-  for (const key of ['protection', 'barrier'] as const) {
-    if (key === 'protection' && a.phaseRound + 1 !== a.round) continue;
-    const absorbed = Math.min(damage, player[key]);
-    if (!absorbed) continue;
-    const before = player[key];
-    player[key] -= absorbed;
-    damage -= absorbed;
-    emit(a, { kind: 'block', source, target, to, amount: absorbed, before, after: player[key],
-      text: (key === 'protection' ? '反击保护' : '微光护佑') + '吸收 ' + absorbed });
-  }
+  const {damage,recover,cleanse}=guardDamage(a,player,source,incoming(a,player,intent));
   if (!damage) return;
   const before = player.hp;
   player.hp = Math.max(0, before - damage);
@@ -566,4 +536,39 @@ export function enemyPhase(a: Arena): void {
   const text = rule==='expedition'?'星印瓦解':rule === 'snow-observatory' ? '星核显露' : rule === 'twilight-warden' ? '树皮护盾破裂' :
     rule === 'star-tide-court' ? '双封印解除' : '藤圈消散';
   emit(a, { kind: 'phase', source: 'boss', target: 'boss', text, duration: 300 });
+}
+
+export function guardDamage(a:Arena, player:Player, source:string, damage:number) {
+  const target=player.id, to={x:player.x,y:ground-48};
+  let recover=0, cleanse=false;
+  for(const [i,orb] of (player.orbs??[]).entries()) {
+    const spec=orbTypes[orb.kind];
+    if(!damage || spec.family!=='guard' || !triggerOrb(a,player,orb,source+'/'+i)) continue;
+    const value=spec.value(orb.level), original=damage;
+    switch(orb.kind) {
+      case 'sturdy': damage=Math.max(0,damage-value); break;
+      case 'evade': damage=0; break;
+      case 'shell': player.barrier+=value; break;
+      case 'fury': player.rage=100; break;
+      case 'renewal': recover=Math.ceil(player.maxHp*value/100); break;
+      case 'cleanse':
+        cleanse=true;
+        delete player.poison;
+        player.rooted=0;
+        damage=Math.round(damage*(1-value/100));
+        break;
+    }
+    if(original>damage) emit(a,{kind:'block',source,target,to,amount:original-damage,text:spec.name});
+  }
+  for (const key of ['protection', 'barrier'] as const) {
+    if (key === 'protection' && a.phaseRound + 1 !== a.round) continue;
+    const absorbed = Math.min(damage, player[key]);
+    if (!absorbed) continue;
+    const before = player[key];
+    player[key] -= absorbed;
+    damage -= absorbed;
+    emit(a, { kind: 'block', source, target, to, amount: absorbed, before, after: player[key],
+      text: (key === 'protection' ? '反击保护' : '微光护佑') + '吸收 ' + absorbed });
+  }
+  return {damage,recover,cleanse};
 }

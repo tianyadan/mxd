@@ -15,10 +15,10 @@ function save(store:Store,id:string,p:Profile,source:string,before:ReturnType<ty
   store.db.prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES(?,?,?,?,?,?)')
     .run(id,source,JSON.stringify(rows),JSON.stringify(before),JSON.stringify(walletSnapshot(p)),Date.now());
 }
-function assertIdle(store:Store,id:string) {
+export function assertIdle(store:Store,id:string) {
   const room=store.db.prepare(`SELECT json_extract(r.body,'$.phase') AS phase
     FROM seats s JOIN rooms r ON r.code=s.room WHERE s.user=?`).get(id);
-  check(!room || room.phase==='lobby','请在战斗结束后收发物品');
+  check(!room || room.phase==='lobby','请在战斗结束后领取或收发物品');
 }
 function letters(store:Store,id:string):Letter[] {
   expireLetters(store);
@@ -188,8 +188,10 @@ export function manage(store:Store,camp:Camp,input:Management) {
         .run(id,mode,Date.now()+minutes*60000);
       else store.db.prepare('DELETE FROM sanctions WHERE user_id=? AND mode=?').run(id,mode);
     }
-    if(mode==='kick'||(mode==='login'&&minutes)) store.revokeLogins(id);
-    if(mode==='kick'||((mode==='login'||mode==='pve')&&minutes)) camp.evict(id);
+    if(mode==='kick'||(mode==='login'&&minutes)) {
+      store.revokeLogins(id);
+      camp.evict(id);
+    } else if((mode==='pve'||mode==='pvp') && minutes) camp.evict(id,mode);
   });
 }
 
