@@ -1,3 +1,4 @@
+import {imageURL} from '../resources.js';
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 export const clone = selector => $(selector).content.firstElementChild.cloneNode(true);
@@ -21,7 +22,7 @@ export function group(...children) {
 export function art(path, className = '') {
   const img = el('img', className);
   img.alt = '';
-  img.src = '/game-art/' + path + '.webp';
+  img.src = imageURL(path);
   return img;
 }
 export function options(select, pairs, selected = select.value) {

@@ -1,5 +1,5 @@
 // Shared vector tiles for the action rail and the queued-shot strip.
-type Tile = 'plus1' | 'plus2' | 'fork' | 'boost' | 'fly' | 'hide';
+export type Tile = 'plus1' | 'plus2' | 'fork' | 'boost' | 'fly' | 'hide';
 const colors = {
   plus1:['#fff999','#ffbd19','#fc4807'], plus2:['#ffdf65','#ff6026','#d80b2c'],
   fork:['#deffff','#23dfff','#1259fa'], boost:['#fff469','#ff6716','#da0832'],
@@ -15,7 +15,7 @@ const art = {
   fly:'<path d="M5 35L61 8L45 58L32 45L21 55L22 42Z"/><path fill="#d8ffff" d="M22 42L58 11L32 45L21 55Z"/>',
   hide:'<circle cx="34" cy="21" r="11"/><path d="M17 59V44Q17 33 33 33Q50 33 50 44V59Z"/><path fill="none" stroke="#eaffff" d="M9 16H58M6 26H61M10 37H56M6 47H60M11 56H55"/>',
 };
-export function tile(key:Tile, power=0) {
+export function skillSvg(key:Tile, power=0) {
   const [a,b,c]=colors[key];
   const label=key==='fork'?'×3':key==='plus1'?'+1':key==='plus2'?'+2':key==='boost'?(power?power+'%':'↑'):'';
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68">
@@ -28,5 +28,9 @@ export function tile(key:Tile, power=0) {
     <g fill="url(#shine)" stroke="${a}" stroke-linejoin="round" stroke-width="1.6">${art[key]}</g>
     <path fill="white" d="M12 15L14 21L20 23L14 25L12 31L10 25L4 23L10 21Z"/>
     <text x="63" y="59" font-family="Arial,sans-serif" font-style="italic" font-size="${label.length>2?22:29}" font-weight="1000" text-anchor="end" stroke="#241430" stroke-width="5" paint-order="stroke" fill="#fff">${label}</text></svg>`;
+  return svg;
+}
+export function tile(key:Tile,power=0){
+  const svg=skillSvg(key,power);
   return `<img class="cast-icon" alt="" draggable="false" src="data:image/svg+xml,${encodeURIComponent(svg)}">`;
 }

@@ -7,52 +7,26 @@
   <meta name="mobile-web-app-capable" content="yes">
   <title>星轨序章 · 浮岛营地</title>
   <link rel="icon" href="/game-art/pet/01.webp">
-  <link rel="preload" as="image" href="/game-art/sky-garden.webp">
-  <link rel="preload" as="image" href="/game-art/summer-friends.webp">
-  <link rel="stylesheet" href="/game.css">
-  <link rel="stylesheet" href="/inventory.css">
-  <link rel="stylesheet" href="/orbs.css">
-  <link rel="stylesheet" href="/pet-motion.css">
-  <link rel="stylesheet" href="/guide.css">
-  <link rel="stylesheet" href="/farm.css">
-  <link rel="stylesheet" href="/quests.css">
-  <link rel="stylesheet" href="/battle.css">
-  <link rel="stylesheet" href="/level.css">
-  <link rel="stylesheet" href="/atlas.css">
-  <link rel="stylesheet" href="/market.css">
-  <link rel="stylesheet" href="/social.css">
-  <link rel="stylesheet" href="/exchange.css">
-  <link rel="stylesheet" href="/sky-garden.css">
-  <link rel="stylesheet" href="/plaza.css">
-  <link rel="stylesheet" href="/star.css">
+  <link rel="preload" as="image" crossorigin="anonymous" href="/game-art/sky-garden.webp">
+  <link rel="preload" as="image" crossorigin="anonymous" href="/game-art/summer-friends.webp">
+  <style>
+    html,body {margin:0; overflow:hidden; height:100%; background:#102547; font-family:sans-serif; touch-action:none}
+    body {box-sizing:border-box; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+    #game {position:fixed; inset:0; width:100%; height:100%}
+    #controls {position:fixed; top:0; left:0; transform-origin:0 0}
+    #controls>* {position:absolute; opacity:0; cursor:pointer; box-sizing:border-box; border-radius:16px; margin:0}
+    #controls button:focus-visible {opacity:1; color:transparent; background:transparent; outline:4px solid #6ef4ff}
+    #controls input:focus,#keyboard {opacity:1; font:21px sans-serif; background:#fffef4; color:#683820; border:2px solid #1dad99; padding:0 16px; outline:none; cursor:text}
+    #keyboard,#rotate {position:fixed; top:36%; left:50%; transform:translate(-50%,-50%); max-width:86%; padding:12px; border-radius:15px}
+    #rotate {background:#0b294ad9; color:#fff9e2; top:12%; white-space:nowrap; pointer-events:none}
+  </style>
 </head>
 <body>
-  <main id="stage">
-    <div id="view"></div>
-    <div id="social"></div>
-    <div id="panel" hidden></div>
-    <div id="dialog" hidden></div>
-    <div id="notice" role="status" hidden></div>
-    <div id="loading" role="status">
-      <section class="cloud-pass">
-        <strong>正在点亮星轨</strong>
-        <div role="progressbar" aria-label="场景加载" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="sap-stream"></div>
-          <svg class="seed-mascot" aria-hidden="true" viewBox="0 0 90 92">
-            <path d="M44 36Q51 13 71 16M45 35Q45 13 28 12" fill="none" stroke="#45773e" stroke-width="5"/>
-            <path fill="#b2ec33" stroke="#468336" stroke-width="3" d="M41 22Q14 27 9 4Q34 3 41 22M51 23Q55 1 85 8Q75 30 51 23"/>
-            <path fill="#fff0b7" stroke="#a05927" stroke-width="4" d="M44 26C12 26 1 59 12 75C23 91 69 91 79 73C89 55 73 26 44 26Z"/>
-            <ellipse fill="#fffceb" cx="44" cy="56" rx="30" ry="25"/>
-            <path d="M32 52v6m25-6v6" stroke="#682f22" stroke-width="6" stroke-linecap="round"/>
-            <path d="M38 61Q44 70 51 61Z" fill="#ef7472" stroke="#8a3f30" stroke-width="2"/>
-            <path d="M20 63h6m38 0h6" stroke="#ff9893" stroke-width="6" stroke-linecap="round"/>
-          </svg>
-        </div>
-        <output>0%</output>
-      </section>
-    </div>
-  </main>
-  <div id="rotate">横过手机，进入横屏冒险</div>
+  <canvas id="game" aria-label="星轨序章"></canvas>
+  <main id="controls" aria-label="游戏操作"></main>
+  <input id="keyboard" aria-label="输入内容" autocomplete="off" hidden>
+  <div id="rotate" hidden>横过手机，进入横屏冒险</div>
+  <script src="/game-ui.js"></script>
   <script type="module" src="/game.js"></script>
 </body>
 </html>

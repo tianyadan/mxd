@@ -1,3 +1,4 @@
+import {imageURL} from './resources';
 import { dungeons } from '../assets/scripts/online/arena-data';
 import type { CatalogData, Goods } from '../assets/scripts/online/market';
 import { qualityColors } from '../assets/scripts/online/progression-data';
@@ -34,7 +35,7 @@ export const questIcon = `<svg class="quest-icon" aria-hidden="true" pointer-eve
 </svg>`;
 
 const safe = (s:string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const pic = (path:string, name='') => `<img class="${name}" src="/game-art/${safe(path)}.webp" alt="" draggable="false">`;
+const pic = (path:string, name='') => `<img class="${name}" src="${safe(imageURL(path))}" alt="" draggable="false">`;
 const groups = Object.keys(questGroups) as QuestGroup[];
 const emblems = { main:'pack/rank', side:'pack/blue', daily:'ui/star', limited:'ui/hourglass', event:'market/gift' };
 const states = { active:'进行中', locked:'未解锁', done:'已完成', upcoming:'未开始', expired:'已结束' };

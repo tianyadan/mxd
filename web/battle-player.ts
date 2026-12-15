@@ -1,6 +1,5 @@
-import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
-import { drawAvatar, type AvatarOptions } from './avatar';
+import type { drawAvatar, AvatarOptions } from './avatar';
 import { windows } from './avatar-art';
 import { proneAnchor } from './prone';
 import { presetLook } from '../assets/scripts/online/look';
@@ -46,45 +45,63 @@ function contact(c: Ctx, active: boolean) {
   c.stroke();
 }
 
-// One small surface per fighter. Compositing the entire costume
-// before fading prevents the back hair and equipment showing through the face.
+type Resources = {
+  image:(name:string)=>HTMLImageElement|undefined;
+  surface:(w:number,h:number)=>HTMLCanvasElement|undefined;
+  avatar:typeof drawAvatar;
+  density:()=>number;
+};
+
+// One reusable surface per fighter. Compositing the entire costume before
+// fading prevents hair and equipment showing through the face. Old runtimes
+// without offscreen canvas can draw directly into the world instead.
 export class BattlePlayer {
-  private layers = new Map<string, PlayerLayer>();
-  constructor(private image: (name: string) => HTMLImageElement) {}
-  clear() { this.layers.clear(); }
-  draw(...args: Parameters<PlayerLayer['draw']>) {
-    const id = args[1].id;
-    let layer = this.layers.get(id);
-    if (!layer) this.layers.set(id, layer = new PlayerLayer(this.image));
+  private layers=new Map<string,PlayerLayer>();
+  constructor(private resources:Resources){}
+  clear(){this.layers.clear();}
+  draw(...args:Parameters<PlayerLayer['draw']>){
+    const id=args[1].id;
+    let layer=this.layers.get(id);
+    if(!layer)this.layers.set(id,layer=new PlayerLayer(this.resources,args[0]));
     layer.draw(...args);
   }
 }
 
 class PlayerLayer {
-  private stamp = '';
-  private updated = -Infinity;
-  private layer = document.createElement('canvas');
-  private c: Ctx;
-  private art: BattleArt;
-  constructor(image: (name: string) => HTMLImageElement) {
-    this.c = this.layer.getContext('2d')!;
-    this.art = new BattleArt(this.c, image);
+  private stamp='';
+  private updated=-Infinity;
+  private prepared=false;
+  private layer?:HTMLCanvasElement;
+  private c:Ctx;
+  private art:BattleArt;
+  constructor(private resources:Resources,scene:Ctx){
+    this.layer=resources.surface(300,210);
+    this.c=this.layer?.getContext('2d')??scene;
+    if(this.c===scene)this.layer=undefined;
+    this.art=new BattleArt(this.c,resources.image,resources.surface);
   }
 
   draw(scene: Ctx, p: Player, x: number, y: number, dir: Direction, active: boolean,
     weapon: ArtCue, motion: Omit<AvatarOptions, 'x' | 'y' | 'height'>, now: number, reduced: boolean, worldWidth = 1280) {
     const {center, equipment} = playerLayout(x, dir, worldWidth);
     const c = this.c;
-    const pixels = scene.getTransform().d;
-    const density = qualityScale();
+    const pixels = scene.getTransform?.().d??1;
+    const density = this.resources.density();
     // Idle breathing can reuse the previous composite. The position,
     // contact shadow and all active poses still follow every drawn frame.
     const stamp = [density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
     const dynamic = weapon.kind !== 'idle' || motion.walk!==undefined || motion.fire || motion.charge || motion.hurt;
-    if (dynamic || this.stamp !== stamp || now - this.updated >= 40) {
+    scene.save();
+    scene.translate(x+center,y);
+    contact(scene,active);
+    scene.restore();
+    if (!this.layer || dynamic || this.stamp !== stamp || now - this.updated >= 40) {
       this.updated = now;
       this.stamp = dynamic ? '' : stamp;
-      if (this.layer.width !== 300 * density) {
+      if(!this.layer){
+        c.save();c.translate(x,y);
+      }else if (this.layer.width !== 300 * density || !this.prepared) {
+        this.prepared=true;
         this.layer.width = 300 * density;
         this.layer.height = 210 * density;
         c.setTransform(density, 0, 0, density, 150 * density, 160 * density);
@@ -94,18 +111,18 @@ class PlayerLayer {
       }
       const lift = (42.4 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
       this.art.weapon(p, equipment, -39 - lift, -dir as Direction, 59.2, weapon, now, reduced);
-      drawAvatar(c, p.look ?? presetLook(p.outfit), {
+      this.resources.avatar(c, p.look ?? presetLook(p.outfit), {
         ...motion, x: center, y: 1, width, height: frameHeight*scale,
         right: dir === 1, pose: 'prone',
       });
     }
-    scene.save();
-    scene.translate(x + center, y);
-    contact(scene, active);
-    scene.shadowColor = p.rage >= 100 ? '#fff892' : '#270e24d9';
-    scene.shadowBlur = (p.rage >= 100 ? 8 : 2) * pixels;
-    scene.shadowOffsetY = pixels;
-    scene.drawImage(this.layer, -150 - center, -160, 300, 210);
-    scene.restore();
+    if(this.layer){
+      scene.save();
+      scene.shadowColor = p.rage >= 100 ? '#fff892' : '#270e24d9';
+      scene.shadowBlur = (p.rage >= 100 ? 8 : 2) * pixels;
+      scene.shadowOffsetY = pixels;
+      scene.drawImage(this.layer, x-150, y-160, 300, 210);
+      scene.restore();
+    }else c.restore();
   }
 }

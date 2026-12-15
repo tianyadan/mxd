@@ -11,8 +11,8 @@ export function dialAngle(point: Point) {
   return Math.round(Math.atan2(dy, dx) / rad);
 }
 
-export function drawDial(c: Context, [min, max]: Range, angle: number, previous?: number) {
-  c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+export function drawDial(c: Context, [min, max]: Range, angle: number, previous?: number, clear=true) {
+  if(clear)c.clearRect(0, 0, c.canvas.width, c.canvas.height);
   c.save();
   c.translate(pivot.x, pivot.y);
   c.fillStyle = '#3f291ecd';

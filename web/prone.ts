@@ -1,3 +1,4 @@
+import {trace} from './trace';
 import { designs } from '../assets/scripts/online/fashion';
 import type { Look } from '../assets/scripts/online/look';
 import type { artwork } from './avatar-art';
@@ -44,20 +45,13 @@ const patterns = [
   { leg:'M0 58H109V117L85 116H0Z', hem:'M123 24H264L262 143L114 149L87 121L105 71Z', floor:145 },
 ];
 
-const paths = new Map<string, Path2D>();
-function shape(d: string) {
-  let p = paths.get(d);
-  if (!p) paths.set(d, p = new Path2D(d));
-  return p;
-}
-
 export function drawProneBody(c: Ctx, o: Look, a: Layers, pose: Pose, sprite: Sprite) {
   const shoes = patterns[+o.shoes];
   const bottom = +(o.dress || o.bottom);
   const skirt = patterns[bottom];
   function part(key: string, d?: string) {
     c.save();
-    if (d) c.clip(shape(d));
+    if (d) { trace(c,d); c.clip(); }
     sprite(c, key, 0, 0, 400, 150);
     c.restore();
   }
@@ -109,13 +103,13 @@ export function drawProneArm(c: Ctx, o: Look, pose: Pose, front: boolean, cuff?:
   const top = o.dress || o.top;
   const [rim, cloth, seam] = designs[top]?.dyes ?? sleeves[+top]!;
   function fill(d: string, color: string | CanvasGradient, stroke?: string, width = 3) {
-    const path = shape(d);
+    trace(c,d);
     c.fillStyle = color;
-    c.fill(path);
+    c.fill();
     if (stroke) {
       c.lineWidth = width;
       c.strokeStyle = stroke;
-      c.stroke(path);
+      c.stroke();
     }
   }
   function wash(y: number, h: number, a: string, b: string, d: string) {

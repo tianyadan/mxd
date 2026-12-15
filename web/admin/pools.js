@@ -1,3 +1,4 @@
+import {imageURL} from '../resources.js';
 import { $, $$, clone, options, confirmAction } from './ui.js';
 
 export function createPools(save) {
@@ -39,7 +40,7 @@ export function createPools(save) {
       const tr = clone('#pool-template');
       const pick = $('select', tr), [count, weight] = $$('input', tr);
       options(pick, choices, entry.key);
-      $('img', tr).src = '/game-art/' + item(entry.key).art + '.webp';
+      $('img', tr).src = imageURL(item(entry.key).art);
       count.max = item(entry.key).stack ? 9999 : 1;
       count.value = entry.count;
       weight.value = entry.weight;

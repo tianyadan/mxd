@@ -1,3 +1,4 @@
+import {imageURL} from '../resources.js';
 import { $, $$, el, button, group, art, clone, options, matches, segments, table, confirmAction } from './ui.js';
 
 export const kinds = {
@@ -28,7 +29,7 @@ export function weaponEditor(stats, items, level) {
   [stats.damage, ...stats.base].forEach((n, i) => { controls[i].value = n; });
   const select = $('select', editor);
   options(select, items.filter(item => item.weapon).map(item => [effectId(item), effectId(item) + ' · ' + item.name]), stats.effect);
-  const preview = () => { $('img', editor).src = '/game-art/' + effectPath(select.value, Number(level?.value ?? 0)) + '.webp'; };
+  const preview = () => { $('img', editor).src = imageURL(effectPath(select.value, Number(level?.value ?? 0))); };
   select.onchange = preview;
   if (level) level.onchange = preview;
   preview();

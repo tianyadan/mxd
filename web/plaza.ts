@@ -20,7 +20,7 @@ function controls() {
     <button class="exit-camera" data-plaza="exit">×　退出拍照</button>
     <div class="camera-tray">
       <div class="scene-picker">${scenes.map(([label,path],i)=>`<button data-scene="${i}" aria-pressed="${i===0}">
-        <img alt="" src="${art(path)}"><b>${label}</b></button>`).join('')}</div>
+        <img crossorigin="anonymous" alt="" src="${art(path)}"><b>${label}</b></button>`).join('')}</div>
       <div class="grade-picker">${grades.map(([label,color],i)=>`<button data-grade="${i}" aria-pressed="${i===0}">
         <i style="background:${color||'linear-gradient(135deg,#ffe995,#7fe7fb)'}"></i>${label}</button>`).join('')}</div>
       <button class="shutter" data-plaza="save" disabled aria-label="拍照保存"><i></i>拍照保存</button>

@@ -18,7 +18,10 @@
     "preview:render": "tsx tools/render-preview.ts",
     "preview:character": "tsx tools/render-character-preview.ts",
     "build:cocos:web": "node tools/build-cocos.mjs web-desktop",
-    "build:wechat": "node tools/build-cocos.mjs wechatgame",
+    "build:wechat": "npm run typecheck && node tools/package-dual.mjs --wechat",
+    "build:wechat:legacy": "node tools/build-cocos.mjs wechatgame",
+    "package:dual": "npm run build && node tools/package-dual.mjs",
+    "test:dual": "node --import tsx tools/check-dual.mjs",
     "start": "tsx server/main.ts",
     "backup": "tsx server/backup.ts",
     "package:camp": "npm run build && node tools/package-camp.mjs"

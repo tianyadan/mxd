@@ -1,3 +1,4 @@
+import {resourceRelease} from './assets';
 import { dungeons } from '../assets/scripts/online/arena-data';
 import { createServer, type IncomingMessage } from 'node:http';
 import { createReadStream, realpathSync } from 'node:fs';
@@ -31,8 +32,17 @@ const mime: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
 };
-const token = (r: IncomingMessage) => /(?:^|;\s*)moss=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
-const rememberedToken = (r: IncomingMessage) => /(?:^|;\s*)moss_remember=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+// The mini game has no browser cookie jar. Never exchange remembered browser
+// cookies for a portable session, and never accept credentials in query strings.
+const mini = (r: IncomingMessage) => r.headers['x-star-client']==='minigame';
+const token = (r: IncomingMessage) => mini(r)
+  ? (/^Bearer ([\w-]{43})$/.exec(r.headers.authorization ?? '')?.[1] ?? '')
+  : /(?:^|;\s*)moss=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+const rememberedToken = (r: IncomingMessage) => {
+  if(!mini(r))return /(?:^|;\s*)moss_remember=([\w-]+)/.exec(r.headers.cookie ?? '')?.[1] ?? '';
+  const value=r.headers['x-star-remember'];
+  return typeof value==='string'&&/^[\w-]{43}$/.test(value)?'mini:'+value:'';
+};
 const cookie = (name:'moss'|'moss_remember',value='') => {
   const path=name==='moss' ? '/' : '/api';
   const lifetime=name==='moss' ? 604800 : rememberedSeconds;
@@ -68,10 +78,11 @@ export function lanUrls(port: number) {
     .map((ip) => 'http://' + ip!.address + ':' + port);
 }
 
-export function gameServer(database: string, dist = 'dist') {
+export function gameServer(database: string, dist = 'dist', artOrigin=process.env.MOSS_ART_URL) {
   const root = realpathSync(dist);
   if (database !== ':memory:' && path.resolve(database).startsWith(root + path.sep))
     throw Error('存档必须放在网站目录之外');
+  const assets = resourceRelease(root,artOrigin);
   const store = new Store(database);
   const camp = new Camp(store);
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
@@ -100,6 +111,10 @@ export function gameServer(database: string, dist = 'dist') {
     try {
       if (url.startsWith('/api/')) {
         if (!allowed(req)) throw new AuthError('仅接受同源请求', 403);
+        if (req.method === 'GET' && url === '/api/assets') {
+          json(assets.manifest);
+          return;
+        }
         if (req.method === 'GET' && url === '/api/ping') {
           res.writeHead(204, { 'Cache-Control': 'no-store' });
           res.end();
@@ -161,7 +176,7 @@ export function gameServer(database: string, dist = 'dist') {
         const saved = rememberedToken(req);
         if (posted && url==='/api/forget') {
           store.forget(saved);
-          res.setHeader('Set-Cookie', cookie('moss_remember'));
+          if (!mini(req)) res.setHeader('Set-Cookie', cookie('moss_remember'));
           json({ok:true});
           return;
         }
@@ -182,21 +197,23 @@ export function gameServer(database: string, dist = 'dist') {
           if (saved || remember) {
             const value=store.transaction(()=>{
               store.forget(saved);
-              return remember ? store.remember(id) : '';
+              return remember ? store.remember(id,mini(req)) : '';
             });
-            cookies.push(cookie('moss_remember',value));
+            if(mini(req))res.setHeader('X-Star-Remember',value);
+            else cookies.push(cookie('moss_remember',value));
           }
           touch(store,id);
           camp.reconnect(id);
           push(id);
-          res.setHeader('Set-Cookie',cookies);
+          if (mini(req)) res.setHeader('X-Star-Session',key);
+          else res.setHeader('Set-Cookie',cookies);
           json(camp.state(id));
           return;
         }
         if (posted && url === '/api/logout') {
           store.logout(session);
           push();
-          res.setHeader('Set-Cookie', cookie('moss'));
+          if (!mini(req)) res.setHeader('Set-Cookie', cookie('moss'));
           json({ ok: true });
           return;
         }
@@ -250,7 +267,7 @@ export function gameServer(database: string, dist = 'dist') {
           const state = camp.execute(id, input);
           // A replay of a completed command after a fresh login must keep the new cookies.
           if (input.command.type==='edit' && input.command.action.type==='changeGender' && !store.sessionOwner(session)) {
-            res.setHeader('Set-Cookie', [cookie('moss'), cookie('moss_remember')]);
+            if (!mini(req)) res.setHeader('Set-Cookie', [cookie('moss'), cookie('moss_remember')]);
           }
           json(state);
           if(input.command.type==='flip') pushAnnouncements();
@@ -263,6 +280,11 @@ export function gameServer(database: string, dist = 'dist') {
         throw new AuthError('接口不存在', 404);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new AuthError('不支持的请求方式', 405);
+      if (url==='/art-config.js') {
+        res.writeHead(200,{'Content-Type':mime['.js']!, 'Cache-Control':'no-store'});
+        res.end(req.method==='HEAD' ? undefined : assets.bootstrap);
+        return;
+      }
       const key =
         url === '/'
           ? 'index.html'
@@ -279,7 +301,8 @@ export function gameServer(database: string, dist = 'dist') {
         return;
       }
       const info = await stat(file);
-      const etag = '"' + info.size + '-' + Math.floor(info.mtimeMs) + '"';
+      const template=assets.publicText(file,info.mtimeMs);
+      const etag = template?.etag ?? '"' + info.size + '-' + Math.floor(info.mtimeMs) + '"';
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304);
         res.end();
@@ -289,9 +312,10 @@ export function gameServer(database: string, dist = 'dist') {
         'Content-Type': type!,
         'Cache-Control': 'no-cache',
         ETag: etag,
-        'Content-Length': info.size,
+        'Content-Length': template?.data.length ?? info.size,
       });
       if (req.method === 'HEAD') res.end();
+      else if(template) res.end(template.data);
       else
         createReadStream(file)
           .on('error', () => res.destroy())

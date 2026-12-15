@@ -1,3 +1,4 @@
+import {imageURL} from './resources';
 import { designs } from '../assets/scripts/online/fashion';
 import { type Look, type LookPart } from '../assets/scripts/online/look';
 
@@ -7,7 +8,7 @@ export const windows: Record<Pose, [number, number]> = {
 };
 
 export const textureURL = (key: string) =>
-  '/game-art/doll/' + key + '.webp';
+  imageURL('doll/'+key);
 
 export function pieceTexture(part: LookPart, o: Look): string {
   const id = o[part];

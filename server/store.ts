@@ -160,7 +160,7 @@ export class Store {
   // A device credential never authorizes a game API. Only an explicit login
   // for this same account can exchange it for the usual single session.
   remembered(token:string) {
-    if (!token || token.length!==43) return undefined;
+    if (!token || !/^(?:mini:)?[\w-]{43}$/.test(token)) return undefined;
     return this.db.prepare(`SELECT u.id,u.name FROM remembered_logins r JOIN users u ON r.user_id=u.id
       WHERE r.token_hash=? AND r.expires_at>?`).get(digest(token),Date.now()) as {id:string;name:string}|undefined;
   }
@@ -171,10 +171,10 @@ export class Store {
     return this.issue(saved.id);
   }
 
-  remember(id:string) {
+  remember(id:string,mini=false) {
     const token=randomBytes(32).toString('base64url');
     this.db.prepare('INSERT INTO remembered_logins(token_hash,user_id,expires_at) VALUES (?,?,?)')
-      .run(digest(token),id,Date.now()+rememberedSeconds*1000);
+      .run(digest((mini?'mini:':'')+token),id,Date.now()+rememberedSeconds*1000);
     return token;
   }
 

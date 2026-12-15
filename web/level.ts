@@ -1,8 +1,9 @@
 import { xpNeeded } from '../assets/scripts/online/experience';
 
-const digits = new Intl.NumberFormat('en-US');
+
 
 export function xpBar(level: number, xp: number): string {
+  const digits = new Intl.NumberFormat('en-US');
   const need = xpNeeded(level);
   const current = Math.max(0, Math.min(need, xp));
   const fraction = need ? current / need : 1;
