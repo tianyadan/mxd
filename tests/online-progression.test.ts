@@ -92,7 +92,7 @@ test('商城按商品配置币种，独立激活与合购同价，流水快照�
   assert.deepEqual(upgradeProfile(bundled), player);
 });
 
-test('十把主武器各有七个演出阶段，+12 达到基础伤害的 314%，进阶继续成长', () => {
+test('每把武器都有七个演出阶段，+12 达到基础伤害的 314%，进阶继续成长', () => {
   for (const weapon of weapons) {
     const player = newProfile('工匠');
     const id = weapon.id;

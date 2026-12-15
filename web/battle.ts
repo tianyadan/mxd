@@ -2048,7 +2048,7 @@ export class BattleView {
     if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const flight = impact - start - bullets[bullets.length - 1]!.delay;
-    this.artboard.volley(player, bullets, now - start, flight, this.reduced);
+    this.artboard.volley(player, bullets, now - start, flight, this.reduced, shot.skill);
     const wave=currentWave(replay,now);
     if(wave.elapsed>=flight && replay.sounded!==wave.index) {
       replay.sounded=wave.index;

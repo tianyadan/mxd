@@ -74,6 +74,7 @@ export function mount(host:GameHost,channel:Channel,origin=''){
     if(r?.phase==='battle'){
       fight.key(stage,session,key,repeat);
     }else if(key==='Escape'){
+      if(session.weaponPreview){session.weaponPreview=undefined;return;}
       if(session.panel==='bag'&&session.inventory.back())return;
       if(session.panel==='home')session.heroMenu=0;else session.show('home');
     }

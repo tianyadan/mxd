@@ -48,6 +48,12 @@ for(const [name,hash] of Object.entries(manifest.files)){
 const images=new Artwork({},manifest);
 for(const item of defaultCatalog().items){
   assert.ok(manifest.files[item.art+'.webp'],item.art);
+  if(item.kind==='weapon') {
+    for(const folder of ['weapon','vfx'])for(let n=1;n<=6;n++){
+      const key=folder+'/'+item.key.slice(7)+'-0'+n+'.webp';
+      assert.ok(manifest.files[key],key);
+    }
+  }
   if(item.kind!=='outfit')continue;
   const look=presetLook(item.key.split(':')[1]);
   for(const pose of ['stand','prone'])for(const name of images.avatarFiles(look,pose))
@@ -184,6 +190,15 @@ try {
   await until(()=>labels.has('商城') && connected,'re-entry with saved credential');
   assert.ok(storage.get(savedKey)&&storage.get(savedKey)!==credential);
   await pause(800);frame();capture('town');
+  // A new account can view each upgrade and both attack types before owning the drop.
+  await click('图鉴');await click('下一页');await click('下一页');await click('祥云火炬');
+  await until(()=>labels.has('伤害 140') && labels.has('武器图鉴'),'initial torch');
+  await click('必杀 · 虹焰流云');await click('进阶三');
+  await until(()=>labels.has('伤害 519') && labels.has('金焰') &&
+    ['weapon','vfx'].every(folder=>downloads.some(url=>url.includes('/'+folder+'/11-06.'))),'gold torch');
+  await pause(450);frame();capture('torch');
+  await click('返回');await until(()=>labels.has('3 / 3') && labels.has('祥云火炬'),'return to same page');
+  await click('返回');
   await click('商城');await until(()=>labels.has('服饰')&&(labels.has('购买')||labels.has('性别不符')),'outfit preview');
   await pause(380);frame();capture('outfits');
   const sand=defaultCatalog().items.find(i=>i.key==='material:sand');
@@ -312,7 +327,7 @@ try {
   assert.ok(downloads.length>10);
   assert.ok(downloads.every(url=>/\.[\da-f]{16}\.(json|webp)$/.test(url)));
   assert.deepEqual(failed,[]);
-  console.log('通过：H5 注册 → 微信登录、凭证轮换、商城、部分及批量出售、农场、好友寄赠、双端组队、拖动镜头、蓄力调角和三叉连击 → H5 恢复同一存档和战局。冷启动资源',cold,'二次启动新增 0，累计资源请求',downloads.length);
+  console.log('通过：H5 注册 → 微信登录、凭证轮换、火炬图鉴、商城、部分及批量出售、农场、好友寄赠、双端组队、拖动镜头、蓄力调角和三叉连击 → H5 恢复同一存档和战局。冷启动资源',cold,'二次启动新增 0，累计资源请求',downloads.length);
 } finally {
   for(const timer of timers)clearTimeout(timer);
   for(const sock of sockets)sock.terminate();

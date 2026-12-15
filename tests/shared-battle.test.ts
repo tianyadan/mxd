@@ -10,7 +10,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createCanvas} from '@napi-rs/canvas';
 import {createArena,emit,type Bullet,type Shot} from '../assets/scripts/online/arena';
-import {fighter,newProfile} from '../assets/scripts/online/progression';
+import {fighter,newProfile,weapons} from '../assets/scripts/online/progression';
 import {BattleArt} from '../web/battle-art';
 import {Camera,visibleUnit} from '../client/camera';
 import {Playback,currentWave} from '../client/playback';
@@ -65,15 +65,15 @@ test('逐波追踪命中的分支，血量只在各次命中时变化，轮询�
   assert.deepEqual(next,before);
 });
 
-test('共享粒子与关节蒙版无需 DOM 和 Path2D，十个系列与所有首领均可绘制',()=>{
+test('共享粒子与关节蒙版无需 DOM 和 Path2D，所有武器与首领均可绘制',()=>{
   const canvas=createCanvas(1280,720),sprite=createCanvas(64,64);
   sprite.getContext('2d').fillRect(0,0,64,64);
   const c=canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
   const art=new BattleArt(c,()=>sprite as unknown as HTMLImageElement);
   const a=start(),p=a.players[0]!;
   const shots:Bullet[]=[{angle:35,delay:0,damage:1,hit:'boss',path:[{x:100,y:424},{x:420,y:257},{x:740,y:432}]}];
-  for(let i=1;i<=10;i++){
-    p.weapon=String(i).padStart(2,'0');p.form=6;
+  for(const {id} of weapons){
+    p.weapon=id;p.form=6;
     for(const time of [75,321,645,1080])art.volley(p,shots,time,600,false);
   }
   const t={...a.targets[0]!,id:'boss',kind:'boss' as const,x:800,hp:100,maxHp:100};

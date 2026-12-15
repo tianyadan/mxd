@@ -1,6 +1,8 @@
 import {accessoryFor,slotKeys} from '../assets/scripts/online/pack';
 import {changePart,type LookPart,type LookSlot,presetLook} from '../assets/scripts/online/look';
 import {bagRows,bagKind,bagLimits,doses,maxSaleRows} from '../assets/scripts/online/market';
+import {mainArt} from '../web/weapon-forms';
+import {weaponForm} from '../assets/scripts/online/progression';
 import {limits,qualityColors} from '../assets/scripts/online/progression-data';
 import {orbUnlock,rubyEssence} from '../assets/scripts/online/orbs';
 import {pager,panel} from './lobby';
@@ -9,6 +11,8 @@ import type {Session} from './session';
 import {allowedSale,Batch,description,groupStacks,rowKey,type Entry} from './batch';
 
 const green='#107463',red='#b24027';
+const itemArt=({item,row}:Entry)=>item.kind==='weapon'
+  ?mainArt(item.key.slice(7),weaponForm({level:row.level??0,tier:row.tier??0})):item.art;
 const binding=(e:Entry)=>e.row.bound?'已绑定':'未绑定';
 
 export function bag(u:Stage,g:Session){
@@ -69,7 +73,7 @@ export function bag(u:Stage,g:Session){
     const enabled=!selection||allowedSale(entry);
     u.rect(x,y,294,89,active?'#fff59c':enabled?'#fff9e6':'#eadcc2',15,active?'#ff942c':'#dea868',active?4:2);
     u.rect(x+9,y+8,71,72,'#ffefd3',12,qualityColors[item.quality],3);
-    u.image(item.art,x+12,y+10,65,67);
+    u.image(itemArt(entry),x+12,y+10,65,67);
     u.text(description(entry),x+174,y+28,22,ink,selection?168:195);
     u.text(enabled?binding(entry)+'   × '+row.count:row.lock||'不可出售',x+178,y+61,19,row.bound||!enabled?'#a66533':green,174);
     if(selection&&enabled){
@@ -158,7 +162,7 @@ function details(u:Stage,g:Session,selected:Entry){
   const n=ui.quantity=stack?Math.max(1,Math.min(row.count,ui.quantity)):1;
   u.text(description(selected),957,256,25,red,364);
   if(preview)u.hero(preview,957,424,140);
-  else u.image(item.art,860,282,194,115);
+  else u.image(itemArt(selected),860,282,194,115);
   u.text(row.lock||item.description.slice(0,20),957,421,20,ink,376);
   if(stack){
     u.button('−',772,450,56,47,n>1?()=>ui.quantity--:undefined,'cream',22);

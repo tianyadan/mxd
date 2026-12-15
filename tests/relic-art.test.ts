@@ -8,7 +8,7 @@ import { prefs } from '../web/preferences';
 import { impactMs, projectileStyle } from '../web/projectile';
 
 const themes = [
-  ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'],
+  ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'], ['11', 'torch'],
 ] as const;
 
 test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
@@ -24,10 +24,10 @@ test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
     }
     assert.equal(images.size, 6);
   }
-  assert.equal(colors.size, 4);
+  assert.equal(colors.size, themes.length);
 });
 
-for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11']] as const) {
+for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11'],['11','祥云火炬','#ffb824']] as const) {
   test(`${name}进阶一、二共用外观，进阶三使用金色特效`, () => {
     const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon,form},false));
     assert.equal(new Set(effects.map(fx=>fx.light)).size,6);
@@ -39,7 +39,7 @@ for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵�
   });
 }
 
-test('四种卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
+test('各款卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
   const original = globalThis.Path2D, trails = prefs.trails;
   Object.assign(globalThis, { Path2D });
   t.after(() => { Object.assign(globalThis, { Path2D:original }); prefs.trails = trails; });
@@ -75,4 +75,22 @@ test('四种卓越弹体在缺图时可辨识，低动态保留静态命中，�
     draw(600+impactMs,false);
     assert.equal(alpha(640),0);
   }
+});
+
+test('祥云火炬按出手技能区分普通三叉与虹焰流云，定制打击特效也按快照播放',()=>{
+  const c=createCanvas(800,240).getContext('2d') as unknown as CanvasRenderingContext2D;
+  const art=new BattleArt(c,()=>undefined);
+  const branches=[200,400,600].map((x,i)=>({
+    angle:39+i*6,delay:0,hit:'',damage:0,path:[{x:10,y:120},{x,y:120}],
+  }));
+  const render=(skill:'basic'|'ultimate',weapon='11',effect?:string)=>{
+    c.clearRect(0,0,800,240);
+    art.volley({weapon,form:3,effect},branches,910,600,false,skill);
+    assert.ok(c.getTransform().isIdentity);
+    return c.getImageData(120,40,560,160).data;
+  };
+  const basic=render('basic'),special=render('ultimate');
+  assert.notDeepEqual(special,basic);
+  assert.deepEqual(render('ultimate','01','11'),special);
+  assert.deepEqual(render('basic','11','07'),render('basic','07'));
 });

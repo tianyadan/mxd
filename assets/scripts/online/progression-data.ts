@@ -95,6 +95,9 @@ export const weapons: Weapon[] = [
   { id: '10', name: '啾啾飞航', description: '扣好风镜，蛋舱起飞！进阶三时展开金翼。', damage: 139,
     quality:'卓越', style:'幸运', ultimate:'彩蛋巡游', fork:true, base:[5, 3, 2, 7], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '11', name: '祥云火炬', description: '萤火照亮银色云纹，三道炬火绽成五彩祥云。进阶三时炬身化金。', damage: 140,
+    quality:'卓越', style:'均衡', ultimate:'虹焰流云', fork:true, base:[6, 4, 2, 5], dropOnly:true,
+    currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
 ];
 
 export const offhands: Entry[] = [

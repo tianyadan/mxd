@@ -115,7 +115,7 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 
 ## 验证边界
 
-运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 57 关 × 10 把武器 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
+运行 `npm test`、`npm run check:assets`、`npm run package:camp`。其中 [关卡回归](../tests/online-arena.test.ts) 用正常行动组合覆盖 57 关 × 11 把武器 × 4 种队伍人数 × 3 档难度，同时验证超时失败。[房间测试](../tests/online-camp.test.ts) 与 [接口测试](../tests/online-http.test.ts) 覆盖重连、回合、权限、结算失败回滚和重试。
 
 原网页版本在 Linux Chromium 两个独立会话中实测过创房、邀请加入、准备、换席、模拟触控和战局同步。单人实测了键盘蓄力、首个副本的连战与奖励、困难夜桥连发、单件购买和换装保存。全关卡的通关覆盖来自规则测试，不能据此推算真人通关率。尚未验证 macOS 实机、跨设备 Wi-Fi 或微信环境。
 

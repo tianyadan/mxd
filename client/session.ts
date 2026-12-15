@@ -1,5 +1,6 @@
 import {parseSettings,preferencesKey,type Preferences} from '../shared/preferences';
 import {BagState} from './batch';
+import type {WeaponPreview} from './weapon-preview';
 import {Walker} from './farm';
 import {bossFrames} from '../web/boss-fx';
 import {mainArt} from '../web/weapon-forms';
@@ -29,6 +30,7 @@ export class Session {
   market?:CatalogData;
   shop=new Market();
   inventory=new BagState();
+  weaponPreview?:WeaponPreview;
   draft=new MailDraft();
   board?:FarmBoard;
   walk=new Walker();
@@ -281,11 +283,13 @@ export class Session {
   }
   show(panel:Panel){
     if(this.panel==='bag')this.inventory=new BagState();
+    this.weaponPreview=undefined;
     this.panel=panel;this.heroMenu=0;this.until=0;this.page=this.pick=this.tab=0;
   }
   open(panel:Panel,tab=0){
     this.run(async()=>{
-      if(panel==='market'||panel==='bag'||panel==='mail')this.market=await this.net.request('market');
+      const refreshGuide=panel==='guide'&&(!this.market||this.market.revision!==this.state?.marketRevision);
+      if(panel==='market'||panel==='bag'||panel==='mail'||refreshGuide)this.market=await this.net.request('market');
       if(panel==='quests')this.quests=await this.net.request('quests');
       if(panel==='friends'||panel==='mail')this.social=await this.net.request('social',{});
       if(panel==='farm'){

@@ -1,4 +1,5 @@
-import {catalog,currencies,offhands,weapons} from '../assets/scripts/online/progression-data';
+import {WeaponPreview} from './weapon-preview';
+import {catalog,currencies,offhands,weapons,qualityColors} from '../assets/scripts/online/progression-data';
 import {enhanceCost,advanceCost,stats,weaponForm} from '../assets/scripts/online/progression';
 import {ingredientCount,recipes,studies} from '../assets/scripts/online/pack';
 import {xpNeeded} from '../assets/scripts/online/experience';
@@ -41,6 +42,10 @@ export function profile(u:Stage,g:Session){
 }
 
 export function guide(u:Stage,g:Session){
+  if(g.weaponPreview){
+    panel(u,g,'武器图鉴',()=>g.weaponPreview=undefined);
+    return g.weaponPreview.draw(u,g);
+  }
   panel(u,g,'收藏图鉴');
   const p=g.state!.profile;
   const kind=(['weapon','offhand','pet'] as const)[g.tab]!;
@@ -51,9 +56,17 @@ export function guide(u:Stage,g:Session){
     const x=120+264*i,id=item.id;
     const slot=kind==='pet'?p.pets[id]:kind==='weapon'?p.weapons[id]:p.offhands[id];
     const active=kind==='pet'?!!p.pets[id]&&p.pets[id]!.active===p.pets[id]!.stars:slot?.active;
-    u.rect(x,249,245,332,'#fff8df',17,'#f0b260',3);
-    u.image(kind==='weapon'?mainArt(id,p.weapons[id]?weaponForm(p.weapons[id]!):0):kind+'/'+id,x+33,259,179,151);
-    u.text(item.name,x+122,438,24,ink,219);u.text(item.bonus,x+122,478,20,'#0a8270',215);
+    const weapon=kind==='weapon'?weapons.find(w=>w.id===id):undefined;
+    const template=weapon&&g.market?.items.find(it=>it.key==='weapon:'+id);
+    const name=template?.name??item.name;
+    const step=p.weapons[id]?weaponForm(p.weapons[id]!):0;
+    u.rect(x,249,245,332,'#fff8df',17,weapon?qualityColors[template?.quality??weapon.quality]:'#f0b260',3);
+    u.image(weapon?mainArt(id,step):kind+'/'+id,x+33,259,179,151);
+    if(weapon){
+      u.badge('预览',x+162,380,72,34,milk,18);
+      u.hit(x,249,245,248,()=>g.weaponPreview=new WeaponPreview(u,weapon,step),'预览'+name);
+    }
+    u.text(name,x+122,438,24,ink,219);u.text(item.bonus,x+122,478,20,'#0a8270',215);
     u.button(active?'已激活':!slot?'尚未获得':'激活 '+item.activation+currencies[item.currency].name,
       x+19,505,207,56,slot&&!active?()=>g.edit({type:'activate',kind,id}):undefined,'teal',21);
   });

@@ -7,7 +7,10 @@ import { ground } from '../assets/scripts/online/arena-aim';
 import { weaponTraits } from '../assets/scripts/online/arena-data';
 import { artKey, RibbonPool, flightRibbon, impactMs, palette, projectileStyle, relicMotifs,
   type ProjectileStyle, type RelicMotif } from './projectile';
-import type { Arena, Bullet, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
+import { spinningTorch, torchBurst, torchRing } from './torch-fx';
+import type { Arena, Bullet, Direction, Player, Point, ShotSkill, Target } from '../assets/scripts/online/arena';
+
+type Shooter = Pick<Player, 'weapon' | 'effect' | 'form' | 'weaponLevel' | 'trial'>;
 
 export type ArtCue = {
   kind: 'idle' | 'charge' | 'attack' | 'hit' | 'dead' | 'warn' | 'cast' | 'interrupt' | 'move' | 'phase' | 'summon' | 'heal';
@@ -552,6 +555,15 @@ export class BattleArt {
     if (cue.angle !== undefined) c.rotate((43 - cue.angle) * PI / 180);
     c.rotate(-release * .33);
     if (charge > 0) this.glow(0, 0, size * (.54 + charge * .37), color);
+    if (!p.trial && relicMotifs[id] === 'torch') {
+      const flame = .32 + .043 * sin(phase * 11) + .025 * sin(phase * 16);
+      this.glow(size * .17, -size * .36, size * (flame + .16 * charge), color);
+      if (!reduced) for (let i=0; i<3; i++) {
+        const age = (phase * .95 + i / 3) % 1;
+        this.spark(size*(.19 + .09*sin(i*4+age*4)), -size*(.36+.31*age),
+          size*.061*sin(PI*age), i%2 ? color : '#ffde73', age*3);
+      }
+    }
     if (p.trial === '02' && charge > 0) {
       this.sprite(art, 0, 0, size, [
         ['M0 0H57L46 44L0 63Z', 40, 30, -.36 * charge],
@@ -597,7 +609,7 @@ export class BattleArt {
   }
 
   /** Each branch plays its own flight. Only actual landings have an impact. */
-  volley(p: Player, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean) {
+  volley(p: Shooter, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean, skill: ShotSkill = 'basic') {
     if (!bullets.length) return;
     const lastBeat = bullets[bullets.length - 1]!.delay;
     const split = bullets.length > 1 && bullets[0]!.delay === bullets[1]!.delay;
@@ -618,7 +630,7 @@ export class BattleArt {
       } else {
         // Clear the burst before the following wave leaves the player.
         if (repeated) c.globalAlpha *= 1 - rise(after, 120, 300);
-        this.finish(p, end, after, style, reduced);
+        this.finish(p, end, after, style, reduced, skill);
       }
       c.restore();
     }
@@ -654,7 +666,9 @@ export class BattleArt {
     c.translate(x,y);
     c.scale(r,r);
     c.rotate(angle);
-    if (motif === 'starplume') {
+    if (motif === 'torch') {
+      torchRing(c,i);
+    } else if (motif === 'starplume') {
       const star = 'M0 -1.2L.31 -.31L1 0L.31 .31L0 1.2L-.31 .31L-1 0L-.31 -.31Z';
       c.fillStyle = color; trace(c,star);c.fill();
       c.strokeStyle = '#fffce0'; c.lineWidth = .13; trace(c,star);c.stroke();
@@ -678,7 +692,7 @@ export class BattleArt {
     c.restore();
   }
 
-  private trail(p: Player, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
+  private trail(p: Shooter, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
     const head = points[0]!, tail = points[points.length - 1]!;
     const band = (width: number, offset: number, base: string, tip: string) => {
@@ -699,6 +713,20 @@ export class BattleArt {
       c.fillStyle = g;
       c.fill();
     };
+    if (fx.motif === 'torch') {
+      band(.47, 0, shade, light + 'bb');
+      band(.14, 0, light, '#ffffff');
+      let i = 0, next = .93;
+      for (const q of points) {
+        if (q.weight > next) continue;
+        const d = r * (.54 + .42 * q.weight) * sin(q.weight * 19 + spin);
+        this.relicMote('torch', q.x + q.nx*d, q.y + q.ny*d,
+          r * (.21 + .25*q.weight), spin + i, i);
+        i++;
+        next -= .13 / this.density;
+      }
+      return;
+    }
     band(1.10, 0, shade, light + 'aa');
     band(.70, 0, accent, light);
     band(.29, 0, light, '#fffde4');
@@ -728,7 +756,7 @@ export class BattleArt {
     }
   }
 
-  private flight(p: Player, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
+  private flight(p: Shooter, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
     const points = flightRibbon(path, progress, (this.trails ?? prefs.trails) && !reduced ? fx.length : 0, this.pool);
     const {x, y, nx, ny} = points[0]!;
@@ -736,6 +764,10 @@ export class BattleArt {
     if (points.length > 1 && !reduced) this.trail(p, points, fx, spin);
     c.translate(x, y);
     this.glow(0, 0, r * 2.52, light);
+    if (fx.motif === 'torch') {
+      spinningTorch(c, fx, ny < 0 ? -spin : spin, () => this.sprite(fx.image, 0, 0, r * 3.55));
+      return;
+    }
     if (tier >= 3) {
       // Fins follow the tangent. The emblem stays upright on the return arc.
       c.save();
@@ -865,7 +897,7 @@ export class BattleArt {
     c.restore();
   }
 
-  private finish(p: Player, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
+  private finish(p: Shooter, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean, skill: ShotSkill) {
     const c = this.c, id = p.effect ?? p.weapon, {light: color, tier} = fx, finale = tier === 6;
     const t = reduced ? .53 : ms / impactMs;
     const radius = fx.bloom * (reduced ? .75 : 1);
@@ -902,7 +934,9 @@ export class BattleArt {
       this.spark(0, 0, flash * .49, '#fffde6ef', -.42);
     }
 
-    if (fx.motif) {
+    if (fx.motif === 'torch') {
+      torchBurst(c, radius, t, skill === 'ultimate', finale);
+    } else if (fx.motif) {
       this.relicImpact(fx.motif,radius,t,tier,fx.accent);
     } else if (id === '01') {
       this.vines(0, 12, radius, rise(t, .01, .56), '#8bdb2f');
@@ -966,7 +1000,7 @@ export class BattleArt {
     if (!reduced && fx.motif === 'starplume') c.rotate((1 - open) * tau);
     if (!reduced && fx.motif === 'chick') c.translate(0,-radius * .36 * pulse(t,.11,.48,.82));
     const emblem = radius * spread * (1.42 + (finale ? .38 : 0));
-    this.sprite(fx.image, 0, 0, emblem);
+    if (fx.motif !== 'torch') this.sprite(fx.image, 0, 0, emblem);
     c.restore();
     if (!reduced) {
       const n = Math.ceil((4 + tier * 2) * this.density);
@@ -981,7 +1015,9 @@ export class BattleArt {
         else if (id === '04' && finale && i % 2) this.bell(x, y + fade * 77, 10, sin(angle) * .55);
         else if (id === '06' && i % 3 === 0) this.note(x, y, 9, .17);
         else if (id === '03' && i % 2) this.oval(x, y + fade * 57, 3, 9, '#e2ffff', 0, angle);
-        else if (fx.motif && i % 3 !== 2) {
+        else if (fx.motif === 'torch') {
+          this.spark(x, y + fade * 38, (i%2 ? 9 : 5)*(1-fade), i%2 ? '#fff9cd' : '#ffae32', angle + t);
+        } else if (fx.motif && i % 3 !== 2) {
           const dy = fx.motif === 'starplume' ? -fade*79 : fade*61;
           const size = (8+i%5) * rise(t,.04+.02*(i%3),.34);
           if (size > .5) this.relicMote(fx.motif,x,y+dy,size,angle+fade*4,i,fx.accent);
