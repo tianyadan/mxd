@@ -343,6 +343,7 @@ function stageResources(r:Room) {
   ];
   for(const m of r.seats) {
     if(m.pet)paths.push('pet/'+m.pet);
+    if(m.weapon==='11')paths.push('vfx/torch-embers');
     paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
   }
   return {paths,jobs:r.seats.map(m=>preloadAvatar(m.look))};

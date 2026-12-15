@@ -1,3 +1,4 @@
+import { litTorch, torchVolley } from './torch-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
 import { guardArt, guards } from '../assets/scripts/online/meadow';
 import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
@@ -6,7 +7,9 @@ import { ground } from '../assets/scripts/online/arena-aim';
 import { weaponTraits } from '../assets/scripts/online/arena-data';
 import { artKey, RibbonPool, flightRibbon, impactMs, palette, projectileStyle, relicMotifs,
   type ProjectileStyle, type RelicMotif } from './projectile';
-import type { Arena, Bullet, Direction, Player, Point, Target } from '../assets/scripts/online/arena';
+import type { Arena, Bullet, Direction, Player, Point, Target, ShotSkill } from '../assets/scripts/online/arena';
+
+type Shooter=Pick<Player,'weapon'|'form'|'weaponLevel'|'effect'|'trial'>;
 
 export type ArtCue = {
   kind: 'idle' | 'charge' | 'attack' | 'hit' | 'dead' | 'warn' | 'cast' | 'interrupt' | 'move' | 'phase' | 'summon' | 'heal';
@@ -558,6 +561,11 @@ export class BattleArt {
     if (cue.angle !== undefined) c.rotate((43 - cue.angle) * PI / 180);
     c.rotate(-release * .33);
     if (charge > 0) this.glow(0, 0, size * (.54 + charge * .37), color);
+    if (id==='11' && !p.trial) {
+      litTorch(c,this.image('vfx/'+artKey(p)),size,now,charge,reduced);
+      c.restore();
+      return;
+    }
     if (p.trial === '02' && charge > 0) {
       this.sprite(art, 0, 0, size, [
         ['M0 0H57L46 44L0 63Z', 40, 30, -.36 * charge],
@@ -603,11 +611,15 @@ export class BattleArt {
   }
 
   /** Each branch plays its own flight. Only actual landings have an impact. */
-  volley(p: Player, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean) {
+  volley(p: Shooter, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean, skill: ShotSkill = 'basic') {
     if (!bullets.length) return;
     const lastBeat = bullets[bullets.length - 1]!.delay;
     const split = bullets.length > 1 && bullets[0]!.delay === bullets[1]!.delay;
     const style = projectileStyle(p, split);
+    if (style.motif==='torch') {
+      torchVolley(this.c,this.image,this.pool,style,bullets,elapsed,flightMs,reduced,skill);
+      return;
+    }
     const c = this.c;
     for (let i = 0; i < bullets.length; i++) {
       const {delay, path, offMap} = bullets[i]!;
@@ -684,7 +696,7 @@ export class BattleArt {
     c.restore();
   }
 
-  private trail(p: Player, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
+  private trail(p: Shooter, points: ReturnType<typeof flightRibbon>, fx: ProjectileStyle, spin: number) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
     const head = points[0]!, tail = points[points.length - 1]!;
     const band = (width: number, offset: number, base: string, tip: string) => {
@@ -734,7 +746,7 @@ export class BattleArt {
     }
   }
 
-  private flight(p: Player, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
+  private flight(p: Shooter, path: Point[], progress: number, fx: ProjectileStyle, reduced: boolean) {
     const c = this.c, {light, shade, accent, radius: r, tier} = fx;
     const points = flightRibbon(path, progress, prefs.trails && !reduced ? fx.length : 0, this.pool);
     const {x, y, nx, ny} = points[0]!;
@@ -871,7 +883,7 @@ export class BattleArt {
     c.restore();
   }
 
-  private finish(p: Player, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
+  private finish(p: Shooter, end: Point, ms: number, fx: ProjectileStyle, reduced: boolean) {
     const c = this.c, id = p.effect ?? p.weapon, {light: color, tier} = fx, finale = tier === 6;
     const t = reduced ? .53 : ms / impactMs;
     const radius = fx.bloom * (reduced ? .75 : 1);

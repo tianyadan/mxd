@@ -31,7 +31,7 @@ function bullet(x: number, y: number, hit = '', damage = 0): Bullet {
   return {hit, damage, angle: 45, delay: 0, path: [{x:120, y:468}, {x:360, y:240}, {x,y}]};
 }
 
-test('同档每级增强弹体与尾迹，六件武器分别使用六套美术和七档演出', () => {
+test('同档每级增强弹体与尾迹，每件武器分别使用六套美术和七档演出', () => {
   for (const {id} of weapons) {
     const gear = {weapon:id};
     let last = 0, tail = 0;

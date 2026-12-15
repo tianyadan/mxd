@@ -8,7 +8,7 @@ import { prefs } from '../web/preferences';
 import { impactMs, projectileStyle } from '../web/projectile';
 
 const themes = [
-  ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'],
+  ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'], ['11', 'torch'],
 ] as const;
 
 test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
@@ -24,10 +24,10 @@ test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
     }
     assert.equal(images.size, 6);
   }
-  assert.equal(colors.size, 4);
+  assert.equal(colors.size, themes.length);
 });
 
-for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11']] as const) {
+for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11'],['11','祥云火炬','#ffb827']] as const) {
   test(`${name}进阶一、二共用外观，进阶三使用金色特效`, () => {
     const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon,form},false));
     assert.equal(new Set(effects.map(fx=>fx.light)).size,6);
@@ -39,7 +39,7 @@ for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵�
   });
 }
 
-test('四种卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
+test('五种卓越弹体在缺图时可辨识，低动态保留静态命中，关闭尾迹不留残影', t => {
   const original = globalThis.Path2D, trails = prefs.trails;
   Object.assign(globalThis, { Path2D });
   t.after(() => { Object.assign(globalThis, { Path2D:original }); prefs.trails = trails; });
@@ -75,4 +75,36 @@ test('四种卓越弹体在缺图时可辨识，低动态保留静态命中，�
     draw(600+impactMs,false);
     assert.equal(alpha(640),0);
   }
+});
+
+test('祥云火炬用真实技能区分普通三叉和虹焰流云，连击逐波清场，飞出地图不显示命中', () => {
+  const c=createCanvas(960,480).getContext('2d') as unknown as CanvasRenderingContext2D;
+  const requested:string[]=[];
+  const art=new BattleArt(c,key=>{
+    requested.push(key);
+    return {naturalWidth:0} as HTMLImageElement;
+  });
+  const player={weapon:'11',form:3};
+  const waves=[0,1100].flatMap(delay=>[-1,0,1].map(branch=>({
+    delay,angle:45+branch*4,hit:'',damage:0,
+    path:[{x:120,y:310},{x:340,y:125},{x:540+branch*136,y:240}],
+  })));
+  const before=structuredClone(waves);
+  function draw(ms:number,skill:'basic'|'ultimate',offMap=false) {
+    c.clearRect(0,0,960,480);requested.length=0;
+    art.volley(player,offMap?waves.map(b=>({...b,offMap})):waves,ms,800,false,skill);
+    assert.ok(c.getTransform().isIdentity);
+    assert.equal(c.globalAlpha,1);
+    return c.getImageData(0,0,960,480).data;
+  }
+  const ordinary=draw(960,'basic');
+  assert.deepEqual(requested,Array(3).fill('vfx/torch-embers'));
+  const special=draw(960,'ultimate');
+  assert.notDeepEqual(special,ordinary);
+  assert.deepEqual(draw(960,'ultimate'),special);
+  draw(1100,'ultimate');
+  assert.deepEqual(requested,Array(3).fill('vfx/11-04'));
+  assert.ok(!draw(2060,'ultimate',true).some(x=>x));
+  assert.ok(!draw(1900+impactMs,'ultimate').some(x=>x));
+  assert.deepEqual(waves,before);
 });

@@ -4,6 +4,7 @@ import { weapons } from '../assets/scripts/online/progression-data';
 import { presetLook } from '../assets/scripts/online/look';
 import { drawAvatar } from './avatar';
 import { artKey } from './projectile';
+import { cloudWreath, litTorch } from './torch-fx';
 
 type Canvas = CanvasRenderingContext2D;
 type ImageSource = (key:string)=>HTMLImageElement;
@@ -133,7 +134,14 @@ const dawn:CutIn=(c,p,t,get,reduced)=>{
   const wx=839+325*(1-rise)+launch*352, wy=286+77*(1-rise)-launch*190;
   halo(c,wx,wy,t);
   const image=get(p.trial?'relic/'+p.trial:'weapon/'+artKey(p));
-  if(image.naturalWidth) {
+  if(p.weapon==='11' && !p.trial) {
+    c.save();
+    c.translate(wx,wy);
+    c.rotate((rise-1)*.74+launch*.41-.24);
+    cloudWreath(c,223,.09+t*.81,t*1.8);
+    litTorch(c,get('vfx/'+artKey(p)),(392+35*t)*(.42+.58*rise+.15*launch),t*1720,.45*rise,reduced);
+    c.restore();
+  } else if(image.naturalWidth) {
     const size=(435+21*Math.sin(t*6)+24*t)*(.42+.58*rise+.15*launch);
     const ratio=size/Math.max(image.naturalWidth,image.naturalHeight);
     const w=image.naturalWidth*ratio,h=image.naturalHeight*ratio;

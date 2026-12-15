@@ -24,13 +24,18 @@ const formColors: Record<string, Palette[]> = {
   '08': bamboo as Palette[],
   '09': lunacrest as Palette[],
   '10': skycheep as Palette[],
+  '11': [
+    ['#80fff6','#027396','#ff8432'], ['#aefffb','#0f85bd','#ff943b'],
+    ['#4af2ff','#176caf','#ffb531'], ['#9cf6ff','#175bd5','#ff834a'],
+    ['#65ffcc','#037e7f','#ffcb29'], ['#fff792','#d44e0f','#ffb827'],
+  ],
 };
 export const palette = (id: string, form = 0) =>
   formColors[id]?.[artIndex(form) - 1] ?? colors[id] ?? colors['01']!;
 
-export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick';
+export type RelicMotif = 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';
 export const relicMotifs: Partial<Record<string, RelicMotif>> = {
-  '07': 'starplume', '08': 'bamboo', '09': 'lunacrest', '10': 'chick',
+  '07': 'starplume', '08': 'bamboo', '09': 'lunacrest', '10': 'chick', '11': 'torch',
 };
 
 // Sizes are only used by the renderer. The collision radius, flight path and
@@ -45,7 +50,7 @@ export function projectileStyle(p: Pick<Fighter,'weapon'|'form'|'weaponLevel'|'e
     light, shade, accent, tier, image: 'vfx/' + artKey({weapon,form:tier}), motif: relicMotifs[weapon],
     radius: (15 + level * .38 + tier * 1.25) * size,
     length: (94 + level * 5 + tier * 15) * size,
-    bloom: (67 + level * 1.35 + tier * 10) * size,
+    bloom: ((weapon==='11'?81:67) + level * 1.35 + tier * 10) * size,
   };
 }
 export type ProjectileStyle = ReturnType<typeof projectileStyle>;

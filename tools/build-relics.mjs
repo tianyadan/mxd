@@ -1,5 +1,7 @@
 // Resolve the highlights on the painted and vector masters and
 // crop once at build time so HUD, inventory and combat share the same WebPs.
+import { buildTorch } from './torch-art.mjs';
+import { buildTorchEmbers } from './torch-embers.mjs';
 import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -407,6 +409,8 @@ function paintedFrame(sheet, stage, {cuts,row}) {
 }
 
 export async function buildRelics(output) {
+  await buildTorch(output);
+  await buildTorchEmbers(output);
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
   for (const folder of ['weapon','vfx']) {
     const target = path.join(output,folder);

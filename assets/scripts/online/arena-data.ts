@@ -60,7 +60,7 @@ export interface ArenaPack {
 // deck 是每一关的原画缩放到 720 高度后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 6,
+  version: 7,
   dungeons: [
     { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。种下新苗，穿过芽灵把守的草甸，找回晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
       requires: [], stages: ['晨露苗圃', '露风草甸', '金叶温室'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
@@ -150,6 +150,7 @@ const weaponOverrides = new Map<string, WeaponTraits>([
   ['08', { ...standard, angles:[20,78], radius:6, ultimate:1.65 }],
   ['09', { ...standard, angles:[22,75], radius:11, extraRange:54 }],
   ['10', { ...standard, angles:[15,80], radius:9, extraRange:33, ultimate:1.55 }],
+  ['11', { ...standard, extraRange:26, ultimate:1.55 }],
 ]);
 
 // 基础伤害在角色面板中计算。这里仅登记与通用投射规则不同的参数。
