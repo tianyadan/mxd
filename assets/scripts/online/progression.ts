@@ -622,7 +622,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
     case 'advance': {
       item(weapons, id);
       const weapon = profile.weapons[id];
-      check(weapon && weapon.level === limits.enhance, '主武器需先强化至 +12');
+      check(weapon && weapon.level === limits.enhance, '武器需先强化至 +12');
       const cost = advanceCost(weapon.tier);
       check(cost > 0, '已满阶');
       check(profile.stones >= cost, '进阶石还差 ' + (cost - profile.stones) + ' 颗');

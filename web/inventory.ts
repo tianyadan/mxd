@@ -73,7 +73,7 @@ type Popup =
 const nav: Record<Tab, string> = {
   bag: '背包', outfit: '衣橱', forge: '铁匠铺', pet: '宠物', shop: '商城', vip: 'VIP',
 };
-const names: Record<ItemKind, string> = { weapon: '主手', offhand: '副手', outfit: '时装', pet: '宠物' };
+const names: Record<ItemKind, string> = { weapon: '武器', offhand: '副手', outfit: '时装', pet: '宠物' };
 const statNames: Record<keyof Attributes, string> = {
   attack: '攻击', defense: '防御', agility: '敏捷', luck: '幸运', hp: '生命', damage: '伤害',
 };
@@ -1319,7 +1319,7 @@ export class Inventory {
   }
 
   private forgeTabs() {
-    return this.strip({ weapon:'主手强化', offhand:'副手强化', craft:'合成' },this.gear,k=>{ this.gear=k; });
+    return this.strip({ weapon:'武器强化', offhand:'副手强化', craft:'合成' },this.gear,k=>{ this.gear=k; });
   }
 
   private workshop(): string {

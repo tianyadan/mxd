@@ -2,6 +2,7 @@ import {
   AtlasAttachmentLoader, MixBlend, MixDirection, Physics, RegionAttachment,
   Skeleton, SkeletonJson, TextureAtlas, TextureAtlasRegion,
 } from '@esotericsoftware/spine-core';
+import { stance } from './expressions';
 import type { AvatarExpression, AvatarOptions } from './avatar';
 import type { StarterFit } from './starter-fit';
 import type { Replacement, Fitting } from './wardrobe-art';
@@ -61,6 +62,13 @@ export class StarterRig {
       if (fire>0) this.clip('Fire',(1-fire)*.35,false,MixBlend.add);
       if (hurt>.32 || fire>.65) s.setAttachment('lids','closed');
     } else {
+      const motion=stance(action,time);
+      if(motion) {
+        s.findBone('neck')!.rotation+=motion.tilt;
+        s.findBone('armL')!.rotation+=motion.left;
+        s.findBone('armR')!.rotation+=motion.right;
+        s.findBone('legR')!.rotation+=motion.kick;
+      }
       const cycle=seconds%7;
       if (action==='wave' && cycle>=4.8) this.clip('Wave',cycle-4.8);
       if (action==='victory' || victory>.25) this.clip('Wave',seconds);
@@ -152,7 +160,9 @@ export class StarterRig {
     }
     for (const slot of s.drawOrder) {
       const key=slot.data.name;
-      const order=raisedArm && key==='armR' ? 'wave' : group[key];
+      // Raised sleeves must sit in front of long curls and the oversized head.
+      const forward = (key==='armL' || key==='armR') && Math.abs(slot.bone.rotation)>70;
+      const order=forward || (raisedArm && key==='armR') ? 'wave' : group[key];
       if (layer && order!==layer) continue;
       if (pose==='face' && key!=='portrait' && key!=='lids' && !key.startsWith('curl')) continue;
       const a=slot.getAttachment();

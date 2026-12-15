@@ -42,7 +42,7 @@ type FieldGesture = {
   role: 'field'; id: number; x: number; y: number; camera: number; canAim: boolean; drag?: 'pan' | 'aim';
 };
 type Gesture = FieldGesture | { role:'dial'; id:number }
-  | { role:'charge'; id:number | 'space'; started:number; frozen:number };
+  | { role:'charge'; id:number | 'space'; started:number; frozen:number; dial?:number };
 type Crawl = { duration: number; id: string; from: number; to: number; start: number };
 const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / move.duration);
 const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
@@ -92,12 +92,11 @@ const markup = `
     <div class="mb-slots"></div>
     <button class="mb-fly" title="调整角度后蓄力发射，落地后移动"></button>
     <button class="mb-hide" title="隐身 2 回合 · 可避开点名，范围伤害仍然生效"></button>
-    <button class="mb-refill"  hidden>练习满怒</button>
     <div class="mb-moves">
       <button data-step="-1" title="向左移动 (Q)" aria-label="向左移动">◀</button>
       <button data-step="1" title="向右移动 (E)" aria-label="向右移动">▶</button>
     </div>
-    <button class="mb-dial" title="拖动调角，也可按 ↑ ↓" aria-label="角度盘">
+    <button class="mb-dial" title="蓄力中也可拖动调角，或按 ↑ ↓" aria-label="角度盘">
       <canvas width="190" height="145"></canvas><b></b>
     </button>
     <div class="mb-actions"></div>
@@ -742,9 +741,6 @@ export class BattleView {
       this.chime(650,1120,.12);
       this.refresh();
     });
-    onClick('.mb-refill', () => {
-      if (this.ready && this.arena.practice) this.commit({ type: 'rage' });
-    });
     onClick('.mb-item', () => {
       if (!this.ready || this.arena.relicUsed) return;
       const mob = this.arena.targets.find(t => t.id === this.target && t.name.startsWith('芽灵'));
@@ -796,7 +792,10 @@ export class BattleView {
     this.root.addEventListener('pointerdown', e => this.down(e), opts);
     this.root.addEventListener('pointermove', e => this.drag(e), opts);
     this.root.addEventListener('pointerup', e => this.up(e), opts);
-    const abort = (e: PointerEvent) => { if (e.pointerId === this.gesture?.id) this.cancel(); };
+    const abort = (e: PointerEvent) => {
+      if (e.pointerId===this.gesture?.id) this.cancel();
+      else if (this.gesture?.role==='charge' && this.gesture.dial===e.pointerId) delete this.gesture.dial;
+    };
     this.root.addEventListener('lostpointercapture', abort, opts);
     this.root.addEventListener('pointercancel', abort, opts);
     window.addEventListener('blur', () => this.cancel(), opts);
@@ -857,6 +856,11 @@ export class BattleView {
     }
     if (e.code === 'ArrowLeft' || e.code === 'KeyQ') return this.walk(e.code,-stride);
     if (e.code === 'ArrowRight' || e.code === 'KeyE') return this.walk(e.code,stride);
+    if (this.gesture?.role==='charge' && this.mine) {
+      if (e.code==='ArrowUp' || e.code==='KeyW') this.adjust(1);
+      if (e.code==='ArrowDown' || e.code==='KeyS') this.adjust(-1);
+      return;
+    }
     if (!this.ready) return;
     switch (e.code) {
       case 'KeyP': this.skipTurn(); break;
@@ -898,8 +902,18 @@ export class BattleView {
   }
 
   private down(e: PointerEvent) {
-    if (!this.arena || this.gesture || this.menu || this.hud.inspecting ||
-        e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return;
+    if (!this.arena || this.menu || this.hud.inspecting || e.button!==0 || !(e.target instanceof Element)) return;
+    const hold=this.gesture;
+    const knob=e.target.closest('.mb-dial');
+    // A second finger (or a mouse with Space held) owns only the angle.
+    if (hold?.role==='charge' && knob && this.mine && hold.dial===undefined && hold.id!==e.pointerId) {
+      e.preventDefault();
+      hold.dial=e.pointerId;
+      knob.setPointerCapture(e.pointerId);
+      this.aimDial(e);
+      return;
+    }
+    if (hold || !e.isPrimary) return;
     if (this.cardOpen && !e.target.closest('.mb-boost, .mb-cards')) {
       this.cardOpen = false;
       this.el('.mb-boost').hidden = true;
@@ -933,6 +947,10 @@ export class BattleView {
 
   private up(e: PointerEvent) {
     const g = this.gesture;
+    if (g?.role==='charge' && g.dial===e.pointerId) {
+      delete g.dial;
+      return;
+    }
     if (g?.id !== e.pointerId) return;
     if (g.role === 'charge') {
       if (this.inside(e)) this.release();
@@ -944,22 +962,27 @@ export class BattleView {
   }
 
   private drag(e: PointerEvent) {
+    if (this.gesture?.role==='charge' && this.gesture.dial===e.pointerId) {
+      if(this.mine) this.aimDial(e);
+      return;
+    }
     if (this.gesture?.id !== e.pointerId) return;
     if (this.gesture.role === 'charge') {
       if (!this.inside(e)) this.cancel();
       return;
     }
-    if (this.gesture.role === 'dial') {
-      const canvas = this.el<HTMLCanvasElement>('.mb-dial canvas');
-      const bounds = canvas.getBoundingClientRect();
-      const angle = dialAngle({
-        x: (e.clientX - bounds.left) * canvas.width / bounds.width,
-        y: (e.clientY - bounds.top) * canvas.height / bounds.height,
-      });
-      this.setAngle(angle, this.aim.direction);
-      return;
-    }
+    if (this.gesture.role === 'dial') return this.aimDial(e);
     this.field(this.gesture, e, false);
+  }
+
+  private aimDial(e:PointerEvent) {
+    const canvas = this.el<HTMLCanvasElement>('.mb-dial canvas');
+    const bounds = canvas.getBoundingClientRect();
+    const angle = dialAngle({
+      x: (e.clientX - bounds.left) * canvas.width / bounds.width,
+      y: (e.clientY - bounds.top) * canvas.height / bounds.height,
+    });
+    this.setAngle(angle, this.aim.direction);
   }
 
   private field(g: FieldGesture, e: PointerEvent, released: boolean) {
@@ -991,7 +1014,7 @@ export class BattleView {
   }
 
   private adjust(delta: number, direction = this.aim.direction) {
-    if (this.ready) this.setAngle(this.centerAngle + delta, direction);
+    this.setAngle(this.centerAngle + delta, direction);
   }
 
   private setAngle(angle: number, direction: Direction) {
@@ -1255,7 +1278,6 @@ export class BattleView {
       if(btn.innerHTML!==content) btn.innerHTML=content;
       btn.dataset.cost=String(toolsCost[k]);
     }
-    this.el('.mb-refill').hidden = !a.practice || !this.mine || this.self.rage === 100;
     this.el('.mb-item').hidden = !a.relic || a.relicUsed || !this.mine;
     if (a.relic) {
       const id = a.relic === '缚藤夹' ? '04' : a.relic === '暖绒灯' ? '05' : '06';

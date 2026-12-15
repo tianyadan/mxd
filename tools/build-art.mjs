@@ -241,7 +241,7 @@ export async function buildArt() {
     ...rows(['01', '02', '03'], [0, 512, 1024, 1536], 0, 488),
     ...rows(['04', '05', '06'], [0, 512, 1024, 1536], 488, 1024),
   ]);
-  await exportSheet('screens/01-town-clean', '', [{ name: 'town' }]);
+  await exportSheet('screens/01-plaza', '', [{ name: 'town' }]);
   await exportSheet('bloom/meadow', '', [{ name: 'sky-garden' }]);
   await exportSheet('bloom/friends', '', [{ name: 'summer-friends' }]);
   const frames = [

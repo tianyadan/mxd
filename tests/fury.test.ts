@@ -97,7 +97,7 @@ function fire(weapon:string,ultimate:boolean) {
   } else assert.ok(!a.events.some(e=>e.kind==='ultimate'));
   return a.lastShot!;
 }
-test('图鉴十款主手与战斗必杀同名，三叉自带三条轨迹，单发和三叉均有实际增伤',()=>{
+test('图鉴十款武器与战斗必杀同名，三叉自带三条轨迹，单发和三叉均有实际增伤',()=>{
   const basic=fire('01',false);
   assert.ok(basic.damage>0);
   for(const w of weapons) {

@@ -1,0 +1,68 @@
+.dock button {position:relative}
+.plaza-cast {position:absolute;inset:0;pointer-events:none}
+.plaza-cast button {pointer-events:auto}
+.your-hero,.my-weapon,.plaza-pet {position:absolute;isolation:isolate}
+.your-hero {width:212px;height:289px;left:534px;top:231px}
+.your-hero moss-avatar {filter:drop-shadow(0 3px 2px #57312569)}
+.your-hero::before,.my-weapon::before,.plaza-pet::before {
+  content:"";position:absolute;inset:auto 14% -9px;height:27px;
+  background:radial-gradient(ellipse,#72391899,transparent 69%);z-index:-1;
+}
+.my-weapon {left:390px;top:344px;width:136px;height:148px}
+.my-weapon img,.plaza-pet img {width:100%;height:100%;object-fit:contain}
+.my-weapon img {filter:drop-shadow(0 0 3px #fffac8) drop-shadow(0 5px 4px #c47924a8)}
+.my-weapon::after {content:"";position:absolute;inset:-8px;z-index:-1;
+  background:radial-gradient(#fffcacac,transparent 70%);transform:translateY(-16px)}
+.plaza-pet {left:778px;top:398px;width:115px;height:112px}
+.plaza-pet img {filter:drop-shadow(0 2px 2px #62270f80)}
+.plaza-pet:has(svg) {left:803px;top:428px;width:70px;height:70px;transform:rotate(6deg);border-radius:50%;
+  border:3px solid #fffad2;background:linear-gradient(#ffedac,#eeb34e);box-shadow:0 3px 0 #c07a31,0 8px 12px #9c531d66}
+.plaza-pet:has(svg)::before {content:none}
+.plaza-pet svg {fill:#b86a29;width:48px;filter:drop-shadow(0 2px 0 #ffffbc)}
+.plaza-pet b {position:absolute;right:-7px;bottom:0;color:white;font:900 23px/25px system-ui;
+  width:29px;height:29px;border-radius:50%;background:#3bb574;border:2px solid #fffee2}
+.hero-menu,.stance-menu {position:absolute;display:grid;justify-items:start;gap:9px;left:760px;top:230px}
+.hero-menu button,.stance-menu button,.exit-camera,.clear-camera {
+  display:flex;align-items:center;justify-content:center;gap:7px;height:48px;padding:0 17px 0 10px;
+  color:#fff8d1;font-size:20px;border:2px solid #ffe5a0;border-radius:28px;
+  background:linear-gradient(#357e8c,#194653);box-shadow:0 3px 0 #713d1a,0 4px 9px #40140766,inset 0 2px #fff4;
+  text-shadow:0 2px #103342;
+}
+.hero-menu button:nth-child(2) {margin-left:13px}
+.hero-menu svg {width:28px;fill:none;stroke:#ffdf82;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.stance-menu {left:882px;top:214px;grid-template-columns:1fr 1fr;justify-items:stretch;
+  background:#602d1ee6;padding:14px 13px 17px;border:2px solid #ffdf81;border-radius:22px;box-shadow:0 5px 13px #561f1766}
+.stance-menu button {background:linear-gradient(#fff7ce,#ffcf78);color:#763813;text-shadow:none;padding:0 16px;min-width:90px}
+.stance-menu button[aria-pressed=true],.hero-menu button[aria-expanded=true],.hero-menu button:hover,.stance-menu button:hover {
+  background:linear-gradient(#ffbd39,#e06016);color:#fff9e1;text-shadow:0 2px #ae4512}
+.stance-menu button:last-child {grid-column:1/-1}
+@media (prefers-reduced-motion:no-preference) {
+  .my-weapon img {animation:display-float 2.3s ease-in-out alternate infinite}
+  .plaza-pet img {animation:pet-breathe 1s ease-in-out alternate infinite}
+  .hero-menu,.stance-menu,.camera-tray {animation:pop-side .17s ease-out both}
+}
+@keyframes display-float {from{transform:translateY(-9px) rotate(-4deg)}to{transform:translateY(-24px) rotate(4deg)}}
+@keyframes pet-breathe {to{transform:scale(.98,1.035) rotate(3deg)}}
+@keyframes pop-side {from{opacity:0;transform:translateX(-11px) scale(.94)}}
+
+.town:has(.photo-mode)>:not(.photo-mode),#stage:has(.photo-mode) :is(#social,#notice,.ms-meter),
+body:has(.photo-mode) .tap-ripples {visibility:hidden}
+.photo-mode {position:absolute;inset:0;background:#163749;z-index:20}
+.photo-mode canvas {display:block;outline:none}
+.photo-mode output {position:absolute;top:46%;left:50%;transform:translateX(-50%);font-size:24px;
+  border-radius:20px;padding:12px 30px;color:white;background:#183343bb}
+.exit-camera {position:absolute;top:23px;right:24px;padding:0 20px;background:#19394cd9}
+.camera-tray {position:absolute;inset:auto 28px 17px;height:114px;display:flex;gap:21px;align-items:center;
+  background:linear-gradient(#194456e6,#102339ee);border:2px solid #ffe4a4;box-shadow:inset 0 0 0 3px #26727b,0 3px 8px #0b13258c;
+  border-radius:26px;padding:0 24px;color:white}
+.scene-picker,.grade-picker {display:flex;gap:8px}
+.scene-picker button {position:relative;border:3px solid #fffa;border-radius:13px;overflow:hidden;width:110px;height:77px}
+.scene-picker img {width:100%;height:100%;object-fit:cover}
+.scene-picker b {position:absolute;left:0;right:0;bottom:0;font-size:16px;padding:2px;background:#0e233fbb}
+.grade-picker button,.shutter {display:grid;gap:6px;justify-items:center;width:58px;font-size:17px}
+.grade-picker i,.shutter i {width:45px;height:45px;border-radius:50%;border:3px solid #fffffff0;box-shadow:inset 0 -3px 4px #21394955}
+.camera-tray button[aria-pressed=true] {color:#ffe777}
+.grade-picker button[aria-pressed=true] i,.scene-picker button[aria-pressed=true] {border-color:#ffe273;box-shadow:0 0 0 2px #f79122,0 0 10px #ffce6b9c}
+.shutter {margin-left:auto;width:94px;color:#ffedb4}
+.shutter i {width:57px;height:57px;background:linear-gradient(#ffdc5d,#ff7e1b);border:4px solid white;box-shadow:0 0 0 3px #ffae22,inset 0 2px #fff9bd}
+.clear-camera {padding:0 18px;font-size:18px;height:43px}

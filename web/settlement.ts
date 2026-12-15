@@ -14,7 +14,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
     view.innerHTML=`<section class="spoils ${boss?'raid':'trail'}" data-board="${r.token}" style="--scene:url(${art(stageArt(r,stage))})">
       <header><div><b>${getDungeon(r.dungeon).name}</b><small>第 ${stage} 关　·　${r.arena!.round} 回合</small></div>
         <h1>${boss?'首领宝藏':'通关奖励'}</h1>
-        <div><span>${r.practice?'练习 · 不入账':'胜利结算'}</span><time></time></div>
+        <div><span>胜利结算</span><time></time></div>
       </header>
       ${boss?'':`<aside>${avatarHtml(me.look,'stand','loot-hero','victory')}<h2>✦　队伍战果　✦</h2><div class="loot-list"></div></aside>`}
       <div class="loot-grid">${board.cards.map((_,i)=>`<button data-go="flip:${i}" aria-label="翻开第 ${i+1} 张">
@@ -47,7 +47,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
     const prize=board.cards.find(c=>c?.owner===s.id);
     return `<p>${safe(s.name)}<span>${prize?prize.converted?'强化石 ×'+prize.converted:safe(prize.name)+' ×'+prize.count:'选牌中'}</span></p>`;
   }).join('');
-  const note=board.revealed?(boss?'即将返回房间':'即将前往下一关'):left?'点击翻卡　还可翻 '+left+' 张':'等待队友翻卡';
+  const note=board.revealed?'即将返回房间':left?'点击翻卡　还可翻 '+left+' 张':'等待队友翻卡';
   const gained=mine.map(c=>c!.converted?'强化石 ×'+c!.converted:safe(c!.name)+' ×'+c!.count).join('　');
-  area.querySelector('footer')!.innerHTML=`<b>${note}</b>${gained?(r.practice?'试翻　':'已获得　')+gained:'倒计时结束时自动翻卡'}`;
+  area.querySelector('footer')!.innerHTML=`<b>${note}</b>${gained?'已获得　'+gained:'倒计时结束时自动翻卡'}`;
 }

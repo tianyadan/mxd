@@ -242,22 +242,19 @@ p {
   top: -43px;
   width: 340px;
 }
-.account-tabs,
-.modes {
+.account-tabs {
   border-bottom: 3px solid #edbf7e;
   display: flex;
   width: 100%;
   margin-bottom: 12px;
 }
-.account-tabs button,
-.modes button {
+.account-tabs button {
   flex: 1;
   padding: 9px 0;
   font-size: 23px;
   color: #946339;
 }
-.account-tabs .active,
-.modes .chosen {
+.account-tabs .active {
   color: #b6430f;
   background: linear-gradient(transparent, #ffd98d);
   box-shadow: 0 4px #ea7f26;
@@ -477,8 +474,6 @@ input::placeholder {
   top:-5px;animation:bob 1s ease-in-out infinite alternate;
 }
 @keyframes bob {to {transform:translateY(8px)}}
-.your-hero {position:absolute;left:556px;top:353px;width:133px;height:147px}
-.your-hero .my-pet {position:absolute;width:64px;height:67px}
 .journal {
   position:absolute;display:grid;gap:2px;text-align:left;bottom:12px;left:12px;
   font-size:16px;min-width:227px;padding:8px 17px;border-radius:7px;
@@ -613,12 +608,6 @@ input::placeholder {
   background: #49250c91;
   border-radius: 7px;
   padding: 3px;
-}
-.modes {
-  margin: 0 0 8px;
-}
-.modes button {
-  font-size: 21px;
 }
 .stage-line {
   display: flex;
@@ -990,34 +979,6 @@ input::placeholder {
   pointer-events: none;
 }
 .town .face > moss-avatar { border-radius: 50%; overflow: hidden; }
-.your-hero {
-  width: 166px;
-  height: 186px;
-  top: 334px;
-  left: 541px;
-  filter: drop-shadow(0 5px 2px #64240d69);
-}
-.your-hero::before {
-  content: '';
-  position: absolute;
-  background: radial-gradient(ellipse, #77360996, transparent 68%);
-  inset: auto 13% -4px;
-  height: 27px;
-  z-index: -1;
-}
-.your-hero:has([data-rig]) {
-  left: 550px;
-  top: 307px;
-  width: 138px;
-  height: 158px;
-  filter: drop-shadow(0 1.6px .9px #612f1abe) saturate(1.18) contrast(1.07);
-}
-.your-hero:has([data-rig])::before {
-  inset: auto 25% 0;
-  height: 14px;
-  background: radial-gradient(ellipse,#5e3118be,transparent 69%);
-}
-.your-hero .my-pet { right:-52px; bottom: 2px; }
 .member { position:absolute; bottom:8px; width:155px; }
 .party moss-avatar { display:block; margin:0 auto; width:165px; height:193px; }
 .party div { max-width:274px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1042,7 +1003,7 @@ input::placeholder {
   gap:7px;
   padding:8px 0 0;
 }
-.difficulty button, .trials button {
+.difficulty button {
   background:linear-gradient(#fff3d0,#f2cb92);
   box-shadow:inset 0 2px #fff9df,0 2px #bb773c;
   border:2px solid #da9e50;
@@ -1053,7 +1014,7 @@ input::placeholder {
   flex:1;
 }
 .difficulty img { height:22px; margin:-3px 0 0 6px; }
-.difficulty [aria-pressed=true],.trials [aria-pressed=true] {
+.difficulty [aria-pressed=true] {
   color:white;
   text-shadow:0 2px #873b12;
   border-color:#ba4b12;
@@ -1061,31 +1022,9 @@ input::placeholder {
   box-shadow:inset 0 2px #ffe572,0 2px #8f3e15;
 }
 .difficulty [data-go="difficulty:hard"][aria-pressed=true] {background:linear-gradient(#f6656d,#bc2747)}
-.chapter-info .modes { margin:0 0 6px; }
-.chapter-info .modes button { padding:7px 0; }
 .chapter-info .stage-line { padding:4px 8px; }
 .chapter-info p { margin:4px 0; }
 .chapter-rooms > .empty { height:85%; }
-.trials {
-  position:absolute;
-  left:313px;
-  bottom:23px;
-  width:419px;
-  display:flex;
-  gap:7px;
-  padding:7px 13px;
-  align-items:center;
-  background:linear-gradient(#67381d,#482337);
-  border:2px solid #ffdb82;
-  box-shadow:0 2px 0 #653012;
-  border-radius:18px;
-  color:white;
-  font-size:17px;
-}
-.trials span {width:94px;text-align:center}
-.trials b {display:block;color:#ffe176;font-size:20px}
-.trials button { height:58px; }
-.trials img {width:54px;height:52px;filter:drop-shadow(0 2px 1px #5d2409a1)}
 @media (prefers-reduced-motion: reduce) {
   .pet-01,.pet-02,.featured img { animation:none!important; }
 }
@@ -1131,7 +1070,7 @@ input::placeholder {
 .map-view .route span,.map-view .chapter-info p,.map-view .stage-line b {font-size:18px}
 .map-view .chapter-info .cover {height:175px;border-radius:6px;padding:22px 16px}
 .map-view .cover h2 {font-size:30px}
-.map-view .cover span,.map-view .stage-line small,.map-view .modes button {font-size:17px}
+.map-view .cover span,.map-view .stage-line small {font-size:17px}
 .map-view .stage-line {border-radius:5px;border-width:1px}
 .map-view .empty img {width:86px;height:92px}
 .map-view .wood {font-size:19px}
@@ -1213,9 +1152,21 @@ moss-avatar, moss-avatar canvas {
 .triumph-title {position:relative;display:grid;justify-items:center;animation:laurel .48s cubic-bezier(.2,.9,.35,1.4) both}
 .triumph-title b {font:italic 1000 140px/1.25 system-ui;letter-spacing:18px;color:#ff6016;paint-order:stroke fill;-webkit-text-stroke:12px #fffab7;filter:drop-shadow(0 7px 0 #a03210) drop-shadow(0 0 24px gold)}
 .triumph-title small,.triumph .prizes {background:#592405dc;padding:7px 25px;color:#fff9c6;font-size:22px;border-radius:40px;text-align:center;max-width:990px;margin:6px}
-.triumph .curtain {position:absolute;inset:0;z-index:10;background:black;animation:curtain .7s 3s both}
+.mb:has(+ .triumph)>:not(.mb-scene,.mb-track) {visibility:hidden}
+.triumph .trail-star {width:67px}
+.laurel-sparks {position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:-1}
+.laurel-sparks i {position:absolute;left:50%;top:45%;width:29px;height:45px;background:#fffcca;clip-path:polygon(50% 0,65% 34%,100% 50%,65% 66%,50% 100%,35% 66%,0 50%,35% 34%);animation:golden-burst 1.28s calc(.028s * var(--i)) both 2}
+.laurel-sparks i:nth-child(odd) {background:#ffd343;animation-duration:1.45s}
+.defeat .conclusion {padding-block:40px 20px}
+.defeat .conclusion p {padding:8px;margin-bottom:10px}
+.defeat .conclusion .wood {font-size:21px;width:156px;padding:0 15px 6px}
+@keyframes golden-burst {
+  from {opacity:0;transform:rotate(calc(20deg * var(--i))) translateY(105px) scale(.2)}
+  35% {opacity:1}
+  to {opacity:0;transform:rotate(calc(20deg * var(--i))) translateY(480px) rotate(100deg)}
+}
 @keyframes laurel {from {opacity:0;transform:scale(1.55) rotate(-8deg)} to {opacity:1;transform:scale(1)}}
-@keyframes curtain {from {opacity:0} to {opacity:1}}
+
 
 .triumph-title::before {content:'';position:absolute;z-index:-1;inset:-80px;background:repeating-conic-gradient(#fff3a17d 0 5deg,transparent 6deg 18deg);mask-image:radial-gradient(black,transparent 70%);animation:rays 19s linear infinite}
 @keyframes rays {to {transform:rotate(1turn)}}

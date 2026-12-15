@@ -4,10 +4,15 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-4+combat-10+market-3+quests-2';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-4+combat-11+market-3+quests-2';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
-export const victoryMs = 3700;
+export const victoryMs = 3000;
+export const expeditionPrices = {
+  revive:{pollen:20, diamonds:2},
+  boss:{pollen:50, diamonds:5},
+} as const;
+export type ExpeditionCurrency = keyof typeof expeditionPrices.boss;
 import type { Tactic } from './arena-data';
 export { tactics, type Tactic } from './arena-data';
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
@@ -76,7 +81,7 @@ export interface Room extends Selection {
   owner: string;
   seats: Seat[];
   revision: number;
-  phase: 'lobby' | 'loading' | 'battle' | 'transition' | 'result';
+  phase: 'lobby' | 'loading' | 'battle' | 'result';
   match: string;
   arena?: Arena;
   result?: Result;
@@ -105,8 +110,9 @@ export interface Snapshot {
 }
 export type Input = ArenaAction | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
-  | ({ type: 'create'; password: string; solo: boolean } & Selection)
-  | ({ type: 'map' } & Selection)
+  | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)
+  | ({ type: 'map'; boss?: ExpeditionCurrency } & Selection)
+  | { type: 'revive'; currency: ExpeditionCurrency; token: string }
   | { type: 'join'; code: string; password: string }
   | { type: 'password'; password: string }
   | { type: 'kick' | 'transfer'; id: string }

@@ -2,7 +2,7 @@
 .town-links button {position:relative;width:65px;height:68px;display:grid;justify-items:center}
 .town-links img {width:53px;height:51px;filter:drop-shadow(0 2px 2px #492007aa)}
 .town-links b {font-size:17px;margin-top:-6px;color:#fff8d4;paint-order:stroke fill;-webkit-text-stroke:4px #7b3614;text-shadow:0 2px 3px #632916}
-.town-links span {position:absolute;right:0;top:0;border-radius:16px;min-width:22px;padding:0 4px;background:#ea3923;color:white;border:2px solid #ffef85;font-size:14px}
+.town-links span,.dock [data-friend-requests] {position:absolute;right:0;top:0;border-radius:16px;min-width:22px;padding:0 4px;background:#ea3923;color:white;border:2px solid #ffef85;font-size:14px}
 .town-links button:hover img {transform:translateY(-2px)}
 .inventory .pack-head .inv-purse {width:392px}
 .inventory .inv-r-stones {filter:none}

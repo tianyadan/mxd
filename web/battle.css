@@ -213,7 +213,7 @@
 /* V1.5. The main play area ends at y=510. Keep the aim and fire surfaces
    fixed while the status, combination preview and tooltips change. */
 .mb .mb-title { font-size:17px; letter-spacing:1px }
-.mb .mb-recap, .mb-live .mb-refill, .mb-live .mb-item {
+.mb .mb-recap, .mb-live .mb-item {
   position:absolute; z-index:1; width:130px; left:16px; height:41px;
   font-size:18px; color:#fff8d7; border-radius:26px 19px 19px 26px;
   background:linear-gradient(#a46124,#723818); border:2px solid #ffedb1;
@@ -221,7 +221,7 @@
   text-shadow:1px 1px 2px #4e210b;
 }
 .mb .mb-recap { top:119px; background:linear-gradient(#2eaabc,#186084) }
-.mb-live .mb-refill { top:-397px; background:linear-gradient(#f67a3e,#af311e) }
+.mb-held .mb-dial {filter:drop-shadow(0 0 6px #8cfff6);touch-action:none}
 .mb-live .mb-item {
   top:-340px; display:flex; justify-content:center; align-items:center;
   gap:5px; background:linear-gradient(#82bf30,#437308);

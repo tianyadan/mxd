@@ -18,7 +18,7 @@ function gear(p: Player) {
   const weapon = p.trial ? trials.find(t => t.id === p.trial) : weapons.find(w => w.id === p.weapon);
   const flight = accessories.find(a => a.id === p.display?.worn.flight);
   return [
-    { label:'主手', icon:p.trial ? 'relic/'+p.trial : 'weapon/'+artKey(p), name:weapon?.name },
+    { label:'武器', icon:p.trial ? 'relic/'+p.trial : 'weapon/'+artKey(p), name:weapon?.name },
     { label:'副手', icon:'offhand/'+p.offhand, name:offhands.find(o => o.id === p.offhand)?.name },
     { label:'宠物', icon:'pet/'+p.pet, name:pets.find(o => o.id === p.pet)?.name },
     { label:'飞饰', icon:'pack/'+flight?.id, name:flight?.name },
@@ -38,7 +38,7 @@ function effectRows(p: Player) {
   if (p.ward) add('叶脉护符','offhand/02','本轮减免 4 点直接伤害');
   if (p.pet) add('出战伙伴','pet/'+p.pet,'宠物能量 '+p.petEnergy+' / 60');
   const main = gear(p)[0]!;
-  if (p.weaponLevel) add('主手强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);
+  if (p.weaponLevel) add('武器强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);
   // Ratings already include alternate rolls and worn accessories. Show their
   // effective totals instead of guessing the player's rolls from a template.
   const effects: [Trait, string, string][] = [
@@ -105,7 +105,7 @@ function info(p: Player) {
     </div>
     <div class="bp-sheet">
       <section><h3>信息</h3>
-        <dl><dt>主手</dt><dd>${safe(gear(p)[0]!.name ?? '—')} +${p.weaponLevel ?? 0}</dd>
+        <dl><dt>武器</dt><dd>${safe(gear(p)[0]!.name ?? '—')} +${p.weaponLevel ?? 0}</dd>
         <dt>宠物</dt><dd>${safe(gear(p)[2]!.name ?? '未出战')}</dd>
         <dt>ID</dt><dd title="${safe(p.id)}">${safe(p.id)}</dd></dl>
         <div class="bp-xp">经验 ${xpBar(level,xp)}</div>

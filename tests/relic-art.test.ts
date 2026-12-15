@@ -11,7 +11,7 @@ const themes = [
   ['07', 'starplume'], ['08', 'bamboo'], ['09', 'lunacrest'], ['10', 'chick'],
 ] as const;
 
-test('卓越主手各有独立弹体、尾迹配色和六套贴图', () => {
+test('卓越武器各有独立弹体、尾迹配色和六套贴图', () => {
   const colors = new Set();
   for (const [weapon, motif] of themes) {
     const images = new Set();

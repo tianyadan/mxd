@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { changePart, presetLook, starterLook } from '../assets/scripts/online/look';
+import { gestures, type Stance } from '../web/expressions';
 import { StarterRig } from '../web/starter-2d';
 import { fitting } from '../web/wardrobe-art';
 import { starterFit } from '../web/starter-fit';
@@ -43,6 +44,18 @@ test('两套原画通过官方 Spine 运行库读取，站姿与趴姿不串帧'
       assert.deepEqual(s.data.animations.map(a=>a.name).sort(),['Blink','Charge','Fire','Hurt','Idle','Prone','Wave']);
       const pose=()=>s.bones.map(b=>[b.worldX,b.worldY,b.a,b.b,b.c,b.d]);
       const reference=pose();
+      const menu=gestures(gender);
+      const choices=Object.keys(menu).filter((key):key is Stance=>key!=='wave' && key!=='idle');
+      assert.equal(menu.wave,'打招呼');
+      assert.equal(choices.length,3);
+      const frames=new Set([JSON.stringify(reference)]);
+      for(const action of choices) {
+        rig.pose('stand',{...options,action});
+        frames.add(JSON.stringify(pose()));
+      }
+      assert.equal(frames.size,4);
+      rig.pose('stand',options);
+      assert.deepEqual(pose(),reference);
       assert.equal(attachment('armR'),'armR');
       assert.equal(attachment('portrait'),'head');
       assert.equal(attachment('lids'),undefined);

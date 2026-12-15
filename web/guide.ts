@@ -230,7 +230,7 @@ export class Guide {
   private render(){
     const all=guideEntries(this.profile,this.section);
     const groups=this.section==='outfit'?['全部',genderIcon('male'),genderIcon('female')]:
-      this.section==='weapon'?['全部','主手','副手']:['全部'];
+      this.section==='weapon'?['全部','武器','副手']:['全部'];
     const filtered=all.filter(e=>(!this.owned||e.owned) && (!this.filter ||
       (e.gender??e.kind)===(this.section==='outfit'?['','male','female']:['','weapon','offhand'])[this.filter]));
     const count=Math.max(1,Math.ceil(filtered.length/pageSize));

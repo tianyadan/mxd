@@ -119,7 +119,7 @@ test('所有关卡开场站位分散，首领和斥候完整落在可见战场�
   }
 });
 
-test('所有座位使用各款主手，在开场风和双向最大风下都能命中各个可选目标', () => {
+test('所有座位使用各款武器，在开场风和双向最大风下都能命中各个可选目标', () => {
   for (const d of dungeons) for (const stage of stageOrder(d)) {
     for (const size of [1,2,3,4]) for (const {id:weapon} of weapons) {
       const a = createArena(d.id,stage,party.slice(0,size).map(p => ({...p,weapon})));

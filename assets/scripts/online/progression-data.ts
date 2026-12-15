@@ -14,8 +14,8 @@ export const currencies = {
   gold: { name: '金币', icon: 'coin', initial: 10000, description: '通关副本、完成任务或出售物品获得，可购买装备、激活图鉴、强化装备。' },
   pollen: { name: '点券', icon: 'pollen', initial: 0, description: '任务、活动奖励，可用于兑换时装和道具。' },
   diamonds: { name: '钻石', icon: 'diamonds', initial: 0, description: '充值货币，可在商城购买精选商品。' },
-  sand: { name: '强化石', icon: 'crystal', initial: 0, description: '副本翻卡获得，和金币一起用于主手、副手强化。' },
-  stones: { name: '进阶石', icon: 'crystal', initial: 0, description: '首领翻卡可得。主手强化至 +12 后可进阶。' },
+  sand: { name: '强化石', icon: 'crystal', initial: 0, description: '副本翻卡获得，和金币一起用于武器、副手强化。' },
+  stones: { name: '进阶石', icon: 'crystal', initial: 0, description: '首领翻卡可得。武器强化至 +12 后可进阶。' },
 } as const;
 export type Currency = keyof typeof currencies;
 export type Wallet = Record<Currency, number>;

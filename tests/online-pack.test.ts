@@ -11,7 +11,7 @@ function reject(p: Profile, action: unknown) {
   assert.deepEqual(p, before);
 }
 
-test('背包光圈单独按 +5、+8、+12 和进阶三切换，主手 +9 才换第二形态', () => {
+test('背包光圈单独按 +5、+8、+12 和进阶三切换，武器 +9 才换第二形态', () => {
   for (const [level, tier, expected] of [
     [0,0,''], [4,0,''], [5,0,'sun'], [7,0,'sun'], [8,0,'purple'], [11,0,'purple'],
     [12,0,'red'], [12,1,'red'], [12,2,'red'], [12,3,'gold'],

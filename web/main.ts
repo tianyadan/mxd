@@ -23,7 +23,7 @@ import QRCode from 'qrcode';
 import { dungeons } from '../assets/scripts/online/arena';
 import { canEnter, extensions, clearRecord } from '../assets/scripts/online/progression';
 import {
-  CONTENT_VERSION, signals,
+  CONTENT_VERSION, signals, expeditionPrices, victoryMs,
   difficultyNames,
   tactics,
   type Command,
@@ -37,6 +37,7 @@ import { BrowserCamp, requestId, ServiceError } from './transport';
 import { BattleView } from './battle';
 import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
+import { bindPlaza } from './plaza';
 import { Inventory, type Tab } from './inventory';
 import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
@@ -318,7 +319,11 @@ function show(markup: string) {
     void showDrops();
   }
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
-  if (scene) stopTown = animateTown(scene);
+  if (scene && session) {
+    const stopLife=animateTown(scene);
+    const stopPlaza=bindPlaza(scene.parentElement!,session.profile);
+    stopTown=()=>{stopLife();stopPlaza();};
+  }
   if(!curtain.busy && oldScene!==view.firstElementChild?.className) {
     if(scene) void reveal('返回浮岛营地',view,['town']);
     else if(view.querySelector('.atlas')) void reveal('展开冒险地图',view,[stageArt(selection,selection.stage)]);
@@ -334,11 +339,10 @@ function stageResources(r:Room) {
     ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
     ...(boss ? ['boss/'+key,...bossFrames(key)] : []),
     ...(key==='02' && boss ? ['boss/02-night'] : []),
-    ...(r.trial ? ['relic/'+r.trial] : []),
   ];
   for(const m of r.seats) {
     if(m.pet)paths.push('pet/'+m.pet);
-    if(!r.trial)paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
+    paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
   }
   return {paths,jobs:r.seats.map(m=>preloadAvatar(m.look))};
 }
@@ -353,7 +357,7 @@ function loadStage(r: Room) {
   const {paths,jobs}=stageResources(r);
   void curtain.prepare(id,paths,jobs,view).then(async valid=>{
     const room=session?.room;
-    if(valid && room?.token===r.token && (room.phase==='loading'||room.phase==='transition') &&
+    if(valid && room?.token===r.token && room.phase==='loading' &&
        !room.seats.find(s=>s.id===session!.self)?.loaded)await send({type:'loaded',token:r.token});
   }).catch(e=>{
     if(session?.room?.token!==r.token)return;
@@ -364,7 +368,7 @@ function loadStage(r: Room) {
 async function enterWorld(snapshot:Snapshot,id:number) {
   receive(snapshot);
   const r=snapshot.room;
-  if(r?.phase==='loading'||r?.phase==='transition')return; // The stage owns the new ticket.
+  if(r?.phase==='loading')return; // The stage owns the new ticket.
   const {paths,jobs}=r?.phase==='battle'?stageResources(r):{paths:['town'],jobs:[]};
   await reveal('浮岛营地',view,paths,catalogRequest?[...jobs,catalogRequest]:jobs,id);
 }
@@ -411,13 +415,16 @@ function renderScene() {
   }
   const elapsed = performance.now()-receivedAt;
   const intro = (r?.board?.introMs ?? 0)-elapsed;
-  if (r?.phase==='result' && r.result?.won && intro>0) {
-    phaseTimer = window.setTimeout(()=>{ phaseTimer=0; render(); },Math.ceil(intro));
-    if (!battle) { show(result(r,r.owner===s.self)); return; }
-    if (!view.querySelector('.triumph')) {
+  if (r?.phase==='result' && r.arena?.status==='won' && intro>0) {
+    // A live battle gets the full animation after its final frame. On reconnect
+    // resume the server's remaining interval without replaying the celebration.
+    const live = battle && !view.querySelector('.triumph');
+    if (live) {
       view.insertAdjacentHTML('beforeend',result(r,r.owner===s.self));
       view.querySelector<HTMLElement>('.triumph')!.style.backgroundImage='none';
-    }
+    } else if (!battle) show(result(r,r.owner===s.self));
+    const hold=live ? Math.max(victoryMs,intro) : intro;
+    phaseTimer = window.setTimeout(()=>{ phaseTimer=0; render(); },Math.ceil(hold));
     return;
   }
   if (battle) {
@@ -427,7 +434,7 @@ function renderScene() {
     view.innerHTML = '';
     lastView = '';
   }
-  if (r?.phase === 'loading' || r?.phase === 'transition') loadStage(r);
+  if (r?.phase === 'loading') loadStage(r);
   else if (r?.board) {
     lastView = '';
     renderCards(view, r, s.self, Math.max(0,r.remainingMs-elapsed));
@@ -440,7 +447,7 @@ function renderScene() {
 function receive(next: Snapshot) {
   const before = session?.room;
   const joined = before?.code !== next.room?.code;
-  if (before && (before.phase === 'loading' || before.phase === 'transition') && next.room?.phase !== 'battle'
+  if (before && before.phase === 'loading' && next.room?.phase !== 'battle'
       && next.room?.phase !== before.phase) releaseParty();
   if (joined || before?.phase !== next.room?.phase || session?.self !== next.self) {
     picking = false;
@@ -571,8 +578,8 @@ function pick(id?: string) {
     dungeons.find((d) => !s.profile.cleared[d.id] && canEnter(s.profile, d.id))?.id ??
     selection.dungeon;
   selection = {
-    dungeon: next, practice: r?.practice ?? false, stage: r?.stage ?? 1,
-    difficulty: r?.difficulty ?? 'easy', trial: r?.trial ?? '',
+    dungeon: next, practice: false, stage: 1,
+    difficulty: r?.difficulty ?? 'easy',
   };
   picking = true;
   render();
@@ -641,6 +648,26 @@ function controls() {
     kit.innerHTML=slots.map(row).join('');
   };
 }
+function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
+  const boss=action==='boss', route=boss?selection:s.room!;
+  const d=getDungeon(route.dungeon), stage=boss?stageOrder(d).at(-1)!:route.stage;
+  const prices=expeditionPrices[action];
+  const choices=(['pollen','diamonds'] as const).map(currency=>{
+    const cost=prices[currency], balance=s.profile[currency];
+    return `<label><input type="radio" name="currency" value="${currency}" required ${balance<cost?'disabled':''}>
+      ${pic('market/'+currency)}<b>${cost} ${currency==='pollen'?'点券':'钻石'}</b>
+      <small>${balance<cost?'余额不足':'持有'} ${balance}</small></label>`;
+  });
+  popup(boss?'直达 Boss 战':'复活重试',
+    `<p>${d.name} · ${difficultyNames[route.difficulty??'easy']} · 第 ${stage} 关「${d.stages[stage-1]}」</p>
+     <p>${boss?(s.room?'将重置当前进度，':'')+'跳过小关，不领取跳过的翻卡奖励。':'回到原房间，整备后全队满血重试本关。'}<br>房主为全队支付一次，请选择支付方式。</p>
+     <div class="expedition-pay">${choices.join('')}</div>
+     ${boss&&!s.room?passwordField:''}<button class="wood" disabled>确认支付并${boss?(s.room?'换图':'建房'):'复活'}</button>`,action);
+  const form=dialog.querySelector('form')!;
+  form.onchange=()=>{
+    form.querySelector<HTMLButtonElement>('.wood')!.disabled=!form.querySelector('input:checked');
+  };
+}
 async function choose(key: string) {
   const [cmd, arg = ''] = key.split(':');
   if (cmd === 'flip' && session?.room?.board) {
@@ -699,7 +726,6 @@ async function choose(key: string) {
     case 'bag':
     case 'pet':
     case 'forge':
-    case 'outfit':
     case 'vip':
     case 'shop':
       return openInventory(cmd);
@@ -720,8 +746,6 @@ async function choose(key: string) {
         '竞技场',
         `<p>${extensions.pvp.description}。现在可以邀请朋友一起挑战副本。</p>${button('dismiss', '知道了')}`,
       );
-    case 'team':
-      return pick(s.rooms.find((x) => x.count < 4)?.dungeon);
     case 'adventure':
       return pick();
     case 'back':
@@ -733,45 +757,36 @@ async function choose(key: string) {
       break;
     case 'stage':
       selection.stage = stageOrder(getDungeon(selection.dungeon)).find(n=>String(n)===arg)??1;
-      if (selection.stage > 1) selection.practice = true;
-      break;
-    case 'formal':
-      selection.practice = false;
-      selection.trial = '';
-      selection.stage = 1;
       break;
     case 'difficulty':
       if (arg === 'easy' || arg === 'normal' || arg === 'hard') selection.difficulty = arg;
       break;
-    case 'trial':
-      if (selection.practice) selection.trial = arg;
-      break;
-    case 'practice':
-      selection.practice = true;
-      break;
+    case 'revive':
+      if (r?.owner===s.self && r.arena?.status==='lost') expeditionPayment('revive',s);
+      return;
     case 'create':
-    case 'solo': {
-      const open = canEnter(s.profile, selection.dungeon, selection.difficulty);
-      const min=requiredLevel(getDungeon(selection.dungeon),selection.difficulty);
+    case 'boss': {
+      const d = getDungeon(selection.dungeon);
+      const min=requiredLevel(d,selection.difficulty);
       if(s.profile.level<min) return toast('达到 '+min+' 级开启');
-      if (!open && !selection.practice) return toast('请先通过前置副本或上一难度');
-      if (cmd === 'solo') return send({ type: 'create', ...selection, solo: true, password: '' });
-      return popup(
-        '创建组队房间',
-        `<p>${getDungeon(selection.dungeon).name} · ${difficultyNames[selection.difficulty ?? 'easy']} · ${selection.practice ? '练习' : '正式'} · 最多四人</p>${passwordField}${submit('创建房间')}`,
-        'create',
-      );
+      if(!canEnter(s.profile,d.id,selection.difficulty)) return toast('请先通过前置副本或上一难度');
+      if(cmd==='boss'){
+        if(r && r.dungeon===d.id && r.difficulty===selection.difficulty && r.stage===stageOrder(d).at(-1))
+          return toast('当前已在首领关');
+        return expeditionPayment('boss',s);
+      }
+      return popup('创建房间',
+        `<p>${d.name} · ${difficultyNames[selection.difficulty ?? 'easy']} · 从第一关出发</p>
+        <p>可直接开始，也可邀请好友，最多四人。</p>${passwordField}${submit('创建房间')}`,'create');
     }
     case 'quick': {
       const room = s.rooms.find(
         (x) =>
           x.dungeon === selection.dungeon &&
           x.difficulty === selection.difficulty &&
-          x.practice === selection.practice &&
-          x.stage === selection.stage &&
           !x.locked &&
           x.count < 4 &&
-          s.profile.level>=requiredLevel(getDungeon(x.dungeon),x.difficulty) && (x.practice || canEnter(s.profile, x.dungeon, x.difficulty)),
+          s.profile.level>=requiredLevel(getDungeon(x.dungeon),x.difficulty) && canEnter(s.profile, x.dungeon, x.difficulty),
       );
       if (!room) return toast('暂无可加入的公开队伍');
       return send({ type: 'join', code: room.code, password: '' });
@@ -785,7 +800,10 @@ async function choose(key: string) {
     case 'password':
       return popup('房间密码', `<p>留空保存可解除密码</p>${passwordField}${submit('保存')}`, 'password');
     case 'map':
-      await send({ type: 'map', ...selection });
+      if (r && r.stage>1) {
+        return popup('重新选择副本', `<p>换图将放弃当前第 ${r.stage} 关进度，从「${getDungeon(selection.dungeon).name}」第一关重新开始。</p>${submit('确认换图')}`,'map');
+      }
+      await send({ type: 'map', ...selection, stage: 1 });
       picking = false;
       break;
     case 'ready':
@@ -823,7 +841,7 @@ async function choose(key: string) {
       const d = getDungeon(r!.dungeon);
       return popup(d.name + ' · 攻略', stageOrder(d).map(n=>
         `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
-        `<p>${r!.practice ? '练习不发放奖励' : '通关获得金币与经验，物品由小关和首领翻卡获得'}</p>${button('dismiss','知道了')}`);
+        `<p>通关获得金币与经验，每关翻卡后返回房间整备</p>${button('dismiss','知道了')}`);
     }
     case 'receipt': {
       const last = r!.result!;
@@ -900,15 +918,37 @@ host.addEventListener('submit', (e) => {
       command = { type: 'skills', skills: values.getAll('skills') as Tactic[] };
       break;
     case 'create':
-      command = { type: 'create', solo: false, ...selection, password };
+      command = { type: 'create', solo: false, ...selection, stage:1, password };
       break;
+    case 'map':
+      command = { type:'map', ...selection, stage:1 };
+      break;
+    case 'revive':
+    case 'boss': {
+      const currency = values.get('currency');
+      if (currency!=='pollen' && currency!=='diamonds') return;
+      const r = session?.room;
+      if (target.id==='revive') {
+        if(!r) return;
+        command = { type:'revive', currency, token:r.token };
+      } else {
+        command = r ? { type:'map', ...selection, stage:1, boss:currency }
+                    : { type:'create', ...selection, stage:1, solo:false, password, boss:currency };
+      }
+      break;
+    }
     case 'password':
       command = { type: 'password', password };
       break;
     default:
       return;
   }
-  void send(command).then(dismiss).catch(failure);
+  if(target.getAttribute('aria-busy')==='true') return;
+  target.setAttribute('aria-busy','true');
+  void send(command).then(()=>{
+    if(command.type==='map') { picking=false; render(); }
+    if(target.isConnected) dismiss();
+  }).catch(failure).finally(()=>target.removeAttribute('aria-busy'));
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || inventory || farm || quests || guide || battle) return;

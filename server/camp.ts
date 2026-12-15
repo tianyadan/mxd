@@ -1,11 +1,12 @@
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   act, abandon, defaultSkills, skillLoadout, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
-  type Arena, type Combo, type ShotSkill,
+  type Arena, type Combo, type ShotSkill, type Player,
 } from '../assets/scripts/online/arena';
 import {
   canEnter,
   fighter,
+  offhandUses,
   weaponForm,
   walletSnapshot as wallet,
   grantVictory,
@@ -13,7 +14,7 @@ import {
 } from '../assets/scripts/online/progression';
 import {
   CONTENT_VERSION, signals, turnMs, victoryMs,
-  trials,
+  expeditionPrices, type ExpeditionCurrency,
   type Envelope,
   type Input,
   type Listing,
@@ -64,6 +65,10 @@ interface RecordRoom extends Selection {
   partySize: number;
   initialHp: number;
   priorRounds: number;
+  carry?: Record<string, {
+    cooldowns: Pick<Player,'turns'|'hideUses'|'hideUntil'|'hideAt'|'flyAt'>;
+    spent: Record<string,number>;
+  }>;
   arena?: Arena;
   notice: string;
 }
@@ -88,23 +93,21 @@ function rule<T>(run: () => T): T {
 function selection(c: Selection): Selection {
   const difficulty = c.difficulty === undefined ? 'easy' : c.difficulty;
   if (!['easy', 'normal', 'hard'].includes(difficulty)) fail('副本难度无效', 400);
-  if (c.trial !== undefined && c.trial !== '' && (!c.practice || !trials.some(t => t.id === c.trial))) {
-    fail('试装只在练习模式开放', 400);
-  }
-  if (
-    typeof c.practice !== 'boolean' ||
-    (!c.practice && c.stage !== 1) ||
-    !dungeons.some(d=>d.id===c.dungeon && stageOrder(d).includes(c.stage))
-  )
-    fail('副本或关序无效', 400);
-  return { dungeon: c.dungeon, practice: c.practice, stage: c.stage, difficulty, trial: c.trial ?? '' };
+  if (c.trial !== undefined && c.trial !== '') fail('正式副本不支持试装',400);
+  if (c.practice!==false) fail('只开放正式挑战',400);
+  if (c.stage!==1 || !dungeons.some(d=>d.id===c.dungeon)) fail('副本或关序无效',400);
+  return {dungeon:c.dungeon,difficulty,stage:1,practice:false};
+}
+// Only persisted rooms may advertise a checkpoint past the first stage.
+function checkpoint(r:RecordRoom):Selection {
+  return {dungeon:r.dungeon,difficulty:r.difficulty,stage:r.stage,practice:false};
 }
 function password(value: string, salt: string = randomUUID()): string {
   if (typeof value !== 'string' || value.length > 32) fail('房间密码限 32 字', 400);
   return value ? salt + '.' + scryptSync(value, salt, 32).toString('hex') : '';
 }
 function eligible(p: Profile, r: Selection) {
-  return p.level >= requiredLevel(dungeonFor(r.dungeon), r.difficulty) && (r.practice || canEnter(p, r.dungeon, r.difficulty));
+  return p.level >= requiredLevel(dungeonFor(r.dungeon), r.difficulty) && canEnter(p, r.dungeon, r.difficulty);
 }
 
 // An omitted default combo and an explicitly empty combo describe the same shot.
@@ -137,7 +140,7 @@ export class Camp {
         }
         for (const s of r.seats) this.seen.set(s.id, this.clock());
         if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
-        if (r.phase === 'battle' || r.phase === 'transition') {
+        if (r.phase === 'battle') {
           r.deadline = 0;
           r.opensAt = 0;
           r.charge = 0;
@@ -179,7 +182,9 @@ export class Camp {
   }
   private reset(r: RecordRoom, notice: string) {
     r.phase = 'lobby';
-    r.match = '';
+    // Keep one expedition id across stage breaks. A settled loss or a
+    // fresh route must get a new id before another reward can be issued.
+    if(!r.priorRounds || r.lastMatch) r.match='';
     r.charge = 0;
     r.deadline = 0;
     r.opensAt = 0;
@@ -197,6 +202,28 @@ export class Camp {
       .prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES (?,?,?,?,?,?)')
       .run(id, source, JSON.stringify(action), JSON.stringify(before), JSON.stringify(wallet(p)), this.clock());
   }
+  private pay(r:RecordRoom, action:keyof typeof expeditionPrices, currency:ExpeditionCurrency, nonce:string) {
+    if (currency!=='pollen' && currency!=='diamonds') fail('支付货币无效',400);
+    const p=this.store.profile(r.owner);
+    const cost=expeditionPrices[action][currency];
+    if (p[currency]<cost) fail(currency==='pollen'?'点券不足':'钻石不足');
+    const before=wallet(p);
+    p[currency]-=cost;
+    this.audit(r.owner,nonce,{type:action,currency,cost,dungeon:r.dungeon,stage:r.stage,room:r.code},before,p);
+  }
+  private firstStage(r:RecordRoom) {
+    r.priorRounds=0;
+    r.stage=1;
+    delete r.smallLoot;
+    delete r.carry;
+  }
+  private chooseBoss(r:RecordRoom, currency:ExpeditionCurrency, nonce:string) {
+    const stage=stageOrder(dungeonFor(r.dungeon)).at(-1)!;
+    if(r.stage===stage) fail('已在首领关');
+    r.stage=stage;
+    this.pay(r,'boss',currency,nonce);
+    r.notice='已直达首领关 · 全队整备后开战';
+  }
   private nextTurn(r: RecordRoom, playback = 0) {
     r.token = randomUUID();
     r.charge = 0;
@@ -204,9 +231,9 @@ export class Camp {
     r.opensAt = this.clock() + playback;
     r.deadline = r.opensAt + turnMs;
   }
-  private loading(r: RecordRoom, phase: 'loading' | 'transition') {
+  private loading(r: RecordRoom) {
     for (const s of r.seats) s.loaded = false;
-    r.phase = phase;
+    r.phase = 'loading';
     r.charge = 0;
     r.token = randomUUID();
     r.deadline = Math.max(r.opensAt, this.clock()) + 30_000;
@@ -216,35 +243,26 @@ export class Camp {
     if (r.seats.some((s) => !this.online(s.id) || !eligible(this.store.profile(s.id), r)))
       fail('有人离线或未解锁副本');
     if (r.seats.some((s) => s.id !== r.owner && !s.ready)) fail('请等待所有队员准备');
-    r.match = randomUUID();
-    r.priorRounds = 0;
+    r.match ||= randomUUID();
     delete r.lastMatch;
-    delete r.smallLoot;
     r.partySize = r.seats.length;
-    this.loading(r, 'loading');
+    this.loading(r);
   }
   private launch(r: RecordRoom) {
-    if (r.phase === 'transition') {
-      const remaining = r.arena!.players.filter((p) => r.seats.some((s) => s.id === p.id));
-      r.arena = createArena(r.dungeon, nextStage(r.arena!)!, remaining, r.partySize, r.difficulty);
-    } else {
-      const players = r.seats.map((s) => {
-        const p = this.store.profile(s.id);
-        if (!eligible(p, r)) fail('队员尚未解锁该副本');
-        const trial = trials.find(item => item.id === r.trial);
-        if (r.practice && trial) {
-          // This private profile copy is discarded after creating the fighter.
-          p.weapon = trial.base;
-          p.weapons[p.weapon] ??= { level: 0, tier: 0, active: false };
-        }
-        return { ...fighter(p, s.id), trial: r.trial, skills: s.skills };
-      });
-      r.initialHp = players.reduce((sum, p) => sum + p.hp, 0);
-      r.arena = createArena(r.dungeon, r.stage, players, r.partySize, r.difficulty);
-    }
+    // Rebuild from saved loadouts on every start, including newly invited seats.
+    const players = r.seats.map(s=>{
+      const p=this.store.profile(s.id);
+      if (!eligible(p,r)) fail('队员尚未解锁该副本');
+      const previous=r.carry?.[s.id];
+      const current=fighter(p,s.id);
+      const spent=previous?.spent[p.offhand]??0;
+      return {...current,...previous?.cooldowns,uses:Math.max(0,(current.uses??0)-spent),skills:s.skills};
+    });
+    r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
+    r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty);
     r.arena.roundOffset = r.priorRounds;
     r.arena.limit = dungeonRounds - r.priorRounds;
-    r.arena.practice = r.practice;
+    r.arena.practice = false;
     r.phase = 'battle';
     this.nextTurn(r);
   }
@@ -266,9 +284,20 @@ export class Camp {
     if (won) {
       // Pool ids are stable: 1 for a trail, 2 for the final boss, independent of stage order.
       const boss=isFinal(a);
-      r.deck = deal(this.store, r.dungeon, boss?2:1, r.opensAt + (boss ? victoryMs : 0));
+      r.deck = deal(this.store, r.dungeon, boss?2:1, r.opensAt + victoryMs);
       r.deadline = r.deck.opens + r.deck.seconds*1000;
       if (!boss) {
+        // Checkpoint only completed stages. A retry starts with the same usage budget.
+        r.carry ??= {};
+        for(const {id,turns,hideUses,hideUntil,hideAt,flyAt,offhand,uses} of a.players) {
+          if(!r.seats.some(s=>s.id===id)) continue;
+          const spent=r.carry[id]?.spent??{};
+          if(offhand) {
+            const item=this.store.profile(id).offhands[offhand];
+            if(item) spent[offhand]=Math.max(0,offhandUses(item.level)-uses);
+          }
+          r.carry[id]={cooldowns:{turns,hideUses,hideUntil,hideAt,flyAt},spent};
+        }
         r.priorRounds += a.round;
         return;
       }
@@ -278,8 +307,8 @@ export class Camp {
     const hp = a.players.reduce((sum, p) => sum + (r.seats.some((s) => s.id === p.id) ? p.hp : 0), 0);
     const stars = won ? (hp >= r.initialHp * 0.65 ? 3 : hp >= r.initialHp * 0.3 ? 2 : 1) : 0;
     for (const s of r.seats) {
-      let reward = r.practice ? '练习模式，不计成绩与奖励' : '本次未通关，再试一次吧';
-      if (won && !r.practice) {
+      let reward = '本次未通关，再试一次吧';
+      if (won) {
         const p = this.store.profile(s.id),
           before = wallet(p);
         const ticket = r.difficulty === 'hard' && r.dungeon === 'mushroom-crossing' && a.durability >= 70;
@@ -308,7 +337,6 @@ export class Camp {
     const deck = r.deck!, card = deck.cards[index]!;
     card.owner = seat.id;
     card.ownerName = seat.name;
-    if (r.practice) return;
     const p = this.store.profile(seat.id), before = wallet(p);
     const next=structuredClone(p);
     card.converted = grantCard(next,card,deck.duplicate);
@@ -348,9 +376,10 @@ export class Camp {
       this.reveal(r);
       return;
     }
-    delete r.deck;
-    if (!isFinal(r.arena!)) this.loading(r,'transition');
-    else this.reset(r,'远征胜利 · 已返回整备');
+    const next=nextStage(r.arena!);
+    if(next) r.stage=next;
+    else this.firstStage(r);
+    this.reset(r,next ? '第 '+(next-1)+' 关胜利 · 整备后挑战第 '+next+' 关' : '远征胜利 · 已返回整备');
   }
   private cancelCharge(r: RecordRoom) {
     if (!r.charge) return;
@@ -365,7 +394,7 @@ export class Camp {
     const now = this.clock();
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
-    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item', 'rage'].includes(input.type))
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {
@@ -425,7 +454,7 @@ export class Camp {
         r.opensAt += wait;
         if (r.deadline) r.deadline += wait;
       }
-    } else if (r.phase === 'transition' && r.seats.every((s) => s.loaded)) this.launch(r);
+    }
   }
   evict(id:string) {
     const current=this.mine(id);
@@ -451,7 +480,6 @@ export class Camp {
   }
   private resume(r: RecordRoom) {
     if (r.deadline) return;
-    if (r.phase === 'transition') r.deadline = this.clock() + 30_000;
     if (r.phase === 'battle') this.nextTurn(r);
   }
   tick(): boolean {
@@ -468,7 +496,6 @@ export class Camp {
             act(a, a.active, { type: 'skip' });
             this.check(r, turn, seq);
           } else if (r.phase === 'result' && r.deck) this.finishCards(r);
-          else if (r.phase === 'transition') this.launch(r);
           else if (r.phase === 'loading') this.reset(r, '加载超时，请重新准备');
         }
         this.persist(r);
@@ -550,6 +577,7 @@ export class Camp {
           notice: '房间已创建',
         };
         if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');
+        if(c.boss!==undefined) this.chooseBoss(r,c.boss,e.nonce);
         this.persist(r);
       } else {
         if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
@@ -583,15 +611,22 @@ export class Camp {
     }
     else if (c.type === 'pause') fail('限时战斗不能暂停');
     else if (c.type === 'loaded') {
-      if ((r.phase !== 'loading' && r.phase !== 'transition') || c.token !== r.token) fail('加载已结束');
+      if (r.phase !== 'loading' || c.token !== r.token) fail('加载已结束');
       me.loaded = true;
       if (r.seats.every((s) => s.loaded)) this.launch(r);
     } else {
       if (e.revision !== r.revision) fail('房间已更新，请重新确认');
-      if (c.type === 'return') {
+      if (c.type === 'revive') {
+        if(r.owner!==id) fail('仅房主可为全队复活',403);
+        if(r.phase!=='result' || r.arena?.status!=='lost' || c.token!==r.token || this.clock()<r.opensAt)
+          fail('仅在本关失败结算时可以复活');
+        this.pay(r,'revive',c.currency,e.nonce);
+        this.reset(r,'全队已复活 · 整备后重试第 '+r.stage+' 关');
+      } else if (c.type === 'return') {
         if (r.phase !== 'result' || r.owner !== id) fail('请等待房主返回整备');
         if (r.deadline) fail('胜利演出结束后自动返回');
-        this.reset(r, '已返回整备');
+        this.firstStage(r);
+        this.reset(r, '已返回整备 · 从第一关重新出发');
       } else {
         if (r.phase !== 'lobby') fail('房间已经开战');
         if (c.type === 'signal') {
@@ -609,8 +644,13 @@ export class Camp {
           switch (c.type) {
             case 'map':
               if (!eligible(this.store.profile(id),selection(c))) fail('等级不足或副本未解锁');
+              if(c.boss!==undefined && c.dungeon===r.dungeon && (c.difficulty??'easy')===r.difficulty &&
+                 r.stage===stageOrder(dungeonFor(r.dungeon)).at(-1)) fail('已在首领关');
               Object.assign(r, selection(c));
+              this.firstStage(r);
+              delete r.lastMatch;
               this.reset(r, '房主已换图，请重新准备');
+              if(c.boss!==undefined) this.chooseBoss(r,c.boss,e.nonce);
               break;
             case 'password':
               r.secret = password(c.password);
@@ -642,7 +682,7 @@ export class Camp {
     let room: Room | null = null;
     const rooms: Listing[] = [];
     if (r) {
-      if (!r.deadline && (r.phase === 'transition' || (r.phase === 'battle'))) {
+      if (!r.deadline && r.phase === 'battle') {
         this.store.transaction(() => {
           this.resume(r);
           this.persist(r);
@@ -650,7 +690,7 @@ export class Camp {
       }
       const now = this.clock();
       room = {
-        ...selection(r),
+        ...checkpoint(r),
         code: r.code,
         solo: r.solo,
         owner: r.owner,
@@ -707,7 +747,7 @@ export class Camp {
       for (const item of this.rooms()) {
         if (!item.solo && item.phase === 'lobby')
           rooms.push({
-            ...selection(item),
+            ...checkpoint(item),
             code: item.code,
             host: item.seats.find((s) => s.id === item.owner)!.name,
             count: item.seats.length,

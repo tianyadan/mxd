@@ -3,9 +3,8 @@ import { FrameGate, prefs } from './preferences';
 // Coordinates belong to the 1280 × 720 town. The canvas is decorative and never owns input.
 export const townLife = '<canvas class="town-life" width="1280" height="720" aria-hidden="true"></canvas>';
 const falls = [
-  [248, 521, 53, 113], [369, 609, 24, 88], [756, 542, 37, 104],
-  [884, 449, 29, 85], [937, 405, 20, 74], [1088, 296, 15, 58],
-  [751, 144, 13, 55], [782, 211, 20, 67], [1057, 234, 15, 57],
+  [108,418,22,92], [177,444,18,68], [313,288,17,57], [997,365,25,65],
+  [1095,251,13,51], [829,200,15,40], [755,144,10,36], [469,182,12,36],
 ] as const;
 const { PI, sin, cos } = Math;
 
@@ -40,29 +39,11 @@ export function animateTown(canvas: HTMLCanvasElement): () => void {
     }
   }
   function forge(t: number) {
-    const hit = (t+.15) % 2.25;
-    glow(271,398,35+sin(23*t)*3+cos(13*t)*7,'#ffeb4bbf');
-    // Lift, accelerate, strike the anvil, then recoil about the smith's hand.
-    const swing = hit < .32 ? .16*sin(hit*PI/.32) : hit < 1.4 ? 0 :
-      hit < 2 ? -1.18*(hit-1.4)/.6 : -1.18*(1-Math.pow((hit-2)/.25,2));
-    c.save();
-    c.translate(283,423); c.rotate(swing);
-    c.lineWidth=2; c.strokeStyle='#652e13'; c.fillStyle='#f0a150';
-    c.fillRect(0,-2,28,5); c.strokeRect(0,-2,28,5);
-    c.fillStyle='#586b8b'; c.fillRect(18,-11,14,21); c.strokeRect(18,-11,14,21);
-    c.fillStyle='#d3e9f7'; c.fillRect(19,-9,12,4);
-    c.restore();
-    if (hit<.45) {
-      glow(308,431,28*(1-hit),'#fffbd7');
-      for (let i=0;i<12;i++) {
-        c.fillStyle = i%2?'#fffab4':'#ff962b';
-        c.fillRect(307+cos(i*7)*hit*92,431-hit*(40+i*12)+hit*hit*160,2,4);
-      }
-    }
-    for (let i=0;i<5;i++) {
-      const age=(t*.52+i/5)%1;
-      c.beginPath();c.arc(181+age*17+sin(t*4+i)*3,283-age*55,5+age*11,0,tau);
-      c.fillStyle='rgba(255,251,235,'+(.4*(1-age))+')';c.fill();
+    glow(211,348,34+sin(23*t)*3+cos(13*t)*7,'#ffeb4bbf');
+    for (let i=0;i<7;i++) {
+      const age=(t*.72+i/7)%1;
+      c.beginPath();c.arc(203+sin(t*3+i)*12,361-age*45,2.4*(1-age),0,tau);
+      c.fillStyle='#fff6a1';c.fill();
     }
   }
   function sky(t:number) {
@@ -74,14 +55,7 @@ export function animateTown(canvas: HTMLCanvasElement): () => void {
       c.lineWidth=2;c.strokeStyle='#446483';c.beginPath();c.moveTo(x-10,y+flap);
       c.quadraticCurveTo(x-4,y-4,x,y+2);c.quadraticCurveTo(x+4,y-4,x+10,y+flap);c.stroke();
     }
-    // Docked airship propeller, brass hub and spinning wooden blades.
-    c.save(); c.translate(1227,447); c.rotate(t*7);
-    for(let i=0;i<3;i++){
-      c.rotate(tau/3); c.fillStyle='#9f5423'; c.strokeStyle='#ffe696';c.lineWidth=1.5;
-      c.beginPath();c.ellipse(0,-10,3.2,11,.15,0,tau);c.fill();c.stroke();
-    }
-    c.beginPath(); c.arc(0,0,5,0,tau);c.fillStyle='#ffe071';c.fill();c.restore();
-    for (const [x,y] of [[576,312],[665,312],[381,454],[677,450],[617,154]] as const)
+    for (const [x,y] of [[596,187],[676,187],[956,313],[1150,414],[641,134]] as const)
       glow(x,y,22+5*sin(t*4+x),'#ffd345ca');
     for(let i=0;i<34;i++){
       const age=(t*(.055+i%4*.008)+i*.618)%1;

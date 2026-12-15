@@ -8,7 +8,9 @@ import { lookParts, wearsPreset, type Look } from '../assets/scripts/online/look
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 
-export type AvatarExpression = 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
+import { stance, type Stance } from './expressions';
+
+export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
   x: number;
   y: number;
@@ -117,7 +119,9 @@ type Costume = StarterFit & { paint:(layer:Layer, decorate?:(ctx:Ctx)=>void)=>vo
 function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion, breath: number, phase: number, suit?:Costume) {
   const {top,bottom,feet,coat} = layers;
   const win = unit(opts.victory);
-  const greeting = opts.action === 'wave' && phase % 5500 > 3990;
+  const greeting = opts.action === 'wave' && (opts.time??0) % 5500 > 3990;
+  const motion=stance(opts.action,opts.time??0);
+  const rad=Math.PI/180;
   const swing = Math.sin(phase/360);
   c.save();
   c.translate(122,298);
@@ -132,14 +136,14 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
   // Local coordinates are a 200 x 300 portrait. Pin the soles to the floor.
   const walking=opts.walk!==undefined, cycle=(opts.walk??0)*Math.PI*2;
   const oldShoes = ankles[+o.shoes];
-  if (walking && (!suit?.bottom || !suit?.shoes)) {
+  if ((walking || motion) && (!suit?.bottom || !suit?.shoes)) {
     // Older outfits keep the legs in one texture. Articulate each half
     // at its hip, keeping its shoe and stocking in the same local space.
     for (const side of [0,1]) {
-      const k=side?-1:1, hip=side?125:75, lift=Math.max(0,k*Math.cos(cycle));
+      const k=side?-1:1, hip=side?125:75, lift=walking?Math.max(0,k*Math.cos(cycle)):0;
       c.save();
       c.translate(hip,172-6*lift);
-      c.rotate(-.31*k*Math.sin(cycle)+.12*lift);
+      c.rotate(-.31*k*Math.sin(cycle)+.12*lift-(side && motion?motion.kick*rad:0));
       c.scale(1,1-.14*lift); c.translate(-hip,-172);
       c.beginPath();c.rect(side*100,0,100,300);c.clip();
       if (layers.legs && !suit?.bottom) cut(sprite,c,layers.legs,200,300,[0,0,200,0,200,223,0,223]);
@@ -193,12 +197,25 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
     } else cut(sprite,c,top,200,300,right ? [145,54,200,52,200,167,183,167,134,90]
                                          : [0,52,55,54,66,90,17,167,0,167]);
   };
-  joint(c,55,60,walking?.35*Math.sin(cycle):.026*swing,()=>arm(false));
-  if (greeting || win>.25) {
-    joint(c,148,61,.14*Math.sin(phase/108),()=>sprite(c,layers.wave,132,10,91,98));
-  } else joint(c,146,60,walking?-.35*Math.sin(cycle):-.03*swing,()=>arm(true));
+  const left=()=>joint(c,55,60,motion ? -motion.left*rad : walking?.35*Math.sin(cycle):.026*swing,()=>arm(false));
+  const right=()=>greeting || win>.25
+    ? joint(c,148,61,.14*Math.sin(phase/108),()=>sprite(c,layers.wave,132,10,91,98))
+    : joint(c,146,60,motion ? -motion.right*rad : walking?-.35*Math.sin(cycle):-.03*swing,()=>arm(true));
+  const frontLeft=motion && motion.left < -60;
+  const frontRight=greeting || (motion && motion.right > 60);
+  if(!frontLeft) left();
+  if(!frontRight) right();
   if (coat) sprite(c,coat,23,0,154,79);
   c.restore();
+  if(frontLeft || frontRight) return ()=>{
+    c.save();
+    c.translate(122,298);
+    c.scale(.78,.80);
+    c.translate(0,-breath);
+    if(frontLeft) left();
+    if(frontRight) right();
+    c.restore();
+  };
 }
 
 // Build the shop thumbnails with the same coordinates used by live previews.
@@ -261,7 +278,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       c.scale(-1, 1);
     } else {
       c.translate(w/2, (pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
-      c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim));
+      c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim)-(stance(opts.action,time)?.tilt??0)*Math.PI/180);
     }
     if (pose === 'face') {
       const scale = fullHat ? .94 : 1.06;
@@ -307,7 +324,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     });
     c.restore();
   }
-  if (pose === 'stand') standing(sprite,c,o,a,opts,breath,phase,suit);
+  const frontArms=pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
   if (low && suit?.top) {
     suit.paint('prone');
     if (a.coat) sprite(c,a.coat,208,232,149,82);
@@ -382,6 +399,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     }
     c.restore();
   }
+  frontArms?.();
   if (pose==='stand' && suit?.top) suit.paint('wave');
   if (low && !suit?.top) drawProneArm(c,o,low,true,a.sleeve ? () => sprite(c,a.sleeve,-124,-65,50,50) : undefined);
   c.restore();
@@ -449,7 +467,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
       const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
-        small ? .24 : this.closest('.your-hero,.newcomer,.party,.town .face') ? .34*pixels :
+        small ? .24 : this.closest('.your-hero') ? .95 : this.closest('.newcomer,.party,.town .face') ? .34*pixels :
         this.closest('.guide,.inv-fitting') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
       canvas.height = Math.round(h*scale);
@@ -458,7 +476,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       if (fit) c.imageSmoothingQuality = 'high';
       this.replaceChildren(canvas);
       const gate = new FrameGate();
-      const mirror = !!this.closest('.inv-fitting,.guide');
+      const mirror = !!this.closest('.inv-fitting,.guide,.your-hero');
       const town = !!this.closest('.your-hero');
       const start = performance.now();
       const render = (now: number) => {

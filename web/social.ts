@@ -251,7 +251,7 @@ export class SocialView {
   }
 
   private keydown(e: KeyboardEvent) {
-    if (this.scene === 'other') return;
+    if (this.scene === 'other' || document.querySelector('.photo-mode')) return;
     const pop = !this.el('.sc-top').hidden;
     if (!this.page && !pop) {
       if (e.key !== 'Enter' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
@@ -392,7 +392,7 @@ export class SocialView {
         <div class="sc-portrait">${avatarHtml(p.look,'stand','','wave')}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
         <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
           <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
-          <p>主手　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
+          <p>武器　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
           <div class="sc-attrs">${Object.entries(attrs).map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
         </div></div><footer>${this.actions(p.id)}</footer>`);
     });
