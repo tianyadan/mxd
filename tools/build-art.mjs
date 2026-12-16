@@ -1,3 +1,4 @@
+import { buildTwilightArt } from './twilight-art.mjs';
 import { buildHalos } from './build-halos.mjs';
 import { buildFarm } from './build-farm.mjs';
 import { buildAtlas } from './build-atlas.mjs';
@@ -315,6 +316,7 @@ export async function buildArt() {
     await exportSheet('growth/forms/' + id(i), 'weapon', forms, true);
     await exportSheet('growth/vfx/' + id(i), 'vfx', effects);
   }
+  await buildTwilightArt(output);
   await buildRelics(output);
   await (await import('./build-market-art.mjs')).buildMarketArt(output);
   await (await import('./build-supplies-art.mjs')).buildSuppliesArt(output);

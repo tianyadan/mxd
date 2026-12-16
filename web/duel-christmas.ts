@@ -272,13 +272,15 @@ export function christmasArt(c:Canvas,solid:Solid,x:number,y:number,w:number,h:n
 }
 
 // A bulb vanishes with its branch. The static paint underneath is cut by
-// the same circular masks as other destructible scenery.
+// the same crater masks as other destructible scenery.
 export function holidayLights(c:Canvas,map:DuelMap,holes:Crater[],time:number) {
   const t=time/1000;
   c.save();
   c.globalCompositeOperation='lighter';
   const pulse=(x:number,y:number,r:number,i:number)=>{
-    if(holes.some(p=>(p.x-x)**2+(p.y-y)**2<=(p.r+2)**2))return;
+    if(holes.some(p=>p.shape==='square'
+      ? Math.max(Math.abs(p.x-x),Math.abs(p.y-y))<=p.r+2
+      : (p.x-x)**2+(p.y-y)**2<=(p.r+2)**2))return;
     c.globalAlpha=.10+.4*(.5+.5*Math.sin(t*3.2+1.8*i));
     glow(c,x,y,r,i===-1?'#ffb83b':palette[i%5]!);
     if(i===-1 || i%3===0)flake(c,x,y,r*(i===-1?.43:.55));

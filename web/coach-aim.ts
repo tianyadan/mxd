@@ -1,5 +1,6 @@
 import { aim, centerAngleRange, trajectory, type Arena, type Direction } from '../assets/scripts/online/arena';
 import { planeRoute } from '../assets/scripts/online/arena-aim';
+import { inDanger } from '../assets/scripts/online/arena-enemies';
 import { duelAim, duelTargets } from '../assets/scripts/online/duel';
 
 // Suggestions are visual only. Verify against the current terrain and the
@@ -9,14 +10,26 @@ export function lessonAim(a:Arena,angle:number,flying:boolean,fork=false) {
   if(!p || a.status!=='playing') return;
   if(flying) {
     const direction:Direction=p.x>a.width/2?-1:1;
-    for(const pitch of [angle,48]) {
-      if(pitch<25||pitch>70) continue;
-      for(const power of [18,15,23,28,33,10,39,45]) {
-        const route=planeRoute(a,pitch,power,direction);
-        if(route.hit && Math.abs(route.path.at(-1)!.x-p.x)>100) return {direction,power,angle:pitch};
+    const [low,high]=centerAngleRange(p.weapon);
+    // Prefer a stretch of clear ground wide enough for a beginner to
+    // release three charge ticks early or late, even after a recent crater.
+    let best, longest=0;
+    for(const pitch of new Set([angle,48])) {
+      if(pitch<low || pitch>high) continue;
+      let run=0;
+      for(let power=15;power<=100;power++) {
+        const {hit,landing}=planeRoute(a,pitch,power,direction);
+        if(hit!=='ground' || !landing || (landing.x-p.x)*direction<=100 || inDanger(a,landing.x)) {
+          run=0;
+          continue;
+        }
+        if(++run<=longest) continue;
+        longest=run;
+        best={direction,power:power-Math.floor(run/2),angle:pitch};
+        if(run===7) return best;
       }
     }
-    return;
+    return best;
   }
   const scene=a.duel?{...a,targets:duelTargets(a)}:a;
   const guide=a.duel?duelAim(a):aim(a);

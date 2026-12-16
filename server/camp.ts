@@ -146,9 +146,16 @@ export class Camp {
         // Existing actions have already settled. Restart resumes at a turn
         // boundary. Keep existing targets and fighter snapshots intact.
         // Newly started stages use the latest tuning and equipped cards.
-        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace(/\+combat-1[123]\+/, '+combat-14+')
+        // Keep a live classic tree battle and its pending card deck intact.
+        // An old checkpoint or paid skip still grants a final boss attempt.
+        if(r.version?.match(/^grove-[678]\+/) && r.dungeon==='twilight-warden' && r.difficulty!=='easy' && r.stage===2) {
+          if(r.arena) r.arena.legacyTwilight=true;
+          else r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
+        }
+        const compatible = r.version?.replace(/^grove-[678]\+/, 'grove-9+').replace(/\+combat-1[1234]\+/, '+combat-15+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
-          .replace('+market-3+quests-2','+market-4+quests-3');
+          .replace('+market-3+quests-2','+market-5+quests-3')
+          .replace('+market-4+quests-3','+market-5+quests-3');
         const pve = compatible?.replace(/\+duel-[123]$/, '');
         if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===compatible.replace(/\+duel-3$/, '+duel-4')) {
           // A v3 duel was always 1v1. Keep the original combatants, terrain
@@ -227,6 +234,7 @@ export class Camp {
     r.deadline = 0;
     r.opensAt = 0;
     r.notice = notice;
+    if(r.arena?.legacyTwilight && r.stage===2) r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
     delete r.arena;
     delete r.deck;
     for (const s of r.seats) {
@@ -256,7 +264,7 @@ export class Camp {
     delete r.carry;
   }
   private chooseBoss(r:RecordRoom, currency:ExpeditionCurrency, nonce:string) {
-    const stage=stageOrder(dungeonFor(r.dungeon)).at(-1)!;
+    const stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
     if(r.stage===stage) fail('已在首领关');
     r.stage=stage;
     this.pay(r,'boss',currency,nonce);
@@ -403,11 +411,14 @@ export class Camp {
     });
     if(r.duel) {
       const teams=[players.filter(p=>p.team===0), players.filter(p=>p.team===1)] as const;
+      const {tuning}=catalogFor(this.store);
       for (const bot of r.duel.bots) {
         // Scale against a human, never against another bot's rolled stats.
         const enemies=players.filter(p=>p.team!==bot.team);
         const reference=enemies[teams[bot.team].length] ?? enemies[0] ?? players[0]!;
-        teams[bot.team].push({...botFighter(bot,reference),team:bot.team});
+        // A teammate may have queued before the last edit. Include the tutorial coach too.
+        const craterStars=tuning[bot.weapon]?.craterStars;
+        teams[bot.team].push({...botFighter({...bot,craterStars},reference),team:bot.team});
       }
       if(teams[0].length!==teams[1].length || teams[0].length*2!==r.partySize) fail('双方人数不一致，请重新匹配');
       const first=r.duel.lesson ? 0 : randomInt(2);
@@ -882,7 +893,7 @@ export class Camp {
             case 'map':
               if (!eligible(this.store.profile(id),selection(c))) fail('等级不足或副本未解锁');
               if(c.boss!==undefined && c.dungeon===r.dungeon && (c.difficulty??'easy')===r.difficulty &&
-                 r.stage===stageOrder(dungeonFor(r.dungeon)).at(-1)) fail('已在首领关');
+                 r.stage===stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)) fail('已在首领关');
               Object.assign(r, selection(c));
               this.firstStage(r);
               delete r.lastMatch;

@@ -1,5 +1,5 @@
 import { petTurn } from './pets';
-import { scheduleVolley, type SkyInterval } from './flight-clock';
+import { scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
@@ -61,6 +61,7 @@ export interface Fighter extends Ratings {
   gilded?: {weapon:boolean;body:boolean;hat:boolean};
   orbs?:EquippedOrb[];
   effect?: string;
+  craterStars?: number;
   ultimateSkin?: string;
   display?: BattleProfile;
   id: string; name: string; weapon: string; pet: string; outfit: string;
@@ -106,6 +107,7 @@ export type ArenaAction =
   | { type: 'assist'; skill: 'guide' | 'shield' | 'heal'; target?: string };
 
 export interface Arena {
+  legacyTwilight?:true;
   duel?:{ winner?:string };
   terrain?:Terrain;
   dungeonId: string; stage: Stage; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
@@ -190,7 +192,7 @@ function startTurn(a: Arena, p: Player): void {
 
 export function createArena(dungeonId: string, stage: Stage, players: Fighter[], partySize = players.length,
   difficulty: Difficulty = 'easy', duel = false, mapSeed?:number): Arena {
-  const dungeon = dungeonFor(dungeonId);
+  const dungeon = dungeonFor(dungeonId,difficulty);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
   if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
   if (!players.length || players.length > partySize || partySize > 4 || !Number.isInteger(partySize) ||
@@ -473,7 +475,7 @@ function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:
       const sum=(cumulative.at(-1)??0)+hit;
       cumulative.push(sum);
       series.adjusted=a.duel ? duelImpact(sum,t.maxHp,shot.skill,a.turn)
-        : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill);
+        : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill,a.stage);
       if(!a.duel && Math.round(series.adjusted)>=t.hp && canDefeat(a,t)) defeated.add(t.id);
     }
     if(!defeated.size) continue;
@@ -701,15 +703,14 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) ||
           power < 0 || power > 100 || (direction !== -1 && direction !== 1)) throw new Error('飞行参数无效');
       const flight = planeRoute(a,angle,power,direction);
-      const landing=flight.hit ? flight.path[flight.path.length-1]! : {x:p.x,y:p.y??ground};
-      const {x,y}=landing;
+      const {x,y}=flight.landing ?? {x:p.x,y:p.y??ground};
       p.stamina -= toolsCost.fly;
       p.facing = direction;
       p.extraDelay += toolsCost.delay;
       p.flyAt = p.turns + 2;
       const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
       emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:p.y??ground},to:{x,y},
-        duration:Math.min(1400,Math.max(600,flight.path.length*18))});
+        duration:scheduleWave([flight])});
       p.x = x;
       if(a.terrain) p.y=y;
       break;

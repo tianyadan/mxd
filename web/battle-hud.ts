@@ -1,6 +1,6 @@
 import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
-import { isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
+import { twilight, isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
 import { profileMarkup } from './battle-profile';
 
 export function lossConditions(a: Arena) {
@@ -8,6 +8,7 @@ export function lossConditions(a: Arena) {
   const rule = dungeonFor(a.dungeonId).rule;
   if(a.stage===1 && dungeonFor(a.dungeonId).route?.trial==='relay') rules.push('星舟耐久归零');
   if (a.stage === 1 && rule === 'sand-workshop') rules.push('积沙达到 4 格');
+  if(twilight(a)==='briar') rules.push('栈道耐久归零（整轮未破棘核扣一格）');
   if (isFinal(a)) {
     if (rule === 'mushroom-crossing') rules.push('蘑菇车耐久归零');
     if (rule === 'sky-harbor') rules.push('飞船耐久归零');
@@ -47,7 +48,7 @@ export const hudMarkup = `
   <b class="mb-clock" role="timer"></b>
   <button class="mb-skip" hidden aria-label="跳过本回合" aria-keyshortcuts="P" title="跳过本回合 (P)">跳过<svg viewBox="0 0 34 24" aria-hidden="true"><path d="M1 1H11L22 12L11 23H1L12 12ZM15 1H24L34 12L24 23H15L26 12Z" fill="white"/></svg></button>
   <button class="mb-quest" aria-expanded="false" aria-label="回合与失败条件">
-    <span><b class="mb-round"></b><b class="mb-stage"></b><i>⌄</i></span><small class="mb-goal"></small>
+    <span><b class="mb-round"></b><b class="mb-stage"></b><i>⌄</i></span><small class="mb-goal"></small><small class="mb-ritual"></small>
   </button>
   <button class="mb-conditions" hidden aria-label="收起失败条件"><strong>失败条件</strong><span></span></button>
   <div class="mb-dropdown" hidden><b></b><button class="bp-open">查看资料</button><button class="bp-whisper">私聊</button></div>
@@ -197,5 +198,6 @@ export class BattleHud {
     this.quest.querySelector('.mb-stage')!.textContent = a.duel?(a.players.length===4?'2 对 2':'1 对 1'):'第 '+a.stage+' 关';
     this.quest.querySelector('.mb-goal')!.textContent = leader?.maxHp && a.objective.startsWith(leader.name) ?
       '击败'+leader.name : a.objective;
+    this.quest.querySelector('.mb-ritual')!.textContent=twilight(a)?a.hint:'';
   }
 }

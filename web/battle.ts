@@ -2,8 +2,8 @@ import { haloPath } from './weapon-halo';
 import { drawPetCast } from './pet-cast';
 import { petArt } from './pet-art';
 import { sameTeam, duelWon } from '../assets/scripts/online/duel';
-import { arrivalMs, flightProgress } from '../assets/scripts/online/flight-clock';
-import { drawFlightGuide } from './flight-guide';
+import { arrivalMs, flightProgress, type TimedFlight } from '../assets/scripts/online/flight-clock';
+import { drawFlightGuide, drawPaperPlane } from './flight-guide';
 import { DuelRenderer } from './duel-render';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
@@ -21,9 +21,10 @@ import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-ma
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
-import { targetable, planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
+import { targetable, planeRoute, wallTop, walls, distanceUnit, screenWidth, type PlaneRoute } from '../assets/scripts/online/arena-aim';
 import { duelRules, actionDelay, addComboCard, availableWalk, toolsCost, comboPicks, comboPrices, comboTotal, type ComboCard } from '../assets/scripts/online/combat';
-import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { twilightSeal } from './twilight-fx';
+import { bossStage, encounterArt, routeDifficulty, dungeonFor, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
 import { dialAngle, drawAimFan, drawDial } from './aim-guide';
@@ -74,7 +75,7 @@ const skills: Record<Move, string> = {
 const aids: Record<Help, string> = { guide: '引路', shield: '微光护佑', heal: '暖芽' };
 const aidCosts = { guide: 1, shield: 1, heal: 2 };
 function background(a: Arena, region: number) {
-  const deck = dungeons[region]!.deck[a.stage - 1]!;
+  const deck = dungeonFor(dungeons[region]!.id,routeDifficulty(a)).deck[a.stage - 1]!;
   return { y: Math.min(0, ground - deck), height: Math.max(720, Math.round(720 * ground / deck)) };
 }
 
@@ -141,14 +142,18 @@ function fallbackMs(r:Replay) {
   return r.impact-r.start-r.shot.bullets.at(-1)!.delay;
 }
 
+function flightPoint(b:TimedFlight,age:number,fallback:number) {
+  const u=flightProgress(b,age,fallback)*(b.path.length-1);
+  const i=Math.floor(u),a=b.path[i]!,z=b.path[i+1]??a;
+  return {x:a.x+(z.x-a.x)*(u-i),y:a.y+(z.y-a.y)*(u-i)};
+}
+
 function livePoints(r:Replay,now:number) {
   const points:Point[]=[];
   for(const b of r.shot.bullets) {
     const age=now-r.start-b.delay;
     if(age<0 || age>=(b.flightMs??fallbackMs(r)) || b.path.length<2) continue;
-    const u=flightProgress(b,age,fallbackMs(r))*(b.path.length-1);
-    const i=Math.floor(u),a=b.path[i]!,z=b.path[i+1]??a;
-    points.push({x:a.x+(z.x-a.x)*(u-i), y:a.y+(z.y-a.y)*(u-i)});
+    points.push(flightPoint(b,age,fallbackMs(r)));
   }
   return points;
 }
@@ -217,7 +222,7 @@ export class BattleView {
   private target = '';
   private watch = '';
   private aim: Aim = { angle: 48, power: 50, direction: -1 };
-  private predicted: Flight[] = [];
+  private predicted: (Flight|PlaneRoute)[] = [];
   private prediction = '';
   private auto = false;
   private assistAim = true;
@@ -312,6 +317,7 @@ export class BattleView {
     if (this.disposed || !arena.players.some(p => p.id === selfId)) return;
     const now = performance.now(), previous = this.latest;
     const first = !previous || previous.dungeonId !== arena.dungeonId || previous.stage !== arena.stage ||
+      routeDifficulty(previous)!==routeDifficulty(arena) ||
       (!!room && room.match !== this.room?.match);
     if (!first && previous.seq > arena.seq) return;
     const fresh = !first && arena.seq > previous.seq;
@@ -341,7 +347,7 @@ export class BattleView {
     }
     if (first) {
       this.region = Math.max(0, dungeons.findIndex(d => d.id === arena.dungeonId));
-      this.art = dungeons[this.region]!.art;
+      this.art = encounterArt(arena);
       gameAudio.battle(arena);
       this.move = this.playback = this.replay = this.bubble = undefined;
       this.floats = [];
@@ -478,13 +484,14 @@ export class BattleView {
     this.cameraAt=0;
     const field=a.terrain && getDuelMap(a.terrain.mapId);
     this.root.classList.toggle('mb-arena',!!field);
-    const scene = this.scenePath = field?.sky ?? sceneKey(dungeons[this.region]!,a.stage,a.difficulty==='hard');
+    const d=dungeonFor(a.dungeonId,routeDifficulty(a));
+    const scene = this.scenePath = field?.sky ?? sceneKey(d,a.stage,routeDifficulty(a)==='hard');
     const { y, height } = background(a, this.region);
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
-    const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
-    if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title', field?field.name+' · '+field.width/distanceUnit+'距':difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
-    for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(isFinal(a)?bossFrames(this.art):[])]) this.image(path);
+    const portrait = (bossStage(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
+    if (bossStage(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
+    this.write('.mb-title', field?field.name+' · '+field.width/distanceUnit+'距':difficultyTitles[a.difficulty] + ' · ' + d.stages[a.stage - 1]!);
+    for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(bossStage(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
@@ -683,6 +690,7 @@ export class BattleView {
     if (p && e.flight && e.to && e.flight.hit) {
       p.x=e.to.x;
       if(this.arena.terrain) p.y=e.to.y;
+      this.map.invalidateMarkers();
     }
     if(e.kind==='fall' && e.after===0 && e.text) {
       this.notice(e.text);
@@ -776,7 +784,7 @@ export class BattleView {
       const reaction=this.effects.get(id);
       if(id==='boss' && kind==='attack' && reaction?.cue.kind==='hit' && now-reaction.start<150)
         return {kind:'hit',t:(now-reaction.start)/160};
-      return { kind, proximity:e.cast==='proximity', party:e.target==='all', t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
+      return { kind, spell:e.text, proximity:e.cast==='proximity', party:e.target==='all', t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
     }
     const fx = this.effects.get(id);
     if (fx && now < fx.end) return { ...fx.cue, t: clamp((now - fx.start) / (fx.end - fx.start)) };
@@ -825,6 +833,7 @@ export class BattleView {
     }
     const blocked:ScreenRect[] = [
       {left:565,top:93,right:715,bottom:207},
+      {left:986,top:0,right:1280,bottom:125},
       {left:0,top:93,right:240,bottom:226},
       this.root.classList.contains('mb-near-right') ? {left:1000,top:209,right:1280,bottom:290} :
         {left:1201,top:248,right:1280,bottom:536},
@@ -1780,8 +1789,8 @@ export class BattleView {
       c.restore();
     }
     c.restore();
-    if(this.replay && live.some(p=>p.y<0)) {
-      drawFlightGuide(c,live,this.camera,this.image(projectileStyle(this.replay.player,false).image));
+    if(live.some(p=>p.y<0)) {
+      drawFlightGuide(c,live,this.camera,this.replay ? this.image(projectileStyle(this.replay.player,false).image) : undefined);
     }
 
     {
@@ -2030,7 +2039,7 @@ export class BattleView {
         }
         c.restore();
       }
-    } else {
+    } else if(!twilightSeal(c,this.arena,t,now,this.reduced)) {
       const cy = y + 2 * pulse;
       if (t.lit) this.glow(x, cy, r * 1.65, '#ffde35e6');
       const g = c.createLinearGradient(x, y - r, x, y + r);
@@ -2121,9 +2130,9 @@ export class BattleView {
     }
     const flight=this.playback?.actions.find(e=>e.action.source===p.id && e.action.flight);
     const route=flight?.action.flight;
-    const u=flight ? clamp((now-flight.start)/(flight.end-flight.start)) : 0;
     let lift=0;
     if (route && flight) {
+      const u=flightProgress(route,now-flight.start,flight.end-flight.start);
       const path=route.path, pos=u*(path.length-1);
       const index=Math.min(path.length-2,Math.floor(pos)), from=path[index]!, to=path[index+1]!;
       const xx=from.x+(to.x-from.x)*(pos-index), yy=from.y+(to.y-from.y)*(pos-index);
@@ -2132,15 +2141,13 @@ export class BattleView {
         c.translate(xx,yy);
         c.rotate(Math.atan2(to.y-from.y,to.x-from.x));
         c.shadowBlur=11; c.shadowColor='#58ddff';
-        c.fillStyle='#fffef1'; c.strokeStyle='#1c669c'; c.lineWidth=2;
-        c.beginPath(); c.moveTo(25,0); c.lineTo(-20,-15); c.lineTo(-11,0); c.lineTo(-20,15); c.closePath(); c.fill(); c.stroke();
-        c.fillStyle='#6fd6ff'; c.beginPath(); c.moveTo(-11,0); c.lineTo(22,0); c.lineTo(-13,8); c.fill();
+        drawPaperPlane(c);
         c.restore();
       }
       // The character follows only a confirmed landing. On wall contact slide vertically.
       if (route.hit && (u===1 || (route.wallIndex !== undefined && pos>=route.wallIndex))) {
         x=flight.action.to!.x;
-        lift=feet-yy;
+        lift=feet-(u===1?flight.action.to!.y:yy);
       }
     }
     const shot = this.replay?.shot;
@@ -2227,10 +2234,11 @@ export class BattleView {
       this.predicted = this.flying ? [planeRoute(a, angle, power, direction)]
         : comboAngles(this.self.weapon, angle, this.pattern).map(value => trajectory(a, value, power, direction));
     }
-    for (const { path, hit, offMap } of this.predicted) {
-      const end = path[path.length - 1];
-      if (!end || offMap) continue;
-      this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
+    for (const route of this.predicted) {
+      const {path,hit,offMap}=route;
+      const end=('landing' in route && route.landing) || path.at(-1);
+      if (!end || (offMap && !this.flying)) continue;
+      if(!offMap) this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
       if (this.flying) {
         const danger=hit && inDanger(a,end.x);
         this.label(danger?'危险 · 近身绝击':hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
@@ -2285,6 +2293,7 @@ export class BattleView {
     let x = move?.id === focus.id ? crawlX(move,crawlProgress(move,now)) : focus.x;
     const replay = this.replay;
     const flight = this.playback?.actions.find(t => t.action.flight && t.start <= now && t.end >= now);
+    const live=replay && now>=replay.start && now<replay.impact ? livePoints(replay,now) : [];
     let tracking = false;
     if (replay && replay.start <= now && replay.end > now && replay.track.length) {
       const wave=currentWave(replay,now);
@@ -2296,7 +2305,9 @@ export class BattleView {
       }
       tracking = true;
     } else if (flight) {
-      x = atProgress(flight.action.flight!.path,(now-flight.start)/(flight.end-flight.start));
+      const point=flightPoint(flight.action.flight!,now-flight.start,flight.end-flight.start);
+      x=point.x;
+      if(now<flight.end) live.push(point);
       tracking = true;
     }
     const fall=this.playback?.actions.find(t=>t.action.kind==='fall' && t.action.after===0 && t.action.to && t.at<=now);
@@ -2316,7 +2327,6 @@ export class BattleView {
       this.positionTools(a);
     }
     this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined,this.selfId);
-    const live=replay && now>=replay.start && now<replay.impact ? livePoints(replay,now) : [];
     this.map.flights(a,live);
     const dest = a.targets.find(t => t.id === (this.target || a.recommended));
     const button = this.el('.mb-offscreen');

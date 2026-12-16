@@ -3,7 +3,8 @@ import { ground, aim } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { formations, guardCount, guards, guardWave } from './meadow';
-import { isMeadow, dungeonFor } from './arena-data';
+import { twilightTargets, hitTwilight } from './twilight';
+import { twilight, isMeadow, dungeonFor } from './arena-data';
 import { cancel, finish, inDanger, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
 export { beginRound, enemyPhase, finish, seatX, spawn, strike } from './arena-enemies';
 
@@ -89,7 +90,9 @@ export function refresh(a: Arena): void {
     return;
   }
   if(boss) boss.guarded = bossGuarded(a);
-  if (!first && escortBoss(rule) && !bossGuarded(a)) prompt(bossHp,'','boss');
+  const scene=twilight(a);
+  if(scene) twilightTargets(a,scene,add,prompt,bossHp);
+  else if (!first && escortBoss(rule) && !bossGuarded(a)) prompt(bossHp,'','boss');
   else switch (rule) {
     case 'expedition': expeditionTargets(a,add,prompt,bossHp,mobs); break;
     case 'first-seed':
@@ -311,6 +314,8 @@ export function hitMechanism(a: Arena, t: Target): void {
   }
   if(id==='ridge') { a.broken=true; a.message='晶岩崩裂'; return; }
   if(rule==='expedition') return hitExpedition(a,t);
+  const scene=twilight(a);
+  if(scene) return hitTwilight(a,scene,t);
   a.message = '目标顺序不对';
   if (t.stance !== undefined) {
     if (!t.stance) { a.message = '本轮已压制'; return; }

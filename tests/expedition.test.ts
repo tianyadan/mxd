@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../server/store';
 import { adminData, drawCard, grantCard, preview, savePool, seedPools } from '../server/loot';
 import { act, aim, createArena, dungeons, type Arena } from '../assets/scripts/online/arena';
-import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { requiredLevel, stageOrder, type Stage } from '../assets/scripts/online/arena-data';
 import { bossHealth } from '../assets/scripts/online/encounter';
 import { strike } from '../assets/scripts/online/arena-enemies';
 import { canEnter, editProfile, fighter, grantVictory, newProfile, stats, upgradeProfile, weaponDamage, weapons } from '../assets/scripts/online/progression';
@@ -124,7 +124,7 @@ test('旧版经验按进度迁移一次，使用翻卡经验剂可升级，满�
   assert.equal(migrated.pack.xpPotions,1);
 });
 
-function open(id:string, stage:1|2|3=stageOrder(dungeons.find(d=>d.id===id)!).at(-1)!) {
+function open(id:string, stage:Stage=stageOrder(dungeons.find(d=>d.id===id)!).at(-1)!) {
   const p=newProfile('巡林人'); p.level=70;
   return createArena(id,stage,[fighter(p,'p')]);
 }

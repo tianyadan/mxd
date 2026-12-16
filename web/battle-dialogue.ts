@@ -1,3 +1,4 @@
+import { twilight } from '../assets/scripts/online/arena-data';
 import type { Arena, BattleEvent, Intent, Point, Target } from '../assets/scripts/online/arena';
 
 export type NpcCue = { id: string; lines: string[] };
@@ -36,6 +37,18 @@ function warningLines(a: Arena, npc: Target, intent: Intent): string[] {
         ['谁敢敲我的桥铃？', '一锤下去，矿桥就断！', '交出车上的星图！'] :
         ['车过去了，星图留下！', '桥铃没了，还有锤子！', '矿谷可还有回声！'];
     case 'twilight-warden':
+      switch(twilight(a)) {
+        case 'firefly': return ['别让引路萤飞上钟楼！','灯亮了，我可看不清！','把那盏灯留给我！'];
+        case 'briar': return ['再一轮，藤蔓就能缠断木板！','哪颗棘核在发光？','叶钥已经落到树根下了！'];
+        case 'owl':
+          if(a.phase===2) return ['月蚀合拢，藏起钟面！','别让新月碰到残月！'];
+          if(skill==='午夜鸣钟') return ['听，午夜的钟声！','谁敢碰我的双钟？'];
+          return skill==='掠影钩爪'?['钟摆划过，利爪跟上！','在月光里能藏到哪去？']:['让月光化作千羽！','风往哪吹，我的羽毛就往哪追！'];
+        case 'dragon':
+          if(a.phase===2) return ['三颗龙心，借我火焰！','熄一颗，便弱一分……'];
+          if(skill==='焚林龙息') return ['这片森林，化作灰烬吧！','封住冷泉，燃尽王庭！'];
+          return skill==='熔核坠击'?['躲过熔核，躲得过余火吗？','你脚下就是我的熔炉！']:['烬火，再烧一次！','根须之下还有余温！'];
+      }
       if (a.stage === 1 && a.progress === 2) return ['叶铃又要响了！', '最后一声，轻点敲！', '树根底下有动静！'];
       if (a.stage === 1) return a.progress === 1 ?
         ['叶铃之后，轮到月铃了！', '听，那是月亮的回声！', '不许再吵醒老树！'] :
@@ -107,6 +120,10 @@ const reactions: Record<string,{ scout: string[]; boss: string[]; miss: string[]
     bossMiss:['锤子卡在枕木里了！', '哪节车厢跑得这么快？'],
     close:['矿桥边上，吃我一锤！'],
   },
+  firefly:{scout:['萤灯晃得我睁不开眼！'],boss:[],miss:['灯影一闪，人去哪了？'],bossMiss:[],close:[]},
+  briar:{scout:['又断了一根！'],boss:[],miss:['藤刺扎进木板里了！'],bossMiss:[],close:[]},
+  owl:{scout:[],boss:['钟声停了……','谁拨动了指针？'],miss:[],bossMiss:['羽毛落空了！','夜风偏了半拍！'],close:['走进我的翼影了！']},
+  dragon:{scout:[],boss:['我的焰心……','泉水竟然还没干！'],miss:[],bossMiss:['余烬随风散了！','只有树根烧着了！'],close:['荆棘合围！']},
   'twilight-warden': {
     scout:['这声铃响震得我翅膀发麻！', '回声把我推回来了！'],
     boss:['铃音留住了树枝！', '这一声，连树根都听见了。'],
@@ -137,7 +154,8 @@ export function npcReaction(a:Arena,e:BattleEvent):NpcCue|undefined {
   const id = e.kind === 'block' ? e.target : e.source;
   const npc = speaker(a,id);
   if (!npc) return;
-  const script = reactions[a.dungeonId];
+  const scene=twilight(a);
+  const script = reactions[scene??a.dungeonId];
   if (e.kind === 'block' && e.duration && script) {
     if (npc.kind !== 'boss') return {id,lines:script.scout};
     if (a.dungeonId === 'first-seed' && e.text?.includes('践踏'))
@@ -151,6 +169,8 @@ export function npcReaction(a:Arena,e:BattleEvent):NpcCue|undefined {
       '花苞保护 −1': e.after ? ['左角开花了！'] : ['两朵都开了！花芽卫！'],
       '藤圈收紧，下轮反击':['角上的藤……越缠越紧！'], '藤圈消散':['终于能看清那颗种子了！'],
       '菇王发令':['车长，拿星图抵路费！'],
+      '月蚀合拢，下轮反击':['双翼之下，月光不再！'],'月影消散':['钟面……裂开了！'],
+      '烬冠燃起，下轮反击':['龙心跳动，烬火不息！'],'烬冠碎裂':['最后一颗也熄了……'],
       '树皮护盾，下轮反击':['叶钥，藏进年轮里！'], '树皮护盾破裂':['树心的叶钥露出来了！'],
       '冰羽俯冲，下轮反击':['折起冰羽，准备俯冲！'], '星核显露':['冰羽下的星核在发光！'],
     };

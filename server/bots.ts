@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Fighter } from '../assets/scripts/online/arena';
+import { normalizeCraterStars } from '../assets/scripts/online/duel-shapes';
 import { accessories } from '../assets/scripts/online/pack';
 import { traits } from '../assets/scripts/online/combat';
 import { genderForSet, isGender, presetLook, type Gender } from '../assets/scripts/online/look';
@@ -132,14 +133,14 @@ export function saveBot(store: Store, request: unknown) {
   });
 }
 
-type Opponent = Bot & { effect?: string };
+type Opponent = Bot & { effect?: string; craterStars?: number };
 
 export function pickBot(store: Store, busy: ReadonlySet<string> = new Set(), random = Math.random): Opponent | undefined {
   const free = roster(store, true).filter(b => !busy.has(b.id));
   if (!free.length) return undefined;
   const bot = choose(free, random);
   const tune = catalogFor(store).tuning[bot.weapon];
-  return tune ? { ...bot, effect: tune.effect } : bot;
+  return tune ? { ...bot, effect:tune.effect, craterStars:tune.craterStars } : bot;
 }
 
 // 等级与外观由运营设置。每场只抽取一次强度，按本次对手的最终数值上下浮动 4%–12%。
@@ -151,6 +152,7 @@ export function botFighter(bot: Opponent, player: Fighter, random = Math.random)
   const opponent: Fighter = {
     id: bot.id, name: bot.name, outfit: bot.outfit, look: presetLook(bot.outfit),
     weapon: bot.weapon, form: 0, effect: bot.effect, pet: '',
+    craterStars: normalizeCraterStars(bot.craterStars),
     hp: Math.max(1, scale(player.hp)), damage: Math.max(1, scale(player.damage)),
   };
   for (const key of ['attack', 'defense', 'agility', 'luck', ...traits] as const) {

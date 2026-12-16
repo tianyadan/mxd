@@ -71,6 +71,7 @@ export function gearLines(kind:'weapon'|'offhand',id:string,level:number,alterna
     '15':[['crit',120],['drain',34],['antidote',70]],
     '16':[['speed',42],['shred',20],['antidote',30]],
     '17':[['speed',55],['pierce',10],['drain',42]],
+    '18':[['shred',65],['armor',35],['surge',115]],
   };
   return table[id]??[];
 }

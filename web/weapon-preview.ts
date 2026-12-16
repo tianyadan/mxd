@@ -41,6 +41,8 @@ export function previewWeapon(canvas:HTMLCanvasElement, entry:Preview) {
     const angles=comboAngles(actor.weapon,45,shotPattern(actor.weapon,skill,combo));
     const split=angles.length>1;
     const fx=projectileStyle(actor,split);
+    // Give the wider painted brushes a clear silhouette on the guide page.
+    const brushes=fx.motif==='comet';
     const flying=Math.min(1.32,26/fx.radius);
     const launch=Math.min(flying,20/fx.radius);
     const landing=Math.min(flying,(split?69:83)/fx.bloom);
@@ -49,8 +51,8 @@ export function previewWeapon(canvas:HTMLCanvasElement, entry:Preview) {
       const path=Array.from({length:81},(_,i)=>{
         const t=i/80;
         return {
-          x:t*(distance+spread*1.48*fx.bloom),
-          y:height/2+12*(1-t)-(33-spread*20)*4*t*(1-t),
+          x:t*(distance+spread*(brushes?1.8:1.48)*fx.bloom),
+          y:height/2+12*(1-t)-(33-spread*(brushes?39:20))*4*t*(1-t),
         };
       });
       return {angle,delay:0,hit:'',damage:0,path};

@@ -1,4 +1,4 @@
-import { dungeonFor, isFinal, isMeadow, type Stage } from '../assets/scripts/online/arena-data';
+import { dungeonFor, bossStage, isMeadow, twilight, type Encounter } from '../assets/scripts/online/arena-data';
 import { duelMaps } from '../assets/scripts/online/duel-maps';
 import { GameCues } from './game-cues';
 import { changes, prefs } from './preferences';
@@ -24,7 +24,7 @@ function mixer(ctx:AudioContext) {
 }
 
 export const townMusic='/audio/town.mp3';
-type Scene={dungeonId:string;stage:Stage;duel?:unknown;terrain?:{mapId:string}};
+type Scene=Encounter & {duel?:unknown;terrain?:{mapId:string}};
 
 export function battleMusic(a:Scene) {
   if(a.duel) {
@@ -32,7 +32,8 @@ export function battleMusic(a:Scene) {
     return duelMaps.some(map=>map.id===id) ? '/audio/duel-'+id+'.mp3' : '';
   }
   if(isMeadow(a)) return '/audio/meadow.mp3';
-  return '/audio/'+(isFinal(a)?'boss-':'stage-')+dungeonFor(a.dungeonId).art+'.mp3';
+  const branch=twilight(a);
+  return '/audio/'+(bossStage(a)?'boss-':'stage-')+dungeonFor(a.dungeonId).art+(branch?'-'+branch:'')+'.mp3';
 }
 
 const menuButtons='.mb-gear,.mb-overlay,.mb-quest,.mb-conditions,.mb-dropdown,.bp-backdrop,.mb-team,.mb-recap,.mb-skip,.mb-location,.mb-offscreen,.mb-lock,.mb-clear';

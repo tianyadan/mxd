@@ -10,7 +10,13 @@ function guideY(x:number) {
 
 const diskX=(x:number)=>Math.max(22,Math.min(screenWidth-22,x));
 
-function badge(c:CanvasRenderingContext2D,x:number,count:number,image:HTMLImageElement) {
+export function drawPaperPlane(c:CanvasRenderingContext2D) {
+  c.fillStyle='#fffef1'; c.strokeStyle='#1c669c'; c.lineWidth=2;
+  c.beginPath(); c.moveTo(25,0); c.lineTo(-20,-15); c.lineTo(-11,0); c.lineTo(-20,15); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle='#6fd6ff'; c.beginPath(); c.moveTo(-11,0); c.lineTo(22,0); c.lineTo(-13,8); c.fill();
+}
+
+function badge(c:CanvasRenderingContext2D,x:number,count:number,image?:HTMLImageElement) {
   const cx=diskX(x);
   c.save();
   c.translate(cx,guideY(cx));
@@ -30,7 +36,12 @@ function badge(c:CanvasRenderingContext2D,x:number,count:number,image:HTMLImageE
   c.strokeStyle=ink;c.lineWidth=5;c.stroke();
   c.strokeStyle='#fffbc7';c.lineWidth=1.8;c.stroke();
   c.fillStyle='#ffb31b';c.fill();
-  if(image.naturalWidth && image.naturalHeight) {
+  if(!image) {
+    c.save();
+    c.rotate(-.38); c.scale(.6,.6);
+    drawPaperPlane(c);
+    c.restore();
+  } else if(image.naturalWidth && image.naturalHeight) {
     const scale=Math.min(29/image.naturalWidth,29/image.naturalHeight,
       36/Math.hypot(image.naturalWidth,image.naturalHeight));
     const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
@@ -53,7 +64,7 @@ function badge(c:CanvasRenderingContext2D,x:number,count:number,image:HTMLImageE
 
 /** Current world samples only. Laterally off-screen branches remain on the
  * minimap; clamping them to a corner would suggest a false re-entry point. */
-export function drawFlightGuide(c:CanvasRenderingContext2D,points:readonly Point[],camera:number,image:HTMLImageElement) {
+export function drawFlightGuide(c:CanvasRenderingContext2D,points:readonly Point[],camera:number,image?:HTMLImageElement) {
   if(!points.some(p=>p.y<0)) return;
   const xs=points.filter(p=>p.y<0 && p.x>=camera && p.x<=camera+screenWidth)
     .map(p=>p.x-camera).sort((a,b)=>a-b);

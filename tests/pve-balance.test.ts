@@ -11,7 +11,7 @@ const veteran:Fighter={
 
 test('前五本三档的高伤减免只吸收超额部分，装备、人数不改变单次曲线，必杀仍有优势',()=>{
   for(const d of dungeons.slice(0,5)) for(const difficulty of ['easy','normal','hard'] as const) {
-    const stage=stageOrder(d).at(-1)!;
+    const stage=stageOrder(d,difficulty).at(-1)!;
     const getBoss=(damage:number,party:number)=>createArena(d.id,stage,[{...veteran,damage}],party,difficulty)
       .targets.find(t=>t.kind==='boss')!;
     const solo=getBoss(110,1), full=getBoss(1800,4);

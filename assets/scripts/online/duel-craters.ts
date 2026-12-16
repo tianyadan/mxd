@@ -2,24 +2,25 @@ import { trajectory } from './arena-aim';
 import { weaponTraits } from './arena-data';
 import { standingY } from './duel-physics';
 import type { Arena, Bullet, Player, Shot } from './arena';
-import type { Crater, Terrain } from './duel-shapes';
+import { craterShape, normalizeCraterStars, type Crater, type Terrain } from './duel-shapes';
 
 interface Drop { id:string; from:number; to:number; bullet:number; fatal:boolean }
 
 // Let the incoming direction bias the cavity. Glancing impacts chip a lip,
 // steep impacts dig farther into the floor. Direct hits transmit a shallower
 // shock to the footing, so an aimed excavation can beat pure damage.
-function cut(b:Bullet, victim:Player|undefined, offset:number, r:number):Crater|undefined {
+function cut(b:Bullet, victim:Player|undefined, offset:number, r:number, square:boolean):Crater|undefined {
   if(b.offMap) return;
   const end=b.path.at(-1)!, prev=b.path.at(-2)??end;
   const length=Math.hypot(end.x-prev.x,end.y-prev.y)||1;
   const dx=(end.x-prev.x)/length, dy=(end.y-prev.y)/length;
-  if(b.terrainHit) {
-    return {x:Math.round(end.x+dx*offset),y:Math.round(end.y+dy*offset),r};
-  }
+  const hole=(x:number,y:number):Crater=>({x:Math.round(x),y:Math.round(y),r,...(square?{shape:'square'}:{})});
+  if(b.terrainHit) return hole(end.x+dx*offset,end.y+dy*offset);
   if(victim && victim.y!==undefined) {
-    const depth=Math.round(r*(.20+.27*Math.max(0,dy)));
-    return {x:Math.round((end.x+2*victim.x)/3),y:Math.round(victim.y-r+depth),r};
+    // The brick stamps a flat step even at shallow incidence. Movement
+    // collides with the remaining wall; no movement status is applied.
+    const depth=Math.round(r*((square ? .35 : .20)+.27*Math.max(0,dy)));
+    return hole((end.x+2*victim.x)/3,victim.y-r+depth);
   }
 }
 
@@ -34,6 +35,8 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const scene={...a,players,terrain};
   const traits=weaponTraits(shooter.weapon);
   const radius=32+traits.radius+Math.round(traits.extraRange/8)+(shot.skill==='ultimate'?9:0);
+  const scale=1+(normalizeCraterStars(shooter.craterStars)-2)*.25;
+  const square=craterShape(shooter.weapon)==='square';
   // Each branch sees the footing of every opponent at launch. An enemy
   // who fell into the abyss on an earlier wave has no further hitbox.
   const feet=new Map(a.targets.map(t=>[t.id,[] as number[]]));
@@ -42,7 +45,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   for(let first=0;first<bullets.length;) {
     let last=first+1;
     while(last<bullets.length && bullets[last]!.delay===bullets[first]!.delay) last++;
-    const r=last-first>1 ? Math.round(.84*radius) : radius;
+    const r=Math.round(scale*(last-first>1 ? .84*radius : radius));
     const cuts:number[]=[];
     for(let i=first;i<last;i++) {
       const b=bullets[i]!;
@@ -52,7 +55,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       }
       for(const t of scene.targets) feet.get(t.id)![i]=t.footY!;
       const branch=bullets[i]!;
-      const crater=cut(branch,byId.get(branch.hit),traits.radius,r);
+      const crater=cut(branch,byId.get(branch.hit),traits.radius,r,square);
       if(crater) { branch.crater=crater; cuts.push(i); }
     }
     // Branches in this wave share the launch snapshot, but their cuts

@@ -59,12 +59,18 @@ const formColors: Record<string, Palette[]> = {
     ['#62eaff','#523bbf','#ffe375'], ['#ff9efa','#7127b5','#93c5ff'],
     ['#bea3ff','#382998','#ff9c46'], ['#fff4a7','#722fa7','#ffb82e'],
   ],
+  '18': [
+    ['#ff9746','#9e1a21','#ffe366'], ['#ffbe67','#ac261b','#ff6634'],
+    ['#77ffeb','#086b85','#ffb335'], ['#ffc4f9','#772080','#ff8346'],
+    ['#fff080','#c82926','#ff6725'], ['#fff7b4','#ce390e','#ffbe32'],
+  ],
 };
 export const palette = (id: string, form = 0) =>
   formColors[id]?.[artIndex(form) - 1] ?? colors[id] ?? colors['01']!;
 
 export const festivalMotifs = {
   '12':'bubble', '13':'porcelain', '14':'scalpel', '15':'orchard', '16':'gale', '17':'comet',
+  '18':'kiln',
 } as const;
 export type FestivalMotif = typeof festivalMotifs[keyof typeof festivalMotifs];
 export type RelicMotif = FestivalMotif | 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';

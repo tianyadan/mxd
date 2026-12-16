@@ -29,12 +29,12 @@ function recorder() {
   return {cues:new GameCues(ctx as unknown as BaseAudioContext,bus,bus),events,starts,stops,ctx};
 }
 
-test('卓越武器各自有独立发射与命中声部，必杀叠加声部，所有一次性音符都能结束',()=>{
+test('卓越武器与窑火金砖各有独立发射与命中声部，必杀叠加声部，所有一次性音符都能结束',()=>{
   for(const action of ['launch','impact'] as const) {
     const fallback=recorder();
     fallback.cues[action]('01',false);
     const variants=new Set([JSON.stringify(fallback.events)]);
-    for(const weapon of weapons.filter(w=>w.quality==='卓越')) {
+    for(const weapon of weapons.filter(w=>w.quality==='卓越'||w.id==='18')) {
       const regular=recorder(),special=recorder();
       regular.cues[action](weapon.id,false);
       special.cues[action](weapon.id,true);
@@ -93,6 +93,16 @@ test('每个小关、首领、竞技地图与春节大厅都有独立配乐，�
       tracks.push(url);
     }
   }
+  const dungeonId='twilight-warden';
+  for(const [difficulty,stage,expected] of [
+    ['normal',2,'stage-03-firefly'],['hard',2,'stage-03-briar'],
+    ['normal',3,'boss-03-owl'],['hard',4,'boss-03-dragon'],
+  ] as const) {
+    const url=battleMusic({dungeonId,difficulty,stage});
+    assert.equal(url,'/audio/'+expected+'.mp3');
+    tracks.push(url);
+  }
+  assert.equal(battleMusic({dungeonId,difficulty:'hard',stage:3}),'/audio/boss-03-owl.mp3');
   const duel={dungeonId:'first-seed',stage:1,duel:{}} as const;
   for(const map of duelMaps) {
     const url=battleMusic({...duel,terrain:{mapId:map.id}});

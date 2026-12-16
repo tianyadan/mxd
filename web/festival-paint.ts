@@ -125,6 +125,21 @@ export function festivalMote(c:Canvas,m:FestivalMotif,x:number,y:number,r:number
       break;
     case 'orchard': harvest(c,i);break;
     case 'gale': feather(c,color);break;
+    case 'kiln':
+      if(i%2){
+        c.beginPath();c.moveTo(-.87,0);c.lineTo(0,-.49);c.lineTo(1,0);c.lineTo(0,.51);c.closePath();
+        c.fillStyle=color;c.fill();c.lineWidth=.11;c.strokeStyle='#fff2ae';c.stroke();
+        glint(c,.07,-.04,.33,'#fff');
+        break;
+      }
+      // A chipped square of hot clay with a gilded edge.
+      c.beginPath();c.moveTo(-1,-.37);c.lineTo(-.7,-.64);c.lineTo(.96,-.64);
+      c.lineTo(.96,.42);c.lineTo(.73,.61);c.lineTo(-1,.61);c.closePath();
+      c.fillStyle='#c5321f';c.fill();c.lineJoin='round';c.lineWidth=.13;c.strokeStyle='#fff0aa';c.stroke();
+      c.fillStyle=color;c.fillRect(-.68,-.54,1.58,.29);
+      c.fillStyle='#ffb12a';c.fillRect(-.64,-.27,.17,.8);c.fillRect(.52,-.27,.17,.8);
+      glint(c,0,.08,.32,'#fffadc');
+      break;
     case 'comet': star(c,1,'#fff4a6',color);break;
   }
   c.restore();

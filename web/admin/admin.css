@@ -234,7 +234,31 @@ dialog .player,#recipient-card { background:#eef5ec; padding:13px 16px; border-r
 .stats input { padding-inline:8px; font-variant-numeric:tabular-nums }
 .effect label { flex:1 }
 .effect img { display:block; width:75px; height:75px; object-fit:contain; border-radius:12px; padding:5px }
+.crater-summary { color:#aa650b; white-space:nowrap }
+.crater-shape { display:flex; align-items:center; gap:6px; white-space:nowrap }
+.crater-shape::before {
+  content:""; width:16px; height:8px; border:2px solid currentColor;
+  border-top:0; border-radius:0 0 12px 12px;
+}
+.crater-shape[data-shape=square]::before { border-radius:0 }
+#crater-depth legend { padding:0; font-size:14px; font-weight:600; color:#455e56 }
+.crater-choice,#crater-scale { display:flex; align-items:center }
+.crater-choice { flex-wrap:wrap; gap:4px 14px; margin:6px 0; color:var(--teal) }
+.crater-choice .crater-shape { font-size:14px; margin-left:auto }
+#crater-value { color:var(--caramel); white-space:nowrap }
+#crater-scale { border-radius:10px; background:#fff2d9; padding:0 4px }
+#crater-scale label { position:relative; display:block; color:#bf7100; text-align:center; font:24px/42px system-ui; width:42px }
+#crater-scale input { position:absolute; inset:0; opacity:0; cursor:pointer; margin:0 }
+#crater-scale label:has(:checked) ~ label { color:#c2b49c }
+#crater-scale label:has(:focus-visible) { outline:2px solid var(--teal); border-radius:8px }
+#crater-scale label:hover { background:#ffdf9e; border-radius:8px }
 #edit-item .thumb { width:60px; height:60px }
+@media (max-height:820px), (max-width:760px) {
+  #edit > .stack { gap:10px; padding-block:12px }
+  #edit .weapon,#edit .fields { gap:10px }
+  #edit .weapon { padding-top:10px }
+  #edit header,#edit footer { padding-block:10px }
+}
 output:not(:empty) {
   display:block;
   position:fixed;
@@ -440,7 +464,8 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   td .actions { margin-right:0; gap:8px }
   td.empty { padding:22px }
   #editor td:nth-child(4) { min-width:0; overflow-wrap:anywhere }
-  #catalog td:nth-child(4):nth-last-child(3) { grid-column:span 2 }
+  #catalog tr:has(.crater-summary) { grid-auto-flow:dense }
+  #catalog td:nth-child(4):nth-last-child(4) { grid-column:span 2 }
   #players td:last-child { width:auto }
   #players .player { max-width:none }
   #quest-query { width:100% }
@@ -473,6 +498,8 @@ meter { display:block; width:100%; height:10px; accent-color:var(--teal) }
   #gacha tbody tr { grid-template-columns:minmax(0,.72fr) minmax(0,1.22fr) minmax(0,1fr) }
 }
 @media (max-width:480px) {
+  .crater-choice { column-gap:8px }
+  #crater-scale label { width:clamp(28px,8.8vw,40px) }
   #new-quest { width:100% }
   #quest-title code { display:block; margin-left:0 }
   .quest-layout .quest-dates { grid-template-columns:minmax(0,1fr) }

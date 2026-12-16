@@ -3,6 +3,7 @@ import { bubble, disc, feather, glint, harvest, haze, parcel, ring, star, sweep,
 import { effectScale } from './preferences';
 
 type Canvas=CanvasRenderingContext2D;
+type SharedFury=Exclude<FestivalMotif,'comet'>;
 type Paint=Pick<ProjectileStyle,'light'|'shade'|'accent'>;
 type Ribbon=ReturnType<typeof flightRibbon>;
 const {sin,cos,PI}=Math;
@@ -149,7 +150,7 @@ export function furyLaunch(c:Canvas,m:FestivalMotif,fx:Paint,r:number,t:number) 
 
 // Sample the same polyline as the projectile. Every theme has an independent
 // signature along the curve, including near a nearly stationary apex.
-export function furyTrace(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,spin:number) {
+export function furyTrace(c:Canvas,m:SharedFury,points:Ribbon,fx:ProjectileStyle,spin:number) {
   const r=fx.radius;
   const count=14+Math.round(25*effectScale());
   const alpha=c.globalAlpha;
@@ -174,7 +175,6 @@ export function furyTrace(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileSt
         }
         case 'orchard':d=sin(w*8+spin)*.67;break;
         case 'gale':d=(strand*.92+sin(spin+w*10+strand))*w;break;
-        case 'comet':d=strand*(1-w)*1.45;break;
       }
       const x=a.x+(b.x-a.x)*t+b.nx*d*r, y=a.y+(b.y-a.y)*t+b.ny*d*r;
       c.lineTo(x,y);
@@ -198,9 +198,6 @@ export function furyTrace(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileSt
       line(0,'#137146',.17);line(0,'#efff70',.08);break;
     case 'gale':
       line(1,'#76feca',.22);line(-1,'#fff9bc',.15);break;
-    case 'comet':
-      line(0,'#5a28c8',1.03);line(-1,'#fc8fff',.29);line(1,'#ffdd57',.27);
-      line(0,'#fff6b7',.057);break;
   }
   if(m==='scalpel'||m==='bubble') {c.restore();return}
   const n=3+Math.round(4*effectScale());
@@ -233,7 +230,7 @@ export function furyTrace(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileSt
 
 // The existing tier-specific sprite is the core of the projectile. Draw
 // ornaments about its actual centre, rotating only aerodynamic parts.
-export function furyFlight(c:Canvas,m:FestivalMotif,fx:Paint,r:number,tangent:number,spin:number) {
+export function furyFlight(c:Canvas,m:SharedFury,fx:Paint,r:number,tangent:number,spin:number) {
   c.save();c.scale(r,r);c.lineJoin='round';c.lineCap='round';
   switch(m) {
     case 'bubble':
@@ -285,14 +282,6 @@ export function furyFlight(c:Canvas,m:FestivalMotif,fx:Paint,r:number,tangent:nu
       for(const side of [-1,1]) {
         c.save();c.scale(-1,side);
         c.scale(1.9,1.9);plume(c,fx,.65+.18*sin(spin*2));c.restore();
-      }
-      break;
-    case 'comet':
-      c.rotate(tangent);
-      c.save();c.rotate(-.38+.32*sin(spin));c.scale(1.7,1.7);crescent(c);c.restore();
-      for(const side of [-1,1]){
-        c.save();c.translate(.82,side*(1.16+.21*sin(spin)));c.rotate(spin*side);
-        star(c,.47,'#fff7c6','#ffa832');c.restore();
       }
       break;
   }
@@ -462,26 +451,8 @@ function phoenix(c:Canvas,t:number,fx:Paint) {
   c.restore();
 }
 
-function starfall(c:Canvas,t:number,branch:number) {
-  const n=3+Math.round(effectScale()*4);
-  for(let i=0;i<n;i++) {
-    const u=unit((t-i*.047)*1.75);
-    if(!u||u===1)continue;
-    const x=cos(i*2.41)*.95+(1-u)*.73;
-    const y=-1.22+u;
-    c.save();c.translate(x,y);c.globalAlpha*=sin(PI*u);
-    c.beginPath();c.moveTo(.08,.04);c.lineTo(.61,-.76);c.lineTo(-.08,-.04);
-    c.fillStyle=gradient(c,.41,-.53,'#fffbd9','#fff6cd','#c160ff00');c.fill();
-    star(c,.124,'#ffe7a1','#ff9d45');c.restore();
-  }
-  if(branch===0) {
-    c.save();c.translate(-.03,-.45*out(4*t));c.rotate(t*.77);
-    const s=.7*out(t*3.6);
-    c.scale(s,s);crescent(c);c.restore();
-  }
-}
 
-export function furyImpact(c:Canvas,m:FestivalMotif,fx:Paint,r:number,t:number,branch:number) {
+export function furyImpact(c:Canvas,m:SharedFury,fx:Paint,r:number,t:number,branch:number) {
   if(t<=0)return;
   c.save();c.scale(r,r);c.lineCap='round';c.lineJoin='round';
   switch(m) {
@@ -490,7 +461,6 @@ export function furyImpact(c:Canvas,m:FestivalMotif,fx:Paint,r:number,t:number,b
     case 'scalpel':pulseSigil(c,t,fx);break;
     case 'orchard':if(!branch)harvestTree(c,t);break;
     case 'gale':phoenix(c,t,fx);break;
-    case 'comet':starfall(c,t,branch);break;
   }
   c.restore();
 }

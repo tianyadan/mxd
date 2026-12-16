@@ -69,12 +69,40 @@ function motes(c:Ctx,map:DuelMap,camera:number,now:number) {
   c.globalAlpha=1;
 }
 
-function cut(c:Ctx,{x,y,r}:Crater) {
+// Both the navigator and full terrain layer erase this world-space path.
+export function eraseCrater(c:Ctx,{x,y,r,shape}:Crater,sx=1,sy=1) {
   c.save();
-  c.translate(x,y);
-  // Scorch paint is restricted to the current alpha, even where holes
-  // overlap or a blast barely clips a sail.
-  c.globalCompositeOperation='source-atop';
+  if(shape!=='square') {
+    c.beginPath();c.ellipse(x*sx,y*sy,r*sx,r*sy,0,0,tau);c.clip();
+  }
+  c.clearRect((x-r)*sx,(y-r)*sy,2*r*sx,2*r*sy);
+  c.restore();
+}
+
+function scorchSquare(c:Ctx,{x,y,r}:Crater) {
+  // Charred stone, a fired-clay bevel and a thin gold seam. The broken
+  // mortar lines face outwards, leaving the flat floor unobstructed.
+  c.lineJoin='miter';
+  const bands:[number,string][]=[
+    [26,'#37162b55'],[17,'#49182dcc'],[11,'#b54b21'],[8,'#ffb54c'],[5,'#331328'],
+  ];
+  for(const [weight,color] of bands) {
+    c.lineWidth=weight;c.strokeStyle=color;c.strokeRect(-r,-r,2*r,2*r);
+  }
+  const rng=noise(Math.round(x*257+y*181+r));
+  for(let i=0;i<4;i++) {
+    for(let along=5+rng()*10;along<r*2-4;along+=13+rng()*9) {
+      const a=along-r,reach=8+rng()*10;
+      c.fillStyle='#fff3a9';c.fillRect(a-4,r+2.7,3+rng()*4,1.4);
+      c.beginPath();c.moveTo(a,r+1);c.lineTo(a+2,r+6);c.lineTo(a,r+8);
+      c.lineTo(a+3,r+reach);c.lineTo(a-2,r+7);c.lineTo(a,r+5);c.closePath();
+      c.fillStyle='#321328da';c.fill();
+    }
+    c.rotate(Math.PI/2);
+  }
+}
+
+function scorchRound(c:Ctx,{x,y,r}:Crater) {
   const heat=c.createRadialGradient(0,0,r,0,0,r+16);
   heat.addColorStop(0,'#180a23');
   heat.addColorStop(.17,'#371425');
@@ -94,9 +122,18 @@ function cut(c:Ctx,{x,y,r}:Crater) {
     c.beginPath();c.moveTo(r+3,-3);c.lineTo(r+6,-1);c.lineTo(r+reach*.56,1);
     c.lineWidth=1.1;c.strokeStyle=i%3?'#ffba60ac':'#cf7339';c.stroke();
   }
-  c.globalCompositeOperation='destination-out';
-  c.fillStyle='#000'; c.beginPath(); c.arc(0,0,r,0,tau); c.fill();
+}
+
+function cut(c:Ctx,hole:Crater) {
+  c.save();
+  c.translate(hole.x,hole.y);
+  // Scorch paint is restricted to the current alpha, even where holes
+  // overlap or a blast barely clips a sail.
+  c.globalCompositeOperation='source-atop';
+  if(hole.shape==='square') scorchSquare(c,hole);
+  else scorchRound(c,hole);
   c.restore();
+  eraseCrater(c,hole);
 }
 
 function shards(c:Ctx,map:DuelMap,hole:Crater,t:number) {
@@ -175,7 +212,7 @@ export class DuelRenderer {
     }
     const rebuild=!this.land || holes.length<this.holes.length || this.holes.some((h,i)=>{
       const next=holes[i]!;
-      return h.x!==next.x || h.y!==next.y || h.r!==next.r;
+      return h.x!==next.x || h.y!==next.y || h.r!==next.r || h.shape!==next.shape;
     });
     if(rebuild) {
       if(this.land) this.land.canvas.width=0;

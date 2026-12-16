@@ -1,6 +1,7 @@
 import { duelRivals, sameTeam } from '../assets/scripts/online/duel';
-import { isMeadow, isFinal } from '../assets/scripts/online/arena-data';
+import { isMeadow, bossStage } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
+import { eraseCrater } from './duel-render';
 import type { Arena, Point } from '../assets/scripts/online/arena';
 import { distanceUnit, ground, screenWidth as W } from '../assets/scripts/online/arena-aim';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
@@ -88,11 +89,7 @@ export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,
       c.stroke();
     }
   }
-  c.globalCompositeOperation='destination-out';
-  for(const hole of terrain.holes) {
-    c.beginPath();c.ellipse(hole.x*sx,hole.y*sy,hole.r*sx,hole.r*sy,0,0,Math.PI*2);
-    c.fill();
-  }
+  for(const hole of terrain.holes) eraseCrater(c,hole,sx,sy);
   c.globalCompositeOperation='destination-over';
   const sky=c.createLinearGradient(0,0,0,60);
   sky.addColorStop(0,'#32629a');sky.addColorStop(.69,'#142743');sky.addColorStop(1,'#0d162b');
@@ -260,7 +257,7 @@ export class BattleMap {
         if (cell.hidden) continue;
         cell.style.left = n*W+'px';
         cell.style.setProperty('--sun', (n+region+a.stage)%2 ? '#ff995416' : '#5c62ff14');
-        cell.innerHTML = scenery(region,n,isFinal(a)).replace(/light/g,'light'+n);
+        cell.innerHTML = scenery(region,n,bossStage(a)).replace(/light/g,'light'+n);
       }
     }
     if (this.x !== x) {

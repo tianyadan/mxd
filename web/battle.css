@@ -7,6 +7,9 @@
   --mb-dark: linear-gradient(#462712ed,#190e08d9);
   position: relative;
   overflow: hidden;
+  /* The world scrolls by camera transform. Never scroll the whole HUD to
+     follow a focused button inside a moving 2-screen background. */
+  overflow: clip;
   isolation: isolate;
   width: 1280px;
   height: 720px;
@@ -426,6 +429,7 @@
   display:block; padding-top:6px; margin-top:6px; border-top:1px solid #fff5bb70;
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#d4ffa0; font-size:17px;
 }
+.mb-ritual:not(:empty) {display:block;margin-top:3px;color:#fff1ba;font-size:16px;line-height:1.3}
 .mb .mb-conditions {
   position:absolute; z-index:2; top:222px; left:262px; width:756px; color:white;
   text-shadow:0 2px 2px #001f22; padding:0 0 10px; line-height:1.45;

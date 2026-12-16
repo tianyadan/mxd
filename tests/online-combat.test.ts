@@ -55,7 +55,7 @@ test('副本隐身避开点名，范围照常命中，飞行消耗行动且非�
   for (const angle of [-1, NaN, 320.1, 930, p.x]) assert.throws(() => act(a, 'a', { type:'fly',angle,direction:1,power:30 }));
   assert.equal(p.stamina, 190);
   act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 });
-  assert.deepEqual([p.x, p.stamina, p.readyAt], [414, 40, 2000]);
+  assert.deepEqual([p.x, p.stamina, p.readyAt], [386, 40, 2000]);
   assert.equal(a.events.find(e => e.flight)?.staminaAfter, 40);
   act(a, 'b', { type: 'skip' });
   assert.equal(p.hp, 160);
@@ -162,11 +162,11 @@ test('同名装备单独强化，武器换回时恢复进阶，图鉴不重复�
   assert.throws(() => upgradeProfile(broken));
 });
 
-test('纸飞机低飞沿墙滑落，高飞越墙、飞出顶部和落点被占均不传送', () => {
+test('纸飞机低飞沿墙滑落，越顶可落回，越墙出界和落点被占均不传送', () => {
   const fly = (angle: number, power: number, direction: -1 | 1, barrier = false) => {
     const a = createArena('first-seed', 1, [hero, ally]);
     const p = a.players[0]!;
-    if (barrier) Object.assign(a.targets[0]!, { hp: 20, x: 418 });
+    if (barrier) Object.assign(a.targets[0]!, { hp: 20, x: 392 });
     act(a, 'a', {type:'fly', angle, power, direction});
     assert.equal(p.stamina, 90);
     assert.equal(a.active, 'b');
@@ -181,11 +181,14 @@ test('纸飞机低飞沿墙滑落，高飞越墙、飞出顶部和落点被占�
   const slide = low.route.path.slice(low.route.wallIndex!);
   assert.ok(slide.length > 2 && slide.every((v,i)=>v.x===60 && (!i || v.y>slide[i-1]!.y)));
   assert.equal(slide.at(-1)!.y,510);
-  for (const failed of [fly(70, 75, -1),fly(80,100,1),fly(45,20,1,true)]) {
+  for (const failed of [fly(70, 75, -1),fly(45,20,1,true)]) {
     assert.equal(failed.route.hit,'');
     assert.equal(failed.x,126);
   }
-  assert.equal(fly(45,20,1).x,418);
+  assert.equal(fly(45,20,1).x,392);
+  const high=fly(80,100,1);
+  assert.ok(high.route.path.some(p=>p.y<0));
+  assert.equal(high.x,1465);
 });
 
 test('近战追击到位才伤人，远程在出生点两边巡逻并继续投射', () => {

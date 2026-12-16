@@ -51,29 +51,34 @@ function play(a: Arena): Arena {
   return a;
 }
 
-for (const dungeon of dungeons) for (const stage of stageOrder(dungeon)) {
-  test(dungeon.name + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
-    for (const difficulty of ['easy', 'normal', 'hard'] as const) for (const { id: weapon } of weapons) {
-      for (const count of [1, 2, 3, 4]) {
-        const p = newProfile('投手');
-        p.level=Math.min(70,dungeon.level+4);
-        p.weapon=weapon;
-        p.weapons[weapon]={...p.weapons['01']!,level:Math.min(12,Math.ceil(p.level/3))};
-        const roster=team(count).map(f=>fighter(p,f.id));
-        const a = play(createArena(dungeon.id, stage, roster, count, difficulty));
-        if(stage===dungeon.stages.length && a.status==='won') assert.equal(a.targets.some(t=>t.kind==='boss' && t.hp>0),false);
-        assert.equal(a.status, 'won', [dungeon.id, stage, difficulty, weapon, count, a.round, a.message].join(' '));
+const difficulties=['easy','normal','hard'] as const;
+for(const base of dungeons) for(const route of (base.id==='twilight-warden'?difficulties:['easy'] as const)) {
+  const dungeon=dungeonFor(base.id,route);
+  const modes=base.id==='twilight-warden'?[route]:difficulties;
+  for(const stage of stageOrder(dungeon)) {
+    test(dungeon.name + (dungeon.variant?' · '+route:'') + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
+      for (const difficulty of modes) for (const { id: weapon } of weapons) {
+        for (const count of [1, 2, 3, 4]) {
+          const p = newProfile('投手');
+          p.level=Math.min(70,dungeon.level+4);
+          p.weapon=weapon;
+          p.weapons[weapon]={...p.weapons['01']!,level:Math.min(12,Math.ceil(p.level/3))};
+          const roster=team(count).map(f=>fighter(p,f.id));
+          const a = play(createArena(dungeon.id, stage, roster, count, difficulty));
+          if(stage===dungeon.stages.length && a.status==='won') assert.equal(a.targets.some(t=>t.kind==='boss' && t.hp>0),false);
+          assert.equal(a.status, 'won', [dungeon.id, stage, difficulty, weapon, count, a.round, a.message].join(' '));
+        }
       }
-    }
-    const failed = createArena(dungeon.id, stage, team());
-    for (let i = 0; i <= failed.limit && failed.status === 'playing'; i++) skip(failed);
-    assert.equal(failed.status, 'lost');
-    assert.throws(() => skip(failed), /结束/);
-    const fresh = createArena(dungeon.id, stage, team());
-    assert.equal(fresh.progress, 0);
-    assert.equal(fresh.round, 1);
-    assert.equal(fresh.lastShot, null);
-  });
+      const failed = createArena(dungeon.id, stage, team(),1,route);
+      for (let i = 0; i <= failed.limit && failed.status === 'playing'; i++) skip(failed);
+      assert.equal(failed.status, 'lost');
+      assert.throws(() => skip(failed), /结束/);
+      const fresh = createArena(dungeon.id, stage, team(),1,route);
+      assert.equal(fresh.progress, 0);
+      assert.equal(fresh.round, 1);
+      assert.equal(fresh.lastShot, null);
+    });
+  }
 }
 
 test('蓄力曲线、越界输入、未装备技能与越权操作', () => {
@@ -334,7 +339,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 8);
+  assert.equal(grove.version, 9);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -497,8 +502,8 @@ test('夜班车假铃不误开桥，同轮队友能修正，缚藤夹全队共�
   assert.equal(a.durability, 66);
 });
 
-test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不改初始人数', () => {
-  const a = createArena('twilight-warden', 2, team(4).map(p => ({ ...p, damage: 9999 })), 4, 'hard');
+test('四人高伤不能跳过完整反击轮，双月印可提前破，退出不改初始人数', () => {
+  const a = createArena('twilight-warden', 3, team(4).map(p => ({ ...p, damage: 9999 })), 4, 'hard');
   const boss = a.targets.find(t => t.id === 'boss')!;
   assert.equal(boss.maxHp, Math.round(1485 * 2.95));
   for(let i=0;i<3;i++) {
@@ -508,8 +513,8 @@ test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不�
   shot(a, 'boss');
   assert.equal(boss.hp, Math.round(boss.maxHp / 2));
   assert.equal(a.phase, 2);
-  assert.equal(a.targets.some(t => t.id === 'right'), false);
-  shot(a, 'left'); shot(a, 'right'); shot(a, 'boss');
+  assert.equal(a.targets.some(t => t.id === 'lunar2'), false);
+  shot(a, 'lunar0'); shot(a, 'lunar2'); shot(a, 'boss');
   assert.equal(a.lastShot!.damage, 0);
   assert.equal(a.phase, 2);
   assert.equal(a.round, 2);
@@ -518,7 +523,7 @@ test('四人高伤不能跳过完整反击轮，双铃可提前响，退出不�
   assert.equal(a.active,'4');
   abandon(a,'4');
   assert.equal(a.phase, 3);
-  assert.equal(a.players[0]!.hp, 155);
+  assert.equal(a.players[0]!.hp, 160);
   assert.equal(boss.maxHp, Math.round(1485 * 2.95));
   for(let i=0;i<4;i++) shot(a, 'boss');
   assert.equal(a.status, 'won');
@@ -615,11 +620,11 @@ test('风暴浪伤不重复，困难假鳍不消浪，真正打断仍结算蟹�
   }
 });
 
-test('困难落枝、俯冲和逆潮打断后，首领下一轮休整再出手', () => {
+test('困难鸣钟、俯冲和逆潮打断后，首领下一轮休整再出手', () => {
   const roster = team().map(p => ({ ...p, damage: 4000 }));
-  const tree = createArena('twilight-warden', 2, roster, 1, 'hard');
+  const tree = createArena('twilight-warden', 3, roster, 1, 'hard');
   skip(tree); skip(tree);
-  assert.match(tree.hint, /末响/);
+  assert.match(tree.hint, /鸣钟/);
   shot(tree, tree.interrupt);
   const ice = createArena('snow-observatory', 2, roster, 1, 'hard');
   for (let i = 0; i < 5; i++) shot(ice);

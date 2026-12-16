@@ -3,6 +3,7 @@
 import { buildStarShots } from './make-star-shots.mjs';
 import { buildTorch } from './torch-art.mjs';
 import { buildTorchEmbers } from './torch-embers.mjs';
+import { kilnFrame } from './kiln-art.mjs';
 import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -405,7 +406,8 @@ const sheets = {
   14: { name:'scalpel.webp', shots:true, cuts:[0,512,1024,1536], row:490 },
   15: { name:'orchard.webp', shots:true, cuts:[0,506,1013,1536], row:490 },
   16: { name:'zephyr.webp', shots:true, cuts:[0,512,1024,1536], row:508 },
-  17: { name:'comet.webp', shots:true, cuts:[0,500,994,1536], lowerCuts:[0,489,994,1536], row:497 },
+  17: { name:'comet.webp', vfx:'comet.webp', cuts:[0,500,994,1536], lowerCuts:[0,489,994,1536], row:497 },
+  18: { draw:kilnFrame, source:new URL('./kiln-art.mjs',import.meta.url) },
 };
 function paintedFrame(sheet, stage, {cuts,row,lowerCuts}) {
   if (stage>3 && lowerCuts) cuts=lowerCuts;
@@ -414,6 +416,32 @@ function paintedFrame(sheet, stage, {cuts,row,lowerCuts}) {
   const frame = createCanvas(w,h);
   frame.getContext('2d').drawImage(sheet,x,y,w,h,0,0,w,h);
   return frame;
+}
+
+// Keep the shaft on the flight axis even on the forms with a long pendant.
+// Bake the dark keyline and warm rim once so the painted bristles separate
+// from the moving nebula on both sunlit and night maps.
+function broomShot(frame) {
+  const brush=trim(frame);
+  const sprite=createCanvas(480,462), c=sprite.getContext('2d');
+  c.translate(240,231);
+  c.rotate(Math.PI/4);
+  c.scale(.69,.69);
+  const paint=(x,y)=>c.drawImage(brush,x-brush.width/2,y-brush.height/2);
+  for(let i=0; i<12; i++) paint(11*Math.cos(i*tau/12),11*Math.sin(i*tau/12));
+  c.globalCompositeOperation='source-in';
+  const rim=c.createLinearGradient(-110,-110,110,110);
+  rim.addColorStop(0,'#fff6bc');
+  rim.addColorStop(.48,'#ffe0fc');
+  rim.addColorStop(1,'#85e6ff');
+  c.fillStyle=rim;
+  c.fillRect(-512,-512,1024,1024);
+  c.globalCompositeOperation='source-over';
+  c.shadowColor='#1f094f';
+  c.shadowBlur=5;
+  c.shadowOffsetY=2;
+  paint(0,0);
+  return sprite;
 }
 
 export async function buildRelics(output) {
@@ -430,8 +458,8 @@ export async function buildRelics(output) {
       const spec = sheets[id], effect = folder==='vfx';
       if(effect && spec.shots) continue;
       const painted = effect ? spec.vfx : spec.cuts && spec.name;
-      const src = painted ? (path.extname(painted) ? painted : painted+'.png') : spec.name+'.json';
-      const asset = new URL('../art-source/weapon/'+src,import.meta.url);
+      const asset = spec.source ?? new URL('../art-source/weapon/' +
+        (painted ? (path.extname(painted) ? painted : painted+'.png') : spec.name+'.json'),import.meta.url);
       const updated = Math.max(changed,(await stat(asset)).mtimeMs);
       let sheet;
       for (let stage=1; stage<=6; stage++) {
@@ -442,7 +470,9 @@ export async function buildRelics(output) {
         });
         if (previous && previous.mtimeMs >= updated) continue;
         if (painted) sheet ??= await loadImage(await readFile(asset));
-        const canvas = trim(sheet ? paintedFrame(sheet,stage,spec) : illustration(id,stage,effect));
+        const frame = sheet ? paintedFrame(sheet,stage,spec)
+          : spec.draw ? spec.draw(stage,effect) : illustration(id,stage,effect);
+        const canvas = effect && id===17 ? broomShot(frame) : trim(frame);
         const temp = file+'.'+process.pid+'.tmp';
         await writeFile(temp,await canvas.encode('webp',94));
         await rename(temp,file);

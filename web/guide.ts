@@ -32,6 +32,7 @@ const levels=[0,5,9,limits.enhance];
 const pageSize=8;
 const previewScenes:Record<string,string>={
   '11':'09','12':'10','13':'18','14':'26','15':'15','16':'14','17':'12',
+  '18':'20',
 };
 
 // Only read the public template and current ownership. Inspecting an entry

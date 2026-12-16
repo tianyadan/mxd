@@ -2,6 +2,7 @@ import { rubyEssence,orbUnlock } from './orbs';
 import { trainingUnlock, trainingXp } from './training';
 import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
 import type { Difficulty } from './arena';
+import { craterShape, normalizeCraterStars } from './duel-shapes';
 import { designs, fashion } from './fashion';
 import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
@@ -11,10 +12,13 @@ import { setInvestment, type Investment } from './weapon-growth';
 
 export type Money = 'gold' | 'pollen' | 'diamonds';
 export type Tune = { damage:number; base:[number,number,number,number]; effect:string };
+// Depth belongs to the shared template. A custom roll can only change Tune.
+export type WeaponTemplate = Tune & { craterStars?:number };
 export type Goods = {
   key:string; name:string; description:string; art:string; kind:string; quality:Quality;
   category:string; currency:Money; price:number; listed:boolean; sell:number;
-  stack:boolean; shop:boolean; weapon?:Tune; gender?:Gender;
+  stack:boolean; shop:boolean; weapon?:WeaponTemplate; gender?:Gender;
+  craterShape?:ReturnType<typeof craterShape>;
 };
 export interface CatalogData { revision:number; items:Goods[] }
 export interface Attachment extends Investment {
@@ -143,7 +147,10 @@ export function defaultCatalog():CatalogData {
   for(const it of smithMaterials) add('smith:'+it.id,it.name,'market/smith-'+it.id,it.description,
     it.quality,'道具',it.price,'pollen',0,{stack:true});
   for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
-    '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{listed:w.price>0 && w.quality!=='传说' && !w.dropOnly,weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
+    '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{
+      listed:w.price>0 && w.quality!=='传说' && !w.dropOnly, craterShape:craterShape(w.id),
+      weapon:{damage:w.damage, base:[...w.base], effect:w.id, craterStars:normalizeCraterStars()},
+    });
   for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,o.quality,'装备',o.price,'gold',30);
   for(const p of pets) {
     const q=p.id==='01'?'精良':'史诗';

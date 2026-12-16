@@ -1,8 +1,10 @@
 import { petArt } from './pet-art';
 import { classicFury } from './classic-fury';
 import { branchFrame } from './flight-fx';
+import { broomWake } from './broom-fx';
 import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
 import { litTorch, torchVolley } from './torch-fx';
+import { twilightCast } from './twilight-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
 import { guardArt, guards } from '../assets/scripts/online/meadow';
 import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
@@ -22,6 +24,7 @@ export type ArtCue = {
   angle?: number;
   bloom?: boolean;
   proximity?: boolean;
+  spell?: string;
   party?: boolean;
 };
 
@@ -36,6 +39,7 @@ function pulse(t: number, start: number, peak: number, end: number) {
   return rise(t, start, peak) * (1 - rise(t, peak, end));
 }
 const enemyColors: Record<string, string> = {
+  '03-owl':'#8decff', '03-dragon':'#ff7b29',
   '01': '#b6ff50', '02': '#ffc549', '03': '#ff9634', '04': '#ffd061',
   '05': '#73ecff', '06': '#c184ff', '07': '#67ffe0', '08': '#ffe675',
 };
@@ -292,7 +296,7 @@ export class BattleArt {
     const swing = attack ? pulse(time, .26, .53, 1) : 0;
     const recoil = hit ? pulse(time, 0, .18, 1) : 0;
     const stride = action === 'move' ? sin(time * tau * 2) : 0;
-    const airborne = boss ? ['06','08','09','21','23','27'].includes(family) : ['03','04','06','08','09','13','15','21','22','23','27'].includes(family);
+    const airborne = boss ? ['03-owl','06','08','09','21','23','27'].includes(family) : ['03','04','06','08','09','13','15','21','22','23','27'].includes(family);
     const focus = cue.to ?? a.players.find(p => p.id === a.active);
     const mirror = !!focus && focus.x > t.x && !cart;
     const sign = mirror ? -1 : 1;
@@ -387,7 +391,11 @@ export class BattleArt {
       if (boss && (custom || cue.proximity)) {
         const destinations=cue.proximity ? [{x:t.x,y:ground-44}] : cue.party ?
           a.players.filter(p=>p.hp).map(p=>({x:p.x,y:ground-48})) : [cue.to];
-        for(const at of destinations) bossSpell(c,family,at,time,reduced,cue.proximity);
+        if(!reduced && !cue.proximity && (family==='03-owl'||family==='03-dragon')) {
+          const from={x:x-sign*size*(family==='03-owl' ? .11 : .31),y:y-height*.53};
+          for(const at of destinations) twilightCast(c,family,from,at,time,cue.spell);
+        }
+        for(const at of destinations) bossSpell(c,family,at,time,reduced,cue.proximity,cue.spell);
       } else if (t.behavior === 'melee') {
         const v = pulse(time,.28,.58,.94);
         c.save();
@@ -655,8 +663,13 @@ export class BattleArt {
             c.restore();
           }
           const points=flightRibbon(path,progress,prefs.trails && !reduced ? style.length : 0,this.pool);
-          festivalFlight(c,motif,points,style,age,branch,skill==='ultimate',reduced,this.image(style.image));
+          festivalFlight(c,motif,points,style,age,branch,skill==='ultimate',reduced,this.image(style.image),
+            bullets[i]!.offMap ? Infinity : -after);
         } else {
+          if (motif==='comet' && prefs.trails && !reduced && after<140) {
+            const points=flightRibbon(path,1,style.length*(1-after/140),this.pool);
+            broomWake(c,points,style,age,branch,skill==='ultimate',1-after/140);
+          }
           c.translate(end.x,end.y);
           festivalImpact(c,motif,style,after/duration,branch,skill==='ultimate',reduced);
         }

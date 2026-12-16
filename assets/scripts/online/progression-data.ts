@@ -117,6 +117,9 @@ export const weapons: Weapon[] = [
   { id: '17', name: '星河飞帚', description: '飞帚掠过夜空，扫落一捧星屑。三道彗尾划过星河。', damage: 138,
     quality:'卓越', style:'灵巧', ultimate:'彗星巡游', fork:true, base:[5, 3, 5, 4], dropOnly:true,
     currency: 'gold', price: 0, activation: 100, bonus: '生命 +5', attributes: { hp: 5 } },
+  { id: '18', name: '窑火金砖', description: '窑火沿着金纹流淌。金砖翻转落下，在竞技场的地面砸出方坑。', damage: 129,
+    quality:'史诗', style:'均衡', ultimate:'四方镇印', base:[6, 6, 1, 2],
+    currency: 'gold', price: 450, activation: 60, bonus: '防御 +1', attributes: { defense: 1 } },
 ];
 
 export const offhands: (Entry & { quality:Quality })[] = [

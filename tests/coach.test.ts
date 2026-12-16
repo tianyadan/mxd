@@ -39,7 +39,13 @@ async function setup(t:TestContext) {
     const skill=kind==='ultimate'?'ultimate' as const:undefined;
     play(kind==='fly'?{type:'charge',plane:true}:{type:'charge',combo,skill});
     time+=power*chargeStepMs;
-    return play(kind==='fly'?{type:'fly',power,direction,angle}:{type:'shoot',angle,direction,power,combo,skill});
+    const next=play(kind==='fly'?{type:'fly',power,direction,angle}:{type:'shoot',angle,direction,power,combo,skill});
+    if(kind==='fly') {
+      const flight=next.arena!.events.find(e=>e.turn===a.turn && e.flight)?.flight;
+      assert.equal(flight?.hit,'ground');
+      assert.equal(next.arena!.players[0]!.x,flight?.landing?.x);
+    }
+    return next;
   }
   return {id,db,user,act,edit,state,room,load,play,tick,shot,restart(){camp=new Camp(db,()=>time);camp.reconnect(id);}};
 }

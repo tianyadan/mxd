@@ -1,4 +1,4 @@
-import { flightStride } from './flight-clock';
+import { flightStride, type TimedFlight } from './flight-clock';
 import { availableWalk, walkCost } from './combat';
 import { abyss, duelSurface } from './duel-physics';
 import type { Player } from './arena';
@@ -109,6 +109,12 @@ export function targetable(t:Target) {
 export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1): Flight {
   const player = a.players.find(p => p.id === a.active);
   if (!player) return { path: [], hit: '', simMs:0 };
+  return traceFlight(a,player,angle,power,direction,'shot');
+}
+
+// Only collision policy differs. The hand, power curve, wind, swept radius,
+// integration horizon and replay samples all belong to the same flight.
+function traceFlight(a:Arena, player:Player, angle:number, power:number, direction:Direction, mode:'shot'|'plane'):Flight {
   const acceleration = windAcceleration(a.wind);
   const velocity = launchVelocity(angle, launchSpeeds[power] ?? chartSpeed(power), direction);
   const start = { x: player.x + 26 * direction, y: launchHeight(player) };
@@ -116,14 +122,17 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
   const radius = weaponTraits(player.weapon).radius;
   const floor = ground - radius;
   const surface=a.terrain && duelSurface(a.terrain);
-  if(surface) {
+  const barriers=mode==='plane' ? walls(a) : undefined;
+  if(surface || barriers) {
     // An obstacle close enough to touch the actor can be thinner than
     // the hand offset. Do not start the projectile through that obstacle.
     const body={ x:player.x, y:start.y };
-    const contact=surface.sweep(body,start,radius);
+    const contact=surface?.sweep(body,start,radius) ?? Infinity;
+    const wall=barriers ? wallContact(body,start,barriers) : Infinity;
+    if(wall<=1 && wall<=contact) return {path:[body,{x:body.x+26*direction*wall,y:body.y}],hit:'wall',simMs:0};
     if(contact<=1) return {path:[body,{x:body.x+26*direction*contact,y:body.y}],hit:'',terrainHit:true,simMs:0};
   }
-  const circles = a.targets.filter(t => t.kind!=='ground' && targetable(t)).flatMap(volumes);
+  const circles = mode==='plane' ? [] : a.targets.filter(t => t.kind!=='ground' && targetable(t)).flatMap(volumes);
   // The lower world boundary determines the time horizon, including arcs
   // far above the viewport. One extra step covers a sample exactly on it.
   const drop = (surface ? abyss : floor) - start.y;
@@ -138,7 +147,11 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
     else if (next.y >= floor) {
       first = (floor - prev.y) / (next.y - prev.y);
       const x = prev.x + first * (next.x - prev.x);
-      hit = a.targets.find(item => item.kind === 'ground' && Math.abs(item.x - x) <= item.radius)?.id || '';
+      if(mode==='shot') hit = a.targets.find(item => item.kind === 'ground' && Math.abs(item.x - x) <= item.radius)?.id || '';
+    }
+    if(barriers) {
+      const wall=wallContact(prev,next,barriers);
+      if(wall<=1 && wall<=first) { first=wall; hit='wall'; }
     }
     for (const target of circles) {
       const fraction = segmentCircle(prev, next, target, target.radius + radius);
@@ -210,62 +223,53 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
 // Flight uses world coordinates, independent of the phone's crop and zoom.
 export const walls = (a: Arena) => [60, a.width - 60] as const;
 export const wallTop = ground - 145;
-export interface PlaneRoute extends Flight {
+
+function wallContact(from:Point,to:Point,barriers:ReturnType<typeof walls>) {
+  const dx=to.x-from.x;
+  if(!dx) return Infinity;
+  const x=dx<0 ? barriers[0] : barriers[1];
+  const u=(x-from.x)/dx;
+  return u>=0 && u<=1 && from.y+(to.y-from.y)*u>=wallTop ? u : Infinity;
+}
+
+export interface PlaneRoute extends TimedFlight {
   hit: '' | 'ground' | 'wall';
-  wallIndex?: number;
-  reason?: string;
+  // Keep the physical endpoint intact. The character stands on the floor
+  // below the projectile's centre, at a whole world column.
+  landing?:Point;
+  reason?:string;
 }
 
 export function planeRoute(a: Arena, angle: number, power: number, direction: Direction): PlaneRoute {
   const player = a.players.find(p => p.id === a.active)!;
-  const wallX = walls(a);
-  const v = launchVelocity(angle, 280 + 5.6 * power, direction);
-  const start = { x: player.x, y: launchHeight(player) };
-  const path: Point[] = [start];
+  const flight=traceFlight(a,player,angle,power,direction,'plane');
+  const route:PlaneRoute={...flight,hit:''};
+  const miss=(reason:string):PlaneRoute=>({...route,reason});
+  if(flight.offMap) return miss('飞出场地');
+  const path=flight.path, contact=path.at(-1)!;
+  const [left,right]=walls(a);
+  if(contact.x<left || contact.x>right) return miss('越过挡墙');
+  const x=Math.round(contact.x);
   const surface=a.terrain && duelSurface(a.terrain);
-  const miss = (reason: string): PlaneRoute => ({ path, hit: '', reason });
-  const land = (x: number, wallIndex?: number, y=ground): PlaneRoute => {
-    const foot = Math.round(x);
-    path.push({x: foot, y});
-    if (x < wallX[0] || x > wallX[1]) return miss('越过挡墙');
-    if (surface && !surface.fits(foot,y)) return miss('落点空间不足');
-    if (surface && a.players.some(p=>p.id!==player.id && p.hp && !p.hidden &&
-      Math.abs(p.x-foot)<72 && Math.abs((p.y??ground)-y)<72)) return miss('落点被占');
-    if (a.targets.some(t => t.hp > 0 && Math.abs(t.x - foot) < t.radius + 26)) return miss('落点被占');
-    return { path, hit: wallIndex === undefined ? 'ground' : 'wall', wallIndex };
-  };
-  let prev = start;
-  for (let i = 1; i <= 4 / FIXED_STEP; i++) {
-    const t = i * FIXED_STEP;
-    const next = { x: start.x + v.x*t + a.wind*t*t/2, y: start.y + v.y*t + GRAVITY*t*t/2 };
-    const dx = next.x - prev.x, dy = next.y - prev.y;
-    // Compare fractions within the same step, including a ground/wall corner.
-    const floor = surface ? surface.sweep(prev,next,5) : next.y >= ground ? (ground - prev.y) / dy : Infinity;
-    for (const x of wallX) {
-      if (!dx || (x === wallX[0] ? dx > 0 : dx < 0)) continue;
-      const u = (x-prev.x)/dx, y = prev.y + dy*u;
-      if (u < 0 || u > 1 || u > floor || y < wallTop) continue;
-      const wallIndex = path.push({x,y}) - 1;
-      const bottom=surface ? surface.floor(x,y) : ground;
-      if(bottom===undefined) return miss('墙下悬空');
-      for (let j = 1; j < 12; j++) path.push({ x, y: y + (bottom-y)*(j/12)**2 });
-      return land(x, wallIndex, bottom);
-    }
-    if (floor <= 1) {
-      const x=prev.x+dx*floor;
-      if(!surface) return land(x);
-      const y=prev.y+dy*floor;
-      path.push({x,y});
-      const feet=surface.floor(Math.round(x),y-6);
-      if(dy<0 || feet===undefined || feet<y || feet>y+12) return miss('撞到障碍');
-      return land(x,undefined,feet);
-    }
-    if (next.x < 0 || next.x > a.width || next.y < 0 || (surface && next.y>abyss)) {
-      path.push(next);
-      return miss('飞出画面');
-    }
-    if (i % 4 === 0) path.push(next);
-    prev = next;
+  let y=ground;
+  if(flight.hit==='wall') {
+    const bottom=surface ? surface.floor(x,contact.y) : ground;
+    if(bottom===undefined || bottom>abyss || bottom<contact.y) return miss('墙下悬空');
+    y=bottom;
+    route.wallIndex=path.length-1;
+    for(let j=1;j<=12;j++) path.push({x,y:contact.y+(bottom-contact.y)*(j/12)**2});
+  } else if(surface) {
+    // A side, ceiling or obstruction between the character and hand is
+    // not a landing. Allow a small rise or drop at a sloped contact.
+    const radius=weaponTraits(player.weapon).radius;
+    const feet=surface.floor(x,contact.y-radius-1);
+    if(!flight.simMs || contact.y<path.at(-2)!.y || feet===undefined || feet<contact.y ||
+       feet>abyss || feet>contact.y+radius+7) return miss('撞到障碍');
+    y=feet;
   }
-  return miss('未落地');
+  if(surface && !surface.fits(x,y)) return miss('落点空间不足');
+  if(surface && a.players.some(p=>p.id!==player.id && p.hp && !p.hidden &&
+    Math.abs(p.x-x)<72 && Math.abs((p.y??ground)-y)<72)) return miss('落点被占');
+  if(a.targets.some(t=>t.hp>0 && Math.abs(t.x-x)<t.radius+26)) return miss('落点被占');
+  return {...route,hit:flight.hit==='wall'?'wall':'ground',landing:{x,y}};
 }

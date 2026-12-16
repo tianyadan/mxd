@@ -57,15 +57,15 @@ test('新史诗装备在商城按金币结算，旧角色可购买神风，绑�
   starter.weapon='01';
   delete starter.weapons['16'];
   store.save(a,starter);
-  const keys=['weapon:13','weapon:14','weapon:15','weapon:16','offhand:03'];
+  const keys=['weapon:13','weapon:14','weapon:15','weapon:16','weapon:18','offhand:03'];
   for(const key of keys) {
     const item=list.get(key)!;
     assert.deepEqual([item.quality,item.currency,item.listed,item.price],['史诗','gold',true,key==='offhand:03'?350:450]);
   }
   const p=edit({type:'checkout',revision:0,lines:keys.map(key=>({key,count:1}))});
-  assert.equal(p.gold,starter.gold-4*450-350);
+  assert.equal(p.gold,starter.gold-5*450-350);
   assert.equal(p.weapon,'01');
-  assert.deepEqual(Object.keys(p.weapons).sort(),['01','13','14','15','16']);
+  assert.deepEqual(Object.keys(p.weapons).sort(),['01','13','14','15','16','18']);
   assert.deepEqual(Object.keys(p.offhands),['03']);
   for(const key of ['weapon:12','weapon:17']) {
     assert.equal(list.get(key)?.quality,'卓越');

@@ -1,4 +1,4 @@
-import { isFinal, dungeonFor, dungeons, type Dungeon } from './arena-data';
+import { bossStage, stageOrder, type Stage, dungeonFor, dungeons, type Dungeon } from './arena-data';
 import type { Arena, Difficulty, ShotSkill, Target } from './arena';
 import { emit } from './arena';
 import { critRate, critBonus, multiplier, type Ratings } from './combat';
@@ -11,21 +11,21 @@ const earlyHp:Partial<Record<Dungeon['rule'],number>>={
   'sand-workshop':1215, 'snow-observatory':1460,
 };
 
-export function bossHealth(d: Dungeon, difficulty: Difficulty, count = 1) {
-  const base = earlyHp[d.rule] ?? (440 + 84 * d.level + d.level * d.level);
+export function bossHealth(d: Dungeon, difficulty: Difficulty, count = 1, stage:Stage=stageOrder(d,difficulty).at(-1)!) {
+  const base = d.rule==='twilight-warden' && stage===4 ? 1200 : earlyHp[d.rule] ?? (440 + 84 * d.level + d.level * d.level);
   return Math.round(base * {easy:1, normal:1.25, hard:1.5}[difficulty] * [1,1.65,2.3,2.95][count-1]!);
 }
 
 // Only the excess over the knee is absorbed. A stronger shot always helps,
 // including when the entire volley crits. One use per target, never per hit.
 export function pveImpact(d:Dungeon,difficulty:Difficulty,
-  t:Pick<Target,'kind'|'behavior'|'maxHp'>, amount:number, skill:ShotSkill) {
+  t:Pick<Target,'kind'|'behavior'|'maxHp'>, amount:number, skill:ShotSkill, stage?:Stage) {
   if (!earlyHp[d.rule]) return amount;
   let knee:number, ceiling:number;
   if (t.kind==='boss') {
     // Use the solo budget even in co-op. A fourth team member should not
     // quadruple the amount one carry can deal in a single action.
-    const base=bossHealth(d,difficulty);
+    const base=bossHealth(d,difficulty,1,stage);
     knee=base*0.30;
     ceiling=base*(skill==='ultimate'?0.58:0.46);
   } else if (t.kind==='enemy' && t.behavior==='melee' && skill!=='ultimate') {
@@ -39,17 +39,17 @@ export function pveImpact(d:Dungeon,difficulty:Difficulty,
 
 // Armour and crit are applied before resilience. Averaging the two raw
 // hits first would overestimate damage when only the crit crosses the knee.
-export function bossPreview(d:Dungeon,difficulty:Difficulty,player:Ratings & {shot:number},enemy:Ratings) {
-  const maxHp=bossHealth(d,difficulty);
+export function bossPreview(d:Dungeon,difficulty:Difficulty,player:Ratings & {shot:number},enemy:Ratings,stage?:Stage) {
+  const maxHp=bossHealth(d,difficulty,1,stage);
   const chance=critRate(player,enemy);
   const raw=player.shot*multiplier(player,enemy);
-  const damage=(amount:number)=>pveImpact(d,difficulty,{kind:'boss',maxHp},amount,'basic');
+  const damage=(amount:number)=>pveImpact(d,difficulty,{kind:'boss',maxHp},amount,'basic',stage);
   const average=damage(raw)*(1-chance)+damage(raw*(1+critBonus(player)))*chance;
   return {maxHp,average:Math.round(average),resilient:!!earlyHp[d.rule]};
 }
 
 export function bossGuarded(a: Arena) {
-  if (!isFinal(a)) return false;
+  if (!bossStage(a)) return false;
   if (a.phase === 2) return true;
   switch (dungeonFor(a.dungeonId).rule) {
     case 'mushroom-crossing': case 'dew-gallery': return a.progress < 3;

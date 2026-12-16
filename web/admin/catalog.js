@@ -15,6 +15,22 @@ const effectId = item => item.key.split(':').at(-1);
 const effectPath = (id, level = 0) => 'vfx/' + id + (level >= 12 ? '-04' : level >= 9 ? '-03' : level >= 5 ? '-02' : '-01');
 const minimumPrice = (item, currency) => currency === 'gold' ? Math.max(1, item.sell) : 1;
 
+function showShape(node, item) {
+  node.dataset.shape = item.craterShape;
+  node.textContent = item.craterShape === 'square' ? '方形' : '圆弧形';
+}
+function craterSummary(item) {
+  const depth = item.weapon.craterStars ?? 2;
+  const summary = el('div', 'crater-summary');
+  const stars = el('span', '', '★'.repeat(depth) + '☆'.repeat(5 - depth));
+  stars.setAttribute('role', 'img');
+  stars.setAttribute('aria-label', depth + ' 星');
+  const shape = el('small', 'crater-shape');
+  showShape(shape, item);
+  summary.append(stars, shape);
+  return summary;
+}
+
 function identity(item, details = false) {
   const card = el('div', 'identity');
   const name = el('div');
@@ -45,6 +61,17 @@ export function createCatalog(data, save) {
   const root = $('#catalog');
   const search = $('#goods-query'), category = $('#goods-category'), kind = $('#goods-kind'), quality = $('#goods-quality');
   const dialog = $('#edit-dialog'), form = $('#edit'), fields = form.elements;
+  const depth = $('#crater-depth'), scale = $('#crater-scale');
+  // Only the shared template has a depth control. Mail uses weaponEditor alone.
+  for (let n = 1; n <= 5; n++) {
+    const label = el('label'), radio = el('input');
+    Object.assign(radio, { type: 'radio', name: 'craterStars', value: n, required: true });
+    radio.setAttribute('aria-label', n + ' 星');
+    label.append(radio, el('span', '', '★'));
+    scale.append(label);
+  }
+  const showDepth = () => { $('#crater-value').textContent = fields.craterStars.value + ' 星'; };
+  scale.onchange = showDepth;
   const shelf = $('#shelf');
   let page = 1, tab, status = '';
   const categories = () => [...new Set(data.items.filter(canList).map(i => i.category))].map(c => [c, c]);
@@ -82,7 +109,13 @@ export function createCatalog(data, save) {
     weapons.replaceChildren();
     if (!shop && item.weapon) weapons.append(weaponEditor(item.weapon, data.items));
     weapons.hidden = !weapons.firstChild;
-    if (!shop) $('#edit-hint').textContent = item.weapon ? '传说武器不可上架，改为传说品质会自动下架。给单个玩家定制武器，请使用邮件发放。'
+    depth.disabled = depth.hidden = weapons.hidden;
+    if (!depth.hidden) {
+      fields.craterStars.value = String(item.weapon.craterStars ?? 2);
+      showDepth();
+      showShape($('.crater-shape', depth), item);
+    }
+    if (!shop) $('#edit-hint').textContent = item.weapon ? '传说武器不可上架，改为传说会自动下架。单件定制请用邮件发放。'
       : item.kind === 'currency' ? '货币不能出售。' : '出售所得为单件物品可兑换的金币数。';
     form.onsubmit = async event => {
       event.preventDefault();
@@ -91,7 +124,7 @@ export function createCatalog(data, save) {
         price: fields.price.valueAsNumber, currency: fields.currency.value,
       } : { name: fields.itemName.value.trim(), quality: fields.quality.value };
       if (!shop && !fields.sell.disabled) patch.sell = fields.sell.valueAsNumber;
-      if (!shop && item.weapon) patch.weapon = readWeapon(weapons);
+      if (!shop && item.weapon) patch.weapon = { ...readWeapon(weapons), craterStars: Number(fields.craterStars.value) };
       if (await save({ type: 'item', revision: version, key: item.key, patch })) dialog.close();
     };
     dialog.showModal();
@@ -123,7 +156,7 @@ export function createCatalog(data, save) {
     }
     if (tab === 'weapons') {
       const stats = item.weapon;
-      return [identity(item), badge, stats.damage, stats.base.join(' / '), art(effectPath(stats.effect), 'effect-thumb'), actions];
+      return [identity(item), badge, stats.damage, stats.base.join(' / '), craterSummary(item), art(effectPath(stats.effect), 'effect-thumb'), actions];
     }
     return [identity(item), typeOf(item), badge, item.kind === 'currency' ? '—' : item.sell.toLocaleString(), actions];
   }
@@ -132,10 +165,10 @@ export function createCatalog(data, save) {
     const shop = tab === 'shop', weapons = tab === 'weapons';
     const all = data.items.filter(i => shop ? canList(i) : weapons ? i.weapon : i.kind !== 'gift');
     const headings = shop ? ['商品', '分类', '售价', '状态', '操作']
-      : weapons ? ['武器', '品质', '基础伤害', '攻击 / 防御 / 敏捷 / 幸运', '打击特效', '操作']
+      : weapons ? ['武器', '品质', '基础伤害', '攻击 / 防御 / 敏捷 / 幸运', '地图破坏深度', '打击特效', '操作']
       : ['物品', '类型', '品质', '出售所得金币', '操作'];
     $('#overview').textContent = shop ? '共 ' + all.length + ' 件商品　·　已上架 ' + all.filter(i => i.listed).length + ' 件'
-      : weapons ? '共 ' + all.length + ' 种武器　·　调整通用模板的基础属性与打击特效'
+      : weapons ? '共 ' + all.length + ' 种武器　·　调整基础属性、地图破坏深度与打击特效'
       : '共 ' + all.length + ' 种物品　·　调整名称、品质与出售所得金币';
     kind.hidden = shop || weapons;
     quality.hidden = shop;

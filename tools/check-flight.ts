@@ -37,14 +37,17 @@ function verify(a:Arena, target:string, hint:Aim|null) {
 
 // All legal opening targets (pressure plates require movement), every
 // wind value in each dungeon's configured range, plus calm weather.
-for (const d of dungeons) for (const stage of stageOrder(d)) {
-  const a = createArena(d.id,stage,[hero]);
-  for (const {id} of weapons) {
-    a.players[0]!.weapon = id;
-    for (let w=-d.wind; w<=d.wind; w++) {
-      a.wind = w;
-      for (const t of a.targets) if (t.kind!=='plate') {
-        check('pve', [d.id,stage,id,w,t.id].join('/'), ()=>verify(a,t.id,aim(a,t.id)));
+for (const d of dungeons) for (const difficulty of ['easy','normal','hard'] as const) {
+  if(difficulty!=='easy' && d.rule!=='twilight-warden') continue;
+  for (const stage of stageOrder(d,difficulty)) {
+    const a = createArena(d.id,stage,[hero],1,difficulty);
+    for (const {id} of weapons) {
+      a.players[0]!.weapon = id;
+      for (let w=-d.wind; w<=d.wind; w++) {
+        a.wind = w;
+        for (const t of a.targets) if (t.kind!=='plate') {
+          check('pve', [d.id,difficulty,stage,id,w,t.id].join('/'), ()=>verify(a,t.id,aim(a,t.id)));
+        }
       }
     }
   }

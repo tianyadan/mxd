@@ -8,8 +8,28 @@ const binSize = 128;
 export const abyss = 720;
 
 interface Span { top:number; bottom:number }
-interface Edge extends Point { ux:number; uy:number; length:number }
+interface Edge extends Point { ux:number; uy:number; length:number; clipped?:boolean }
 interface Bin { edges:Edge[]; corners:Point[]; holes:Crater[]; solids:Solid[] }
+
+// Distances along a segment where its supporting line cuts a circle.
+function arcCuts({x,y,ux,uy,length}:Edge,h:Crater,visit:(u:number)=>void) {
+  const dx=h.x-x,dy=h.y-y;
+  const half2=h.r*h.r-(dx*uy-dy*ux)**2;
+  if(half2<=0) return;
+  const along=dx*ux+dy*uy,half=Math.sqrt(half2);
+  for(const u of [along-half,along+half]) if(u>0 && u<length) visit(u);
+}
+
+// Clockwise in canvas coordinates. The material lies outside each cut,
+// in the (uy,-ux) direction. Only its exposed parts can stop a projectile.
+function squareEdges({x,y,r}:Crater):Edge[] {
+  return [
+    {x:x-r,y:y-r,ux:1,uy:0,length:2*r},
+    {x:x+r,y:y-r,ux:0,uy:1,length:2*r},
+    {x:x+r,y:y+r,ux:-1,uy:0,length:2*r},
+    {x:x-r,y:y+r,ux:0,uy:-1,length:2*r},
+  ];
+}
 
 // World-space analytic boundaries, not a downscaled copy of the artwork.
 // A swept disk can first touch a straight edge, a crater's inner arc or
@@ -25,6 +45,9 @@ export class DuelSurface {
       }
     };
     for(const h of holes) add(h.x-h.r,h.x+h.r,bin=>bin.holes.push(h));
+    const rounds=holes.filter(h=>!h.shape);
+    const sides=holes.filter(h=>h.shape==='square').flatMap(squareEdges);
+    const lines=[...sides];
     const corner=(x:number,y:number)=>{
       if(!this.excavated(x,y)) add(x,x,bin=>bin.corners.push({x,y}));
     };
@@ -38,22 +61,41 @@ export class DuelSurface {
         if(!length) continue;
         const ux=(nx-x)/length,uy=(ny-y)/length;
         const edge={x,y,ux,uy,length};
+        if(sides.length) lines.push(edge);
         add(Math.min(x,nx),Math.max(x,nx),bin=>bin.edges.push(edge));
         corner(x,y);
-        for(const h of holes) {
-          const dx=h.x-x,dy=h.y-y;
-          const half2=h.r*h.r-(dx*uy-dy*ux)**2;
-          if(half2<=0) continue;
-          const along=dx*ux+dy*uy,half=Math.sqrt(half2);
-          for(const u of [along-half,along+half]) {
-            if(u>0 && u<length) corner(x+u*ux,y+u*uy);
-          }
-        }
+        for(const h of rounds) arcCuts(edge,h,u=>corner(x+u*ux,y+u*uy));
         x=nx; y=ny;
       }
     }
-    for(const [i,a] of holes.entries()) for(let j=0;j<i;j++) {
-      const b=holes[j]!,dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
+    // Split each square wall at all crossings. Sampling the material side
+    // of each interval also removes shared edges of adjacent brick holes.
+    for(const side of sides) {
+      const {x,y,ux,uy,length}=side;
+      const stops=[0,length];
+      for(const edge of lines) {
+        const cross=ux*edge.uy-uy*edge.ux;
+        if(!cross) continue;
+        const dx=edge.x-x,dy=edge.y-y;
+        const u=(dx*edge.uy-dy*edge.ux)/cross;
+        const v=(dx*uy-dy*ux)/cross;
+        if(u>0 && u<length && v>=-epsilon && v<=edge.length+epsilon) stops.push(u);
+      }
+      for(const h of rounds) arcCuts(side,h,u=>stops.push(u));
+      stops.sort((a,b)=>a-b);
+      for(let i=1;i<stops.length;i++) {
+        const lo=stops[i-1]!,hi=stops[i]!,mid=(lo+hi)/2;
+        if(hi-lo<epsilon) continue;
+        const mx=x+ux*mid+uy*epsilon,my=y+uy*mid-ux*epsilon;
+        if(!this.inside(mx,my) || this.excavated(mx,my)) continue;
+        const start={x:x+ux*lo,y:y+uy*lo},end={x:x+ux*hi,y:y+uy*hi};
+        const edge={...start,ux,uy,length:hi-lo,clipped:true};
+        add(Math.min(start.x,end.x),Math.max(start.x,end.x),bin=>bin.edges.push(edge));
+        for(const p of [start,end]) add(p.x,p.x,bin=>bin.corners.push(p));
+      }
+    }
+    for(const [i,a] of rounds.entries()) for(let j=0;j<i;j++) {
+      const b=rounds[j]!,dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
       if(d2>=(a.r+b.r)**2 || d2<=(a.r-b.r)**2) continue;
       const t=(a.r*a.r-b.r*b.r+d2)/(2*d2),offset=Math.sqrt(Math.max(0,a.r*a.r/d2-t*t));
       for(const u of [offset,-offset]) {
@@ -66,7 +108,9 @@ export class DuelSurface {
   private excavated(x:number,y:number) {
     const bin=this.bins[Math.floor(x/binSize)];
     if(bin) for(const h of bin.holes) {
-      if((x-h.x)**2+(y-h.y)**2<h.r*h.r-epsilon) return true;
+      if(h.shape==='square') {
+        if(Math.abs(x-h.x)<=h.r && Math.abs(y-h.y)<=h.r) return true;
+      } else if((x-h.x)**2+(y-h.y)**2<h.r*h.r-epsilon) return true;
     }
     return false;
   }
@@ -92,9 +136,10 @@ export class DuelSurface {
     if(!bin) return;
     const cuts:Span[]=[];
     for(const h of bin.holes) {
-      const dy2=h.r*h.r-(h.x-x)**2;
-      if(dy2<=0) continue;
-      const dy=Math.sqrt(dy2);
+      const dx=Math.abs(h.x-x);
+      if(dx>h.r) continue;
+      const dy=h.shape==='square'?h.r:Math.sqrt(h.r*h.r-dx*dx);
+      if(!dy) continue;
       cuts.push({top:h.y-dy,bottom:h.y+dy});
     }
     cuts.sort((a,b)=>a.top-b.top);
@@ -148,13 +193,14 @@ export class DuelSurface {
         const t=Math.abs(d)<=r ? 0 : (Math.sign(d)*r-d)/rate;
         if(t>=first) continue;
         const u=(from.x+dx*t-x)*ux+(from.y+dy*t-y)*uy;
-        if(u>=0 && u<=length && !this.excavated(x+ux*u,y+uy*u)) first=t;
+        if(u>=0 && u<=length && (edge.clipped || !this.excavated(x+ux*u,y+uy*u))) first=t;
       }
       for(const point of bin.corners) {
         const t=segmentCircle(from,to,point,r);
         if(t!==null && t<first) first=t;
       }
       for(const h of bin.holes) {
+        if(h.shape==='square') continue;
         const ox=from.x-h.x,oy=from.y-h.y,dist2=ox*ox+oy*oy,inner=h.r-r;
         const exposed=(t:number)=>{
           const vx=ox+dx*t,vy=oy+dy*t,k=h.r/Math.hypot(vx,vy);

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { aim, chargeStepMs } from '../assets/scripts/online/arena';
+import { act, aim, chargeStepMs, trajectory } from '../assets/scripts/online/arena';
 import { CONTENT_VERSION, type Command, type Envelope, type Input } from '../assets/scripts/online/protocol';
 import { savePool } from '../server/loot';
 import { Camp } from '../server/camp';
@@ -75,9 +75,13 @@ function fixture(t: TestContext) {
       const r = room(id);
       if (r.phase !== 'battle') return r;
       const a = r.arena!;
-      const boss = a.targets.find(t => t.kind === 'boss');
-      const seat = a.players.find(p => p.id === a.active)!;
-      if (stopBeforeLast && a.phase === 3 && boss && boss.hp <= seat.damage) return r;
+      if(stopBeforeLast && a.phase===3 && a.recommended==='boss') {
+        // A crit may end the stage above base damage. Preview the exact shot
+        // on a disposable snapshot before installing the rollback trigger.
+        const probe=structuredClone(a);
+        act(probe,a.active,{type:'shoot',...aim(a)!});
+        if(probe.status==='won') return r;
+      }
       if (a.recommended) execute(a.active,prepareShot(a.active).release);
       else play(a.active,{type:'skip'});
     }
@@ -567,9 +571,11 @@ test('邀请房必须整备后开局，消息与飞行动作同步，松手力�
   assert.ok(h.room(b).chargingPlane);
   assert.throws(()=>h.play(a,{type:'shoot',power:100,angle:45}),/锁定飞行/);
   assert.throws(()=>h.play(a,{...release,x:862} as Input),/蓄力/);
-  h.tick(480);
+  const expected=trajectory(h.room(a).arena!,45,20,1);
+  h.tick(20*chargeStepMs);
   const r=h.play(a,release).room!;
-  assert.equal(r.arena!.players[0]!.x,418);
+  assert.deepEqual(r.arena!.events.find(e=>e.flight)?.flight?.path,expected.path);
+  assert.equal(r.arena!.players[0]!.x,Math.round(expected.path.at(-1)!.x));
   assert.equal(r.arena!.players[0]!.stamina,110);
   assert.equal(r.remainingMs,10_000);
   assert.deepEqual(r.arena,h.room(b).arena);
@@ -953,4 +959,72 @@ for(const version of [6,7,8]) test('竞技场升级后接续远征 grove-'+versi
   assert.equal(h.room(id).phase,'battle');
   assert.deepEqual(h.room(id).arena,before.arena);
   assert.throws(()=>h.execute(id,{...h.packet(id,{type:'leave'}),version:old}),/刷新/);
+});
+
+const groveRoute={...seed,dungeon:'twilight-warden',type:'create',solo:true,password:''} as const;
+function unlockGrove(h:ReturnType<typeof fixture>) {
+  h.db.exec(`UPDATE users SET profile=json_set(profile,'$.level',45,'$.pollen',200,
+    '$.cleared.twilight-warden',json_object('stars',3,'bestRounds',12),
+    '$.records.normal.twilight-warden',json_object('stars',2,'bestRounds',16))`);
+}
+test('困难暮林 · 连打四关，钟楼后先翻一张并回房，棘龙后才写战绩',async t=>{
+  const h=fixture(t),id=await h.player('小夜');
+  unlockGrove(h);
+  h.send(id,{...groveRoute,difficulty:'hard'});
+  h.send(id,{type:'start'});
+  let rounds=0;
+  for(let stage=1;stage<=4;stage++) {
+    h.load(id);
+    const a=h.room(id).arena!;
+    assert.equal(a.stage,stage);
+    assert.equal(a.roundOffset,rounds);
+    const done=h.finishStage(id);
+    assert.equal(done.arena!.status,'won');
+    rounds+=done.arena!.round;
+    assert.equal(done.board?.picks,stage===4?2:1);
+    assert.equal(!!h.state(id).profile.records.hard[groveRoute.dungeon],stage===4);
+    assert.equal(!!done.result,stage===4);
+    if(stage===3) {
+      h.restart();h.reconnect(id);
+      assert.equal(h.room(id).board?.picks,1);
+    }
+  }
+  assert.equal(h.room(id).result!.rounds,rounds);
+  assert.match(h.room(id).result!.reward,/小关翻卡/);
+});
+
+test('暮林 · 直达首领按难度抵达钟楼或王庭，复用同一张付费凭据',async t=>{
+  const h=fixture(t),id=await h.player('叶钥');
+  unlockGrove(h);
+  for(const difficulty of ['normal','hard'] as const) {
+    const packet=h.packet(id,{...groveRoute,difficulty,boss:'pollen'});
+    h.execute(id,packet);
+    assert.equal(h.execute(id,packet).profile.pollen,difficulty==='normal'?150:100);
+    assert.equal(h.room(id).stage,difficulty==='normal'?3:4);
+    h.send(id,{type:'start'});h.load(id);
+    const done=h.finishStage(id);
+    assert.equal(done.board?.picks,2);
+    assert.doesNotMatch(done.result!.reward,/小关翻卡/);
+    h.tick(done.remainingMs+done.playbackMs);h.tick(3000);
+    h.send(id,{type:'leave'});
+  }
+});
+
+test('grove-8 暮林旧首领战续打不换怪，旧直达凭据继续进尾关',async t=>{
+  const h=fixture(t),id=await h.player('晚钟'),second=await h.player('弦月');
+  unlockGrove(h);
+  h.db.exec("UPDATE users SET profile=json_set(profile,'$.cleared.mushroom-crossing',json_object('stars',3,'bestRounds',10))");
+  h.send(id,{...groveRoute,difficulty:'easy',boss:'pollen'});
+  h.send(id,{type:'start'});h.load(id);
+  h.send(second,{...groveRoute,difficulty:'easy',boss:'pollen'});
+  h.db.exec(`UPDATE rooms SET body=json_set(body,
+    '$.version','grove-8+look-4+pack-6+combat-14+market-4+quests-3+duel-4','$.difficulty','hard')`);
+  h.db.exec("UPDATE rooms SET body=json_set(body,'$.arena.difficulty','hard') WHERE json_extract(body,'$.phase')='battle'");
+  h.restart();h.reconnect(id);h.reconnect(second);
+  assert.equal(h.room(second).stage,4);
+  assert.equal(h.state(second).profile.pollen,150);
+  assert.equal(h.room(id).arena!.legacyTwilight,true);
+  assert.equal(h.room(id).arena!.targets[0]!.name,'暮光守林者');
+  assert.equal(h.finishStage(id).board?.picks,2);
+  assert.ok(h.state(id).profile.records.hard[groveRoute.dungeon]);
 });

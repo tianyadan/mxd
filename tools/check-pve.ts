@@ -2,7 +2,7 @@
 // Exercise actual inputs, including the required mechanisms and attack order.
 // A fixed critical seed keeps the before/after values reproducible.
 import {
-  act, aim, createArena, dungeons, isFinal, type Arena,
+  act, aim, createArena, dungeons, bossStage, type Arena, type Stage,
 } from '../assets/scripts/online/arena';
 import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
 import { cardDecks, cardMax, firstCards } from '../assets/scripts/online/cards';
@@ -54,20 +54,21 @@ function play(a:Arena) {
     } else act(a,p.id,{type:'skip'});
   }
   const hp=a.players.reduce((sum,p)=>sum+p.hp,0);
-  if(a.status!=='won' || (isFinal(a) && hits<3)) {
+  if(a.status!=='won' || (bossStage(a) && hits<3)) {
     process.exitCode=1;
     return '异常 '+[a.round,hits,hp].join('/')+'('+a.message+')';
   }
   return [a.round,hits,hp].join('/');
 }
-console.log('各档显示面板伤害、单人、四人、草甸（首本）。每场记录回合数 / 对首领的攻击次数 / 剩余总生命。');
+console.log('各档显示面板伤害、单人、四人，再依次检查中间关卡的单人、四人。每场记录回合数 / 对首领的攻击次数 / 剩余总生命。');
 for (const d of dungeons.slice(0,5)) {
   for (const difficulty of ['easy','normal','hard'] as const) {
     const trials=builds.map(build=>{
       const h=hero(requiredLevel(d,difficulty),build);
-      const run=(partySize:number,meadow=false)=>play(createArena(d.id,meadow?2:stageOrder(d).at(-1)!,
+      const stages=stageOrder(d,difficulty);
+      const run=(partySize:number,stage:Stage=stages.at(-1)!)=>play(createArena(d.id,stage,
         Array.from({length:partySize},(_,i)=>({...h,id:String(i+1)})),partySize,difficulty));
-      return [build+'('+h.damage+')',run(1),run(4),...(d.id==='first-seed'?[run(1,true)]:[])].join(' ');
+      return [build+'('+h.damage+')',run(1),run(4),...stages.slice(1,-1).flatMap(n=>[run(1,n),run(4,n)])].join(' ');
     });
     console.log(d.boss,difficulty,trials.join(' | '));
   }

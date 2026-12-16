@@ -1,4 +1,6 @@
 import { effectScale } from './preferences';
+import { kilnBurst, kilnFlight, kilnRelease } from './kiln-fx';
+import { broomFlight, broomImpact } from './broom-fx';
 import { bubble, disc, festivalMote, glint, haze, parcel, ring, star, sweep, sweets } from './festival-paint';
 import { furyLaunch, furyFlight, furyImpact, furyTrace } from './festival-fury';
 import { festivalMotifs, type FestivalMotif, type ProjectileStyle, type RelicMotif,
@@ -19,6 +21,7 @@ export function festival(m:RelicMotif|undefined):m is FestivalMotif {
 }
 
 export function festivalRelease(c:Canvas,m:FestivalMotif,paint:Paint,r:number,t:number,ultimate=false) {
+  if(m==='kiln')return kilnRelease(c,paint,r,t,ultimate);
   if(ultimate)furyLaunch(c,m,paint,r,t);
   const d=r*(.18+1.85*ease(t));
   c.save();c.globalAlpha*=1-t*t;
@@ -35,7 +38,7 @@ export function festivalRelease(c:Canvas,m:FestivalMotif,paint:Paint,r:number,t:
 
 // Follow the real curve using its normals. The double helix and the
 // satellite spacing use arc-length weights even around a slow apex.
-function wake(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,spin:number,ultimate:boolean) {
+function wake(c:Canvas,m:Exclude<FestivalMotif,'comet'>,points:Ribbon,fx:ProjectileStyle,spin:number,ultimate:boolean) {
   const {light,shade,accent,radius:r,tier}=fx;
   const head=points[0]!, tail=points[points.length-1]!;
   const band=(width:number,offset:number,from:string,to:string,twist=0)=>{
@@ -57,6 +60,13 @@ function wake(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,spin:num
   band(narrow ? .46 : 1.12,0,shade,light+'d8');
   band(narrow ? .085 : .19,0,light,'#fffffd');
   switch(m){
+    case 'kiln':
+      for(const side of [-1,1]){
+        band(.18,side*.62,shade,accent);
+        band(.056,side*.57,accent,'#fff9b6');
+        if(ultimate)band(.21,side*1.24,'#ff4015',light,9);
+      }
+      break;
     case 'bubble':
       band(.23,.94,'#ffc14c','#ffe6a0',7);
       band(.22,-.94,'#ff7cd9','#fff6e5',7);
@@ -77,11 +87,8 @@ function wake(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,spin:num
         band(.064,side*1.47,light,'#ffffff',10);
       }
       break;
-    case 'comet':
-      band(.41,-.45,'#8722f4',accent);band(.085,.41,light,'#fffaee');
-      band(.076,-1.12,accent,'#fff191',4);break;
   }
-  if(ultimate)furyTrace(c,m,points,fx,spin);
+  if(ultimate && m!=='kiln')furyTrace(c,m,points,fx,spin);
   if(tier>=5 || ultimate){
     band(.08,1.4,accent,'#fff8ab',5);
     band(.07,-1.4,light,'#ffffff',5);
@@ -106,21 +113,23 @@ function wake(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,spin:num
 }
 
 export function festivalFlight(c:Canvas,m:FestivalMotif,points:Ribbon,fx:ProjectileStyle,
-  age:number,branch:number,ultimate:boolean,reduced:boolean,img:HTMLImageElement) {
+  age:number,branch:number,ultimate:boolean,reduced:boolean,img:HTMLImageElement,untilImpact=Infinity) {
+  if(m==='comet')return broomFlight(c,points,fx,age,branch,ultimate,reduced,img,untilImpact);
   const {x,y,nx,ny}=points[0]!;
   const r=fx.radius*(ultimate?1.15:1), spin=reduced?0:age*.008+branch*1.8;
   if(points.length>1)wake(c,m,points,fx,spin,ultimate);
   c.translate(x,y);
   const tangent=Math.atan2(-nx,ny);
   haze(c,0,0,r*2.45,fx.light+'b0');
+  if(m==='kiln')return kilnFlight(c,fx,r,spin,ny<0,ultimate,img);
   if(ultimate)furyFlight(c,m,fx,r,tangent,spin);
-  if(m==='gale' || m==='scalpel' || m==='comet'){
+  if(m==='gale' || m==='scalpel'){
     c.save();c.rotate(tangent);
     if(m==='gale'){
       for(let i=0;i<3;i++)sweep(c,r*(1.48+i*.14),r*.28,spin*2+i*turn/3,i%2?fx.light:'#faffdb');
     }else{
       for(const side of [-1,1]){
-        const stretch=m==='comet'?1.94:1.36;
+        const stretch=1.36;
         c.fillStyle=side===1?fx.accent:fx.light;
         c.beginPath();c.moveTo(-r*stretch,side*r*.66);c.lineTo(0,side*r*.28);
         c.lineTo(r*1.5,0);c.lineTo(0,side*r*.46);c.fill();
@@ -135,11 +144,11 @@ export function festivalFlight(c:Canvas,m:FestivalMotif,points:Ribbon,fx:Project
       festivalMote(c,m,cos(angle)*r*1.67,sin(angle)*r*1.34,r*.33,angle,i,fx.accent);
     }
   }
-  if(m==='scalpel' || m==='comet')c.rotate(tangent);
+  if(m==='scalpel')c.rotate(tangent);
   else if(m==='gale')c.rotate(spin*2.45);
   else c.rotate(.23*sin(spin));
   if(img.naturalWidth){
-    const width=m==='scalpel'||m==='comet'?3.95:2.68;
+    const width=m==='scalpel'?3.95:2.68;
     const k=width*r/Math.max(img.naturalWidth,img.naturalHeight);
     c.drawImage(img,-img.naturalWidth*k/2,-img.naturalHeight*k/2,img.naturalWidth*k,img.naturalHeight*k);
   }else{
@@ -154,6 +163,7 @@ function flourish(c:Canvas,m:FestivalMotif,paint:Paint,r:number,t:number,ultimat
   const {light,accent,shade}=paint;
   const open=ease(t*2.5), spin=t*turn;
   switch(m){
+    case 'kiln':kilnBurst(c,paint,r,t,ultimate);break;
     case 'bubble': {
       // Confetti streamers curl off the popping rim.
       for(let i=0;i<8;i++){
@@ -305,6 +315,7 @@ function flourish(c:Canvas,m:FestivalMotif,paint:Paint,r:number,t:number,ultimat
 
 export function festivalImpact(c:Canvas,m:FestivalMotif,fx:ProjectileStyle,progress:number,branch:number,
   ultimate:boolean,reduced:boolean) {
+  if(m==='comet')return broomImpact(c,fx,progress,branch,ultimate,reduced);
   const t=reduced ? .36 : progress, r=fx.bloom*(reduced ? .78 : ultimate ? 1.08 : .9);
   c.globalAlpha*=unit((1-t)*3.2);
   const wave=r*ease(t*2);
@@ -312,10 +323,13 @@ export function festivalImpact(c:Canvas,m:FestivalMotif,fx:ProjectileStyle,progr
   haze(c,0,0,wave+.15*r,fx.light+'cf');
   if(fx.tier>=5 && t>.27){
     const echo=(t-.27)/.73;
-    ring(c,0,0,r*(.27+ease(echo)),r*(.27+ease(echo)),0,'#fff1ae9c',r*.043*(1-echo));
+    if(m==='kiln') {
+      const d=r*(.28+.69*ease(echo));
+      c.strokeStyle='#fff1ae9c';c.lineWidth=r*.043*(1-echo);c.strokeRect(-d,-d,2*d,2*d);
+    } else ring(c,0,0,r*(.27+ease(echo)),r*(.27+ease(echo)),0,'#fff1ae9c',r*.043*(1-echo));
   }
   c.save();
-  if(m!=='gale' && m!=='porcelain')c.rotate(branch*.32);
+  if(m!=='gale' && m!=='porcelain' && m!=='kiln')c.rotate(branch*.32);
   flourish(c,m,fx,r,t,ultimate);
   c.restore();
   const n=Math.round((8+fx.tier+(ultimate?4:0))*effectScale());
@@ -327,7 +341,7 @@ export function festivalImpact(c:Canvas,m:FestivalMotif,fx:ProjectileStyle,progr
     if(i%3===1 || (i%2===0 && m==='orchard'))glint(c,x,y,size*.79,'#fffbdc');
     else festivalMote(c,m,x,y,size,a+u*4.22,i,i%2?fx.light:fx.accent);
   }
-  if(ultimate)furyImpact(c,m,fx,r,t,branch);
+  if(ultimate && m!=='kiln')furyImpact(c,m,fx,r,t,branch);
   const core=r*(.08+.42*(1-t)**2);
   haze(c,0,0,core*1.73,'#ffffdd');
   glint(c,0,0,core,'#ffffff');

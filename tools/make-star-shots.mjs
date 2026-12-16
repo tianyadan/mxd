@@ -5,7 +5,7 @@ import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { require as loadTs } from 'tsx/cjs/api';
 
-const { palette, festivalMotifs } = loadTs('../web/projectile.ts',import.meta.url);
+const { palette } = loadTs('../web/projectile.ts',import.meta.url);
 const { artIndex, steps } = loadTs('../web/weapon-forms.ts',import.meta.url);
 const tau = Math.PI*2;
 const ink='#4c2342', copper='#8d400e', white='#ffffed';
@@ -287,56 +287,7 @@ function illustration(stage,[light,shade,accent]) {
     bead(0,0,16,gold);
   }
 
-  function comet() {
-    // The gilt cap points along the path. Loose strands flow to the left.
-    const bristles=final?gold:stage===2||stage===4?['#a6ecff','#6f69f8','#3745cd','#21176a','#589be4']:
-      stage===5?['#c8fffd','#3edcc7','#2995a8','#231677','#db91ff']:
-      ['#ffcbff','#c589ff','#6851d6','#302381','#9048c2'];
-    const handle='M-111 -22Q-41 -14 67 -27Q145 -33 191 -9L188 14Q112 -6 50 9Q-38 20 -111 11Z';
-    path(handle,satin(-27,16,metal),ink,7);
-    line('M-57 -8Q99 -29 169 -7',shade,6);
-    if(stage>=3) {
-      for(let i=0;i<3;i++) line('M'+(35+i*22)+' -24l11 28',copper,7);
-      star(61,-7,23,metal);
-    }
-    const tufts=stage>=4?3:2;
-    for(let i=-tufts;i<=tufts;i++) pose(-82,0,1-.105*Math.abs(i),i*.213,()=>{
-      path('M0 8Q-129 99 -196 16Q-115 44 -158 -29Q-96 -58 0 -17Z',
-        satin(-38,56,bristles),ink,6);
-      path('M-14 -8Q-106 -6 -172 26Q-89 10 -23 10Z',white);
-    });
-    if(stage>=2) {
-      pairVertical(()=>{
-        path('M-70 -13Q-49 -105 -143 -123Q-77 -80 -92 -53L-121 -86Q-136 -61 -70 -13Z',
-          satin(-126,-14,tones),ink,5);
-        if(stage>=5) {
-          path('M80 -36Q105 -100 220 -95Q117 -85 98 -36Z',satin(-96,-37,metal),shade,3);
-          star(113,-78,22);
-        }
-      });
-    }
-    path('M-107 -51Q-71 -38 -42 -34V32Q-76 29 -107 46Z',satin(-47,44,metal),ink,6);
-    if(stage>=3) {
-      line('M-73 23Q-68 85 -7 80',ink,11);
-      line('M-73 23Q-68 85 -7 80','#ffc125',6);
-      pose(-7,79,1,-.44,()=>{
-        bead(0,26,11,gold);
-        path('M-19 9Q-19 -22 0 -22Q19 -22 19 9L29 20H-29Z',linear(-20,0,19,0,gold),ink,4);
-      });
-    }
-    bead(-69,-4,36,stage>=4?berry:sea);
-    star(-69,-4,26);
-    if(stage>=4) {
-      const moon='M200 -101Q109 -26 202 60C98 95 32 -69 200 -101Z';
-      path(moon,satin(-93,59,gold),copper,6);
-      path('M161 -85Q86 -26 155 42Q47 -21 161 -85Z',white);
-    }
-    star(192,-11,stage>=4?76:64,gold,.33);
-    star(192,-11,stage>=4?46:39,stage>=5?sea:bristles,.33);
-    gleam(159,-54,23);
-    if(stage>=2) gleam(-123,57,31);
-  }
-  return {source,draw:{12:celebration,13:porcelain,14:medic,15:orchard,16:whirl,17:comet}};
+  return {source,draw:{12:celebration,13:porcelain,14:medic,15:orchard,16:whirl}};
 }
 
 export async function buildStarShots(output) {
@@ -344,7 +295,8 @@ export async function buildStarShots(output) {
   await mkdir(target,{recursive:true});
   const sources=[import.meta.url,'../web/projectile.ts','../web/weapon-forms.ts'];
   const stamp=Math.max(...await Promise.all(sources.map(async file=>(await stat(new URL(file,import.meta.url))).mtimeMs)));
-  for(const id of Object.keys(festivalMotifs)) {
+  // The painted comet and clay bricks have separate builders.
+  for(const id of ['12','13','14','15','16']) {
     const done=new Set();
     for(let form=0;form<steps.length;form++) {
       const stage=artIndex(form);

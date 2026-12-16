@@ -720,7 +720,12 @@
   width:82px; height:82px; border-color:var(--inv-grade);
   box-shadow:inset 0 0 12px #f9b64e5c,0 0 7px #170e0a;
 }
-.inventory .weapon-paper header b { color:var(--inv-grade); font-size:24px; margin:3px 0; }
+.inventory .weapon-paper header > div { flex:1; }
+.inventory .weapon-paper header b {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  color:var(--inv-grade); font-size:24px; margin:3px 0;
+}
+.weapon-crater { color:#ffda76; font-size:16px; padding:2px 9px; border-radius:12px; background:#25191299; }
 .inventory .weapon-paper header small { color:#ffe9c3; font-size:17px; }
 .inventory .weapon-rating {
   display:flex; justify-content:space-between; align-items:center;

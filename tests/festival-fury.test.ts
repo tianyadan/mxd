@@ -16,7 +16,7 @@ function mask(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
   return alpha.some(Boolean) ? createHash('sha256').update(alpha).digest('hex') : '';
 }
 
-test('六款节庆武器使用同一套颜色时仍有不同的必杀起手，默认释放保留普攻', () => {
+test('七款主题武器使用同一套颜色时仍有不同的必杀起手，默认释放保留普攻', () => {
   const c = createCanvas(224, 224).getContext('2d') as unknown as CanvasRenderingContext2D;
   const paint = { light: '#fdfbaa', accent: '#f7973a', shade: '#8149ca' };
   const shapes = new Set<string>();

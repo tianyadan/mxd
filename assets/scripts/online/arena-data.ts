@@ -1,3 +1,4 @@
+import type { Difficulty } from './arena';
 import { weapons } from './progression-data';
 import { newChapters, type Route } from './expedition';
 export const dungeonRounds = 200;
@@ -7,10 +8,13 @@ const rules = [
   'snow-observatory', 'sky-harbor', 'dew-gallery', 'star-tide-court', 'expedition',
 ] as const;
 
-export type Stage = 1 | 2 | 3;
-type Sequence<T> = [T,T] | [T,T,T];
+export type Stage = 1 | 2 | 3 | 4;
+type Sequence<T> = [T,T] | [T,T,T] | [T,T,T,T];
+export type Encounter = {dungeonId:string;stage:Stage;difficulty?:Difficulty;legacyTwilight?:true};
+export type Twilight = 'firefly'|'briar'|'owl'|'dragon';
 
 export interface Dungeon {
+  variant?: Difficulty;
   story: string; route?: Route; rare?: string; goals?: Sequence<string>;
   id: string; name: string; requires: string[]; stages: Sequence<string>;
   distances: Sequence<number>; wind: number; boss: string; level: number;
@@ -18,22 +22,45 @@ export interface Dungeon {
 }
 const standardStages = [1, 2] as const;
 const seedStages = [1, 2, 3] as const;
-export function stageOrder(d: Pick<Dungeon,'rule'>): readonly Stage[] {
-  return d.rule === 'first-seed' ? seedStages : standardStages;
+const courtStages = [1, 2, 3, 4] as const;
+export function stageOrder(d: Pick<Dungeon,'rule'|'variant'>, difficulty=d.variant): readonly Stage[] {
+  if (d.rule==='twilight-warden' && difficulty==='hard') return courtStages;
+  return d.rule==='first-seed' || (d.rule==='twilight-warden' && difficulty==='normal') ? seedStages : standardStages;
+}
+
+// Room checkpoints, victory and the atlas all use the same route. The owl is
+// a boss on both routes, but gives the end-of-dungeon rewards only on normal.
+export function routeDifficulty(a:Encounter) {
+  return a.legacyTwilight ? 'easy' : a.difficulty ?? 'easy';
+}
+export function twilight(a:Encounter): Twilight | undefined {
+  const mode=routeDifficulty(a);
+  if(a.dungeonId!=='twilight-warden' || mode==='easy' || a.stage===1) return;
+  if(a.stage===2) return mode==='hard'?'briar':'firefly';
+  return a.stage===3?'owl':'dragon';
+}
+export function encounterArt(a:Encounter) {
+  const scene=twilight(a);
+  const key=dungeonFor(a.dungeonId).art;
+  return scene==='owl' || scene==='dragon' ? key+'-'+scene : key;
+}
+export function bossStage(a:Encounter) {
+  return isFinal(a) || twilight(a)==='owl';
 }
 export function isMeadow(a: {dungeonId:string;stage:Stage}) {
   return a.stage===2 && dungeonFor(a.dungeonId).rule==='first-seed';
 }
-export function nextStage(a: {dungeonId:string;stage:Stage}) {
-  return stageOrder(dungeonFor(a.dungeonId))[a.stage];
+export function nextStage(a: Encounter) {
+  return stageOrder(dungeonFor(a.dungeonId),routeDifficulty(a))[a.stage];
 }
-export function isFinal(a: {dungeonId:string;stage:Stage}) {
+export function isFinal(a: Encounter) {
   return nextStage(a)===undefined;
 }
 // Stage numbers are progression order. The original boss artwork remains at 01-2.
 export function sceneKey(d:Dungeon, stage:Stage, hard:boolean) {
-  const suffix=stage===1?'1':d.rule==='first-seed' && stage===2?'meadow':
-    hard && d.id==='mushroom-crossing'?'night':'2';
+  const branch=twilight({dungeonId:d.id,stage,difficulty:d.variant??(hard?'hard':'easy')});
+  const suffix=branch ?? (stage===1?'1':d.rule==='first-seed' && stage===2?'meadow':
+    hard && d.id==='mushroom-crossing'?'night':'2');
   return 'stage/'+d.art+'-'+suffix;
 }
 
@@ -60,7 +87,7 @@ export interface ArenaPack {
 // deck 是每一关的原画缩放到 720 高度后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 8,
+  version: 9,
   dungeons: [
     { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。种下新苗，穿过芽灵把守的草甸，找回晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
       requires: [], stages: ['晨露苗圃', '露风草甸', '金叶温室'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
@@ -129,9 +156,25 @@ export function registerDungeons(packs: readonly ArenaPack[]): Dungeon[] {
 
 export const dungeons = registerDungeons(arenaPacks);
 const dungeonMap = new Map(dungeons.map(d => [d.id, d]));
-export function dungeonFor(id: string): Dungeon {
+const grove=dungeonMap.get('twilight-warden')!;
+const echoes:Record<'normal'|'hard',Dungeon>={
+  normal: {
+    ...grove, variant:'normal', boss:'月翎枭王',
+    story:'哨鸟的回声惊散了引路萤。点亮回廊，登上钟楼，在月蚀合拢前夺回叶钥。',
+    stages:[grove.stages[0],'流萤回廊','月轮钟楼'], distances:[12,12,14], deck:[468,470,470],
+    goals:['按叶、月、叶敲响果铃','追随流萤，点亮三盏灯','破月蚀，击败月翎枭王'],
+  },
+  hard: {
+    ...grove, variant:'hard', boss:'烬冠棘龙',
+    story:'叶钥坠进了燃烧的树根。斩开荆棘，冲破枭王的封锁，赶在龙焰吞没王庭前救下暮林。',
+    stages:[grove.stages[0],'荆棘栈道','月轮钟楼','烬根王庭'], distances:[12,13,14,15], deck:[468,470,470,470],
+    goals:['按叶、月、叶敲铃','击破棘核，守住栈道','破除枭王的双月蚀','熄灭龙心，击败棘龙'],
+  },
+};
+export function dungeonFor(id: string,difficulty:Difficulty='easy'): Dungeon {
   const dungeon = dungeonMap.get(id);
   if (!dungeon) throw new Error('找不到关卡');
+  if(id===grove.id && difficulty!=='easy') return echoes[difficulty];
   return dungeon;
 }
 
@@ -157,6 +200,7 @@ const weaponOverrides = new Map<string, WeaponTraits>([
   ['15', { ...standard, angles:[20,80], radius:9, extraRange:32 }],
   ['16', { ...standard, angles:[15,83], radius:8, extraRange:15, ultimate:1.6 }],
   ['17', { ...standard, angles:[16,84], radius:7, extraRange:27, ultimate:1.55 }],
+  ['18', { ...standard, angles:[20,80], radius:10, extraRange:40, ultimate:1.55 }],
 ]);
 
 // 基础伤害在角色面板中计算。这里仅登记与通用投射规则不同的参数。

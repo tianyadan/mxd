@@ -71,7 +71,13 @@ test('合成根据服务器配方扣料，禁止恶意传价、超支、重复�
   assert.equal(p.sand,was+3);
   assert.equal(p.pack.fragments.dust,0);
   reject(p,craft('sand'));
-  assert.equal(new Set(recipes.map(r=>r.id)).size,13);
+  assert.equal(new Set(recipes.map(r=>r.id)).size,14);
+  reject(p,craft('weapon18'));
+  p.pack.fragments.metal++;
+  editProfile(p,craft('weapon18'));
+  assert.equal(p.pack.fragments.metal,0);
+  assert.equal(p.weapons['18']!.level,0);
+  reject(p,craft('weapon18'));
 });
 
 test('宠物不能直接购买，旧碎片和蛋不能合成或孵化，也不会扣除',()=>{

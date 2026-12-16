@@ -3,7 +3,8 @@ import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type C
 import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
 import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Training, type TrainingAction } from './training';
 import { firstBoard, orbStats, orbReward, validateOrbs, orbUnlock, equippedOrbs, type OrbBoard, type OrbAction } from './orbs';
-import { newTrade, validateSupplies, validTune, type Tune, type MarketAction, type TradeState } from './market';
+import { newTrade, validateSupplies, validTune, type Tune, type WeaponTemplate, type MarketAction, type TradeState } from './market';
+import { normalizeCraterStars } from './duel-shapes';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { enhanceCost, enhancePlan, rollAdvance, setInvestment, validInvestment, type Investment } from './weapon-growth';
 import { requiredLevel } from './arena-data';
@@ -57,7 +58,7 @@ export interface Profile extends Wallet {
   cards?: Cards;
   smith?: Smith;
   // Filled by the store from the current, versioned template catalog. Never persisted.
-  tuning?:Record<string,Tune>;
+  tuning?:Record<string,WeaponTemplate>;
   gender: Gender | null;
   name: string;
   level: number;
@@ -509,6 +510,7 @@ export function fighter(profile: Profile, id: string): Fighter {
     ...(Object.values(awakened).some(Boolean) ? {awakened} : {}),
     orbs: equippedOrbs(profile),
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
+    craterStars: normalizeCraterStars(profile.tuning?.[weapon]?.craterStars),
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,

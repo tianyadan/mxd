@@ -17,6 +17,10 @@ from render import Mix, OUTPUT, RATE, TAU, MODES, texture, encode_loop
 SCORES = {
     'town': ('瑞雪迎春', 62, 'major', 116, 'festival', 'pipe', 'harp', '14651245', '35323 56865 35321 2232'),
     'meadow': ('露风草甸', 64, 'major', 132, 'skip', 'pizz', 'flute', '16452515', '13235 6885 43246 575'),
+    'stage-03-firefly': ('萤灯引路', 66, 'dorian', 116, 'prism', 'harp', 'chime', '14657425', '15325 6843 53268 7543'),
+    'stage-03-briar': ('棘丛之下', 58, 'minor', 137, 'clock', 'pizz', 'reed', '16251745', '35135 6327 65423 4231'),
+    'boss-03-owl': ('逆行月轮', 61, 'harmonic', 152, 'chase', 'chime', 'pipe', '16751425', '85358 7103 48563 5071'),
+    'boss-03-dragon': ('烬火重燃', 56, 'phrygian', 159, 'siege', 'horn', 'muted', '12461721', '12158 642 76121 2531'),
     'stage-06': ('白帆浮空', 62, 'major', 130, 'sail', 'flute', 'horn', '14512645', '1358 6468 7579 8653'),
     'stage-07': ('碧潭照影', 63, 'dorian', 104, 'prism', 'harp', 'reed', '14371457', '5352 6421 3575 2098'),
     'stage-08': ('时计前奏', 65, 'minor', 108, 'clock', 'chime', 'piano', '16741375', '8135 64321 7275 421'),

@@ -1,3 +1,4 @@
+import { twilightSpell } from './twilight-fx';
 import { ground } from '../assets/scripts/online/arena-aim';
 import { closeRange } from '../assets/scripts/online/arena-enemies';
 import type { Point } from '../assets/scripts/online/arena';
@@ -9,6 +10,8 @@ const clamp=(t:number)=>Math.max(0,Math.min(1,t));
 const palette:Record<string,string[]>={
   '01':['#1f8149','#aff749','#ff81a3'],
   '02':['#a42a1d','#ff7941','#ffd353'],
+  '03-owl':['#30235c','#77cee9','#ffe184'],
+  '03-dragon':['#621333','#ff6727','#ffd34c'],
   '03':['#64342b','#dd6122','#ffca32'],
   '04':['#9f5128','#fdb733','#ffef9a'],
   '05':['#155cc0','#61ebff','#e5fbff'],
@@ -55,6 +58,8 @@ export function bossPose(key:string,t:number) {
   switch(key) {
     case '01': return {stride:22*approach, height:23*lift};
     case '02': return {stride:33*approach, height:58*sin(PI*clamp(t/.44))};
+    case '03-owl': return {stride:55*approach,height:64*lift};
+    case '03-dragon': return {stride:38*approach,height:19*lift};
     case '03': return {stride:16*approach, height:9*lift};
     case '04': return {stride:30*approach, height:20*lift};
     case '05': return {stride:52*approach, height:65*lift};
@@ -123,7 +128,8 @@ function ice(c:Ctx,x:number,h:number,r:number,turn:number){
 
 // Paint the anticipation before the impact so the target can be read under
 // an enemy sprite. All measurements are in arena space, including the cart.
-export function bossSpell(c:Ctx,key:string,at:Point,t:number,reduced:boolean,execution=false) {
+export function bossSpell(c:Ctx,key:string,at:Point,t:number,reduced:boolean,execution=false,spell?:string) {
+  if(key==='03-owl'||key==='03-dragon') return twilightSpell(c,key,at,t,reduced,execution?undefined:spell);
   const [dark,bright,light]=palette[key]??['#761b58','#ff6726','#ffe26b'];
   const u=clamp((t-.25)/.65);
   const force=reduced ? .85 : sin(PI*clamp((t-.1)/.94));

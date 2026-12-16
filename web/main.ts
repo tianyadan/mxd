@@ -11,7 +11,7 @@ import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
 import { startFriends } from './summer-party';
 import { weaponKey } from './weapon-forms';
-import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { bossStage, encounterArt, requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
 import { tile } from './skill-art';
 import { guardSprites } from '../assets/scripts/online/meadow';
 import { Guide } from './guide';
@@ -371,13 +371,14 @@ function show(markup: string) {
   }
 }
 function stageResources(r:Room) {
-  const d=getDungeon(r.dungeon), key=number(d), guest=d.route?.guest;
-  const stage=loadingStage(r), boss=stage===d.stages.length;
+  const d=getDungeon(r.dungeon,r.difficulty), key=number(d), guest=d.route?.guest;
+  const stage=loadingStage(r), encounter={dungeonId:d.id,stage,difficulty:r.difficulty};
+  const boss=bossStage(encounter), family=encounterArt(encounter);
   const paths=[
     stageArt(r,stage),'stage/fury-dawn','ui/fire-down','ui/fire',...(r.duel?[]:['mob/'+key]),
     ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
     ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
-    ...(boss ? ['boss/'+key,...bossFrames(key)] : []),
+    ...(boss ? ['boss/'+family,...bossFrames(family)] : []),
     ...(key==='02' && boss ? ['boss/02-night'] : []),
   ];
   for(const m of r.seats) {
@@ -396,7 +397,7 @@ function loadStage(r: Room) {
   if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const id=curtain.begin(r.duel?.mapId?'前往'+getDuelMap(r.duel.mapId).name:r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
+  const id=curtain.begin(r.duel?.mapId?'前往'+getDuelMap(r.duel.mapId).name:r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon,r.difficulty).stages[loadingStage(r)-1]);
   const {paths,jobs}=stageResources(r);
   void curtain.prepare(id,paths,jobs,view).then(async valid=>{
     const room=session?.room;
@@ -748,7 +749,9 @@ function controls() {
 }
 function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   const boss=action==='boss', route=boss?selection:s.room!;
-  const d=getDungeon(route.dungeon), stage=boss?stageOrder(d).at(-1)!:route.stage;
+  const d=getDungeon(route.dungeon,route.difficulty);
+  const classicRetry=!boss && s.room?.arena?.legacyTwilight;
+  const stage=boss||classicRetry?stageOrder(d).at(-1)!:route.stage;
   const prices=expeditionPrices[action];
   const choices=(['pollen','diamonds'] as const).map(currency=>{
     const cost=prices[currency], balance=s.profile[currency];
@@ -758,7 +761,7 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   });
   popup(boss?'直达 Boss 战':'复活重试',
     `<p>${d.name} · ${difficultyNames[route.difficulty??'easy']} · 第 ${stage} 关「${d.stages[stage-1]}」</p>
-     <p>${boss?(s.room?'将重置当前进度，':'')+'跳过小关，不领取跳过的翻卡奖励。':'回到原房间，整备后全队满血重试本关。'}<br>房主为全队支付一次，请选择支付方式。</p>
+     <p>${boss?(s.room?'将重置当前进度，':'')+'直达最终首领，不领取跳过的翻卡奖励。':classicRetry?'旧版首领已轮换，全队满血回房挑战本档最终首领。':'回到原房间，整备后全队满血重试本关。'}<br>房主为全队支付一次，请选择支付方式。</p>
      <div class="expedition-pay">${choices.join('')}</div>
      ${boss&&!s.room?passwordField:''}<button class="wood" disabled>确认支付并${boss?(s.room?'换图':'建房'):'复活'}</button>`,action);
   const form=dialog.querySelector('form')!;
@@ -884,17 +887,20 @@ async function choose(key: string) {
       selection.stage = 1;
       break;
     case 'stage':
-      selection.stage = stageOrder(getDungeon(selection.dungeon)).find(n=>String(n)===arg)??1;
+      selection.stage = stageOrder(getDungeon(selection.dungeon),selection.difficulty).find(n=>String(n)===arg)??1;
       break;
     case 'difficulty':
-      if (arg === 'easy' || arg === 'normal' || arg === 'hard') selection.difficulty = arg;
+      if (arg === 'easy' || arg === 'normal' || arg === 'hard') {
+        selection.difficulty = arg;
+        if(!stageOrder(getDungeon(selection.dungeon),arg).includes(selection.stage)) selection.stage=1;
+      }
       break;
     case 'revive':
       if (r?.owner===s.self && r.arena?.status==='lost') expeditionPayment('revive',s);
       return;
     case 'create':
     case 'boss': {
-      const d = getDungeon(selection.dungeon);
+      const d = getDungeon(selection.dungeon,selection.difficulty);
       const min=requiredLevel(d,selection.difficulty);
       if(s.profile.level<min) return toast('达到 '+min+' 级开启');
       if(!canEnter(s.profile,d.id,selection.difficulty)) return toast('请先通过前置副本或上一难度');
@@ -966,7 +972,7 @@ async function choose(key: string) {
       if (r?.owner===s.self) return pick(arg);
       return;
     case 'guide': {
-      const d = getDungeon(r!.dungeon);
+      const d = getDungeon(r!.dungeon,r!.difficulty);
       return popup(d.name + ' · 攻略', stageOrder(d).map(n=>
         `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
         `<p>通关获得金币与经验，每关翻卡后返回房间整备</p>${button('dismiss','知道了')}`);

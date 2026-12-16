@@ -382,6 +382,11 @@ export class GameCues {
         this.wind(.016,2700,5800,.33,.19,.084);
         this.note(.054,1250,2220,.25,.047,.06);
         break;
+      case '18':
+        this.note(.008,468,321,.14,.12,.003,0,'triangle');
+        this.wind(.028,690,1730,.37,.18,.063);
+        this.note(.078,963,1190,.15,.045,.013);
+        break;
       default: this.note(.012,430,840,.22,.052,.052);
     }
     if(ultimate) {
@@ -449,6 +454,15 @@ export class GameCues {
         this.wind(.069,3940,410,.56,.26,.109,.33);
         for(const [i,f] of [2093,1661,1397,1047,831].entries()) {
           this.bell(.047+i*.054,f,.071,.52-i*.26);
+        }
+        break;
+      case '18': // 窑火金砖 · clay striking stone, followed by scattering chips
+        this.note(0,187,68,.39,.22,.003,0,'triangle');
+        this.wind(.009,1280,157,.28,.32,.002);
+        for(const [i,hz] of [1190,889,1642,736].entries()) {
+          const t=.038+i*i*.026;
+          this.note(t,hz,hz*.96,.124,.078-i*.011,.002,i%2?.41:-.45);
+          this.wind(t,4190,1230,.052,.106,.002);
         }
         break;
       default:

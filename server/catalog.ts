@@ -1,4 +1,4 @@
-import { defaultCatalog, qualities, validTune, type Goods, type Tune } from '../assets/scripts/online/market';
+import { defaultCatalog, qualities, validTune, type Goods, type WeaponTemplate } from '../assets/scripts/online/market';
 import type { Store } from './store';
 
 const defaults=defaultCatalog();
@@ -7,7 +7,7 @@ const cache=new WeakMap<Store,ReturnType<typeof load>>();
 function load(store:Store,revision:number) {
   const items=defaults.items.map(item=>({...item}));
   const keyed=new Map(items.map(item=>[item.key,item]));
-  const tuning:Record<string,Tune>={};
+  const tuning:Record<string,WeaponTemplate>={};
   for(const row of store.db.prepare('SELECT code,patch FROM market_edits ORDER BY revision').all()) {
     const item=keyed.get(String(row.code));
     if(!item) continue;
@@ -16,9 +16,15 @@ function load(store:Store,revision:number) {
     if(patch.name && patch.name===formerNames[item.key]) {
       patch.name=defaults.items.find(x=>x.key===item.key)!.name;
     }
+    if(patch.weapon) {
+      // Older editors only knew damage, base and effect. Replay their changes
+      // without dropping either the default depth or a later admin selection.
+      const id=item.key.slice(7);
+      tuning[id]={...tuning[id],...patch.weapon};
+      patch.weapon={...item.weapon,...patch.weapon};
+    }
     Object.assign(item,patch);
     if(!item.shop || item.kind==='weapon' && item.quality==='传说') item.listed=false;
-    if(patch.weapon) tuning[item.key.slice(7)]=patch.weapon;
   }
   return {data:{revision,items},keyed,tuning};
 }
@@ -59,8 +65,11 @@ export function patchItem(store:Store,key:string,revision:number,patch:Partial<G
   check(!next.listed || item.shop,'该物品不支持上架');
   check(next.kind!=='currency'||!next.sell,'货币不可出售');
   check(!next.listed || next.currency!=='gold'||next.sell<=next.price,'回收价不能高于金币售价');
-  if('weapon' in patch) check(item.kind==='weapon' && patch.weapon && validTune(patch.weapon) &&
-    fields(patch.weapon,['base','damage','effect']),'武器配置无效');
+  if('weapon' in patch) {
+    check(item.kind==='weapon' && patch.weapon && validTune(patch.weapon) &&
+      fields(patch.weapon,['base','damage','effect','craterStars']),'武器配置无效');
+    if('craterStars' in patch.weapon) check(amount(patch.weapon.craterStars,5),'地图破坏深度须为 1 至 5 星整数');
+  }
   store.db.prepare('INSERT INTO market_edits(code,patch,created) VALUES(?,?,?)').run(key,JSON.stringify(patch),Date.now());
   cache.delete(store);
 }

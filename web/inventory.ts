@@ -11,6 +11,7 @@ import { bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow }
 import { listings, goods } from './catalog';
 import { type Line, traitNames, agilityScale, bestBoosts, comboTotal } from '../assets/scripts/online/combat';
 import { comboCost } from '../assets/scripts/online/arena';
+import { craterShape, normalizeCraterStars } from '../assets/scripts/online/duel-shapes';
 import {
   type Recipe, type Slot, type Study, accessoryFor, gearLines, ornamentLines, aura, bubbles, craftBlock, ingredientCount, ingredientName,
   recipes, slots, studies,
@@ -1144,6 +1145,7 @@ export class EquipmentDialog {
     const level = instance?.level ?? 0, tier = instance?.tier ?? 0;
     const step = weaponForm({ level, tier });
     const tune=instance?.custom??this.player.tuning?.[id];
+    const depth=normalizeCraterStars(this.player.tuning?.[id]?.craterStars);
     const current = weaponStats(id, level, tier,tune);
     const added = current.damage - weaponDamage(id, 0,0,tune);
     const lines = gearLines('weapon', id, level, alternate);
@@ -1161,7 +1163,7 @@ export class EquipmentDialog {
     return `<article class="gear-paper weapon-paper"${qualityAttr(item)}>
       <header>${img(mainArt(id, step))}
         <div><small>${label} ${instance?binding(!!instance.bound):''}${instance?.custom?' 定制':''} · ${alternate ? '异纹' : '原纹'}${tier ? ' · ' + steps[step] : ''}</small>
-        <b>${item.name} +${level}</b>
+        <b>${item.name} +${level}<span class="weapon-crater">${craterShape(id)==='square'?'方形':'圆弧形'}坑 · 深度 ${depth} 星</span></b>
         <small>类型　${item.style}　·　角度 ${weaponAngle(id)}　${requirement()}</small></div>
       </header>
       <div class="weapon-rating"><span>伤害 <b>${current.damage}</b>${added ? ` <small>(+${added})</small>` : ''}</span>

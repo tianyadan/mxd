@@ -18,8 +18,18 @@ export interface DuelMap {
   solids: Solid[];
   spawns: [Point,Point,Point,Point]; // left pair, then right pair
 }
-export interface Crater extends Point { r:number }
+// Old room snapshots store only x, y and r. Keep the compact representation
+// for circles. For a square cut, r is half the side length.
+export interface Crater extends Point { r:number; shape?:'square' }
 export interface Terrain { mapId:string; holes:Crater[] }
+
+export function normalizeCraterStars(value=2):number {
+  return Number.isInteger(value) && value>=1 && value<=5 ? value : 2;
+}
+
+export function craterShape(weapon:string) {
+  return weapon==='18' ? 'square' : 'round';
+}
 
 export function polygon(points:XY[],part?:string):Solid { return {points,part}; }
 export function island(rim:XY[],base:XY[],part?:string):Solid {

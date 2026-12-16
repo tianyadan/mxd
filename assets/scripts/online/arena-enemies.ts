@@ -4,7 +4,8 @@ import { emit, triggerOrb } from './arena';
 import { orbTypes } from './orbs';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
-import { dungeonFor, isMeadow, type Stage } from './arena-data';
+import { twilightPlan, bridgeHp, bridgeEnd, lockCount } from './twilight';
+import { dungeonFor, twilight, isMeadow, type Stage } from './arena-data';
 import { earlyMobHealth, formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
 import type { Dungeon } from './arena-data';
 
@@ -70,6 +71,13 @@ export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
   if (isMeadow(a)) return; // Formation and intent are both established in beginRound.
   const position = positions[rule];
+  const scene=twilight(a);
+  if(scene==='firefly' || scene==='briar') {
+    const x=a.origin+1140;
+    if(scene==='briar') a.durability=bridgeHp;
+    a.targets.push({...target('mob0',scene==='briar'?'棘羽哨鸟':'引萤哨鸟',x,ground-52,'enemy',43),stance:1,behavior:'ranged',spawnX:x});
+    return;
+  }
   if (a.stage === 1) {
     if(rule==='expedition') {
       if(dungeonFor(a.dungeonId).route!.trial==='relay') a.durability=100;
@@ -80,8 +88,9 @@ export function spawn(a: Arena, count: number): void {
     return;
   }
   const d = dungeonFor(a.dungeonId);
-  const hp = bossHealth(d,a.difficulty,count);
-  const enemy = target('boss', boss, a.origin + position.boss, ground - 106, 'boss', 96, hp);
+  const hp = bossHealth(d,a.difficulty,count,a.stage);
+  const name=scene==='owl'?'月翎枭王':scene==='dragon'?'烬冠棘龙':boss;
+  const enemy = target('boss', name, a.origin + (scene?943:position.boss), ground - 106, 'boss', 96, hp);
   Object.assign(enemy, enemyRatings(rule,a.difficulty,true,d.level));
   a.targets.push(enemy);
   if (rule === 'mushroom-crossing') {
@@ -177,6 +186,8 @@ function planMeadow(a:Arena) {
 
 function planAttacks(a: Arena, rule: Dungeon['rule']): void {
   if (isMeadow(a)) return planMeadow(a);
+  const scene=twilight(a);
+  if(scene) return twilightPlan(a,scene);
   if (rule==='expedition') return planExpedition(a);
   const people = living(a);
   let index = a.round - 1;
@@ -316,7 +327,9 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
   }
   t.hp = Math.max(0, hp - amount);
   if (fire) t.burn = 2;
-  const profile = boss ? bosses[rule] : undefined;
+  const scene=boss && twilight(a);
+  const profile = scene==='owl'?{gate:.5,counter:'月蚀合拢'}:
+    scene==='dragon'?{gate:.6,counter:'烬冠燃起'}:boss ? bosses[rule] : undefined;
   const threshold = profile ? Math.round(t.maxHp * profile.gate) : 0;
   if (profile && a.phase === 1 && t.hp <= threshold) {
     const protection = Math.min(12, Math.floor((amount - (hp - threshold)) / 10));
@@ -478,6 +491,10 @@ function resolveEnemies(a: Arena): void {
       if(a.status!=='playing') return;
       continue;
     }
+    if(t.kind==='boss' && twilight(a)==='owl' && a.phase!==2 && a.round%3===2 && a.round>a.restUntil) {
+      const x=a.origin+(a.round%2===0?817:943);
+      if(living(a).every(p=>Math.abs(p.x-x)>closeRange)) walk(a,t,x,'换翼');
+    }
     if (t.behavior === 'ranged' && t.spawnX !== undefined) {
       const x = t.spawnX + [-24,0,24,0][(a.round-1)%4]!;
       if (!living(a).some(p=>Math.abs(p.x-x)<t.radius+26)) walk(a,t,x,'巡逻');
@@ -505,6 +522,8 @@ export function enemyPhase(a: Arena): void {
     if(a.status!=='playing') return;
   }
   if (isMeadow(a)) return;
+  const scene=twilight(a);
+  if(scene==='briar') return bridgeEnd(a);
   if (a.stage === 1) {
     if (rule === 'expedition') return checkTrial(a);
     if (rule === 'mushroom-crossing' && a.targets.find(t => t.id === 'mob0')?.stance) a.flags[0] = 1 - a.flags[0]!;
@@ -540,6 +559,12 @@ export function enemyPhase(a: Arena): void {
     return;
   }
   for (const p of a.players) p.protection = 0;
+  if(scene) {
+    if(a.progress<lockCount(a,scene)) return;
+    a.phase=3;
+    emit(a,{kind:'phase',source:'boss',target:'boss',text:scene==='owl'?'月影消散':'烬冠碎裂',duration:300});
+    return;
+  }
   if ((rule === 'star-tide-court' || rule === 'twilight-warden') && a.progress < 2) return;
   if (rule==='expedition' && a.progress<sealCount(a)) return;
   a.phase = 3;

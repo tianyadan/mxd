@@ -12,7 +12,7 @@ import { levelBadge, xpBar } from './level';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import { clearXp } from '../assets/scripts/online/experience';
 import { bossPreview } from '../assets/scripts/online/encounter';
-import { requiredLevel, sceneKey, stageOrder, type Stage } from '../assets/scripts/online/arena-data';
+import { requiredLevel, sceneKey, stageOrder, type Stage, dungeonFor, encounterArt, routeDifficulty, bossStage } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings } from '../assets/scripts/online/combat';
 import { questButton } from './quests';
@@ -29,18 +29,23 @@ export const art = (name: string) => '/game-art/' + name + '.webp';
 export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="false" src="${art(name)}" alt="">`;
 export const button = (go: string, title: string, kind = '') =>
   `<button type="button" class="wood ${kind}" data-go="${go}">${title}</button>`;
-export const getDungeon = (id: string) => dungeons.find((d) => d.id === id)!;
+export const getDungeon = dungeonFor;
 export const number = (d: Dungeon) => d.art;
 const banner = (text: string) => `<h1 class="banner"><span>✦</span>${text}<span>✦</span></h1>`;
 const back = (go: string) =>
   `<button data-go="${go}" class="back-btn" aria-label="返回">${pic('ui/back')}</button>`;
 const stars = (count: number) =>
   `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
-const mode = (s:Selection) => difficultyNames[s.difficulty??'easy']+' · 第 '+s.stage+' / '+stageOrder(getDungeon(s.dungeon)).length+' 关';
-export const stageArt = (s: Selection & Pick<Room,'duel'>, stage: Stage) =>
-  s.duel?.mapId ? getDuelMap(s.duel.mapId).sky : sceneKey(getDungeon(s.dungeon),stage,s.difficulty==='hard');
+const mode = (s:Selection) => difficultyNames[s.difficulty??'easy']+' · 第 '+s.stage+' / '+stageOrder(getDungeon(s.dungeon),s.difficulty).length+' 关';
+export const stageArt = (s: Selection & Pick<Room,'duel'|'arena'>, stage: Stage) => {
+  const difficulty=s.arena ? routeDifficulty(s.arena) : s.difficulty;
+  return s.duel?.mapId ? getDuelMap(s.duel.mapId).sky : sceneKey(getDungeon(s.dungeon,difficulty),stage,difficulty==='hard');
+};
 export const loadingStage = (r:Room) => r.stage;
-const bossArt = (d: Dungeon) => 'boss/' + number(d) + (d.id === 'mushroom-crossing' ? '-night' : '');
+const bossArt = (d:Dungeon,stage:Stage) => 'boss/' + encounterArt({dungeonId:d.id,stage,difficulty:d.variant}) + (d.id === 'mushroom-crossing' ? '-night' : '');
+function featuredStage(d:Dungeon,stage:Stage) {
+  return bossStage({dungeonId:d.id,stage,difficulty:d.variant}) ? stage : stageOrder(d).at(-1)!;
+}
 const titleOf = (id: string) => getDungeon(id).name;
 export const story: Record<string, string[]> = {
   'first-seed': ['避开芽灵，先近后远播种', '击退三波共 12 名芽灵', '接露破角，避开藤圈，击败鹿王'],
@@ -207,14 +212,14 @@ export function prizeList(groups:DropPreview[][], group:number, dungeon:string, 
 }
 export function atlas(state: Snapshot, s: Selection) {
   const p = state.profile,
-    d = getDungeon(s.dungeon),
+    d = getDungeon(s.dungeon,s.difficulty),
     difficulty = s.difficulty ?? 'easy',
     can = canEnter(p, d.id, difficulty),
     score = clearRecord(p, d.id, difficulty);
   const cards = dungeons.map(e=>{
     const open=canEnter(p,e.id,difficulty);
     const image = Number(e.art)>8 ? 'map/'+e.art : 'stage/'+e.art+'-1';
-    return `<button data-go="select:${e.id}" class="route ${e===d?'chosen':''}" aria-pressed="${e===d}">
+    return `<button data-go="select:${e.id}" class="route ${e.id===d.id?'chosen':''}" aria-pressed="${e.id===d.id}">
       <img loading="lazy" src="${art(image)}" class="route-art" alt="">
       <b>${e.art}</b><span>${e.name}<small>${requiredLevel(e,difficulty)} 级开启</small></span>
       ${open ? (clearRecord(p,e.id,difficulty) ? pic('ui/check') : '') : pic('ui/lock')}</button>`;
@@ -237,7 +242,9 @@ export function atlas(state: Snapshot, s: Selection) {
   const player=stats(p);
   const meadow=d.rule==='first-seed' && s.stage===2;
   const enemy=enemyRatings(d.rule,difficulty,true,d.level);
-  const preview=bossPreview(d,difficulty,player,enemy);
+  const previewStage=featuredStage(d,s.stage);
+  const preview=bossPreview(d,difficulty,player,enemy,previewStage);
+  const previewName=d.variant==='hard' && previewStage===3?'月翎枭王':d.boss;
   const xp=p.level===70 ? '已满级' : '经验 +'+clearXp(d.level,difficulty).toLocaleString('en-US');
   const reward = (score ? '通关' : '首通') + '　'+xp+'　金币 +'+clearGold(d.level,difficulty,!score);
 
@@ -250,9 +257,9 @@ export function atlas(state: Snapshot, s: Selection) {
         ${meadow?`<div class="atlas-hero atlas-meadow" style="background-image:url(${art(stageArt(s,2))})">
           <h2>${d.stages[1]} <small>${d.distances[1]} 距　·　${formations.length} 波 ${guardCount} 名</small></h2>
           <div>${formations[0]!.map(id=>`<figure>${pic(guardArt(id))}<figcaption>${guards[id].name}</figcaption></figure>`).join('')}</div>
-        </div>`:`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,stageOrder(d).at(-1)!))})">
-          ${pic(bossArt(d))}<h2>${d.name}</h2>
-          <strong>${min} 级　·　${d.boss}${preview.resilient?'　·　高伤减免':''}</strong>
+        </div>`:`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,previewStage))})">
+          ${pic(bossArt(d,previewStage))}<h2>${d.name}</h2>
+          <strong>${min} 级　·　${previewName}${preview.resilient?'　·　高伤减免':''}</strong>
           <div>${d.story}</div>
           <small>单人生命 ${preview.maxHp}　防御 ${enemy.defense??0}　护甲 ${enemy.armor??0}　普攻均伤 ${preview.average}</small>
         </div>`}
@@ -285,7 +292,7 @@ export function atlas(state: Snapshot, s: Selection) {
 }
 export function team(s: Snapshot) {
   const r = s.room!,
-    d = getDungeon(r.dungeon),
+    d = getDungeon(r.dungeon,r.difficulty),
     owner = r.owner === s.self,
     me = r.seats.find((x) => x.id === s.self)!;
   const member = (i: number, m?: Seat) => {
@@ -307,7 +314,7 @@ export function team(s: Snapshot) {
     <div class="lock-room">${button('guide', '攻略与掉落', 'cream')}${owner ? button('password', r.locked ? '更改密码' : '设定密码', 'cream') : ''}</div>
     <div class="seats">${[0, 1, 2, 3].map((i) => member(i, r.seats[i])).join('')}</div>
     <div class="paper prep"><div class="cover" style="background-image:url(${art(stageArt(r,r.stage))})">
-      ${pic(bossArt(d))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
+      ${pic(bossArt(d,featuredStage(d,r.stage)))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
       <p>${goal(d, r.stage)}</p><button data-go="bag" class="equipped">${prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
       <button class="skill-row" data-go="skills">${me.skills.map(k=>`<span>${k?tile(k):'<i>＋</i>'}${k?tactics[k]:'空位'}</span>`).join('')}　换技 ›</button>
       <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['pet','宠物'],['forge','铁匠铺'],['quests','任务']].map(([go,label])=>
@@ -320,7 +327,7 @@ export function team(s: Snapshot) {
 }
 
 export function arrival(r: Room) {
-  const d = getDungeon(r.dungeon),
+  const d = getDungeon(r.dungeon,r.difficulty),
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
@@ -328,7 +335,7 @@ export function arrival(r: Room) {
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {
-  const a=r.arena!, d=getDungeon(r.dungeon);
+  const a=r.arena!, d=getDungeon(r.dungeon,routeDifficulty(a));
   const scene=art(stageArt(r,a.stage));
   const title=d.name+' · '+d.stages[a.stage-1];
   if(a.status==='won') return `<section class="arrival triumph" role="status" style="background-image:url(${scene})">

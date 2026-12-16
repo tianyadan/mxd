@@ -88,13 +88,13 @@ test('纸飞机在真实高度落地，遇障碍和无支撑深渊不能凭空�
   const {arena,terrain,player}=stage('02');
   const route=planeRoute(arena,25,0,1);
   assert.equal(route.hit,'ground');
-  const end=route.path.at(-1)!;
+  const end=route.landing!;
   assert.equal(end.y,player.y);
   assert.equal(end.y,standingY(terrain,end.x,0));
   const failed=planeRoute(arena,25,43,1);
   assert.equal(failed.hit,'');
   assert.equal(failed.reason,'撞到障碍');
-  const gap=planeRoute(arena,25,29,1);
+  const gap=planeRoute(arena,25,24,1);
   assert.equal(gap.hit,'');
   assert.ok(gap.path.at(-1)!.y>=abyss);
 });
