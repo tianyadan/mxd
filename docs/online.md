@@ -17,13 +17,17 @@
 
 ## 一次操作怎样保存
 
-1. `GET /api/status` 返回内容版本和登录状态，登录后可取邀请地址。向 `POST /api/register` 或 `POST /api/login` 提交 JSON 中的 name、password。注册另须提供角色 gender，值为 male 或 female。登录不修改角色性别。响应携带个人快照和 HttpOnly、SameSite=Strict 会话 Cookie。会话七天有效，每个账号同时保留一个会话，换设备登录会撤销旧会话。退出使用 `POST /api/logout`。登录时勾选「记住密码」会发送 `remember: true`。服务端下发有效期 30 天、路径为 `/api` 的 HttpOnly、SameSite=Strict 凭证 `moss_remember`，数据库只记录其 SHA-256 摘要。退出不清除该凭证。`/api/status` 在凭证有效时返回 `remembered` 账号名。用户主动提交同名账号、空密码、`remember: true` 和 `useSaved: true` 后，服务端轮换凭证并签发新会话。取消勾选会调用 `POST /api/forget`。
+1. `GET /api/status` 返回内容版本和登录状态，登录后可取邀请地址。向 `POST /api/register` 或 `POST /api/login` 提交 JSON 中的 name、password。name 为登录账号。注册时另传公开昵称 nickname 和角色 gender，后者取 male 或 female。旧客户端省略 nickname 时沿用账号名，显式提交空昵称会被拒绝。登录不修改角色性别。响应携带个人快照和 HttpOnly、SameSite=Strict 会话 Cookie。会话七天有效，每个账号同时保留一个会话，换设备登录会撤销旧会话。退出使用 `POST /api/logout`。登录时勾选「记住密码」会发送 `remember: true`。服务端下发有效期 30 天、路径为 `/api` 的 HttpOnly、SameSite=Strict 凭证 `moss_remember`，数据库只记录其 SHA-256 摘要。退出不清除该凭证。`/api/status` 在凭证有效时返回 `remembered` 账号名。用户主动提交同名账号、空密码、`remember: true` 和 `useSaved: true` 后，服务端轮换凭证并签发新会话。取消勾选会调用 `POST /api/forget`。
 2. 页面恢复时调用 `POST /api/resume` 接管尚存的席位，取消本人未松手的蓄力。`GET /api/state` 获取自己的 Profile、房间及公开信息。已认证的 `/api/live` WebSocket 仅发送更新通知，各端自行取快照。每三秒另取一次，兼作心跳和漏消息修复。
 3. `POST /api/command` 携带 version、nonce、room、revision 和 command。登录会话决定操作者。房间管理核验房主及版本，个人操作带 profileKey，回合操作带 token。命令重试沿用原编号和内容。重复成功请求返回最新快照，同编号更改内容会被拒绝。
 4. 每关经过整备、加载、战斗、结算后回到整备。每席最多 10 秒，整次副本共 200 回合。敌方按开局预警结算，事件序号驱动回放。服务端用 opensAt 隔开演出与下一席操作期，菜单不暂停。蓄力暂停操作时钟，服务端计时 2.4 秒蓄满再 2.4 秒回落，到零自动跳过。协作玩家掉线不会暂停倒计时，超时跳过，失联超过 60 秒移除席位。胜利进入 result，board 存在时逐关翻牌。翻牌开放时间为战斗演出结束后 3 秒。每关翻完回到 lobby，小关进度由服务端保留。复活与直达首领共用 expeditionPrices 计价，扣款与房间修改在同一事务完成。主动退出者不参与最终奖励，倒下留队者可助战。
 5. 操作回执、房间快照和本次涉及的角色资料、资产流水、战果写在同一事务内，任何一项失败都会回滚。以玩家和请求编号防重复操作，以玩家和战局编号防重复结算。客户端没有设置余额、上传角色或直接提交通关结果的接口。
 
-SQLite 启用外键、WAL、FULL 同步。users 保存凭据摘要和角色 JSON，sessions 保存令牌摘要，rooms/seats 保存房间和席位，requests 保存操作指纹，results 与 ledger 保存个人结果和资产变化。loot_pools 按副本、关序和版本保存卡池、选牌时间及补偿。rooms 保存当前牌局和归属。管理员凭独立密钥访问 `/api/admin/pools`，客户端只获取已翻开的牌，选牌结束后显示其余内容。备份须按[开服说明](camp.md)执行。不要将库放进 dist 或客户端。旧版 `/legacy.html` 的浏览器存档仍可独立使用，新账号不会自动继承本地余额或进度。
+SQLite 第 17 版迁移前会自动备份旧库。在同一事务中将原账号名写入 `login_accounts.account`、保留为初始昵称，并向每个旧角色发放一张绑定改名卡。道具栏已满时改发无过期时间的系统邮件。升级前请停服，保留升级前的备份，回退旧服务端时配套还原旧库。
+
+改名走 `edit` 命令，动作 `rename` 带 `nickname`。优先使用绑定卡，缺卡时必须提交确认过的 `purchase: {revision, price}`。服务端检查昵称唯一性、商城版本、上架状态和余额，扣卡或扣钻、同步昵称和房间席位、写账本与幂等记录在同一事务完成。账号、角色 ID、好友和登录凭证不变。
+
+SQLite 启用外键、WAL、FULL 同步。users 保存公开昵称、凭据摘要和角色 JSON，sessions 保存令牌摘要，rooms/seats 保存房间和席位，requests 保存操作指纹，results 与 ledger 保存个人结果和资产变化。loot_pools 按副本、关序和版本保存卡池、选牌时间及补偿。rooms 保存当前牌局和归属。管理员凭独立密钥访问 `/api/admin/pools`，客户端只获取已翻开的牌，选牌结束后显示其余内容。备份须按[开服说明](camp.md)执行。不要将库放进 dist 或客户端。旧版 `/legacy.html` 的浏览器存档仍可独立使用，新账号不会自动继承本地余额或进度。
 
 ## 商城与社交
 

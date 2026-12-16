@@ -1,3 +1,4 @@
+import { haloPath } from './weapon-halo';
 import { drawPetCast } from './pet-cast';
 import { petArt } from './pet-art';
 import { sameTeam, duelWon } from '../assets/scripts/online/duel';
@@ -491,6 +492,8 @@ export class BattleView {
       if ((p.effect??p.weapon)==='11') this.image('vfx/torch-embers');
       if (p.offhand) this.image('offhand/'+p.offhand);
       if (p.pet) this.image(petArt(p));
+      const halo=haloPath(p);
+      if(halo) this.image(halo);
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';

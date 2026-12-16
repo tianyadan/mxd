@@ -112,12 +112,13 @@ export function entrance(register: boolean, invite: string) {
         <button type="button" data-go="register" class="${register ? 'active' : ''}">创建角色</button>
       </div>
       ${register ? chooseCharacter() : ''}
-      <label><span class="field-name">冒险家账号</span><input required name="name" maxlength="12" autocomplete="username" placeholder="输入角色名" autocapitalize="off" spellcheck="false"></label>
+      <label><span class="field-name">登录账号</span><input required name="name" maxlength="12" autocomplete="username" placeholder="输入登录账号" autocapitalize="off" spellcheck="false"></label>
+      ${register ? '<label><span class="field-name">角色昵称</span><input required name="nickname" maxlength="12" autocomplete="nickname" placeholder="其他玩家看到的名字" spellcheck="false"></label>' : ''}
       <label><span class="field-name">密码</span><input required name="password" type="password" autocomplete="${register ? 'new' : 'current'}-password" minlength="6" maxlength="128" placeholder="${register ? '设置至少 6 位密码' : '输入密码'}"></label>
       ${register ? '' : `<label class="remember-login"><input type="checkbox" name="remember">
         <span>记住密码</span><small>仅限私人设备 · 30 天</small></label>`}
       <button class="wood enter-btn">${register ? '创建并进入' : '进入游戏'}</button>
-      <div class="footnote"><i></i> ${register ? '请记住账号和密码' : '角色进度保存在本服'}</div>
+      <div class="footnote"><i></i> ${register ? '使用登录账号进入游戏，昵称可以修改' : '角色进度保存在本服'}</div>
     </form>
     <a href="/legacy.html" class="legacy">旧版单机</a>
     <button class="screen-btn" title="全屏" aria-label="全屏" data-go="fullscreen">⛶</button>
@@ -143,7 +144,7 @@ export function town(state: Snapshot) {
   const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
   return `<div class="town">
     ${townLife}
-    <button class="identity" data-plaza="hero" aria-label="角色互动"><div class="face">${avatarHtml(p.look,'face')}${levelBadge(p.level)}</div>
+    <button class="identity" data-go="profile" aria-label="查看个人资料"><div class="face">${avatarHtml(p.look,'face')}${levelBadge(p.level)}</div>
       <b>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
       <strong>战力 ${stats(p).power}</strong></button>
     <button class="vip" data-go="vip">VIP</button>

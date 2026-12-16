@@ -1,3 +1,4 @@
+import { haloPath } from './weapon-halo';
 import { petArt } from './pet-art';
 import { duelWon } from '../assets/scripts/online/duel';
 import { inviteFriends, invitationPanel } from './duel-invite';
@@ -204,6 +205,7 @@ function closeBag() {
   panel.hidden = true;
 }
 let rememberedName = '';
+let loginAccount = '';
 // Never put a password or token in the DOM. A saved login still needs the
 // user to submit the form and only works for the account shown on it.
 function setupLogin(name=rememberedName) {
@@ -279,13 +281,13 @@ function errorText(e: unknown) {
 function failure(e: unknown) {
   if (e instanceof ServiceError && e.status === 401) {
     // A different tab may have changed the character or revoked this device.
-    const name=session?.profile.name;
+    const name=loginAccount || rememberedName;
     register=false;
     rememberedName='';
     reset(name);
     const form=view.querySelector<HTMLFormElement>('#account')!;
     if (name) void client.status().then(status=>{
-      if (!form.isConnected || status.remembered!==name) return;
+      if (!form.isConnected || status.remembered?.toLowerCase()!==name.toLowerCase()) return;
       rememberedName=name;
       const values=new FormData(form);
       if (values.get('name')===name && !values.get('password')) setupLogin(name);
@@ -357,6 +359,8 @@ function stageResources(r:Room) {
   ];
   for(const m of r.seats) {
     if(m.pet)paths.push(petArt(m));
+    const halo=haloPath(m);
+    if(halo) paths.push(halo);
     if(m.weapon==='11')paths.push('vfx/torch-embers');
     paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
   }
@@ -577,7 +581,7 @@ function send(command: Command) {
       if (command.type==='edit' && command.action.type==='changeGender') {
         rememberedName='';
         register=false;
-        reset(next.profile.name);
+        reset(loginAccount);
         toast('性别已更换，请重新输入密码登录');
         return;
       }
@@ -604,8 +608,9 @@ async function enter(form: HTMLFormElement, values: FormData) {
     const remember=!register && values.has('remember');
     const saved=remember && !password && !!rememberedName && rememberedName===name;
     const snapshot = await client.enter(register ? 'register' : 'login',name,password,
-      isGender(gender) ? gender : undefined,remember,saved);
-    rememberedName=remember?snapshot.profile.name:'';
+      isGender(gender) ? gender : undefined,remember,saved,register?String(values.get('nickname')??''):undefined);
+    loginAccount=name.trim().normalize('NFKC');
+    rememberedName=remember?loginAccount:'';
     notice.hidden = true;
     await enterWorld(snapshot,id);
   } catch(error) {
@@ -796,6 +801,7 @@ async function choose(key: string) {
     case 'vip':
     case 'shop':
       return openEquipment(cmd);
+    case 'profile': return social?.openProfile();
     case 'settings':
       dismiss();
       settingsListeners = new AbortController();
@@ -1067,6 +1073,7 @@ client
   .status()
   .then(async (status) => {
     rememberedName=status.remembered??'';
+    loginAccount=rememberedName;
     if (status.authenticated) await enterWorld(await client.resume(),initialLoad);
     else reset();
   })

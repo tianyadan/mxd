@@ -2,7 +2,7 @@
 body:has(.entrance):before {
   background:linear-gradient(#12549675,#12549675),url(/game-art/sky-garden.webp) center/cover;
 }
-.entrance {isolation:isolate;background:#aceaff;}
+.entrance {isolation:isolate;background:#aceaff;overflow:clip}
 .island-sky,.sky-party,.breeze {position:absolute;inset:0;pointer-events:none}
 .island-sky {
   background:url(/game-art/sky-garden.webp) center/cover;
@@ -44,7 +44,6 @@ body:has(.entrance):before {
 .companions {position:absolute;bottom:0;left:0;width:800px;height:560px;transform-origin:0 92%;
   filter:drop-shadow(0 2px 0 #fff5cd66) drop-shadow(0 6px 5px #4a24433b)}
 .making .companions {transform:scale(.88)}
-.entrance .passport.creating {height:590px;top:75px}
 .making .cloud-boat {left:542px;top:168px;width:104px}
 .making .brand {left:108px;width:452px}
 .entrance .passport {

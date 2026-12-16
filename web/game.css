@@ -1082,14 +1082,14 @@ moss-avatar, moss-avatar canvas {
 
 /* The entire preview is a radio label, including the avatar and set name. */
 .passport.creating {
-  width: 550px; height: 570px; right: 52px; top: 83px; padding: 36px 26px 16px;
+  width: 550px; height: 638px; right: 52px; top: 52px; padding: 36px 26px 16px;
 }
 .creating .account-tabs { margin-bottom: 9px; }
 .creating > label {
   display: grid; grid-template-columns: 116px 1fr; align-items: center; margin: 10px 0;
 }
-.creating > label input { margin: 0; height: 51px; }
-.creating .enter-btn { margin: 13px auto 4px; }
+.passport.creating > label input { margin: 0; height: 48px; }
+.creating .enter-btn { margin: 10px auto 9px; height: 58px; }
 .choose-character { border: 0; padding: 0; margin: 0; }
 .choose-character legend { padding: 0; color: #824721; font-size: 19px; }
 .choose-character > div { display: flex; gap: 11px; margin: 7px 0 3px; }
@@ -1353,3 +1353,11 @@ moss-avatar, moss-avatar canvas {
 .skill-row .cast-icon,.skill-row i {display:block;width:54px;height:54px;line-height:54px;margin:auto}
 .skill-row span {text-align:center}
 button[data-go=skills]:not(.skill-row) .cast-icon {width:54px;height:54px}
+
+/* The same transparent ring is drawn behind the prone fighter on the canvas. */
+.weapon-halo {
+  position:absolute; top:44%; left:50%; width:115%; height:auto; max-width:none; pointer-events:none;
+  transform:translate(-50%,-50%); animation:weapon-orbit 28s linear infinite;
+}
+@keyframes weapon-orbit { to { transform:translate(-50%,-50%) rotate(1turn) } }
+@media (prefers-reduced-motion:reduce) { .weapon-halo { animation:none } }

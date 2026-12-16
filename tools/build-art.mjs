@@ -1,3 +1,4 @@
+import { buildHalos } from './build-halos.mjs';
 import { buildFarm } from './build-farm.mjs';
 import { buildAtlas } from './build-atlas.mjs';
 import { buildBeasts } from './build-beasts.mjs';
@@ -192,8 +193,8 @@ export async function buildArt() {
   await layers('rear',[[20,63,393,360],[423,0,390,587],[821,40,433,392],
     [0,604,449,590],[450,620,360,343],[811,587,443,667]],true);
   // Decode at most one large board at a time and skip unchanged outputs on dev restarts.
-  async function exportSheet(sourceName, folder, slices, matte = false) {
-    const input = path.join(source, sourceName + '.png');
+  async function exportSheet(sourceName, folder, slices, matte = false, extension = '.png') {
+    const input = path.join(source, sourceName + extension);
     const target = path.join(output, folder);
     const changed = Math.max(scriptTime, (await stat(input)).mtimeMs);
     await mkdir(target, { recursive: true });
@@ -211,6 +212,8 @@ export async function buildArt() {
   }
 
   await exportSheet('../market/gender-card','market',[{name:'gender-card'}]);
+  await exportSheet('../market/rename-card','market',[{name:'rename-card'}],false,'.svg');
+  await buildHalos(output);
   await exportSheet('../ultimate/dawn','stage',[{name:'fury-dawn'}]);
   await exportSheet('../meadow/field','stage',[{name:'01-meadow'}]);
   const guards=['acorn','berry','dew','sun'];

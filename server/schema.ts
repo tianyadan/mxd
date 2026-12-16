@@ -120,6 +120,12 @@ export const migrations = [`
     body TEXT NOT NULL CHECK(json_type(body)='object'),
     created INTEGER NOT NULL
   ) STRICT;
+`, `
+  -- A user's public name may change. Authentication never uses the public directory.
+  CREATE TABLE IF NOT EXISTS login_accounts (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    account TEXT NOT NULL COLLATE NOCASE UNIQUE
+  ) STRICT;
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -132,6 +138,12 @@ CREATE TABLE users (
   salt VARBINARY(16) NOT NULL CHECK (LENGTH(salt)=16),
   password_hash VARBINARY(32) NOT NULL CHECK (LENGTH(password_hash)=32),
   profile LONGTEXT NOT NULL CHECK (JSON_VALID(profile) AND JSON_TYPE(profile)='OBJECT')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE login_accounts (
+  user_id VARCHAR(36) PRIMARY KEY,
+  account VARCHAR(48) COLLATE utf8mb4_0900_as_ci NOT NULL UNIQUE,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE sessions (

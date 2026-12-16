@@ -354,3 +354,23 @@ test('使用变性卡后清除两个 Cookie、断开实时连接并要求重新�
   await browser.snapshot('command', apply);
   assert.equal((await browser.snapshot()).profile.gender, 'female');
 });
+
+test('注册独立昵称，账号与昵称分别查重，记住密码仍返回登录账号',async t=>{
+  const {client}=await fixture(t);
+  const browser=client(), credentials={name:'Sky_1',password:'star-123'};
+  const input={...credentials,gender:'female',nickname:' 星月Ａ '};
+  await browser.request('register',{...input,nickname:' '},400);
+  const created=await browser.snapshot('register',input);
+  assert.equal(created.profile.name,'星月A');
+  assert.equal(created.profile.trade.renameCards,0);
+  assert.ok(!JSON.stringify(created).includes('Sky_1'));
+  await client().request('register',{...input,name:'sky_1',nickname:'明月'},409);
+  await client().request('register',{...input,name:'Sky_2',nickname:'星月a'},409);
+  await browser.request('logout',{});
+  await browser.request('login',{...credentials,name:'星月A'},401);
+  assert.equal((await browser.snapshot('login',{...credentials,remember:true})).self,created.self);
+  await browser.request('logout',{});
+  assert.equal((await browser.request('status')).remembered,'Sky_1');
+  const again=await browser.snapshot('login',{name:'sky_1',password:'',remember:true,useSaved:true});
+  assert.equal(again.profile.name,'星月A');
+});

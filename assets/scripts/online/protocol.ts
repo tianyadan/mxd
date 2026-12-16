@@ -43,6 +43,7 @@ export interface Seat {
   look: Look;
   weapon: string;
   form: number;
+  weaponLevel?: number;
   pet: string;
   petClothes?: string;
   team?: 0 | 1;
@@ -142,7 +143,7 @@ export interface Envelope {
 }
 export interface CampTransport {
   status(): Promise<{ urls: string[]; authenticated: boolean; remembered?:string }>;
-  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember?:boolean, useSaved?:boolean): Promise<Snapshot>;
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember?:boolean, useSaved?:boolean, nickname?:string): Promise<Snapshot>;
   forget(): Promise<{ok:boolean}>;
   resume(): Promise<Snapshot>;
   logout(): Promise<{ ok: boolean }>;

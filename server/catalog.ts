@@ -50,6 +50,7 @@ export function patchItem(store:Store,key:string,revision:number,patch:Partial<G
     check(!patch.listed,'传说武器不可上架');
     next.listed=false;
   }
+  if(next.kind==='renameCard') check(next.currency==='diamonds' && next.quality==='史诗','改名卡仅支持史诗品质和钻石定价');
   if(next.kind==='genderCard') check(next.currency==='diamonds' && next.quality==='史诗','变性卡仅支持史诗品质和钻石定价');
   check(next.kind!=='gift','补给礼盒不可修改');
   check(title(next.name,24)&&title(next.category,12)&&qualities.includes(next.quality),'请检查名称、分类和品质');

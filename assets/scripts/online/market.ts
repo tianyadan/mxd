@@ -30,12 +30,13 @@ export interface TradeState {
   potions:number[];
   jewels:number;
   genderCards?:number; // Omitted in pre-card inventories.
+  renameCards?:number;
   trainingPotions?:number;
   /** Stack totals keyed by catalog code. No individual card is a tradable item. */
   supplies?:Record<string,number>;
   reserve:Attachment[];
 }
-export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,trainingPotions:0,reserve:[]});
+export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,renameCards:0,trainingPotions:0,reserve:[]});
 export type LineItem = {key:string;count:number};
 export type MarketAction =
   | {type:'organize';bind:boolean}
@@ -44,6 +45,7 @@ export type MarketAction =
   | {type:'sell';key:string;count:number;bound:boolean;slot?:number;revision:number}
   | {type:'potion';id:number;count:number;bound?:boolean}
   | {type:'orb';refine:true;bound:boolean;count:number}
+  | {type:'rename';nickname:string;purchase?:{revision:number;price:number}}
   | {type:'changeGender';target:Gender;bound:boolean}
   | {type:'selectCopy';slot:number};
 export const dailyVouchers=20;
@@ -119,6 +121,7 @@ export function defaultCatalog():CatalogData {
       add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,piece.price*2,{gender:genderForPart(part,id)});
     }
   }
+  add('renameCard','改名卡','market/rename-card','消耗一张，修改角色昵称。登录账号、好友和冒险进度保持不变。','史诗','道具',98,'diamonds',0,{stack:true});
   add('genderCard','变性卡','market/gender-card','改变角色性别，保留已购时装。使用后将自动下线，需重新输入密码登录。','史诗','道具',198,'diamonds',0,{stack:true});
   doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
     '使用后增加 '+xp.toLocaleString('en-US')+' 点角色经验。',qualities[i]!,'道具',
@@ -172,6 +175,7 @@ export function owned(p:Profile,key:string):number {
     case 'fragment': return p.pack.fragments[id as Fragment]??0;
     case 'shard': return p.shards[id]??0;
     case 'egg': return p.pack.eggs[id]??0;
+    case 'renameCard': return p.trade.renameCards??0;
     case 'genderCard': return p.trade.genderCards??0;
     case 'trainingPotion': return p.trade.trainingPotions??0;
     case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;

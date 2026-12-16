@@ -767,3 +767,24 @@
 .inv-gender-card strong {color:#a1451d}
 .shift-warning {background:#ffe2bc;border:1px solid #ecad65;border-radius:9px;color:#ad341c;padding:9px;font-size:20px}
 .inv-gender-card .inv-actions button:last-child {min-width:225px}
+
+.inventory .inv-id .inv-pencil {
+  display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;
+  background:linear-gradient(#fff9cd,#ffcc59);border:2px solid #d79336;color:#93451c;
+  box-shadow:inset 0 2px #fff,0 2px #b76c23
+}
+.inv-pencil svg {width:22px;height:22px}
+.inventory .inv-dialog.inv-rename {width:565px;padding:24px 34px 28px}
+.rename-offer,.rename-line {display:flex;align-items:center;text-align:left}
+.rename-offer {background:linear-gradient(100deg,#ffda9190,#fff7e3);gap:15px;border:2px solid #eecc94;
+  border-radius:16px;margin:16px 0;padding:6px 18px}
+.rename-offer>img {width:89px;height:89px;filter:drop-shadow(0 3px 3px #78351340)}
+.rename-offer b {display:block;font-size:24px;color:#9d3ea1}
+.rename-offer span {display:flex;align-items:center;gap:6px;font-size:19px;color:#8a431f;margin-top:4px}
+.rename-offer span img {width:27px;height:27px}
+.inventory .inv-rename .rename-line {margin:9px 2px;font-size:21px;display:grid;grid-template-columns:104px 1fr;min-height:44px}
+.rename-line strong {color:#047c79}
+.rename-line input {width:100%;height:51px;font-size:22px;padding:0 14px;color:#633623;background:#fffefa;
+  box-shadow:inset 0 2px 5px #8a531a20;border:2px solid #deab68;border-radius:11px;user-select:text}
+.rename-line input:focus {outline:3px solid #27acac99;outline-offset:1px}
+.inventory .inv-rename .rename-hint {margin:14px 0 20px;color:#a95117;min-height:24px;font-size:18px}

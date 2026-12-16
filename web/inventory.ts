@@ -16,7 +16,7 @@ import {
 } from '../assets/scripts/online/pack';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import {
-  type Profile, type ProfileAction, editProfile, advanceCost, enhanceCost, offhandUses,
+  type Profile, type ProfileAction, nicknameOf, editProfile, advanceCost, enhanceCost, offhandUses,
   stats, weaponDamage, weaponStats, weaponForm,
 } from '../assets/scripts/online/progression';
 import {
@@ -70,6 +70,7 @@ type Popup =
   | { kind:'exchange'; row:StockRow; quantity:number }
   | { kind:'organize'; mixed:StockRow[] }
   | { kind: 'gender' }
+  | { kind:'rename'; draft:string; confirm?:string; error?:string }
   | { kind:'gender-card'; target:Gender; bound:boolean }
   | { kind:'filter' }
   | { kind:'pack'; id:string }
@@ -199,7 +200,7 @@ export class EquipmentDialog {
       // A gear shortcut can preselect an unequipped item before the first snapshot.
       for (const kind of keys(names)) this.selected[kind] ||= profile[kind] || catalog[kind][0]!.id;
     } else if (!this.pending && (this.selection || this.popup?.kind === 'order' || this.popup?.kind === 'organize' ||
-      this.popup?.kind === 'cards' || this.popup?.kind === 'training' || this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
+      this.popup?.kind === 'cards' || this.popup?.kind === 'training' || this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'rename' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
       // Reserve indices and prices are only valid for the profile that produced them.
       this.popup = null;
       this.notify('背包已更新，请重新确认');
@@ -313,6 +314,7 @@ export class EquipmentDialog {
   private async perform(action: ProfileAction): Promise<void> {
     if (this.pending) return;
     const before=this.player;
+    const renaming=this.popup?.kind==='rename'?this.popup:undefined;
     this.pending = true;
     this.popup = null;
     this.flash = '';
@@ -355,6 +357,7 @@ export class EquipmentDialog {
         swapGear:'已换装', duplicate:'异纹装备已收入背包', temper:'饰品强化成功', bubble: '泡泡已更新', study:'培养成功',
         craft: action.type==='craft' ? '合成成功 · '+recipes.find(r=>r.id===action.id)?.name : '',
         use: '已打开补给礼盒',
+        rename:'昵称已更改为「'+this.player.name+'」',
         changeGender:'性别已更换，请重新登录',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
         buy: '购买成功，已收入背包', equip: action.type==='equip' && action.kind==='pet' ? (action.id?'伙伴已出战':'伙伴已休息') :
@@ -363,7 +366,9 @@ export class EquipmentDialog {
         activate: '图鉴已点亮', star: '升星成功', enhance: '强化成功', advance: '进阶成功',
       }[action.type]);
     } catch (err) {
-      if (!this.disposed) this.notify(err instanceof Error ? err.message : '操作未完成，请重试');
+      const message=err instanceof Error ? err.message : '操作未完成，请重试';
+      if(renaming && !this.disposed) this.popup={kind:'rename',draft:renaming.draft,error:message};
+      else if (!this.disposed) this.notify(message);
     } finally {
       this.pending = false;
       if (!this.disposed) this.render();
@@ -406,7 +411,18 @@ export class EquipmentDialog {
         qty.onchange=()=>{qty.value=String(modal.quantity)};
       }
     }
-    if (focused != null) {
+    const rename=this.popup;
+    const nickname=this.root.querySelector<HTMLInputElement>('[name="new-nickname"]');
+    if(nickname && rename?.kind==='rename') {
+      nickname.oninput=()=>{ rename.draft=nickname.value; };
+      nickname.onkeydown=event=>{
+        if(event.key!=='Enter'||event.isComposing||event.keyCode===229) return;
+        event.preventDefault();
+        this.root.querySelector<HTMLButtonElement>('.inv-rename .inv-orange')?.click();
+      };
+      nickname.focus({preventScroll:true});
+      nickname.setSelectionRange(nickname.value.length,nickname.value.length);
+    } else if (focused != null) {
       const area = this.root.querySelector('.inv-overlay') ?? this.root;
       const next = area.querySelector<HTMLButtonElement>(`[data-inv="${focused}"]:enabled`)
         ?? area.querySelector<HTMLButtonElement>('button:enabled');
@@ -666,7 +682,9 @@ export class EquipmentDialog {
     const badge = style ? '时装 ' + this.categoryRows().length + ' / ' + bagLimits.style : '战力 ' + stats(p).power;
     const xp = this.rows.find(row => row.key === 'legacy' && row.bound) ?? this.rows.find(row => row.key === 'legacy');
     return `<div class="inv-lead pack-lead" ${this.selection ? 'inert' : ''}>
-      <div class="inv-id">${levelBadge(p.level)}<b>${escapeText(p.name)}</b>${gender}
+      <div class="inv-id">${levelBadge(p.level)}<b title="${escapeText(p.name)}">${escapeText(p.name)}</b>
+        ${this.button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21l-5 1zM17 3l1-1q1-1 2 0l2 2q1 1 0 2l-1 1z" fill="currentColor"/><path d="M11 21h11" stroke="currentColor" stroke-width="2"/></svg>',
+          ()=>this.openRename(),'inv-pencil','修改昵称')}${gender}
         ${this.button('方案 ' + (p.activeLook + 1) + ' ▾', () => this.go('outfit'), 'inv-sub')}</div>
       <div class="pack-experience">${xpBar(p.level, p.xp)}
         ${xp ? this.button(packArt('xp') + '经验剂 × ' + xp.count,
@@ -926,6 +944,8 @@ export class EquipmentDialog {
       use=this.action(locked?'25 级开放':'前往修炼',()=>{
         this.bag='items';this.section='train';this.pageIndex=0;this.popup=null;this.render();
       },'teal',locked);
+    } else if (item.kind==='renameCard') {
+      use=this.action('修改昵称',()=>this.openRename(),'teal');
     } else if (item.kind==='genderCard') {
       use=this.action(this.player.gender?'使用变性卡':'请先选择性别',()=>{
         this.popup={kind:'gender-card',target:this.player.gender==='female'?'male':'female',bound:row.bound};
@@ -972,7 +992,7 @@ export class EquipmentDialog {
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
-    const controls = item.stack && !['genderCard','trainingPotion','cardPack','smith','egg'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
+    const controls = item.stack && !['renameCard','genderCard','trainingPotion','cardPack','smith','egg'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
       <input type="number" inputmode="numeric" aria-label="数量" min="1" max="${max}" value="${quantity()}">
       ${this.button('＋', () => set(quantity()+1), 'inv-sub','增加')}${this.button('全部', () => set(max), 'inv-sub')}
       ${value ? `<span>经验 +<b data-mult="${value}">${value*quantity()}</b></span>` : ''}</div>` : '';
@@ -1607,6 +1627,43 @@ export class EquipmentDialog {
       <div class="inv-actions">${this.action('前往商城', () => this.go('shop'))}</div></div>`;
   }
 
+  private openRename() {
+    this.flash='';
+    this.popup={kind:'rename',draft:''};
+    this.render();
+  }
+
+  private renameDialog(view:Extract<Popup,{kind:'rename'}>) {
+    const card=goods('renameCard')!, count=this.player.trade.renameCards??0;
+    const price=quote(this.player,card);
+    const purchase=count?undefined:{revision:listings.revision,price};
+    const unavailable=!count && (!card.listed || !card.shop || card.currency!=='diamonds');
+    const shortage=!count && this.player.diamonds<price;
+    const cost=count?`已有 ${count} 张 · 消耗 1 张${this.player.trade.bound.renameCard?'绑定卡':''}`:
+      unavailable?'改名卡暂未上架':`快捷购买　${img('market/diamonds')} ${price}　·　持有 ${this.player.diamonds}`;
+    const next=()=>{
+      try {
+        const name=nicknameOf(view.draft);
+        if(name.toLowerCase()===this.player.name.toLowerCase()) throw Error('请输入不同的新昵称');
+        this.popup={kind:'rename',draft:name,confirm:name};
+      } catch(error) { view.error=(error as Error).message; }
+      this.render();
+    };
+    const confirm=view.confirm;
+    const submit=()=>confirm?this.perform({type:'rename',nickname:confirm,purchase}):next();
+    return `<div class="inv-title">${confirm?'确认新昵称':'修改昵称'}</div>
+      <div class="rename-offer">${img(card.art)}<div><b>${escapeText(card.name)}</b><span>${cost}</span></div></div>
+      <label class="rename-line">当前昵称<b>${escapeText(this.player.name)}</b></label>
+      <label class="rename-line">新昵称${confirm?`<strong>${escapeText(confirm)}</strong>`:
+        `<input name="new-nickname" placeholder="1–12 个字" autocomplete="off" spellcheck="false" maxlength="12" value="${escapeText(view.draft)}">`}</label>
+      <p class="rename-hint" role="status">${escapeText(view.error || (unavailable?'请稍后再试':shortage?'钻石不足，请先补充钻石':
+        confirm?'仅更改角色昵称，登录账号保持不变。':'支持汉字、字母、数字、下划线和短横线。'))}</p>
+      <div class="inv-actions">
+        ${this.action(confirm?'返回修改':'取消',()=>{if(!confirm) return this.back();delete view.confirm;this.render();},'cream')}
+        ${this.action(confirm?(count?'使用并改名':price+' 钻石购买并改名'):'下一步',submit,'orange',unavailable||shortage)}
+      </div>`;
+  }
+
   private modal(view: Popup): string {
     let body: string;
     if (view.kind === 'gender') {
@@ -1623,6 +1680,7 @@ export class EquipmentDialog {
     else if(view.kind==='cards') body=this.cardsView.dialog(this.player,view.view,this.cardUI());
     else if(view.kind==='training') body=this.trainingView.dialog(this.player,view.view,this.trainingUI());
     else if(view.kind==='orbs') body=this.orbView.dialog(this.player,view.view,this.orbUI());
+    else if(view.kind==='rename') body=this.renameDialog(view);
     else if(view.kind==='gender-card') {
       const {target,bound}=view;
       const current=this.player.gender!;

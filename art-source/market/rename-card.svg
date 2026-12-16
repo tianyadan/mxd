@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="gold" x2=".2" y2="1">
+      <stop stop-color="#ffffbf"/><stop offset=".26" stop-color="#ffdb58"/><stop offset=".48" stop-color="#fffcca"/>
+      <stop offset=".65" stop-color="#ffb12d"/><stop offset="1" stop-color="#e67415"/>
+    </linearGradient>
+    <linearGradient id="enamel" x2=".25" y2="1">
+      <stop stop-color="#e8d3ff"/><stop offset=".28" stop-color="#a984ff"/>
+      <stop offset=".62" stop-color="#7351d4"/><stop offset="1" stop-color="#4d278f"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".28" y2="1">
+      <stop stop-color="#fffefa"/><stop offset=".67" stop-color="#fff4c0"/><stop offset="1" stop-color="#ffc375"/>
+    </linearGradient>
+    <linearGradient id="quill" x1="0" y1="1" x2=".7" y2="0">
+      <stop stop-color="#4d52e6"/><stop offset=".33" stop-color="#1da6f1"/>
+      <stop offset=".67" stop-color="#1ae6e8"/><stop offset="1" stop-color="#eaffff"/>
+    </linearGradient>
+    <path id="star" d="M0-14 Q2-2 13 0 Q2 2 0 14 Q-2 2-13 0 Q-2-2 0-14" fill="#fffedf" stroke="#ffbf29" stroke-width="1.8"/>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(-12 92 103)">
+      <rect x="12" y="54" width="151" height="108" rx="17" fill="#b05220" stroke="#512357" stroke-width="5"/>
+      <rect x="12" y="48" width="151" height="108" rx="16" fill="url(#gold)" stroke="#722c55" stroke-width="3"/>
+      <rect x="19" y="54" width="137" height="94" rx="11" fill="url(#enamel)" stroke="#ac5631" stroke-width="2.5"/>
+      <path d="M31 67 H145 V124 Q137 124 136 134 H39 Q39 125 31 125Z" fill="url(#paper)" stroke="#54205f" stroke-width="3"/>
+      <path d="M33 69 H143 V86 H33Z" fill="#fffdf1"/>
+      <path d="M49 105 H95 M50 118 H79" stroke="#c97a4a" stroke-width="5"/>
+      <path d="M48 125 C66 93 57 143 78 118 T103 116" stroke="#72309a" stroke-width="4" fill="none"/>
+      <path d="M57 66 62 53 80 58 87 44 96 58 114 53 119 66 87 83Z" fill="url(#gold)" stroke="#924222" stroke-width="3"/>
+      <path d="m75 65 12-14 13 14-13 12Z" fill="#ef50c2" stroke="#fff3a3" stroke-width="2"/>
+      <path d="m81 64 6-8 7 8Z" fill="#ffefff"/>
+      <path d="M27 138 H145" stroke="#b498ff" stroke-width="2"/>
+      <path d="M27 59 H55 M120 59 H143" stroke="#fffbd8" stroke-width="3"/>
+    </g>
+    <path d="M106 136 Q104 108 120 75 L126 82 Q123 58 141 44 L142 52 Q148 26 178 12
+      Q184 53 170 69 L159 73 170 75 Q161 98 146 104 L137 103 143 110 Q133 125 106 136Z"
+      fill="url(#quill)" stroke="#432578" stroke-width="4"/>
+    <path d="M111 125 Q149 99 167 33 Q143 65 111 125" fill="#c2f8ff"/>
+    <path d="M106 133 Q130 95 169 25 M128 97 L127 88 M143 71 L155 67" fill="none" stroke="#fffef4" stroke-width="3"/>
+    <path d="m105 116 17 12-15 16-25 9 11-25Z" fill="url(#gold)" stroke="#762a57" stroke-width="3.5"/>
+    <path d="m109 113 16 11-5 9-17-12Z" fill="url(#gold)" stroke="#763073" stroke-width="2"/>
+    <path d="m85 150 15-14" stroke="#7b305f" stroke-width="3"/>
+    <circle cx="100" cy="136" r="3" fill="#7b305f"/>
+    <use href="#star" x="33" y="44"/><use href="#star" x="161" y="143"/><use href="#star" x="119" y="27"/>
+  </g>
+</svg>

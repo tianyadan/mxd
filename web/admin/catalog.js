@@ -2,7 +2,7 @@ import { $, $$, el, button, group, art, clone, options, matches, segments, table
 
 export const kinds = {
   weapon: '武器', offhand: '副手', accessory: '饰品', outfit: '时装套装', piece: '时装部件',
-  genderCard: '功能卡', orb: '宝珠', legacy: '旧版药剂', egg: '宠物蛋', potion: '药剂', trainingPotion: '修炼药水',
+  renameCard: '功能卡', genderCard: '功能卡', orb: '宝珠', legacy: '旧版药剂', egg: '宠物蛋', potion: '药剂', trainingPotion: '修炼药水',
   cardPack: '卡盒', smith: '铁匠铺',
   material: '材料', fragment: '碎片', shard: '宠物碎片', currency: '货币',
 };
@@ -61,7 +61,7 @@ export function createCatalog(data, save) {
     $('#shop-fields').disabled = $('#shop-fields').hidden = !shop;
     fields.itemName.value = item.name;
     fields.quality.value = item.quality;
-    fields.quality.disabled = fields.currency.disabled = item.kind === 'genderCard';
+    fields.quality.disabled = fields.currency.disabled = ['genderCard','renameCard'].includes(item.kind);
     fields.sell.value = item.sell;
     fields.sell.disabled = item.kind === 'currency';
     fields.sell.max = item.listed && item.currency === 'gold' ? item.price : 1000000;

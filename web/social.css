@@ -330,3 +330,5 @@
   .sc-window,.sc-popup { animation:sc-arrive .18s cubic-bezier(.2,.85,.4,1.18) }
 }
 @keyframes sc-arrive { from { opacity:.2; transform:translateY(7px) scale(.97) } }
+.sc-portrait moss-avatar { position:relative; z-index:1 }
+.sc-portrait b { z-index:2 }

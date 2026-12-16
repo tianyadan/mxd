@@ -1,3 +1,4 @@
+import { haloPath } from './weapon-halo';
 import { giltLight } from './gild';
 import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
@@ -68,7 +69,7 @@ class PlayerLayer {
   private layer = document.createElement('canvas');
   private c: Ctx;
   private art: BattleArt;
-  constructor(image: (name: string) => HTMLImageElement) {
+  constructor(private image: (name: string) => HTMLImageElement) {
     this.c = this.layer.getContext('2d')!;
     this.art = new BattleArt(this.c, image);
   }
@@ -81,7 +82,7 @@ class PlayerLayer {
     const density = qualityScale();
     // Idle breathing can reuse the previous composite. The position,
     // contact shadow and all active poses still follow every drawn frame.
-    const stamp = [density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
+    const stamp = [p.id, density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
     const dynamic = weapon.kind !== 'idle' || motion.walk!==undefined || motion.fire || motion.charge || motion.hurt;
     if (dynamic || this.stamp !== stamp || now - this.updated >= 40) {
       this.updated = now;
@@ -111,6 +112,18 @@ class PlayerLayer {
     scene.translate(x + center, y);
     contact(scene, active);
     const fury=p.rage>=100 && p.hp>0, ms=reduced?0:now, force=reduced?0:motion.charge??0;
+    const path=haloPath(p);
+    if(path && p.hp>0) {
+      const halo=this.image(path);
+      if(halo.complete && halo.naturalWidth) {
+        scene.save();
+        scene.translate(0,-42);
+        scene.rotate(ms*.00025);
+        scene.globalAlpha*=fury ? .56 : .97;
+        scene.drawImage(halo,-76,-76,152,152);
+        scene.restore();
+      }
+    }
     if(fury) drawRage(scene,ms,dir,force,false);
     scene.shadowColor = fury ? '#fff994' : '#270e24d9';
     scene.shadowBlur = (fury ? 5+Math.sin(ms*.007)*1.5 : 2) * pixels;

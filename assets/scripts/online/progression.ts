@@ -164,6 +164,13 @@ function wardrobeState(id: string | null, sets: string[], gender: Gender | null 
   return { look, looks: [{ ...look }, null, null], activeLook: 0, wardrobe: ownedPieces(sets), records: { normal: {}, hard: {} } };
 }
 
+// Public role names are independent of private login accounts.
+export function nicknameOf(raw:unknown):string {
+  const name=typeof raw==='string' ? raw.trim().normalize('NFKC') : '';
+  if(!/^[\p{Script=Han}A-Za-z0-9_-]{1,12}$/u.test(name)) throw Error('昵称需为 1–12 个汉字、英文字母、数字、下划线或短横线');
+  return name;
+}
+
 export function newProfile(name: string, gender: Gender | null = null): Profile {
   const p = baseProfile(name,gender);
   p.weapon = '16';
@@ -213,6 +220,8 @@ function validateProgress(profile: Profile): void {
     Array.isArray(trade.reserve) && trade.reserve.every(a=>record(a)&&typeof a.key==='string'&&
       a.count===1 && typeof a.bound==='boolean' && (a.custom===undefined||validTune(a.custom as Tune)) &&
       (a.level===undefined||integer(a.level,0,12)) && (a.tier===undefined||integer(a.tier,0,3))),error);
+  check((trade.renameCards===undefined || integer(trade.renameCards)) &&
+    (trade.bound.renameCard??0)<=(trade.renameCards??0),error);
   validateSupplies(trade);
   check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
@@ -557,7 +566,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
+  if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='rename'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');

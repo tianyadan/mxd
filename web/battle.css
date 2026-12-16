@@ -653,3 +653,5 @@
 .bp-window .bp-cards .bp-card-empty {border:2px dashed #b99156; color:#b4976c; justify-content:center; background:#f3e2c7; box-shadow:none}
 .bp-window .bp-cards p {font-size:18px; color:#9e5912; line-height:38px}
 .bp-window .bp-cards footer {margin:8px 16px; border-radius:9px; font-size:18px; line-height:44px; background:#eddbb9}
+.bp-window .weapon-halo { width:320px; height:320px; top:46% }
+.bp-halo:has(.weapon-halo)::before { display:none }

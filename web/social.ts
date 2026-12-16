@@ -1,11 +1,12 @@
 import { invitationCode } from './duel-invite';
 import { giftable, type Attachment, type CatalogData, type Goods, type Letter, type StockRow } from '../assets/scripts/online/market';
-import { pets, weapons } from '../assets/scripts/online/progression';
+import { profileHalo } from './weapon-halo';
+import { fighter, pets, weapons } from '../assets/scripts/online/progression';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatChannel, ChatMessage, SocialData, SocialInput, SocialPlayer } from '../assets/scripts/online/social';
 import { avatarHtml } from './avatar';
-import { levelBadge } from './level';
+import { levelBadge, xpBar } from './level';
 import { request, requestId } from './transport';
 import { safe, pic, genderIcon } from './views';
 
@@ -386,18 +387,31 @@ export class SocialView {
     void this.run({ action: 'inspect', target }, d => {
       const p = d.inspected;
       if (!p || this.inspectId !== target) return;
-      const f = p.fighter;
-      const weapon = weapons.find(w => w.id === f.weapon)?.name ?? '未装备';
-      const pet = pets.find(w => w.id === f.pet)?.name ?? '未出战';
-      const attrs = { 生命:f.hp, 伤害:f.damage, 攻击:f.attack, 防御:f.defense, 敏捷:f.agility, 幸运:f.luck };
-      this.popup('冒险家资料', `<div class="sc-profile">
-        <div class="sc-portrait">${avatarHtml(p.look,'stand','','wave')}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
-        <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
-          <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
-          <p>武器　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
-          <div class="sc-attrs">${Object.entries(attrs).map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
-        </div></div><footer>${this.actions(p.id)}</footer>`);
+      this.profileCard(p);
     });
+  }
+
+  openProfile() {
+    const {profile:p,self:id}=this.snapshot;
+    const f=fighter(p,id);
+    this.inspectId=id;
+    this.profileCard({id,name:p.name,level:p.level,gender:p.gender,look:p.look,
+      online:true,power:f.display!.power,fighter:f});
+  }
+
+  private profileCard(p:NonNullable<SocialData['inspected']>) {
+    const self=p.id===this.snapshot.self;
+    const f = p.fighter;
+    const weapon = weapons.find(w => w.id === f.weapon)?.name ?? '未装备';
+    const pet = pets.find(w => w.id === f.pet)?.name ?? '未出战';
+    const attrs = { 生命:f.hp, 伤害:f.damage, 攻击:f.attack, 防御:f.defense, 敏捷:f.agility, 幸运:f.luck };
+    this.popup(self?'个人资料':'冒险家资料', `<div class="sc-profile">
+      <div class="sc-portrait">${profileHalo(f)}${avatarHtml(p.look,'stand','','wave')}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
+      <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
+        <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
+        <p>武器　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
+        <div class="sc-attrs">${Object.entries(attrs).map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
+      </div></div><footer>${self?xpBar(p.level,f.display?.xp??0):this.actions(p.id)}</footer>`);
   }
 
   private message(m: ChatMessage, brief = false) {

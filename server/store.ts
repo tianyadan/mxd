@@ -7,8 +7,9 @@ import { closeSync, constants, fchmodSync, mkdirSync, openSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isAsyncFunction } from 'node:util/types';
-import { bindStarter } from './trade';
-import { newProfile, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
+import type { Attachment } from '../assets/scripts/online/market';
+import { bindStarter, receive } from './trade';
+import { newProfile, nicknameOf, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
 import { snapshot } from './snapshot';
 
 export const recordHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -90,6 +91,7 @@ export class Store {
               save.run(JSON.stringify(next),row.id!);
             }
           }
+          if(version<17) this.migrateAccounts();
           this.db.exec(`PRAGMA user_version = ${migrations.length}`);
         });
       }
@@ -121,6 +123,30 @@ export class Store {
     }
   }
 
+  // Only pre-registration-split users lack this row. Creating it and granting
+  // the card in the schema transaction makes retries and restarts idempotent.
+  private migrateAccounts() {
+    const users=this.db.prepare(`SELECT id,name,profile FROM users
+      WHERE NOT EXISTS (SELECT 1 FROM login_accounts WHERE user_id=users.id)`);
+    const link=this.db.prepare('INSERT INTO login_accounts(user_id,account) VALUES (?,?)');
+    const items=catalogFor(this).data.items;
+    for(const row of users.all()) {
+      const id=String(row.id), account=String(row.name);
+      link.run(id,account);
+      const profile=upgradeProfile({...JSON.parse(String(row.profile)),name:account});
+      const excess:Attachment[]=[];
+      receive(profile,items,{key:'renameCard',count:1,bound:true},excess);
+      this.save(id,profile);
+      // No expiry on this once-per-account gift if the old bag was full.
+      if(excess.length) {
+        const letter=randomUUID();
+        this.db.prepare(`INSERT INTO letters(id,recipient,sender,nonce,fingerprint,subject,body,attachments,created)
+          VALUES(?,?,?,?,?,?,?,?,?)`).run(letter,id,'system',letter.replace(/-/g,''),recordHash(excess),'改名卡赠礼',
+          '你的背包已满。请腾出道具格后领取，可在背包点击昵称旁的笔修改昵称，原登录账号保持不变。',JSON.stringify(excess),Date.now());
+      }
+    }
+  }
+
   private issue(id: string): string {
     if(until(this,id,'login')) throw new AuthError('账号暂时被限制登录',403);
     const token = randomBytes(32).toString('base64url');
@@ -131,24 +157,31 @@ export class Store {
     return token;
   }
 
-  async register(name: string, password: string, gender: unknown): Promise<string> {
+  async register(name: string, password: string, gender: unknown, nickname?:unknown): Promise<string> {
     if (!isGender(gender)) throw new AuthError('请选择男角色或女角色');
     const account = credentials(name, password);
+    // Old clients omitted nickname. An explicitly blank nickname is invalid.
+    let display:string;
+    try { display=nicknameOf(nickname===undefined?account:nickname); }
+    catch(error) { throw new AuthError((error as Error).message); }
     const id = randomUUID(), salt = randomBytes(16);
     const hash = await derive(password, salt);
     return this.transaction(() => {
+      if(this.db.prepare('SELECT 1 FROM login_accounts WHERE account=?').get(account))
+        throw new AuthError('账号已存在，请登录或更换账号',409);
       const result = this.db.prepare(`
         INSERT INTO users (id, name, salt, password_hash, profile) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(name) DO NOTHING
-      `).run(id, account, salt, hash, JSON.stringify(bindStarter(newProfile(account, gender))));
-      if (!result.changes) throw new AuthError('账号已存在，请登录或更换账号', 409);
+      `).run(id, display, salt, hash, JSON.stringify(bindStarter(newProfile(display, gender))));
+      if (!result.changes) throw new AuthError('昵称已被使用，请换一个',409);
+      this.db.prepare('INSERT INTO login_accounts(user_id,account) VALUES (?,?)').run(id,account);
       return this.issue(id);
     });
   }
 
   async login(name: string, password: string): Promise<string> {
     const account = credentials(name, password);
-    const row = this.db.prepare('SELECT id, salt, password_hash FROM users WHERE name = ?').get(account);
+    const row = this.db.prepare('SELECT id,salt,password_hash FROM users JOIN login_accounts ON user_id=id WHERE account=?').get(account);
     // 未登记的账号也执行同一次散列，登录错误不区分账号与密码。
     const hash = await derive(password, row ? row.salt as Uint8Array : randomBytes(16));
     if (!row || !timingSafeEqual(hash, row.password_hash as Uint8Array)) {
@@ -161,13 +194,14 @@ export class Store {
   // for this same account can exchange it for the usual single session.
   remembered(token:string) {
     if (!token || token.length!==43) return undefined;
-    return this.db.prepare(`SELECT u.id,u.name FROM remembered_logins r JOIN users u ON r.user_id=u.id
+    return this.db.prepare(`SELECT r.user_id AS id,a.account AS name FROM remembered_logins r JOIN login_accounts a USING(user_id)
       WHERE r.token_hash=? AND r.expires_at>?`).get(digest(token),Date.now()) as {id:string;name:string}|undefined;
   }
 
   loginRemembered(token:string,name:unknown) {
     const saved=this.remembered(token);
-    if (!saved || saved.name!==name) throw new AuthError('记住的密码已失效，请重新输入密码',401);
+    if (!saved || typeof name!=='string' || saved.name.toLowerCase()!==name.trim().normalize('NFKC').toLowerCase())
+      throw new AuthError('记住的密码已失效，请重新输入密码',401);
     return this.issue(saved.id);
   }
 

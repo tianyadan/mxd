@@ -181,7 +181,7 @@ export function gameServer(database: string, dist = 'dist') {
           }
           if (++bucket.count > 30) throw new AuthError('尝试过于频繁，请稍后重试', 429);
           const remember=url==='/api/login' && input.remember===true;
-          const key = url==='/api/register' ? await store.register(input.name,input.password,input.gender)
+          const key = url==='/api/register' ? await store.register(input.name,input.password,input.gender,input.nickname)
             : remember && input.useSaved===true && input.password==='' ? store.loginRemembered(saved,input.name)
             : await store.login(input.name,input.password);
           const id = store.authenticate(key);
@@ -262,6 +262,7 @@ export function gameServer(database: string, dist = 'dist') {
           }
           json(state);
           if(input.command.type==='flip') pushAnnouncements();
+          if(input.command.type==='edit' && input.command.action.type==='rename') push(undefined,undefined,'social');
           // Walking and charge updates do not change the public room listing.
           const local = input.command.type === 'play' && state.room?.phase === 'battle';
           if (!local || state.room!.seats.length > 1)

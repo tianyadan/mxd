@@ -721,6 +721,11 @@ export class Camp {
       const excess:Attachment[]=[];
       rule(() => tradeAction(this.store, p, c.action,excess,this.clock()));
       storeOverflow(this.store,id,excess);
+      // Same write transaction as the card and ledger. Public lookups use users.name.
+      if (c.action.type==='rename') {
+        this.db.prepare('UPDATE users SET name=? WHERE id=?').run(p.name,id);
+        if (current) current.seats.find(s=>s.id===id)!.name=p.name;
+      }
       this.audit(id, e.nonce, c.action, before, p);
       // Consume the card, update every outfit and revoke credentials in one transaction.
       if (c.action.type==='changeGender') this.store.revokeLogins(id);
@@ -930,7 +935,7 @@ export class Camp {
             outfit: p.outfit,
             look: p.look,
             weapon: p.weapon,
-            form: weaponForm(p.weapons[p.weapon]!),
+            form: weaponForm(p.weapons[p.weapon]!), weaponLevel:p.weapons[p.weapon]!.level,
             level: p.level,
             pet: p.pet,
             petClothes: p.pets[p.pet]?.clothes,

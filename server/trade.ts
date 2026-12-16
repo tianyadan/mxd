@@ -9,7 +9,7 @@ import { maxSaleRows, bagLimits, bagSize, boundCount, doses, owned, quote, stock
   type Money } from '../assets/scripts/online/market';
 import { addOrnament, recipes, supply, accessories, type Fragment } from '../assets/scripts/online/pack';
 import { pieces, setPrice } from '../assets/scripts/online/look';
-import { editProfile, updateCharacterGender, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
+import { editProfile, nicknameOf, updateCharacterGender, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
 import { awardXp } from '../assets/scripts/online/experience';
 import { currencies, limits } from '../assets/scripts/online/progression-data';
 import { amount, catalogFor, check, fields } from './catalog';
@@ -35,6 +35,7 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'fragment': p.pack.fragments[id as Fragment]=next; break;
     case 'shard': p.shards[id]=next; break;
     case 'egg': if(next) p.pack.eggs[id]=next; else delete p.pack.eggs[id]; break;
+    case 'renameCard': p.trade.renameCards=next; break;
     case 'genderCard': p.trade.genderCards=next; break;
     case 'trainingPotion': p.trade.trainingPotions=next; break;
     case 'cardPack': case 'smith':
@@ -350,6 +351,29 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       check(it && it.sell>0 && typeof a.bound==='boolean','该物品不可出售');
       withdraw(p,data.items,a,a.bound);
       change(p,'currency:gold',a.count*it.sell,false);
+      return;
+    }
+    case 'rename': {
+      check(fields(a,['type','nickname','purchase']),'改名参数无效');
+      const name=nicknameOf(a.nickname);
+      check(name.toLowerCase()!==p.name.toLowerCase(),'新昵称不能与当前昵称相同');
+      check(!store.db.prepare('SELECT 1 FROM users WHERE name=?').get(name),'昵称已被使用，请换一个');
+      if(owned(p,'renameCard')) {
+        check(a.purchase===undefined,'已持有改名卡，请直接使用');
+        change(p,'renameCard',-1,boundCount(p,'renameCard')>0);
+      } else {
+        // The player must explicitly confirm the current shop quote. Purchase
+        // and use are atomic and require no temporary free inventory slot.
+        const buy=a.purchase;
+        check(buy && fields(buy,['revision','price']),'请先购买改名卡');
+        const {data,keyed}=catalogFor(store);
+        const item=keyed.get('renameCard');
+        check(item?.listed && item.shop && item.currency==='diamonds' && item.price>0,'改名卡暂未上架');
+        check(data.revision===buy.revision && item.price===buy.price,'改名卡价格已更新，请重新确认');
+        check(p.diamonds>=item.price,'钻石不足');
+        p.diamonds-=item.price;
+      }
+      p.name=name;
       return;
     }
     case 'changeGender': {

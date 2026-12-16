@@ -8,10 +8,10 @@ const items = defaultCatalog().items.filter(g => g.shop && g.listed);
 test('商城只取当前页的六件商品，尾页不重复，目录缩减后回到有效页', () => {
   const filter = { category:'道具' };
   const first = marketPage(items,filter);
-  assert.deepEqual(first.items.map(g=>g.key),['genderCard','potion:1','potion:2','potion:3','potion:4','potion:5']);
-  assert.deepEqual([first.page,first.pages,first.total],[1,4,23]);
+  assert.deepEqual(first.items.map(g=>g.key),['renameCard','genderCard','potion:1','potion:2','potion:3','potion:4']);
+  assert.deepEqual([first.page,first.pages,first.total],[1,4,24]);
   const pages = Array.from({length:first.pages},(_,i)=>marketPage(items,filter,i+1));
-  assert.deepEqual(pages.map(page=>page.items.length),[6,6,6,5]);
+  assert.deepEqual(pages.map(page=>page.items.length),[6,6,6,6]);
   assert.deepEqual(pages.flatMap(page=>page.items),items.filter(g=>g.category===filter.category));
   const fewer = marketPage(items.filter(g=>g.kind==='genderCard' || g.kind==='potion'),filter,4);
   assert.deepEqual([fewer.page,fewer.pages,fewer.items.length],[1,1,6]);

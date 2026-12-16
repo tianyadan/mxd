@@ -61,8 +61,8 @@ export class BrowserCamp implements CampTransport {
   status() {
     return request<{ urls: string[]; authenticated: boolean; remembered?:string }>('status');
   }
-  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember=false, useSaved=false) {
-    return request<Snapshot>(type, { name, password, gender, remember, useSaved });
+  enter(type: 'register' | 'login', name: string, password: string, gender?: Gender, remember=false, useSaved=false, nickname?:string) {
+    return request<Snapshot>(type, { name, password, gender, remember, useSaved, nickname });
   }
   forget() {
     return request<{ok:boolean}>('forget',{});
