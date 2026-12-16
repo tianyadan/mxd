@@ -5,6 +5,7 @@ import { turnMs, type Snapshot } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
 import { pic, safe } from './views';
 import { request } from './transport';
+import { mapIcon } from './duel-atlas';
 
 const closeButton = '<button type="button" class="star-close" data-go="dismiss" aria-label="关闭">'+pic('ui/close')+'</button>';
 const lantern = `<svg viewBox="0 0 80 140" aria-hidden="true">
@@ -86,7 +87,7 @@ export function versus(s:Snapshot) {
   const action=verdict||queuing?'leave':'match';
   const preview=arena?undefined:duelStats(fighter(s.profile,s.self));
   const stats=preview?`场内生命 ${preview.hp}　体力 ${preview.stamina}　基础伤害 ${preview.damage}`:'';
-  const rules=`每次行动 ${turnMs/1000} 秒，移动和道具共用体力，都会延后下次出手。<br>击倒对手即胜。第 ${duelRules.pressureStart} 回合起增伤减疗，${duelLimit} 回合后比较剩余生命比例。`;
+  const rules=`随机地图 · 每次行动 ${turnMs/1000} 秒，移动和道具共用体力。击倒对手或让其坠落即可获胜。<br>第 ${duelRules.pressureStart} 回合起增伤减疗，${duelLimit} 回合后比较剩余生命比例。`;
   const waiting=`优先匹配玩家，${botWaitMs/1000} 秒后可由空闲机器人补位。<br>匹配期间可以随时取消。`;
   return `<section class="star-versus ${r?'full':''}" aria-label="星雪竞技场" role="dialog">
     <small>${verdict?'战斗结算　·　第 '+arena!.turn+' 回合':'实时对战　·　1 对 1'}</small>
@@ -97,6 +98,6 @@ export function versus(s:Snapshot) {
       <p>${verdict?'本场为自由对战，不消耗副本道具。':queuing?waiting:rules}</p>
       <button class="star-cta" data-go="${action}">${verdict?'返回大厅':queuing?'取消匹配':'开始匹配'}</button>
     </footer>
-    ${r?'':closeButton}
+    ${r?'':`<button type="button" class="duel-atlas-open" data-go="duel-atlas">${mapIcon}地图图鉴</button>`+closeButton}
   </section>`;
 }

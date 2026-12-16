@@ -1,3 +1,5 @@
+import { DuelRenderer } from './duel-render';
+import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
 import { offhands, offhandHeal } from '../assets/scripts/online/progression-data';
 import { drawBlessing, drawHealNumber, healDuration, healGreen } from './healing';
@@ -32,7 +34,7 @@ type Help = Extract<ArenaAction, { type: 'assist' }>['skill'];
 type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultimate';
 type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; launched: number; sounded: number };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
-type Presentation = { end: number; actions: TimedEvent[] };
+type Presentation = { end: number; actions: TimedEvent[]; cuts:number[] };
 type BubbleSize = { width: number; height: number };
 type Bubble = {
   id: string; text: string; until: number; warning: boolean;
@@ -51,12 +53,13 @@ type FieldGesture = {
 };
 type Gesture = FieldGesture | { role:'dial'; id:number }
   | { role:'charge'; id:number | 'space'; started:number; frozen:number; dial?:number };
-type Crawl = { duration: number; id: string; from: number; to: number; start: number };
+type Crawl = { fromY?:number; toY?:number; duration: number; id: string; from: number; to: number; start: number };
 const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / move.duration);
 const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
+const crawlY = (move:Crawl,t:number) => (move.fromY??ground)*(1-t)+(move.toY??ground)*t;
 type FloatText = Point & {
   start: number; text: string; color: string; id: string; amount: number; heal:boolean;
-  angel?: {x:number;side:-1|1};
+  angel?: {x:number;y:number;side:-1|1};
 };
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
@@ -171,6 +174,7 @@ export class BattleView {
   private speaker?: Point;
   private cartZone?: ScreenRect;
   private map: BattleMap;
+  private landscape = new DuelRenderer();
   private camera = 0;
   private cameraAt = 0;
   private manual?: number;
@@ -392,7 +396,8 @@ export class BattleView {
         const from = last && last.id === this.active.id && (last.to - last.from) * this.active.facing > 0
           ? crawlX(last, crawlProgress(last, start)) : oldX;
         if (!this.predictedWalk && (last?.id !== this.active.id || last.to !== this.active.x))
-          this.move = { id: this.active.id, start, from, to: this.active.x, duration:strideMs };
+          this.move = { id: this.active.id, start, from, to: this.active.x, duration:strideMs,
+            fromY:before.players.find(p=>p.id===this.active.id)?.y,toY:this.active.y };
         // Refresh an existing lock only while the target is still ahead. Never turn back on a poll.
         if (this.auto && this.target && !this.gesture) {
           const current = this.aim;
@@ -421,6 +426,7 @@ export class BattleView {
     this.listeners.abort();
     this.root.remove();
     this.playerArt.clear();
+    this.landscape.clear();
     this.images.clear();
     gameAudio.leaveBattle();
   }
@@ -428,15 +434,18 @@ export class BattleView {
   private prepare() {
     const a = this.arena;
     this.playerArt.clear();
+    this.landscape.clear();
     this.images.clear();
     this.cameraAt=0;
-    const scene = this.scenePath = sceneKey(dungeons[this.region]!,a.stage,a.difficulty==='hard');
+    const field=a.terrain && getDuelMap(a.terrain.mapId);
+    this.root.classList.toggle('mb-arena',!!field);
+    const scene = this.scenePath = field?.sky ?? sceneKey(dungeons[this.region]!,a.stage,a.difficulty==='hard');
     const { y, height } = background(a, this.region);
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (isFinal(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (isFinal(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title', a.duel?'星雪竞技场 · 1 对 1':difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
-    for (const path of [scene, portrait, 'stage/fury-dawn', 'ui/fire-down',...(isFinal(a)?bossFrames(this.art):[])]) this.image(path);
+    this.write('.mb-title', field?field.name+' · '+field.width/distanceUnit+'距':difficultyTitles[a.difficulty] + ' · ' + dungeons[this.region]!.stages[a.stage - 1]!);
+    for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(isFinal(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     team.replaceChildren();
     for (const p of a.players) {
@@ -491,6 +500,7 @@ export class BattleView {
     this.manual = undefined;
     this.bubble = undefined;
     const shot = this.latest.lastShot;
+    const cuts:number[]=[];
     let cursor = start;
     const actions: TimedEvent[] = [];
     for (const e of events) {
@@ -507,15 +517,27 @@ export class BattleView {
         if (shooter) {
           // Compress only the sky above play. Preserve world x and all collision
           // points on the playable field. Never change a server snapshot.
+          const sky = previous.terrain ? 145 : 180;
           const bullets = shot.bullets.map(b => ({ ...b, path:b.path.map(q =>
-            q.y >= 180 ? q : {x:q.x, y:180 - 120*(1-Math.exp((q.y-180)/120))}) }));
+            q.y >= sky ? q : {x:q.x, y:sky - (sky-60)*(1-Math.exp((q.y-sky)/(sky-60)))}) }));
           // A fork can still land when the center branch flies out of the map.
           const focus = bullets.find(b => b.damage) ?? bullets.find(b => !b.offMap) ?? bullets[0]!;
           this.replay = { shot:{...shot,bullets}, player:shooter, track:focus.path, start:from, impact:cursor,
             end:cursor + (focus.offMap ? 0 : impactMs), launched:-1, sounded:-1 };
         }
       }
-      let at = cursor;
+      if(e.kind==='shoot' && this.latest.terrain) {
+        // Hidden opponents have no public trajectory. Reveal only the final
+        // terrain once their shot ends. Otherwise synchronize each wave.
+        if(shot && shot.turn===e.turn) {
+          const firstImpact=cursor-shot.bullets.at(-1)!.delay;
+          for(const b of shot.bullets) if(b.crater) cuts.push(firstImpact+b.delay);
+        } else {
+          const count=this.latest.terrain.holes.length-(previous.terrain?.holes.length??0);
+          for(let i=0;i<count;i++) cuts.push(cursor);
+        }
+      }
+      let at = e.kind==='fall'?from:cursor;
       if (this.replay && this.replay.shot.turn === e.turn && e.bullet !== undefined) {
         const shots = this.replay.shot.bullets;
         const bullet = shots[e.bullet];
@@ -523,7 +545,7 @@ export class BattleView {
       }
       actions.push({ action: e, start: from, end: cursor, at, shown: false });
     }
-    this.playback = { end, actions };
+    this.playback = { end, actions, cuts };
     this.combo = clearCombo();
     this.noteUntil = 0;
     this.refresh();
@@ -535,7 +557,7 @@ export class BattleView {
 
   private pointFor(id: string): Point | undefined {
     const p = this.arena.players.find(p => p.id === id);
-    if (p) return { x: p.x, y: ground - 55 };
+    if (p) return { x: p.x, y: (p.y??ground) - 55 };
     if (id === 'cart') return { x: this.cartX(this.arena.progress), y: ground - 166 };
     if (id === 'ship') return { x: this.arena.origin + 535, y: ground - 145 };
     return this.arena.targets.find(t => t.id === id) ?? this.latest.targets.find(t => t.id === id);
@@ -544,7 +566,26 @@ export class BattleView {
   private tickPlayback(now: number) {
     let refresh = false;
     if (this.playback) {
-      for (const t of this.playback.actions) {
+      const {cuts,actions}=this.playback;
+      const terrain=this.latest.terrain;
+      if(terrain && this.arena.terrain) {
+        while(cuts.length && cuts[0]!<=now) cuts.shift();
+        const count=terrain.holes.length-cuts.length;
+        if(this.arena.terrain.holes.length!==count) {
+          this.arena.terrain={mapId:terrain.mapId,holes:terrain.holes.slice(0,count)};
+          this.map.invalidateMarkers();
+        }
+        // Accelerate downwards between the two server-confirmed surfaces.
+        for(const {action:e,at} of actions) {
+          if(e.kind!=='fall' || now<at || !e.from || !e.to) continue;
+          const unit=this.arena.players.find(p=>p.id===e.target);
+          if(!unit) continue;
+          const dy=e.to.y-e.from.y;
+          const u=this.reduced?1:clamp((now-at)/(e.after===0?600:Math.min(280,Math.sqrt(dy)*38)));
+          unit.y=e.from.y+dy*u*u;
+        }
+      }
+      for (const t of actions) {
         if (t.shown || now < t.at) continue;
         t.shown = true;
         this.effect(t.action, t.at);
@@ -577,7 +618,14 @@ export class BattleView {
       this.map.invalidateMarkers();
     }
     if (e.flight && e.text) this.notice(e.text);
-    if (p && e.flight && e.to && e.flight.hit) p.x=e.to.x;
+    if (p && e.flight && e.to && e.flight.hit) {
+      p.x=e.to.x;
+      if(this.arena.terrain) p.y=e.to.y;
+    }
+    if(e.kind==='fall' && e.after===0 && e.text) {
+      this.notice(e.text);
+      gameAudio.chime(540,84,.54);
+    }
     const pos = e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) ?? e.from;
     this.say(npcReaction(this.arena,e));
     const interrupt = e.kind === 'block' && !!e.duration && !!t;
@@ -645,15 +693,16 @@ export class BattleView {
       const side = pos.x - this.camera < 640 ? 1 : -1;
       const angel = heal && p?.offhand==='03' && e.source===p.id && !!e.cast;
       this.floats.push({ id:e.target, start:now, text, color, amount:n, heal,
-        angel:angel ? {x:pos.x,side} : undefined,
+        angel:angel ? {x:pos.x,y:p?.y??ground,side} : undefined,
         x:clamp(pos.x + (heal && p ? side*106 : (near % 3 - 1)*18),70,this.arena.width-90),
-        y:angel ? ground-133 : clamp(pos.y-clearance-(near % 3)*38,185,466) });
+        y:angel ? (p?.y??ground)-133 : clamp(pos.y-clearance-(near % 3)*38,185,466) });
     }
   }
 
   private cue(id: string, now: number): ArtCue {
     const t = this.playback?.actions.find(t => {
       const e = t.action;
+      if(e.kind==='fall') return false;
       const actor = e.kind === 'death' || e.kind === 'block' || e.kind === 'summon' ? e.target : e.source;
       return actor === id && now >= t.start && now < t.end;
     });
@@ -1059,7 +1108,7 @@ export class BattleView {
       if (near) { this.choose(near.t.id); return; }
     }
     const horizontal = p.x - this.self.x;
-    const vertical = Math.max(0, ground - 42 - p.y);
+    const vertical = Math.max(0, (this.self.y??ground) - 42 - p.y);
     this.setAngle(Math.round(Math.atan2(vertical, Math.abs(horizontal)) / radians), horizontal > 0 ? 1 : -1);
   }
 
@@ -1150,7 +1199,8 @@ export class BattleView {
     }
     const start = performance.now();
     const from = this.move?.id === p.id ? crawlX(this.move,crawlProgress(this.move,start)) : p.x;
-    this.move = {id:p.id, start, from, to:buffer.projected.x, duration:strideMs};
+    const fromY=this.move?.id===p.id?crawlY(this.move,crawlProgress(this.move,start)):p.y;
+    this.move = {id:p.id, start, from, to:buffer.projected.x, duration:strideMs,fromY,toY:buffer.projected.y};
     if (this.hold) this.hold.next = start + strideMs - 5;
     if (!this.predictedWalk) {
       this.predictedWalk = buffer;
@@ -1181,7 +1231,7 @@ export class BattleView {
         this.predictedWalk = undefined;
         const now = performance.now(), move = this.move;
         if (move && move.to !== this.self.x) {
-          this.move = {id:this.self.id,from:crawlX(move,crawlProgress(move,now)),to:this.self.x,start:now,duration:100};
+          this.move = {id:this.self.id,from:crawlX(move,crawlProgress(move,now)),to:this.self.x,start:now,duration:100,fromY:crawlY(move,crawlProgress(move,now)),toY:this.self.y};
           this.aim.direction = this.self.facing;
         }
       }
@@ -1474,7 +1524,7 @@ export class BattleView {
     this.hud.sync(a,this.target);
     this.root.classList.toggle('mb-wait', !this.mine);
     this.root.classList.toggle('mb-held', holding);
-    this.root.classList.toggle('mb-near-right', p.x - this.camera > 1060);
+    this.positionTools(a);
     this.root.classList.toggle('mb-simple', this.reduced);
     this.el('.mb-live').hidden = p.hp <= 0;
     this.el('.mb-spirit').hidden = !!a.duel || p.hp > 0;
@@ -1603,7 +1653,8 @@ export class BattleView {
     c.translate(-this.camera,0);
     this.speaker = undefined;
     this.cartZone = undefined;
-    this.environment(scene, now);
+    if(scene.terrain) this.landscape.draw(c,scene.terrain,this.image(this.scenePath),this.camera,now,this.reduced);
+    else this.environment(scene, now);
     if (this.flying || this.playback?.actions.some(e=>e.action.flight)) {
       c.save();
       for (const x of walls(this.arena)) {
@@ -1640,7 +1691,7 @@ export class BattleView {
       if (now < f.start) continue;
       if (f.heal) {
         const age=(now-f.start)/healDuration;
-        if(f.angel) drawBlessing(c,this.image('offhand/03'),f.angel.x,ground,f.angel.side,age,this.reduced);
+        if(f.angel) drawBlessing(c,this.image('offhand/03'),f.angel.x,f.angel.y,f.angel.side,age,this.reduced);
         drawHealNumber(c,f.text,f.x,f.y,age,this.reduced);
         continue;
       }
@@ -1957,10 +2008,12 @@ export class BattleView {
   private drawPlayer(p: Player, actor: boolean, now: number) {
     const rival=!!this.arena.duel && p.id!==this.selfId;
     if(rival && p.hidden) return;
+    if(this.arena.terrain && (p.y??0)>610) return;
     const crawling = this.move?.id === p.id ? this.move : undefined;
     const step = crawling ? crawlProgress(crawling, now) : 1;
     const walking = !this.reduced && crawling && step<1 && crawling.to!==crawling.from;
     let x = crawling ? crawlX(crawling, step) : p.x;
+    const feet=crawling?crawlY(crawling,step):p.y??ground;
     // Cull before saving state. Otherwise the frame's restore pops the player
     // state instead of undoing the camera translation. Flights own their path.
     if (!this.playback && Math.abs(x - this.camera - 640) > 960) return;
@@ -1970,7 +2023,7 @@ export class BattleView {
     c.save();
     if (cue.kind === 'dead') {
       c.globalAlpha = 1 - cue.t;
-      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: clamp(p.x - 40, 55, this.arena.width - 90), y: ground,
+      drawAvatar(c, p.look ?? presetLook(p.outfit), { x: clamp(p.x - 40, 55, this.arena.width - 90), y: feet,
         pose: 'prone', height: 60, hurt: 1, right: p.facing === 1 });
       c.restore();
       return;
@@ -2006,7 +2059,7 @@ export class BattleView {
       // The character follows only a confirmed landing. On wall contact slide vertically.
       if (route.hit && (u===1 || (route.wallIndex !== undefined && pos>=route.wallIndex))) {
         x=flight.action.to!.x;
-        lift=ground-yy;
+        lift=feet-yy;
       }
     }
     const shot = this.replay?.shot;
@@ -2015,13 +2068,23 @@ export class BattleView {
     const dir = currentShot ? shot!.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 104;
-    const offset = actor ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
-    const y = ground - offset - lift;
+    const offset = actor || this.arena.terrain ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
+    const y = feet - offset - lift;
     // Keep the face anchored to the hit point even at the arena edges.
     const aiming = actor && this.mine;
     if (aiming) drawAimFan(c, { x, y: y - 42 }, dir, centerAngleRange(this.self.weapon, this.pattern), this.centerAngle, this.arena.width);
     c.save();
     if (p.hidden) c.globalAlpha *= .52;
+    const breach=this.playback?.actions.find(t=>t.action.kind==='fall' && t.action.target===p.id &&
+      t.action.after===0 && t.at<=now);
+    if(breach && !this.reduced) {
+      const fall=clamp((now-breach.at)/600);
+      c.translate(x,y-34);
+      c.rotate(-dir*fall*1.25);
+      c.scale(1-.37*fall,1-.37*fall);
+      c.translate(-x,34-y);
+      c.globalAlpha*=1-fall*fall;
+    }
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
     if (p.shield || p.ward || p.barrier || p.rooted || p.protection) {
       this.oval(x + playerLayout(x, dir, this.arena.width).center, y - 35, 68, 46, '#38affc54', '#bdffff', 3);
@@ -2044,6 +2107,7 @@ export class BattleView {
       victory: this.arena.status === 'won' && (!this.arena.duel || this.arena.duel.winner===p.id) ? 1 : 0,
     }, now, this.reduced, this.arena.width);
     c.restore();
+    if(breach || this.arena.terrain && y>520) return;
     this.healthBar(p,x,y);
     if(this.arena.duel && !actor) this.label(p.name,clamp(x,76,this.arena.width-76),y-128,19,
       rival?'#ffd2ae':'#dbffef',rival?'#911b20':'#003858',150);
@@ -2112,6 +2176,14 @@ export class BattleView {
     }
   }
 
+  private positionTools(a: Arena) {
+    const near=a.terrain ? a.players.some(p=>{
+      const x=p.x-this.camera;
+      return p.hp && (!p.hidden || p===this.self) && x>1100 && x<1330;
+    }) : this.self.x-this.camera>1060;
+    this.root.classList.toggle('mb-near-right',near);
+  }
+
   private updateCamera(a: Arena, now: number) {
     const focus = this.watch ? a.players.find(p => p.id === this.watch) ?? this.active : this.active;
     const move = this.move;
@@ -2123,23 +2195,31 @@ export class BattleView {
       const duration = replay.impact - replay.start - replay.shot.bullets[replay.shot.bullets.length-1]!.delay;
       const wave=currentWave(replay,now);
       x=atProgress(wave.focus.path,wave.elapsed/duration);
+      // Keep a distant impact in view across repeated shots at the same spot.
+      if(a.terrain && wave.index>0) {
+        const first=replay.track.at(-1)!, next=wave.focus.path.at(-1)!;
+        if(Math.abs(first.x-next.x)<320) x=next.x;
+      }
       tracking = true;
     } else if (flight) {
       x = atProgress(flight.action.flight!.path,(now-flight.start)/(flight.end-flight.start));
       tracking = true;
     }
+    const fall=this.playback?.actions.find(t=>t.action.kind==='fall' && t.action.after===0 && t.action.to && t.at<=now);
+    if(fall?.action.to) { x=fall.action.to.x;tracking=true; }
     const follow = this.watch && this.watch !== this.self.id && !tracking
       ? viewportX(a.width,x) : followX(a,x,tracking);
     // No camera excursion for a shot already visible in the home view.
     // Otherwise ease through the return instead of snapping on the next poll.
     const home=followX(a,focus.x);
-    const goal=tracking && x>=home+67 && x<=home+1160 ? home : follow;
+    const goal=tracking && a.terrain ? viewportX(a.width,x)
+      : tracking && x>=home+67 && x<=home+1160 ? home : follow;
     const limit=this.cameraAt?Math.max(1,Math.min(56,now-this.cameraAt)*2.2):a.width;
     this.cameraAt=now;
     const camera = Math.round(this.manual ?? (this.camera + clamp(goal-this.camera,-limit,limit)));
     if (camera !== this.camera) {
       this.camera = camera;
-      this.root.classList.toggle('mb-near-right',this.self.x-camera>1060);
+      this.positionTools(a);
     }
     this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined,this.selfId);
     const dest = a.targets.find(t => t.id === (this.target || a.recommended));

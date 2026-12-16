@@ -149,7 +149,7 @@ export class BattleHud {
     this.conditions.setAttribute('aria-label',a.duel?'收起竞技场规则':'收起失败条件');
     this.quest.setAttribute('aria-label',a.duel?'回合与竞技场规则':'回合与失败条件');
     const rules = a.duel ? [
-      '击倒对手即胜，退出判负。'+a.limit+' 回合后比较剩余生命比例',
+      '击倒对手或挖穿地形使其坠落即胜，退出判负。'+a.limit+' 回合后比较剩余生命比例',
       `连击和三叉合计，直伤上限为最大生命的 ${duelRules.basicLimit}%，必杀为 ${duelRules.ultimateLimit}%`,
       `第 ${duelRules.pressureStart} 回合起每两回合增伤、减疗各 ${duelRules.pressureStep} 个百分点，最多 ${duelRules.maxPressure}%`,
     ] : lossConditions(a);

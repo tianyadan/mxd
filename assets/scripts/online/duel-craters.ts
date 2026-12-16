@@ -1,0 +1,75 @@
+import { trajectory } from './arena-aim';
+import { weaponTraits } from './arena-data';
+import { standingY } from './duel-physics';
+import type { Arena, Bullet, Player, Shot } from './arena';
+import type { Crater, Terrain } from './duel-shapes';
+
+interface Drop { id:string; from:number; to:number; bullet:number; fatal:boolean }
+
+// Let the incoming direction bias the cavity. Glancing impacts chip a lip,
+// steep impacts dig farther into the floor. Direct hits transmit a shallower
+// shock to the footing, so an aimed excavation can beat pure damage.
+function cut(b:Bullet, victim:Player, offset:number, r:number):Crater|undefined {
+  if(b.offMap) return;
+  const end=b.path.at(-1)!, prev=b.path.at(-2)??end;
+  const length=Math.hypot(end.x-prev.x,end.y-prev.y)||1;
+  const dx=(end.x-prev.x)/length, dy=(end.y-prev.y)/length;
+  if(b.terrainHit) {
+    return {x:Math.round(end.x+dx*offset),y:Math.round(end.y+dy*offset),r};
+  }
+  if(b.hit===victim.id && victim.y!==undefined) {
+    const depth=Math.round(r*(.20+.27*Math.max(0,dy)));
+    return {x:Math.round((end.x+2*victim.x)/3),y:Math.round(victim.y-r+depth),r};
+  }
+}
+
+// Compute a volley against a scratch copy. Within a wave the branches
+// collide simultaneously. Later waves see all previous cuts and drops.
+// Keep one combat roll and one aggregate damage limit for the entire shot.
+export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
+  const players=a.players.map(p=>({...p}));
+  const shooter=players.find(p=>p.id===shot.playerId)!;
+  const rival=players.find(p=>p.id!==shot.playerId)!;
+  const terrain={mapId:initial.mapId,holes:[...initial.holes]};
+  const scene={...a,players,terrain};
+  const traits=weaponTraits(shooter.weapon);
+  const radius=32+traits.radius+Math.round(traits.extraRange/8)+(shot.skill==='ultimate'?9:0);
+  const feet:number[]=[], falls:Drop[]=[];
+  const bullets=shot.bullets;
+  for(let first=0;first<bullets.length;) {
+    let last=first+1;
+    while(last<bullets.length && bullets[last]!.delay===bullets[first]!.delay) last++;
+    const r=last-first>1 ? Math.round(.84*radius) : radius;
+    const cuts:Crater[]=[];
+    for(let i=first;i<last;i++) {
+      const b=bullets[i]!;
+      if(first) {
+        const route=trajectory(scene,b.angle,shot.power,shot.direction);
+        bullets[i]={...route,angle:b.angle,delay:b.delay,damage:0};
+      }
+      feet.push(rival.y!);
+      const branch=bullets[i]!;
+      const crater=cut(branch,rival,traits.radius,r);
+      if(crater) { branch.crater=crater; cuts.push(crater); }
+    }
+    if(cuts.length) {
+      terrain.holes.push(...cuts);
+      for(const p of players) {
+        const from=p.y!;
+        const support=standingY(terrain,p.x,from);
+        if(support!==undefined && support<=from+.001) continue;
+        const to=support??660;
+        falls.push({id:p.id,from,to,bullet:first,fatal:support===undefined});
+        p.y=to;
+      }
+      if(falls.some(d=>d.fatal)) {
+        // A lethal breach ends the volley. Never launch from empty air.
+        bullets.length=last;
+        break;
+      }
+      scene.targets=a.targets.map(t=>({...t,footY:rival.y,y:rival.y!-47}));
+    }
+    first=last;
+  }
+  return {terrain,feet,falls};
+}

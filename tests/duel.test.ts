@@ -28,7 +28,8 @@ async function pair(t:TestContext) {
   const play=(id:string,input:Input)=>send(id,{type:'play',token:room(id).token,input})!;
   function fire(id:string) {
     time+=room(id).playbackMs;
-    const aim=duelAim(room(id).arena!)!;
+    const a=room(id).arena!;
+    const aim=duelAim(a)??{angle:45,power:44,direction:a.players.find(p=>p.id===id)!.facing};
     play(id,{type:'charge'});
     time+=aim.power*chargeStepMs;
     return play(id,{type:'shoot',...aim});
@@ -48,7 +49,10 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.throws(()=>send(alice,{type:'start'}));
   assert.equal(match(bob).phase,'loading');
   assert.equal(load(alice).phase,'loading');
+  const announced=room(bob).duel!.mapId;
   const a=load(bob).arena!;
+  assert.ok(announced);
+  assert.equal(a.terrain?.mapId,announced);
   assert.deepEqual(a.targets,[]);
   assert.equal(a.players.length,2);
   const first=a.active,second=first===alice?bob:alice;
@@ -59,6 +63,7 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
   restart();
+  assert.deepEqual(room(second).arena!.terrain,after.terrain);
   assert.equal(room(second).arena!.active,second);
   send(first,{type:'leave'});
   const end=room(second);
@@ -178,7 +183,7 @@ test('旧版竞技房归档，玩家保留原档案并可重新匹配',async t=>
   const key=state(alice).profileKey;
   match(alice); match(bob); load(alice);
   const before=load(bob);
-  const old=CONTENT_VERSION.replace(/duel-2$/, 'duel-1');
+  const old=CONTENT_VERSION.replace(/duel-3$/, 'duel-2');
   store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
   restart();
   assert.equal(room(alice),null);

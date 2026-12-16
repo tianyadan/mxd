@@ -16,9 +16,9 @@ export class WalkBuffer {
   enqueue(a:Arena, delta:number, reserved:number) {
     if (this.full || this.turn !== a.turn) return false;
     const p = this.projected;
-    const {x, cost, distance, direction} = previewWalk(a,p,delta,reserved);
+    const {x, y, cost, distance, direction} = previewWalk(a,p,delta,reserved);
     if (!distance && direction === p.facing) return false;
-    const after = {...p, x, facing:direction, moved:p.moved+distance, stamina:p.stamina-cost};
+    const after = {...p, x, ...(y!==undefined ? {y} : {}), facing:direction, moved:p.moved+distance, stamina:p.stamina-cost};
     const dx = direction * (distance || 1);
     const last = this.queue[this.queue.length-1];
     if (last && last.dx*dx > 0) {

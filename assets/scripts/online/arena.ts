@@ -1,3 +1,6 @@
+import type { Terrain, Crater } from './duel-shapes';
+import { pickDuelMap, duelSpawns } from './duel-maps';
+import { carveVolley } from './duel-craters';
 import { type Ratings, actionDelay, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
   toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
@@ -20,9 +23,9 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Point { x: number; y: number }
 export interface Aim { angle: number; power: number; direction: Direction }
 /** Empty hit can still mean a ground impact. An off-map path has no impact. */
-export interface Flight { path: Point[]; hit: string; offMap?: true }
+export interface Flight { path: Point[]; hit: string; offMap?: true; terrainHit?:boolean }
 export interface Combo { extra: 0 | 1 | 2; fork: boolean; boost: number }
-export interface Bullet extends Flight { angle: number; delay: number; damage: number }
+export interface Bullet extends Flight { crater?:Crater; angle: number; delay: number; damage: number }
 export type ShotSkill = 'basic' | 'ultimate';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
@@ -31,7 +34,7 @@ export interface Shot extends Flight, Aim {
 export interface BattleEvent {
   seq: number; round: number; turn: number; stage: Stage;
   kind: 'ultimate' | 'shoot' | 'hit' | 'miss' | 'block' | 'heal' | 'shield' | 'skill' | 'assist' | 'mechanism'
-    | 'attack' | 'summon' | 'phase' | 'death' | 'move' | 'item' | 'skip';
+    | 'attack' | 'summon' | 'phase' | 'death' | 'fall' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
@@ -52,7 +55,7 @@ export interface Fighter extends Ratings {
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
-  duelTempo?: number; frost?:number;
+  y?:number; duelTempo?: number; frost?:number;
   orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
   skills:Tactic[]; hideUses:number; hideUntil:number; hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
@@ -63,7 +66,7 @@ export interface Player extends Fighter {
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
-  chill?:number;
+  footY?:number; chill?:number;
   guard?: Guard;
   behavior?: 'melee' | 'ranged';
   spawnX?: number;
@@ -88,6 +91,7 @@ export type ArenaAction =
 
 export interface Arena {
   duel?:{ winner?:string };
+  terrain?:Terrain;
   dungeonId: string; stage: Stage; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
   difficulty: Difficulty; practice: boolean; seq: number; events: BattleEvent[]; prevWind: number;
   intents: Intent[]; phaseRound: number; restUntil: number; relic: string; relicUsed: boolean;
@@ -156,7 +160,7 @@ function startTurn(a: Arena, p: Player): void {
 }
 
 export function createArena(dungeonId: string, stage: Stage, players: Fighter[], partySize = players.length,
-  difficulty: Difficulty = 'easy', duel = false): Arena {
+  difficulty: Difficulty = 'easy', duel = false, mapSeed?:number): Arena {
   const dungeon = dungeonFor(dungeonId);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
   if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
@@ -191,12 +195,16 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     if(seats.length!==2) throw new Error('竞技场需要两名对手');
     for(const p of seats) Object.assign(p,duelStats(p));
     a.duel={};
-    a.width=distanceUnit*10;
+    const seed=mapSeed??Math.floor(Math.random()*4294967296);
+    const map=pickDuelMap(seed), slots=duelSpawns(map,seed);
+    a.terrain={mapId:map.id,holes:[]};
+    a.width=map.width;
     a.windSeed=a.critSeed ^ 0x56c4179a;
     a.limit=duelLimit;
-    seats[0]!.x=230;
-    seats[1]!.x=a.width-230;
-    seats[1]!.facing=-1;
+    seats.forEach((player,i)=>{
+      Object.assign(player,slots[i]);
+      player.facing=player.x<a.width/2?1:-1;
+    });
     startTurn(a,seats[0]!);
     return a;
   }
@@ -272,7 +280,7 @@ function support(a: Arena, source: Player, p: Player, kind: 'heal' | 'shield' | 
   text: string, before: number, after: number): void {
   emit(a, {
     kind, source: source.id, target: p.id, before, after, amount: after - before, text,
-    from: { x: source.x, y: ground - 70 }, to: { x: p.x, y: ground - 70 }, duration: 480,
+    from: { x: source.x, y: (source.y??ground) - 70 }, to: { x: p.x, y: (p.y??ground) - 70 }, duration: 480,
   });
 }
 
@@ -362,7 +370,7 @@ function volley(a: Arena, aim: Aim, angles: number[], repeats: number) {
 }
 
 // 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
-function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number, orb?:EquippedOrb): void {
+function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number, orb?:EquippedOrb,feet?:number[]): void {
   const source = shot.playerId;
   const contacts = new Map<Target, BattleEvent[]>();
   for (const [bullet, projectile] of shot.bullets.entries()) {
@@ -382,7 +390,7 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
     let hit = false;
     for (const t of targets) {
       if (t.hp <= 0 || t.stance !== undefined ||
-          !volumes(t).some(v => Math.hypot(v.x - to.x, v.y - to.y) <= range + v.radius)) continue;
+          !volumes(feet ? {...t,footY:feet[bullet]} : t).some(v => Math.hypot(v.x - to.x, v.y - to.y) <= range + v.radius)) continue;
       const record = emit(a, { kind: 'hit', source, target: t.id, from, to, bullet });
       if (!contacts.has(t)) contacts.set(t, []);
       contacts.get(t)!.push(record);
@@ -515,10 +523,31 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   }
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
+  const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
   a.lastShot = shot;
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
     duration: flightMs + bullets[bullets.length-1]!.delay, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
-  resolveHits(a, p, shot, a.targets.slice(), unit, range,orb);
+  resolveHits(a, p, shot, a.targets.slice(), unit, range,orb,dig?.feet);
+  if(dig) {
+    a.terrain=dig.terrain;
+    let lastFall:BattleEvent|undefined;
+    for(const drop of dig.falls) {
+      const victim=a.players.find(q=>q.id===drop.id)!;
+      if(!victim.hp) continue;
+      const before=victim.hp;
+      victim.y=drop.to;
+      if(drop.fatal) victim.hp=0;
+      lastFall=emit(a,{kind:'fall',source:p.id,target:victim.id,bullet:drop.bullet,
+        from:{x:victim.x,y:drop.from},to:{x:victim.x,y:drop.to},before,after:victim.hp,
+        text:drop.fatal?victim.name+' 坠落出局':undefined});
+    }
+    // A final hold keeps the camera on the breach until the fall finishes.
+    if(lastFall) {
+      const fatal=dig.falls.filter(f=>f.fatal);
+      lastFall.duration=fatal.length?760:310;
+      for(const drop of fatal) emit(a,{kind:'death',source:p.id,target:drop.id});
+    }
+  }
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
 
@@ -558,26 +587,29 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
       if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) ||
           power < 0 || power > 100 || (direction !== -1 && direction !== 1)) throw new Error('飞行参数无效');
       const flight = planeRoute(a,angle,power,direction);
-      const x = flight.hit ? flight.path[flight.path.length-1]!.x : p.x;
+      const landing=flight.hit ? flight.path[flight.path.length-1]! : {x:p.x,y:p.y??ground};
+      const {x,y}=landing;
       p.stamina -= toolsCost.fly;
       p.facing = direction;
       p.extraDelay += toolsCost.delay;
       p.flyAt = p.turns + 2;
       const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
-      emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:ground},to:{x,y:ground},
+      emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:p.y??ground},to:{x,y},
         duration:Math.min(1400,Math.max(600,flight.path.length*18))});
       p.x = x;
+      if(a.terrain) p.y=y;
       break;
     }
     case 'move': {
       if (!Number.isSafeInteger(action.dx) || !action.dx || p.rooted) throw new Error('无法移动');
-      const { x, direction, distance, cost } = previewWalk(a, p, action.dx);
+      const { x, y, direction, distance, cost } = previewWalk(a, p, action.dx);
       if (cost > p.stamina) throw new Error('移动体力不足');
       p.stamina -= cost;
       p.moved += distance;
-      if (distance || p.facing !== direction) emit(a, { kind: 'move', source: p.id, target: p.id, from: { x: p.x, y: ground }, to: { x, y: ground } });
+      if (distance || p.facing !== direction) emit(a, { kind: 'move', source: p.id, target: p.id, from: { x: p.x, y: p.y??ground }, to: { x, y: y??ground } });
       p.facing = direction;
       p.x = x;
+      if(a.terrain) p.y=y;
       if(!a.duel) refresh(a);
       return;
     }
@@ -607,7 +639,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
     default: throw new Error('不支持的行动');
   }
   p.readyAt=a.clock+actionDelay(p,action.type==='shoot'?action.combo:undefined);
-  if(p.poison && a.status==='playing') {
+  if(p.hp && p.poison && a.status==='playing') {
     const before=p.hp;
     p.hp=Math.max(0,before-p.poison.amount);
     emit(a,{kind:'hit',source:'poison',target:p.id,before,after:p.hp,amount:before-p.hp,text:'毒素'});

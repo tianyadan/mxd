@@ -1,3 +1,4 @@
+import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
 import { tile } from './skill-art';
 import { weaponKey } from './weapon-forms';
@@ -30,7 +31,8 @@ const back = (go: string) =>
 const stars = (count: number) =>
   `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
 const mode = (s:Selection) => difficultyNames[s.difficulty??'easy']+' · 第 '+s.stage+' / '+stageOrder(getDungeon(s.dungeon)).length+' 关';
-export const stageArt = (s: Selection, stage: Stage) => sceneKey(getDungeon(s.dungeon),stage,s.difficulty==='hard');
+export const stageArt = (s: Selection & Pick<Room,'duel'>, stage: Stage) =>
+  s.duel?.mapId ? getDuelMap(s.duel.mapId).sky : sceneKey(getDungeon(s.dungeon),stage,s.difficulty==='hard');
 export const loadingStage = (r:Room) => r.stage;
 const bossArt = (d: Dungeon) => 'boss/' + number(d) + (d.id === 'mushroom-crossing' ? '-night' : '');
 const titleOf = (id: string) => getDungeon(id).name;
@@ -299,7 +301,7 @@ export function arrival(r: Room) {
   const d = getDungeon(r.dungeon),
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
-    <h1>${r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
+    <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
     <p>${r.duel?'1 对 1 · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · '+goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }

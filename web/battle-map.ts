@@ -2,6 +2,8 @@ import { isMeadow, isFinal } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
 import type { Arena, Point } from '../assets/scripts/online/arena';
 import { distanceUnit, screenWidth as W } from '../assets/scripts/online/arena-aim';
+import { getDuelMap } from '../assets/scripts/online/duel-maps';
+import type { Terrain } from '../assets/scripts/online/duel-shapes';
 
 export const viewportX = (width: number, center: number) => Math.max(0, Math.min(width-W, center-W/2));
 
@@ -62,6 +64,67 @@ function scenery(region: number, screen: number, boss: boolean) {
     </g></svg>`;
 }
 
+// Miniatures only include collision geometry. Cut the holes on a transparent
+// canvas so the navigator never suggests that distant scenery is cover.
+export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,self:string) {
+  const map=getDuelMap(terrain.mapId);
+  const sx=miniWidth/a.width, sy=55/540;
+  c.save();
+  const fill=c.createLinearGradient(0,24,0,54);
+  fill.addColorStop(0,map.colors[0]);fill.addColorStop(.56,map.colors[1]);fill.addColorStop(1,map.colors[2]);
+  c.fillStyle=fill;
+  c.strokeStyle='#fff6b9';
+  c.lineJoin='round';
+  c.lineWidth=1;
+  for(const {points,rim} of map.solids) {
+    c.beginPath();
+    for(const [x,y] of points) c.lineTo(x*sx,y*sy);
+    c.closePath();c.fill();
+    if(rim) {
+      c.beginPath();
+      for(let i=0;i<rim;i++) c.lineTo(points[i]![0]*sx,points[i]![1]*sy);
+      c.stroke();
+    }
+  }
+  c.globalCompositeOperation='destination-out';
+  for(const hole of terrain.holes) {
+    c.beginPath();c.ellipse(hole.x*sx,hole.y*sy,hole.r*sx,hole.r*sy,0,0,Math.PI*2);
+    c.fill();
+  }
+  c.globalCompositeOperation='destination-over';
+  const sky=c.createLinearGradient(0,0,0,60);
+  sky.addColorStop(0,'#32629a');sky.addColorStop(.69,'#142743');sky.addColorStop(1,'#0d162b');
+  c.fillStyle=sky;
+  c.fillRect(0,0,miniWidth,60);
+  c.globalCompositeOperation='source-over';
+  c.fillStyle='#ffd379';
+  for(let i=1;i<a.width/distanceUnit;i++) {
+    const h=i%5?2:5;
+    c.fillRect(miniX(a.width,i*distanceUnit),59-h,1,h);
+  }
+  const me=a.players.find(p=>p.id===self)!;
+  const enemy=a.players.find(p=>p.id!==self);
+  for(const p of a.players) {
+    if(!p.hp || p!==me && p.hidden) continue;
+    const x=p.x*sx,y=(p.y??510)*sy-6;
+    c.beginPath();
+    c.arc(x,y,3.8,0,Math.PI*2);
+    c.fillStyle=p===me?'#0ed6ff':'#ff4449';
+    c.lineWidth=3;c.strokeStyle='#071529';c.stroke();
+    c.fill();
+    c.lineWidth=1.5;c.strokeStyle='white';c.stroke();
+    if(p===me) {
+      c.beginPath();c.moveTo(x-3.5,y-11);c.lineTo(x+3.5,y-11);c.lineTo(x,y-6);
+      c.fill();
+    }
+  }
+  c.restore();
+  if(!enemy || !enemy.hp || !me.hp) return '—';
+  if(enemy.hidden) return '已隐身';
+  const dx=enemy.x-me.x;
+  return (dx>0?'右 ':dx<0?'左 ':'')+(Math.abs(dx)/distanceUnit).toFixed(1)+' 距';
+}
+
 export class BattleMap {
   private plates = [document.createElement('div'),document.createElement('div')];
   private previous = '';
@@ -72,6 +135,8 @@ export class BattleMap {
   private location = '';
   private x = -1;
   private mini: HTMLCanvasElement;
+  private panel: HTMLElement;
+  private range: HTMLElement;
   private track: HTMLElement;
   private readout: HTMLElement;
   constructor(host: HTMLElement, pan: (x: number | null, released?: boolean) => void, signal: AbortSignal) {
@@ -79,6 +144,12 @@ export class BattleMap {
     this.readout = host.querySelector('.mb-location')!;
     this.track.append(...this.plates);
     this.mini = host.querySelector('.mb-map canvas')!;
+    this.panel=host.querySelector('.mb-map')!;
+    const legend=document.createElement('span');
+    legend.className='mb-duel-legend';
+    legend.innerHTML='<span>自己</span><span>敌方 <b></b></span>';
+    this.range=legend.querySelector('b')!;
+    this.panel.append(legend);
     const opts = {signal};
     let grab = 0, turn = -1;
     const pointer = (e: PointerEvent) => {
@@ -127,7 +198,12 @@ export class BattleMap {
 
   paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean, self: string) {
     const tile = Math.floor(x/W), screens = a.width / W;
-    if (!isMeadow(a) && this.lastTile !== tile) {
+    const terrain=a.terrain;
+    if(this.track.hidden!==!!terrain) {
+      this.track.hidden=!!terrain;
+      this.panel.classList.toggle('mb-duel-map',!!terrain);
+    }
+    if (!terrain && !isMeadow(a) && this.lastTile !== tile) {
       this.lastTile = tile;
       for (const n of [tile,tile+1]) {
         const cell = this.plates[n%2]!;
@@ -142,16 +218,18 @@ export class BattleMap {
     }
     if (this.x !== x) {
       this.x = x;
-      this.track.style.transform = 'translate3d(' + -x + 'px,0,0)';
+      if(!terrain) this.track.style.transform = 'translate3d(' + -x + 'px,0,0)';
     }
-    const location = free ? '归位' : (a.width / distanceUnit)+' 距';
+    const location = free ? '归位' : terrain?'定位':(a.width / distanceUnit)+' 距';
     if (this.location !== location) {
       this.readout.textContent = this.location = location;
       this.readout.classList.toggle('free',free);
     }
     // Panning only moves the viewfinder. Redraw markers on snapshots and
     // movement events applied to the replay scene between snapshots.
-    const key = [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
+    const key = terrain ? [terrain.mapId,terrain.holes.length,self,...a.players.map(p=>
+      p.id!==self && p.hidden?'hidden':[p.x,p.y,p.hp].join(','))].join('|') :
+      [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
     const view = this.mini.nextElementSibling as HTMLElement;
     if (x !== this.areaX) {
       view.style.left = (100*x/a.width)+'%';
@@ -164,6 +242,11 @@ export class BattleMap {
     const c = this.mini.getContext('2d')!;
     c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,206,60);
+    if(terrain) {
+      const distance=drawDuelMini(c,a,terrain,self);
+      if(this.range.textContent!==distance) this.range.textContent=distance;
+      return;
+    }
     if (bg.naturalWidth) {
       const w = isMeadow(a)?miniWidth:miniX(a.width, W);
       c.save();

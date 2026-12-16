@@ -1,3 +1,5 @@
+import { openDuelAtlas } from './duel-atlas';
+import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { gameAudio } from './game-audio';
 import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
@@ -337,7 +339,7 @@ function stageResources(r:Room) {
   const d=getDungeon(r.dungeon), key=number(d), guest=d.route?.guest;
   const stage=loadingStage(r), boss=stage===d.stages.length;
   const paths=[
-    stageArt(r,stage),'stage/fury-dawn','ui/fire-down','ui/fire','mob/'+key,
+    stageArt(r,stage),'stage/fury-dawn','ui/fire-down','ui/fire',...(r.duel?[]:['mob/'+key]),
     ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
     ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
     ...(boss ? ['boss/'+key,...bossFrames(key)] : []),
@@ -357,7 +359,7 @@ function loadStage(r: Room) {
   if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const id=curtain.begin(r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
+  const id=curtain.begin(r.duel?.mapId?'前往'+getDuelMap(r.duel.mapId).name:r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon).stages[loadingStage(r)-1]);
   const {paths,jobs}=stageResources(r);
   void curtain.prepare(id,paths,jobs,view).then(async valid=>{
     const room=session?.room;
@@ -761,6 +763,9 @@ async function choose(key: string) {
     case 'events':
       dialog.innerHTML=festival(arg==='1');
       dialog.hidden=false;
+      return;
+    case 'duel-atlas':
+      if(!r) openDuelAtlas(dialog);
       return;
     case 'pvp':
       if(s.pvpUntil && s.pvpUntil>Date.now()) return toast('竞技场限制至 '+new Date(s.pvpUntil).toLocaleString('zh-CN'));

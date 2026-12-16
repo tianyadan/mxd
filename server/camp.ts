@@ -24,6 +24,7 @@ import {
   type Tactic,
 } from '../assets/scripts/online/protocol';
 import { pickBot, botFighter } from './bots';
+import { pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
 import { botWaitMs, duelMap, finishDuel } from '../assets/scripts/online/duel';
 import { presetLook } from '../assets/scripts/online/look';
@@ -45,7 +46,7 @@ interface Member {
   skills: Tactic[];
 }
 interface RecordRoom extends Selection {
-  duel?: { since:number; bot?:ReturnType<typeof pickBot> };
+  duel?: { seed?:number; since:number; bot?:ReturnType<typeof pickBot> };
   version: string;
   code: string;
   revision: number;
@@ -135,11 +136,11 @@ export class Camp {
       seedPools(this.store);
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
-        // Grove 7/8 add equipment. Duel 2 changes PvP combat snapshots
+        // Grove 7/8 add equipment. Duel 3 changes PvP combat snapshots
         // only. Keep older co-op battles, never mix PvP rating systems.
         const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+');
-        const pve = compatible?.replace(/\+duel-1$/, '');
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-2')) {
+        const pve = compatible?.replace(/\+duel-[12]$/, '');
+        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-3')) {
           r.version=CONTENT_VERSION;
         }
         if (r.version !== CONTENT_VERSION) {
@@ -249,6 +250,7 @@ export class Camp {
     r.deadline = r.opensAt + (bot && r.arena?.active===bot.id ? 1450 : turnMs);
   }
   private loading(r: RecordRoom) {
+    if(r.duel) r.duel.seed=randomInt(0x100000000);
     for (const s of r.seats) s.loaded = false;
     r.phase = 'loading';
     r.charge = 0;
@@ -278,7 +280,7 @@ export class Camp {
     if(r.duel?.bot) players.push(botFighter(r.duel.bot,players[0]!));
     if(r.duel && randomInt(2)) players.reverse();
     r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
-    r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel);
+    r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel,r.duel?.seed);
     r.arena.roundOffset = r.priorRounds;
     if(!r.duel) r.arena.limit = dungeonRounds - r.priorRounds;
     r.arena.practice = false;
@@ -779,7 +781,7 @@ export class Camp {
         match: r.match,
         token: r.token,
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
-        duel: r.duel && {waitedMs:Math.max(0,now-r.duel.since)},
+        duel: r.duel && {mapId:r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id,waitedMs:Math.max(0,now-r.duel.since)},
         notice: r.notice,
         partySize: r.partySize,
         paused: false,

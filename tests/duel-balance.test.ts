@@ -33,6 +33,14 @@ function build(level=1,enhance=0,weapon='16',full=false) {
 
 function versus(p:Fighter,q:Fighter={...p,id:'B',name:'月'}) {
   const a=createArena(duelMap,1,[p,q],2,'easy',true);
+  // Isolate the historical damage benchmark from the new terrain win condition.
+  delete a.terrain;
+  a.width=1280;
+  a.players.forEach((p,i)=>{
+    p.x=i?1050:230;
+    p.facing=i?-1:1;
+    delete p.y;
+  });
   a.wind=0;
   a.critSeed=1234;
   return a;
