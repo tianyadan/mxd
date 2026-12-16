@@ -34,8 +34,10 @@ import { avatarHtml } from './avatar';
 import { petMotion } from './pet-motion';
 import { levelBadge, xpBar } from './level';
 
-export type Tab = 'bag' | 'outfit' | 'forge' | 'pet' | 'shop' | 'vip';
+type Tab = 'bag' | 'outfit' | 'pet' | 'shop' | 'vip';
 type Gear = 'weapon' | 'offhand';
+type ForgeTarget = {forge:'enhance'|'advance'} | {forge:Gear|'material'|'craft'; id:string};
+export type EquipmentTarget = Tab | ForgeTarget | {bag:'gear'|'items'};
 const categories = {
   gear: { label:'装备', icon:'rank' }, items:{ label:'道具', icon:'gift' },
   style:{ label:'时装', icon:'wedding' }, materials:{ label:'材料', icon:'shard' },
@@ -79,7 +81,7 @@ type Popup =
   | { kind: 'order'; title: string; description: string; lines: string; action: ProfileAction; allowed: boolean };
 
 const nav: Record<Tab, string> = {
-  bag: '背包', outfit: '衣橱', forge: '铁匠铺', pet: '宠物', shop: '商城', vip: 'VIP',
+  bag: '背包', outfit: '衣橱', pet: '宠物', shop: '商城', vip: 'VIP',
 };
 const names: Record<ItemKind, string> = { weapon: '武器', offhand: '副手', outfit: '时装', pet: '宠物' };
 const statNames: Record<keyof Attributes, string> = {
@@ -114,12 +116,12 @@ const stars = (n: number) => `<span class="inv-stars">${Array.from({ length: lim
   (_, i) => ui('star', i < n ? '' : 'inv-faded')).join('')}</span>`;
 
 /** Local selection and previews never mutate a profile. Only the server settles transactions. */
-export class Inventory {
+export class EquipmentDialog {
+  private current: Tab | SmithView;
   private readonly root = document.createElement('section');
   private player!: Profile;
   private bag: BagPage = 'gear';
   private cardsView=new CardsView();
-  private smith=new SmithView();
   private trainingView=new TrainingView();
   private midnight?:number;
   private orbView=new OrbView();
@@ -137,7 +139,7 @@ export class Inventory {
   private medalPage = 0;
 
   private gear: Gear | 'craft' = 'weapon';
-  private selected: Record<ItemKind, string> = { weapon: '01', offhand: '01', pet: '01', outfit: '01' };
+  private selected: Record<ItemKind, string> = { weapon: '', offhand: '', pet: '', outfit: '' };
   private previewStars = 0;
   private draft!: Look;
   private slot: LookSlot = 0;
@@ -155,17 +157,28 @@ export class Inventory {
   private clicks: Array<() => void> = [];
 
   constructor(
-    host: HTMLElement, private tab: Tab, private submit: (action: ProfileAction) => Promise<void>,
-    private close: () => void, initialSection: Study | '' = '', private openShop:(group?:'cardPack'|'smith'|'material')=>void=close,
+    host: HTMLElement, target: EquipmentTarget, private submit: (action: ProfileAction) => Promise<void>,
+    private close: () => void, private navigate: (next: EquipmentTarget) => void,
+    initialSection: Study | '' = '', private openShop:(group?:'cardPack'|'smith'|'material')=>void=close,
     private visit?:(place:'quests'|'adventure')=>void,
     private now:()=>number=Date.now,
   ) {
     this.section = initialSection;
-    if(initialSection==='train') this.bag='items';
-    this.root.className = 'inventory';
+    if (typeof target === 'string') {
+      this.current = target;
+      if (initialSection==='train') this.bag='items';
+    } else if ('bag' in target) {
+      this.current = 'bag';
+      this.bag = target.bag;
+    } else {
+      this.current = new SmithView();
+      this.selectForge(this.current, target);
+    }
+    const forge = this.current instanceof SmithView;
+    this.root.className = forge ? 'inventory sm-window' : 'inventory';
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', '角色与装备');
+    this.root.setAttribute('aria-label', forge ? '铁匠铺' : '角色与装备');
     this.root.tabIndex = -1;
     this.root.addEventListener('click', this.onClick);
     document.addEventListener('keydown', this.onKey, true);
@@ -183,7 +196,8 @@ export class Inventory {
       this.genderFilter = profile.gender ?? genderForPart('dress', profile.look.dress) ?? genderForPart('top', profile.look.top) ?? 'female';
     }
     if (!this.player) {
-      for (const kind of keys(names)) this.selected[kind] = profile[kind] || catalog[kind][0]!.id;
+      // A gear shortcut can preselect an unequipped item before the first snapshot.
+      for (const kind of keys(names)) this.selected[kind] ||= profile[kind] || catalog[kind][0]!.id;
     } else if (!this.pending && (this.selection || this.popup?.kind === 'order' || this.popup?.kind === 'organize' ||
       this.popup?.kind === 'cards' || this.popup?.kind === 'training' || this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
       // Reserve indices and prices are only valid for the profile that produced them.
@@ -238,7 +252,7 @@ export class Inventory {
   }
 
   private leaveWardrobe(leave: () => void): void {
-    if (this.tab !== 'outfit' || sameLook(this.draft, this.player.look)) return leave();
+    if (this.current !== 'outfit' || sameLook(this.draft, this.player.look)) return leave();
     this.popup = { kind: 'discard', leave: () => {
       this.resetDraft();
       leave();
@@ -271,7 +285,7 @@ export class Inventory {
   }
 
   private go(tab: Tab): void {
-    if (tab === this.tab) {
+    if (tab === this.current) {
       this.popup = null;
       this.render();
       return;
@@ -280,7 +294,7 @@ export class Inventory {
       this.selection = null;
       if (tab === 'bag') { this.section = ''; this.details = ''; }
       if(tab==='shop') return this.openShop();
-      this.tab = tab;
+      this.current = tab;
       this.popup = null;
       this.previewStars = 0;
       this.flash = '';
@@ -357,7 +371,7 @@ export class Inventory {
   private render(): void {
     this.clicks = [];
     window.clearTimeout(this.midnight);
-    if(this.tab==='bag' && this.player.level>=trainingUnlock) {
+    if(this.current==='bag' && this.player.level>=trainingUnlock) {
       const now=this.now();
       const next=(trainingDay(now)+1)*86400000-8*3600000;
       this.midnight=window.setTimeout(()=>{
@@ -365,24 +379,14 @@ export class Inventory {
         if(!this.disposed) this.render();
       },next-now+50);
     }
-    const pages = {
-      bag: () => this.bagPage(), outfit: () => this.wardrobe(), forge: () => this.forgePage(),
-      pet: () => this.petPage(), shop: () => '', vip: () => this.vipPage(),
-    };
     const closet = this.root.querySelector<HTMLElement>('.inv-outfits');
     const scroll = closet?.dataset.part === this.part ? closet.scrollTop : 0;
     const focused = this.root.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.inv : null;
-    const navButtons = keys(nav).map(key => this.button(nav[key], () => this.go(key),
-      'inv-nav', '', false, key === this.tab)).join('');
     const wallet = keys(currencies).filter(key=>key==='gold'||key==='pollen'||key==='diamonds').map(key => this.button(this.icon(key) + this.player[key],
       () => this.showMaterial(key), 'inv-wallet', currencies[key].name + this.player[key])).join('');
     this.root.innerHTML = `
-      <div class="inv-shell ${this.tab==='bag'?'pack-shell':''}" ${this.popup ? 'inert' : ''}>
-        ${this.tab === 'bag' ? this.header(wallet) :
-          `<div class="inv-top">${navButtons}<div class="inv-purse">${wallet}</div>${this.closeButton()}</div>`}
-        <div class="inv-body">${pages[this.tab]()}</div>
-      </div>
+      ${this.current instanceof SmithView ? this.forgeWindow(this.current, wallet) : this.inventoryWindow(this.current, wallet)}
       ${this.popup ? this.modal(this.popup) : ''}
       ${this.pending || this.flash ? `<div class="inv-toast" role="status">${this.pending ? '正在保存…' : escapeText(this.flash)}</div>` : ''}`;
     const list = this.root.querySelector('.inv-outfits');
@@ -406,6 +410,22 @@ export class Inventory {
         ?? area.querySelector<HTMLButtonElement>('button:enabled');
       next?.focus({ preventScroll: true });
     }
+  }
+
+  private inventoryWindow(tab: Tab, wallet: string): string {
+    const pages = {
+      bag: () => this.bagPage(), outfit: () => this.wardrobe(),
+      pet: () => this.petPage(), shop: () => '', vip: () => this.vipPage(),
+    };
+    const header = () => {
+      if (tab === 'bag') return this.header(wallet);
+      const buttons = keys(nav).map(key => this.button(nav[key], () => this.go(key),
+        'inv-nav', '', false, key === tab)).join('');
+      return `<div class="inv-top">${buttons}<div class="inv-purse">${wallet}</div>${this.closeButton()}</div>`;
+    };
+    return `<div class="inv-shell ${tab==='bag'?'pack-shell':''}" ${this.popup ? 'inert' : ''}>
+      ${header()}<div class="inv-body">${pages[tab]()}</div>
+    </div>`;
   }
 
   private closeButton(): string {
@@ -663,7 +683,7 @@ export class Inventory {
           this.section = ''; this.details = this.details ? '' : 'stats'; this.render();
         })}
         ${this.action(style ? '装备' : '时装', () => this.switchBag(style ? 'gear' : 'style'), 'teal')}
-        ${this.action('铁匠铺', () => { this.selected.weapon = p.weapon; this.gear = 'weapon'; this.smith.open('enhance'); this.go('forge'); }, 'red')}
+        ${this.action('铁匠铺', () => this.navigate({forge:'enhance'}), 'red')}
       </div></div>`;
   }
 
@@ -729,7 +749,7 @@ export class Inventory {
     const start = this.pageIndex * pageSize;
     return this.categoryRows().filter(row => {
       const item = goods(row.key)!;
-      if (this.bag === 'materials') return ['material', 'fragment', 'shard'].includes(item.kind);
+      if (this.bag === 'materials') return ['material', 'fragment', 'shard', 'smith'].includes(item.kind);
       if (this.bag !== 'style') return true;
       if (item.gender && item.gender !== this.genderFilter) return false;
       const piece = pieceFor(row);
@@ -898,7 +918,7 @@ export class Inventory {
         this.section='card';this.pageIndex=0;this.popup=null;this.render();
       },'teal',locked||!pack);
     } else if (item.kind==='smith') {
-      use=this.action('前往铁匠铺',()=>{this.smith.material(id);this.go('forge');},'teal');
+      use=this.action('前往铁匠铺',()=>this.navigate({forge:'material',id}),'teal');
     } else if (item.kind==='trainingPotion') {
       const locked=this.player.level<trainingUnlock;
       use=this.action(locked?'25 级开放':'前往修炼',()=>{
@@ -924,7 +944,7 @@ export class Inventory {
       }
       use = this.action(cap ? '已满级' : '使用 1 瓶', () => this.perform({type:'drinkXp', bound:row.bound}), 'teal', cap);
     } else if (item.kind === 'material') {
-      use = this.action('铁匠铺', () => {this.gear='weapon';this.smith.open(id==='stones'?'advance':'enhance');this.go('forge');}, 'teal');
+      use = this.action('铁匠铺', () => this.navigate({forge:id==='stones'?'advance':'enhance'}), 'teal');
     } else if (item.kind === 'fragment') {
       const recipe = recipes.find(r => r.ingredient === id);
       use = recipe ? this.action('前往合成', () => this.openCraft(recipe.id), 'teal') : this.action('前往培养', () => {
@@ -941,7 +961,7 @@ export class Inventory {
       use = this.action(!this.player.gender ? '请先选择性别' : mismatch ? '性别不符' : reserve ? '备用时装' : '前往试穿', () => {
         if (!piece) return this.trySet(id);
         this.selectPart(piece.part);
-        this.tab = 'outfit';
+        this.current = 'outfit';
         this.tryLook(changePart(this.player.look, piece.part, piece.id));
       }, 'teal', mismatch || reserve || !this.player.gender);
       if (!row.bound && !mismatch && !reserve) extra = '<br>试穿不绑定，保存并穿戴后将永久绑定。';
@@ -1202,7 +1222,7 @@ export class Inventory {
     const cards=card(id,current!==id?'候选装备':slot==='weapon'?'已装备':'已装备 · 卸下预览');
     const actions=this.equipButton(slot,id)+this.activateButton(slot,id)+
       (slot==='weapon'?this.action('形态预览',()=>this.showGallery(id)):'')+
-      this.action(slot === 'weapon' && selected?.level === limits.enhance ? '铁匠铺' : '强化',()=>{this.gear=slot;this.smith.open('enhance');this.go('forge');},'red');
+      this.action(slot === 'weapon' && selected?.level === limits.enhance ? '铁匠铺' : '强化',()=>this.openForge({forge:slot,id}),'red');
     const next=current===id && slot==='offhand'?'':id;
     const duplicate=selected?.spare?this.action('另一件',()=>this.gearPopup(slot,id,true),'teal'):dropOnly ? '' :
       this.action('合成异纹',()=>this.order('合成第二件','异纹拥有独立强化等级和附加属性，同款图鉴共用。',
@@ -1294,7 +1314,7 @@ export class Inventory {
   private trySet(id: string): void {
     this.selected.outfit = id;
     this.part = 'set';
-    this.tab = 'outfit';
+    this.current = 'outfit';
     this.popup = { kind: 'preset', id };
     this.render();
   }
@@ -1414,10 +1434,32 @@ export class Inventory {
   }
 
   private openCraft(id:string) {
-    this.recipe = id;
-    this.gear = 'craft';
-    this.smith.open('craft');
-    this.go('forge');
+    this.openForge({forge:'craft',id});
+  }
+
+  private openForge(target: ForgeTarget): void {
+    if (!(this.current instanceof SmithView)) return this.navigate(target);
+    this.popup = null;
+    this.flash = '';
+    this.selectForge(this.current, target);
+    this.render();
+  }
+
+  private selectForge(smith: SmithView, target: ForgeTarget): void {
+    switch (target.forge) {
+      case 'craft':
+        this.recipe = target.id;
+        this.gear = 'craft';
+        return smith.open('craft');
+      case 'material': return smith.material(target.id);
+      case 'weapon': case 'offhand':
+        this.gear = target.forge;
+        this.selected[target.forge] = target.id;
+        return smith.open('enhance');
+      default:
+        this.gear = 'weapon';
+        return smith.open(target.forge);
+    }
   }
 
   private workshop(): string {
@@ -1448,16 +1490,17 @@ export class Inventory {
         <b>➜</b><div class="inv-model"${qualityAttr(weapon)}>${icon(r)}<strong>${r.name}</strong>${tag(categories[target].label)}</div>
       </div>
       <div class="inv-info">碎片可从副本翻卡获得。<br>合成成功率 100%，不消耗金币。</div>
-      <div class="inv-actions">${this.action('查看'+categories[target].label,()=>{ this.tab='bag'; this.switchBag(target); },'teal')}
+      <div class="inv-actions">${this.action('查看'+categories[target].label,()=>this.navigate({bag:target}),'teal')}
         ${this.action(reason||'立即合成',confirm,'orange',!!reason)}</div></div>
       <div class="inv-panel"><div class="pack-recipes">${cards}</div>
       <div class="inv-info">同名戒指和手镯可合成第二件异纹，拥有独立词条。</div></div>`;
   }
 
-  private forgePage(): string {
-    return this.smith.page(this.player,{
+  private forgeWindow(smith: SmithView, wallet: string): string {
+    return smith.window(this.player, {
+      wallet, close: this.closeButton(), inert: !!this.popup,
       button:this.button.bind(this),order:this.order.bind(this),refresh:()=>this.render(),
-      shop:group=>this.openShop(group),bag:()=>{this.tab='bag';this.switchBag('gear');},
+      shop:group=>this.openShop(group),bag:()=>this.navigate({bag:'gear'}),
       legacy:tab=>tab==='craft'?this.workshop():this.upgradePage(),
       kind:this.gear,selected:this.selected.weapon,chooseWeapon:id=>{this.selected.weapon=id;},select:k=>{this.gear=k;},
     });
@@ -1645,10 +1688,12 @@ export class Inventory {
         ${this.action(view.allowed ? sale ? '确认出售' : '确认' : '余额不足', () => this.perform(view.action), sale ? 'red' : 'orange', !view.allowed)}</div>`;
     } else {
       const { name, description } = currencies[view.key];
+      const material = view.key==='sand' || view.key==='stones';
+      const action = material && !(this.current instanceof SmithView)
+        ? this.action('铁匠铺', () => this.navigate({forge:view.key==='stones'?'advance':'enhance'}))
+        : this.action(material ? '返回工位' : '知道了', () => this.back());
       body = `<div class="inv-title">${this.icon(view.key)} ${name} × ${this.player[view.key]}</div>
-        <p>${description}</p><div class="inv-actions">${view.key==='sand'||view.key==='stones'?this.action('铁匠铺',()=>{
-          this.gear='weapon'; this.selected.weapon=this.player.weapon; this.popup=null; this.smith.open(view.key==='stones'?'advance':'enhance'); this.go('forge');
-        }):this.action('知道了', () => this.back())}</div>`;
+        <p>${description}</p><div class="inv-actions">${action}</div>`;
     }
     const weaponWindow = view.kind === 'gear' && view.slot === 'weapon' ? ' weapon-window' : '';
     return `<div class="inv-overlay"><div role="dialog" aria-modal="true" class="inv-dialog inv-${view.kind}${body.includes('gear-pair')?' gear-window':''}${weaponWindow}">

@@ -1,30 +1,75 @@
-/* 1280 × 720 landscape inventory. The original recipes and enhancement
-   panels keep the same two columns as the new workshop. */
-.sm-shop {grid-column:1/-1;display:grid;grid-template-rows:49px minmax(0,1fr);gap:10px;min-height:0}
-.sm-tabs,.sm-sub,.sm-turn,.sm-choice,.sm-price,.sm-stats,.sm-bench .inv-actions {display:flex;align-items:center;justify-content:center}
-.sm-tabs {gap:7px}
+/* The forge owns its frame and vertical station rail. Only the equipment
+   controls and confirmation dialogs share inventory styles. */
+.sm-shell {
+  position:absolute;inset:28px 39px;padding:0 10px 11px;
+  display:grid;grid-template-rows:65px minmax(0,1fr);
+  border:5px solid #86421c;border-radius:22px;
+  background:
+    linear-gradient(#ffdf8166,#ffb64a00 31px,#54230961 64px,transparent 65px),
+    repeating-linear-gradient(177deg,#51220e14 1px,transparent 3px 9px),
+    linear-gradient(110deg,#9a411b,#d38034 39%,#ac511d 78%,#95411b);
+  box-shadow:0 0 0 2px #57260d,0 15px 32px #210f0b8c,inset 0 0 0 2px #ffd477,inset 0 -5px #743013;
+}
+.sm-head,.sm-head h2,.sm-sub,.sm-turn,.sm-choice,.sm-price,.sm-stats,.sm-bench .inv-actions {
+  display:flex;align-items:center;justify-content:center;
+}
+.sm-head {gap:18px;padding:0 3px 0 13px}
+.sm-head h2 {
+  margin:0;gap:13px;font-size:34px;letter-spacing:5px;color:#fff5be;
+  -webkit-text-stroke:5px #7c3414;paint-order:stroke fill;
+  text-shadow:0 3px #823311,0 5px 3px #542408;
+}
+.sm-head h2 img {width:62px;height:62px;transform:rotate(-7deg);filter:drop-shadow(0 3px 2px #572704ab)}
+.sm-head::before {
+  content:"";order:1;flex:1;height:3px;
+  background:linear-gradient(90deg,transparent,#ffce6c 17% 83%,transparent);box-shadow:0 1px #792b0f44;
+}
+.sm-head::after {
+  content:"";position:absolute;left:39%;top:25px;width:12px;height:12px;transform:rotate(45deg);
+  background:#ffe892;border:2px solid #9e460d;box-shadow:inset 2px 2px #fff5ba,0 0 0 3px #ea8b33;
+}
+.inventory .sm-head .inv-purse {order:2;flex:0 0 auto;gap:14px;margin:0}
+.inventory .sm-head .inv-wallet {min-width:134px;height:35px;font-size:18px;gap:7px;padding-right:14px}
+.sm-head .inv-close {order:3}
+.sm-shop {display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;min-height:0}
+.sm-tabs {
+  display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:8px;min-height:0;
+  padding:10px 9px;border-radius:15px;background:linear-gradient(90deg,#6b3017,#8b421d);
+  box-shadow:inset 0 0 0 2px #592511,inset 0 3px 8px #3c140ece,0 1px #ffbf5d;
+}
 .inventory .sm-tab {
-  height:46px;flex:1;display:flex;align-items:center;justify-content:center;gap:6px;
-  color:#803d16;font-size:21px;border:1px solid #b97b3c;border-radius:8px;
-  box-shadow:inset 0 2px #fff6cd,inset 0 -3px #e2a869,0 2px #b8703d;
-  background:linear-gradient(#ffebbb,#f5c37d);
+  display:grid;grid-template-columns:55px auto;align-items:center;justify-content:start;gap:9px;
+  padding:0 9px;letter-spacing:3px;color:#743411;font-size:23px;border:2px solid #ac5923;border-radius:11px;
+  box-shadow:inset 0 3px #fff5be,inset 0 -4px #db954a,0 2px 3px #481809;
+  background:linear-gradient(#ffebbb,#f5bd6c);
 }
-.inventory .sm-tab img {width:42px;height:42px;filter:drop-shadow(0 1px 1px #a0452155)}
+.inventory .sm-tab img {width:54px;height:54px;filter:drop-shadow(0 2px 1px #873a1466)}
 .inventory .sm-tab[aria-pressed=true] {
-  color:#fffde0;text-shadow:0 2px 2px #96330b;background:linear-gradient(#ffb251,#f55e20);
-  border-color:#bb4213;box-shadow:inset 0 2px #ffdb8d,inset 0 -3px #e54e10,0 2px #a94718;
+  color:#fffde0;text-shadow:0 2px 2px #96330b;background:linear-gradient(#ffb334,#f5720b 52%,#ed5112);
+  border-color:#ffdf66;box-shadow:inset 0 3px #ffe09f,inset 0 -4px #ca390d,0 0 8px #ffbb23;
 }
-.sm-work {display:grid;grid-template-columns:460px minmax(0,1fr);gap:18px;position:relative;min-height:0}
-.sm-sub {position:absolute;top:12px;left:493px;right:15px;height:40px;gap:7px;z-index:1}
+.sm-tab[aria-pressed=true]::after {
+  content:"";position:absolute;right:-8px;width:14px;height:14px;transform:rotate(45deg);
+  border:solid #ffdf66;border-width:2px 2px 0 0;background:#f5720b;
+}
+.sm-work {
+  display:grid;grid-template-columns:434px minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  gap:15px;padding:14px 15px;min-height:0;font-size:19px;
+  background:radial-gradient(ellipse at 22% 45%,#fff9e8,#f3d8a9 85%);
+  border:3px solid #833d18;border-radius:15px;
+  box-shadow:inset 0 0 0 2px #fff3cd,inset 0 0 17px #e4a14a80,0 1px #ffcf7d;
+}
+.sm-sub {grid-area:1/2;align-self:start;height:40px;margin:12px 15px 0;gap:7px;z-index:1}
+.sm-work > .inv-panel {grid-area:1/2;min-width:0}
 .inventory .sm-sub ~ .inv-panel {padding-top:62px}
+.inventory .sm-classic .inv-grid-weapon {gap:7px}
 .inventory .sm-classic .inv-grid-weapon .inv-card {padding:10px 0 2px;gap:0;font-size:17px}
-.inventory .sm-classic .inv-grid-weapon .inv-cell {max-height:68px}
+.inventory .sm-classic .inv-grid-weapon .inv-cell {max-height:82px}
 .inventory .sm-classic .inv-grid-weapon .inv-check {top:-12px}
-.inventory .sm-classic .inv-model {gap:4px}
+.inventory .sm-classic .inv-model {gap:5px}
 .inventory .sm-classic .inv-model strong {font-size:21px}
-.inventory .sm-classic .inv-need {min-height:56px}
-.inventory .sm-classic .pack-recipes {grid-template-rows:repeat(3,minmax(0,1fr))}
-.inventory .sm-classic .pack-recipe {font-size:18px}
+.inventory .sm-classic .inv-need {min-height:56px;flex-wrap:wrap;padding:7px}
+.inventory .sm-classic .pack-recipe {font-size:17px}
 .sm-bench {
   display:grid;grid-template-rows:minmax(0,1fr) 49px 59px 50px;gap:9px;min-height:0;
 }
@@ -96,7 +141,7 @@
   flex:1;gap:8px;min-height:0;
 }
 .inventory .sm-choice {
-  gap:12px;padding:4px 12px;border-radius:11px;text-align:left;justify-content:start;
+  gap:9px;padding:4px 10px;border-radius:11px;text-align:left;justify-content:start;
   border:2px solid #dfb078;background:linear-gradient(110deg,#f5d39f,#ffefd1 72%);
   box-shadow:inset 0 1px 1px #fff7de;color:#69300e;
 }
@@ -108,14 +153,18 @@
   content:'✓';position:absolute;font-size:17px;right:6px;bottom:6px;text-align:center;
   color:#fff6d3;background:#ec8313;border-radius:50%;width:23px;height:23px;text-shadow:0 1px #ae4609;
 }
-.sm-choice b,.sm-choice small {display:block;max-width:155px;overflow:hidden;text-overflow:ellipsis}
+.sm-choice > span:not(.sm-mark) {min-width:0}
+.sm-choice b,.sm-choice small {display:block;overflow:hidden;text-overflow:ellipsis}
 .sm-choice small {margin-top:3px;color:#965528;line-height:22px}
 .sm-mark {
   width:67px;height:67px;flex:none;display:grid;place-items:center;border-radius:10px;
   border:2px solid #d59654;background:radial-gradient(#ffffea,#fce3a9);
 }
 .sm-mark img,.sm-mark .doll-piece {width:60px;height:60px}
-.sm-slots {grid-template-columns:1fr}
+.sm-few,.sm-slots {grid-template-columns:1fr}
+.inventory .sm-few .sm-choice {padding-inline:22px;gap:20px;font-size:22px}
+.sm-few .sm-mark {width:94px;height:94px}
+.sm-few .sm-mark img {width:86px;height:86px}
 .sm-slots .sm-choice {padding-inline:20px}
 .sm-slots .sm-choice em {
   margin-left:auto;padding:6px 10px;border-radius:10px;margin-right:7px;

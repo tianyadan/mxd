@@ -45,7 +45,7 @@ import { BattleView } from './battle';
 import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { bindPlaza } from './plaza';
-import { Inventory, type Tab } from './inventory';
+import { EquipmentDialog, type EquipmentTarget } from './inventory';
 import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
 import { renderCards } from './settlement';
@@ -85,7 +85,7 @@ let settingsListeners: AbortController | undefined;
 const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
-let session: Snapshot | undefined, inventory: Inventory | undefined, battle: BattleView | undefined;
+let session: Snapshot | undefined, inventory: EquipmentDialog | undefined, battle: BattleView | undefined;
 let guide:Guide | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
 let farm:FarmView|undefined;
@@ -641,11 +641,11 @@ function growthShortcut(t:typeof studies[number],p:Snapshot['profile']) {
   }
   return `<button data-go="study:${t.id}">${pic(art)}${t.name} ${label}</button>`;
 }
-function openInventory(tab: Tab, study: Study | '' = '', group?:'cardPack'|'smith'|'material') {
+function openEquipment(target: EquipmentTarget, study: Study | '' = '', group?:'cardPack'|'smith'|'material') {
   closeBag();
   notice.hidden=true;
   panel.hidden = false;
-  if(tab==='shop') {
+  if(target==='shop') {
     const ticket=curtain.begin('正在布置商城');
     syncCatalog();
     market=new MarketView(panel,(lines,revision)=>send({type:'edit',profileKey:session!.profileKey,
@@ -654,11 +654,11 @@ function openInventory(tab: Tab, study: Study | '' = '', group?:'cardPack'|'smit
     void reveal('正在布置商城',panel,['market/shopkeeper','market/shop'],catalogRequest?[catalogRequest]:[],ticket);
     return;
   }
-  inventory = new Inventory(
+  inventory = new EquipmentDialog(
     panel,
-    tab,
+    target,
     (action) => send({ type: 'edit', profileKey: session!.profileKey, action }),
-    closeBag, study, group=>openInventory('shop','',group),
+    closeBag, openEquipment, study, group=>openEquipment('shop','',group),
     place=>{
       if(place==='quests') return openQuests();
       closeBag();
@@ -666,7 +666,7 @@ function openInventory(tab: Tab, study: Study | '' = '', group?:'cardPack'|'smit
     },serverNow,
   );
   inventory.update(session!.profile);
-  void reveal('整理冒险背包',panel);
+  void reveal(typeof target !== 'string' && 'forge' in target ? '打开铁匠铺' : '整理冒险背包',panel);
 }
 async function invite(code: string) {
   const { urls } = await client.status();
@@ -764,7 +764,7 @@ async function choose(key: string) {
           '充值订单由管理员核对，钻石通过邮箱发放。当前未开放在线支付。'}</p>
         <div class="wallet-links">${button('wallet-mail','查看邮箱')}${button('wallet-shop','前往商城')}</div>`);
     }
-    case 'wallet-shop': dismiss();return openInventory('shop');
+    case 'wallet-shop': dismiss();return openEquipment('shop');
     case 'wallet-mail': dismiss();return social?.open('mail');
     case 'farm':
       if(r) return toast('退出队伍后可进入农场');
@@ -780,12 +780,12 @@ async function choose(key: string) {
       if (r?.phase!=='battle') openQuests();
       return;
     case 'mail': case 'friends': case 'chat': return social?.open(cmd);
+    case 'forge': return openEquipment({forge:'enhance'});
     case 'bag':
     case 'pet':
-    case 'forge':
     case 'vip':
     case 'shop':
-      return openInventory(cmd);
+      return openEquipment(cmd);
     case 'settings':
       dismiss();
       settingsListeners = new AbortController();
@@ -893,7 +893,7 @@ async function choose(key: string) {
     case 'study': {
       const study = studies.find(t=>t.id===arg);
       dismiss();
-      if (study) openInventory('bag',study.id);
+      if (study) openEquipment('bag',study.id);
       return;
     }
     case 'tasks':

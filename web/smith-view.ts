@@ -11,6 +11,9 @@ import { pieceIcon } from './avatar-art';
 
 type Legacy='weapon'|'offhand'|'craft';
 interface SmithUI {
+  wallet:string;
+  close:string;
+  inert:boolean;
   button:(html:string,click:()=>void,cls:string,label?:string,disabled?:boolean,selected?:boolean)=>string;
   order:(title:string,description:string,action:ProfileAction,charges:[string,number,number][])=>void;
   refresh:()=>void;
@@ -165,7 +168,7 @@ export class SmithView {
     if(id==='spirit') return this.open('awaken');
     this.open('inlay');this.chosen=id;
   }
-  page(p:Profile,ui:SmithUI) {
+  window(p:Profile,ui:SmithUI) {
     const {button,refresh}=ui, tab=this.tab;
     const change=(next:Page)=>{
       this.open(next);
@@ -184,10 +187,18 @@ export class SmithView {
     }).join('');
     const legacy=tab==='craft'||tab==='enhance';
     const body=legacy?ui.legacy(tab==='craft'?'craft':ui.kind==='craft'?'weapon':ui.kind):this.bench(p,tab,ui,change);
-    return `<section class="sm-shop ${legacy?'sm-classic':''}">
-      <nav class="sm-tabs" aria-label="铁匠铺">${nav}</nav>
-      <div class="sm-work">${sub?'<div class="sm-sub">'+sub+'</div>':''}${body}</div>
-    </section>`;
+    return `<div class="sm-shell" ${ui.inert?'inert':''}>
+      <div class="sm-head">
+        <h2>${img('dock/forge')}铁匠铺</h2>
+        <div class="inv-purse">${ui.wallet}</div>${ui.close}
+      </div>
+      <div class="sm-shop">
+        <nav class="sm-tabs" aria-label="铁匠铺工位">${nav}</nav>
+        <section class="sm-work ${legacy?'sm-classic':''}" aria-label="${pages[tab]}">
+          ${sub?'<div class="sm-sub">'+sub+'</div>':''}${body}
+        </section>
+      </div>
+    </div>`;
   }
 
   private bench(p:Profile,tab:Active,ui:SmithUI,change:(next:Page)=>void) {
@@ -197,7 +208,8 @@ export class SmithView {
     const {button,refresh}=ui;
     const choose=(id:string)=>{this.chosen=id;if(tab==='advance') ui.chooseWeapon?.(id);refresh();};
     const size=tab==='smelt'?8:6, offset=selected?Math.floor(list.indexOf(selected)/size)*size:0;
-    const cards=list.slice(offset,offset+size).map(o=>
+    const visible=list.slice(offset,offset+size);
+    const cards=visible.map(o=>
       button(`<span class="sm-mark ${o.empty?'muted':''}">${o.image}</span><span><b>${o.title}</b><small>${o.summary}</small></span>
         ${o.perk?'<em>'+o.perk+'</em>':''}`,
         ()=>choose(o.id),'sm-choice','',false,selected===o)).join('');
@@ -208,8 +220,9 @@ export class SmithView {
       ${button('下一页 ›',()=>page(1),'inv-sub','',offset+size>=list.length)}
       </div>`:'';
     const heading=tab==='inlay'||tab==='smelt'?'':`<div class="sm-label">${pages[tab]} · ${tab==='salvage'?'选择要分解的物品':tab==='advance'?'选择武器':'选择部位'}</div>`;
+    const layout=tab==='smelt'?'sm-more':tab==='gild'||tab==='awaken'?'sm-slots':visible.length<=2?'sm-few':'';
     const right=`<div class="inv-panel sm-right">${heading}
-      <div class="sm-options ${tab==='smelt'?'sm-more':tab==='gild'||tab==='awaken'?'sm-slots':''}">${cards||empty}</div>${pager}
+      <div class="sm-options ${layout}">${cards||empty}</div>${pager}
       <div class="sm-notes">${selected?.hint?'<b>'+selected.hint+'</b>':''}${notes[tab]}</div>
       </div>`;
     if(!selected) return `<div class="sm-placeholder">${img('market/smith-ore')}<strong>分解可获得星辉矿砂</strong>
