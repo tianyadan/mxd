@@ -82,6 +82,25 @@ test('防御、护甲、抗暴分别生效，幸运兼顾穿防与暴击，连�
   }
 });
 
+test('竞技场重复追加按真实波次结算，增伤和每次追加共用一次整组上限',()=>{
+  const hero={...build(),agility:1950};
+  for(const [combo,count,left] of [
+    [{extra:[2,2],fork:false,boost:50},5,0],
+    [{extra:[1,2],fork:false,boost:30},4,15],
+    [{extra:1,fork:false,boost:[50,50]},2,25],
+  ] as const) {
+    const a=versus(hero), rival=a.players[1]!;
+    act(a,'A',{type:'shoot',...duelAim(a)!,combo});
+    const s=a.lastShot!;
+    assert.equal(a.players[0]!.stamina,left);
+    assert.equal(s.bullets.length,count);
+    assert.equal(new Set(s.bullets.map(b=>b.delay)).size,count);
+    assert.ok(s.damage>0 && s.damage<=Math.round(rival.maxHp*.36));
+    assert.equal(s.bullets.reduce((sum,b)=>sum+b.damage,0),s.damage);
+    assert.equal(rival.maxHp-rival.hp,s.damage);
+  }
+});
+
 test('全武器高配打新号，连击、九弹和自带三叉必杀共用整组上限，逐弹实扣可核对',()=>{
   for(const {id, fork} of weapons) {
     const veteran={...build(70,12,id,true),agility:3000,luck:9999};

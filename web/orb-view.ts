@@ -1,12 +1,17 @@
 import type { Profile } from '../assets/scripts/online/progression';
 import { drillCosts, initialHoles, drillNeed, firstBoard, orbFamilies, orbKinds, orbMax, orbNext, orbUnlock,
   orbRewards, orbCapacity, orbTypes, orbSalvage, orbDay, sockets, orbTier, type Family,
+  orbBook, orbStages, orbRemaining, orbStatText, orbParts, orbStats, drillEssence, rubyEssence,
+  orbFusionStart, orbFusionLevel, recipeKinds, orbRecipes, fusionReady, matchesIngredient, fusionRefund,
+  isDual, isRecipe, type RecipeKind, type Ingredient,
   type OrbAction, type OrbBoard, type Orb, type OrbKind } from '../assets/scripts/online/orbs';
 import { orbIcon, drillIcon, dustIcon } from './orb-art';
 
-type Mode='set'|'level'|'salvage'|'book';
+type Mode='set'|'level'|'fuse'|'salvage'|'book';
+type FusionDialog={page:'fuse';kind:RecipeKind;first?:number;second?:number;confirm?:boolean};
 export type OrbDialog =
   | { page:'drill'|'daily'|'stats' }
+  | FusionDialog
   | { page:'book'; kind:OrbKind; level:number }
   | { page:'item'|'level'|'salvage'|'replace'; id:number };
 interface Controls {
@@ -15,10 +20,11 @@ interface Controls {
   open:(view?:OrbDialog)=>void;
   send:(action:OrbAction)=>void;
 }
-const tabs={set:'镶嵌',level:'升级',salvage:'分解',book:'图鉴'};
+const tabs={set:'镶嵌',level:'升级',fuse:'进阶',salvage:'分解',book:'图鉴'};
 const tabSigns={
   set:'M18 3 32 11V25L18 33 4 25V11ZM18 10 25 14V22L18 26 11 22V14Z',
   level:'M18 3 31 17H24V27H12V17H5ZM7 32H29',
+  fuse:'M18 2 26 10 18 18 10 10ZM3 20 10 16 17 23 10 32ZM33 20 26 16 19 23 26 32Z',
   salvage:'M19 4 6 9 3 17 15 30 13 19 18 15 15 11ZM23 6 31 10 34 17 19 32 22 21 19 17 24 12Z',
   book:'M18 31Q10 26 3 28V6Q11 4 18 9Q25 4 33 6V28Q25 26 18 31V9',
 };
@@ -31,7 +37,19 @@ const meter=(value:number,max:number)=>`<div class="ob-meter" role="progressbar"
 const title=(label:string)=>`<div class="inv-title">${label}</div>`;
 const free=(b:OrbBoard,f:Family)=>b.slots.findIndex((id,i)=>!id&&i<b.open&&sockets[i]===f);
 const labelOf=(o:Orb)=>orbTypes[o.kind].name+o.level+'级';
-const stage=[1,3,6,9];
+const typeLabel=(k:OrbKind)=>isRecipe(k)?isDual(k)?'双属性':'进阶':orbFamilies[orbTypes[k].family];
+const ingredientName=(need:Ingredient)=>need==='anyDual'?'双属性':orbTypes[need].name;
+const recipeText=(kind:RecipeKind)=>orbRecipes[kind].needs.map(ingredientName).join(' + ');
+const minLevel=(k:OrbKind)=>isRecipe(k)?orbFusionStart:1;
+function fusionChoices(b:OrbBoard,v:FusionDialog) {
+  const [a,c]=orbRecipes[v.kind].needs;
+  const pool=b.items.filter(o=>fusionReady(b,o)).sort((x,y)=>x.level-y.level||x.xp-y.xp||x.id-y.id);
+  const left=pool.filter(o=>matchesIngredient(o.kind,a)&&o.id!==v.second);
+  const first=v.first===undefined?left[0]:left.find(o=>o.id===v.first);
+  const right=pool.filter(o=>matchesIngredient(o.kind,c)&&o.id!==first?.id);
+  const second=v.second===undefined?right[0]:right.find(o=>o.id===v.second);
+  return {first,second,left:left.filter(o=>o!==second),right};
+}
 function rewardText(source:'daily'|'quest') {
   const {count,level,drills,xp}=orbRewards[source];
   return `${count} 颗 ${level} 级宝珠、${drills} 把钻头和 ${xp} 珠尘`;
@@ -92,9 +110,29 @@ export class OrbView {
       ${button(orbIcon('burst',9)+'<b>获取</b>'+(dailyReady(b)?'<em></em>':''),()=>open({page:'daily'}),'ob-daily','获取宝珠')}
       <div class="ob-tools"><div><span>${drillIcon} 钻头 <b>${b.drills}</b></span><span>${dustIcon} 珠尘 <b>${b.essence}</b></span></div>
       ${ahead?`<div class="ob-line">第 ${b.open+1} 孔 ${meter(b.progress,ahead)}<strong>${pct(b)}%</strong></div>`:'<strong>12 个孔位已全部开启</strong>'}
-      ${button(drillIcon+(ahead?'开孔':'已开满'),()=>open({page:'drill'}),'inv-action inv-orange ob-drill', '开孔', !ahead)}</div>
+      ${button(drillIcon+(ahead?'开孔':'提炼'),()=>open({page:'drill'}),'inv-action inv-orange ob-drill',ahead?'开孔':'提炼钻头')}</div>
       </div>`;
-    const book=mode==='book', display=book?orbKinds.map((kind,i)=>({kind,id:-i,level:9,locked:false,xp:0})):
+    const rail=(Object.keys(tabs) as Mode[]).map(key=>button(
+      `<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="3"><path d="${tabSigns[key]}"/></svg>
+        <span>${tabs[key]}</span>`,()=>{this.select(key);open();},'ob-tab',tabs[key],false,key===mode)).join('');
+    if(mode==='fuse') {
+      const recipe=(kind:RecipeKind)=>{
+        const v={page:'fuse',kind} as const, {first,second}=fusionChoices(b,v);
+        const ready=Number(!!first)+Number(!!second);
+        const status=ready===2?'可进阶':ready+'/2';
+        return button(`${orbIcon(kind,orbFusionStart)}<b>${orbTypes[kind].name}</b>
+          <small>${recipeText(kind)}</small><em>${status}</em>`,()=>open(v),
+          'ob-recipe'+(ready===2?' ready':''),orbTypes[kind].name+' · '+recipeText(kind)+' · '+status);
+      };
+      return left+`<div class="ob-right"><div class="ob-bag ob-recipes">
+        <header>双属性宝珠<small>两颗材料均需达到 ${orbFusionLevel} 级</small></header>
+        <div class="ob-pairs">${recipeKinds.filter(isDual).map(recipe).join('')}</div>
+        <header>进阶宝珠<small>消耗两颗双属性宝珠</small></header>
+        <div class="ob-advanced">${recipeKinds.filter(k=>!isDual(k)).map(recipe).join('')}</div>
+        <small>点配方选择材料。成品从 ${orbFusionStart} 级起，可升至 ${orbMax} 级。</small>
+        </div><nav>${rail}</nav></div>`;
+    }
+    const book=mode==='book', display=book?orbBook.map((kind,i)=>({kind,id:-i,level:orbMax,locked:false,xp:0})):
       b.items.filter(o=>mode==='level'||!b.slots.includes(o.id));
     const list=display.filter(o=>this.family==='all'||orbTypes[o.kind].family===this.family);
     const pages=Math.max(1,Math.ceil(list.length/20));
@@ -102,18 +140,15 @@ export class OrbView {
     const cells=list.slice(this.page*20,this.page*20+20).map(o=>{
       const spec=orbTypes[o.kind], equipped=b.slots.includes(o.id);
       const page=mode==='set'||mode==='book'?'item':mode;
-      return button(`<i class="ob-family ${spec.family}">${orbFamilies[spec.family][0]}</i>
+      return button(`<i class="ob-family ${spec.family}">${typeLabel(o.kind)[0]}</i>
         ${orbIcon(o.kind,o.level)}
         ${equipped?'<em>镶</em>':o.locked?lock():''}
-        <b>${book?spec.name:labelOf(o)}</b>`,()=>open(book?{page:'book',kind:o.kind,level:1}:{page,id:o.id}),
-        'ob-cell tier'+orbTier(o.level), (book?spec.name:labelOf(o))+' · '+orbFamilies[spec.family]+'宝珠');
+        <b>${book?spec.name:labelOf(o)}</b>`,()=>open(book?{page:'book',kind:o.kind,level:minLevel(o.kind)}:{page,id:o.id}),
+        'ob-cell tier'+orbTier(o.level), (book?spec.name:labelOf(o))+' · '+typeLabel(o.kind)+'宝珠');
     });
     const filters=(['all','stat','offense','guard'] as const).map(k=>button(k==='all'?'全部':orbFamilies[k],
       ()=>{this.select(mode,k);open();},'ob-filter','',false,this.family===k)).join('');
-    const rail=(Object.keys(tabs) as Mode[]).map(key=>button(
-      `<svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="3"><path d="${tabSigns[key]}"/></svg>
-        <span>${tabs[key]}</span>`,()=>{this.select(key);open();},'ob-tab',tabs[key],false,key===mode)).join('');
-    const hint={set:'选择宝珠进行镶嵌',level:'选择宝珠注入珠尘',salvage:'分解闲置宝珠获得珠尘',book:'点击查看各等级效果'}[mode];
+    const hint={set:'选择宝珠进行镶嵌',level:'注入珠尘，最高 21 级',salvage:'分解闲置宝珠获得珠尘',book:'点击查看各等级效果'}[mode];
     return left+`<div class="ob-right"><div class="ob-bag">
       <div class="ob-filters">${filters}<b>${book?'图鉴 '+list.length:b.items.length+' / '+orbCapacity}</b></div>
       <div class="ob-grid">${cells.join('')}${'<span></span>'.repeat(20-cells.length)}
@@ -132,9 +167,15 @@ export class OrbView {
     const actions=(...list:string[])=>'<div class="inv-actions">'+list.join('')+'</div>';
     const cancel=action('取消',()=>open(),'cream');
     const get=action('获取途径',()=>open({page:'daily'}),'teal');
+    const recipes=()=>{this.select('fuse');open();};
+    if(v.page==='fuse') return fusionDialog(b,v,{button,open,send},recipes);
     if(v.page==='drill') {
       const cost=drillNeed(b), n=Math.min(b.drills,cost-b.progress);
-      if(!cost) return title('孔位已全部开启')+action('知道了',()=>open());
+      if(!cost) return title('提炼钻头')+`<div class="ob-opening">${drillIcon}<div>已开启全部 12 个孔位<br>
+        持有 <strong>${b.drills}</strong> 把钻头，每把可提炼 <strong>${drillEssence}</strong> 珠尘</div></div>
+        <small>${b.drills?'全部提炼可获得 '+b.drills*drillEssence+' 珠尘。':''}提炼后钻头消失。</small>`+
+        actions(get,action('提炼 1 把',()=>send({type:'orbs',op:'recycle',count:1}),'teal',!b.drills),
+          b.drills>1?action('全部提炼',()=>send({type:'orbs',op:'recycle',count:b.drills})):'');
       return title('开孔')+`<div class="ob-opening">${drillIcon}<div><b>第 ${b.open+1} 孔 · ${orbFamilies[sockets[b.open]!]}孔</b>
         <div>${meter(b.progress,cost)}<strong>${pct(b)}%</strong></div></div></div>
         <p>持有 <strong>${b.drills}</strong> 把开孔钻头，还需投入 <strong>${cost-b.progress}</strong> 把。<br>进度永久保留，达到 100% 自动开孔。</p>
@@ -145,18 +186,21 @@ export class OrbView {
     if(v.page==='daily') return title('获取途径')+`<div class="ob-sources">
         <article>${orbIcon('combo',3)}<div><b>星辉礼 · 每日活动</b>${rewardText('daily')}</div>
         ${action(dailyReady(b)?'领取':'已领取',()=>send({type:'orbs',op:'daily'}),'orange',!dailyReady(b))}</article>
-        <article>${orbIcon('hp',1)}<div><b>完成任务</b>每项奖励 ${rewardText('quest')}</div>
-        ${action('任务',()=>visit?.('quests'),'teal')}</article>
+        <article>${orbIcon('hp',1)}<div><b>任务完成后手动领取</b>每项奖励 ${rewardText('quest')}</div>
+        ${button('任务',()=>visit?.('quests'),'inv-action inv-teal ob-quests')}</article>
         <article>${drillIcon}<div><b>正式副本通关</b>按难度获得 1～2 颗宝珠、1～3 把钻头和珠尘</div>
         ${action('冒险',()=>visit?.('adventure'),'teal')}</article>
-        <article>${dustIcon}<div><b>分解与提炼</b>分解闲置宝珠，或在背包道具中提炼赤焰宝珠。</div></article>
+        <article>${dustIcon}<div><b>分解与提炼</b>分解闲置宝珠。道具栏每颗赤焰宝珠可提炼 ${rubyEssence} 珠尘，开满孔后每把钻头可提炼 ${drillEssence} 珠尘。</div></article>
+        <article>${orbIcon('attackDamage',orbFusionStart)}<div><b>双属性与进阶</b>两颗指定的 17 级宝珠合成 3 级成品，再用珠尘升至 21 级。</div>
+        ${action('配方',recipes,'teal')}</article>
       </div><small>每日零点刷新（北京时间） · 仓库满时新获得的宝珠自动转为珠尘</small>`;
     if(v.page==='stats') {
-      const worn=b.items.filter(o=>b.slots.includes(o.id));
+      const worn=b.items.filter(o=>b.slots.includes(o.id)), totals=orbStats(p);
       const lines=orbKinds.map(kind=>{
-        const def=orbTypes[kind], found=worn.filter(o=>o.kind===kind);
-        const value=found.reduce((n,o)=>n+def.value(o.level),0);
-        return found.length?`<span>${orbIcon(kind,found[0]!.level)}${def.name} <b>${def.family==='stat'?'+'+value:found.map(o=>o.level+'级').join('、')}</b></span>`:'';
+        const def=orbTypes[kind], found=worn.filter(o=>o.kind===kind||orbParts(o).some(([stat])=>stat===kind));
+        if(!found.length) return '';
+        const value=def.family==='stat'?'+'+totals[kind as keyof typeof totals]:found.map(o=>o.level+'级').join('、');
+        return `<span>${orbIcon(kind,Math.max(...found.map(o=>o.level)))}${def.name} <b>${value}</b></span>`;
       }).join('');
       return title('宝珠加成')+`<div class="ob-bonus">${lines}</div>
         <p>${!lines?'暂无镶嵌宝珠。<br>':''}9 个属性孔 · 1 个攻击孔 · 2 个防御孔<br>同名属性最多 3 颗，同名防御宝珠共用冷却。<br>
@@ -164,28 +208,34 @@ export class OrbView {
     }
     if(v.page==='book') {
       const {kind,level}=v, spec=orbTypes[kind];
-      return title(spec.name+' · '+orbFamilies[spec.family]+'宝珠')+
+      const stage=orbStages.filter(n=>n>=minLevel(kind));
+      return title(spec.name+' · '+typeLabel(kind)+'宝珠')+
         `<div class="ob-evolution">${stage.map(n=>button(orbIcon(kind,n)+'<b>'+n+' 级</b>',
           ()=>open({...v,level:n}),'ob-stage','查看 '+n+' 级',false,orbTier(level)===orbTier(n))).join('')}</div>
-        <div class="ob-pages">${button('◀',()=>open({...v,level:level-1}),'ob-page','上一级',level===1)}
+        <div class="ob-pages">${button('◀',()=>open({...v,level:level-1}),'ob-page','上一级',level===minLevel(kind))}
         <b>${level} 级</b>${button('▶',()=>open({...v,level:level+1}),'ob-page','下一级',level===orbMax)}</div>
-        <p>${spec.describe(level)}</p>`+actions(get);
+        <p>${spec.describe(level)}</p><small>${level===orbMax?'已满级':'升至 '+(level+1)+' 级需要 '+orbNext(v)+' 珠尘'}
+        ${isRecipe(kind)?'<br>进阶材料 · '+recipeText(kind)+'，各 17 级起':''}</small>`+
+        actions(get,isRecipe(kind)?action('查看配方',()=>open({page:'fuse',kind})):action('进阶配方',recipes));
     }
     if(!('id' in v)) return '';
     const o=b.items.find(it=>it.id===v.id);
     if(!o) return title('宝珠已变动')+cancel;
     const spec=orbTypes[o.kind], worn=b.slots.includes(o.id), need=orbNext(o);
     const header=`<div class="ob-detail tier${orbTier(o.level)}">${orbIcon(o.kind,o.level)}
-      <div><h2>${spec.name} ${o.level}级</h2><span>${orbFamilies[spec.family]}宝珠 · 永久有效${worn?' · 已镶嵌':''}</span>
+      <div><h2>${spec.name} ${o.level}级</h2><span>${typeLabel(o.kind)}宝珠 · 编号 ${o.id}${worn?' · 已镶嵌':''}</span>
       ${need?meter(o.xp,need):'<b>已满级</b>'}</div>
       ${button(lock(!o.locked)+'<small>'+(o.locked?'已锁定':'锁定')+'</small>',()=>send({type:'orbs',op:'lock',id:o.id}),'ob-key',o.locked?'解锁宝珠':'锁定宝珠',false,o.locked)}
       </div><p class="ob-effect">${spec.describe(o.level)}</p>`;
     if(v.page==='level') {
-      if(!need) return header+action('已满级',()=>open());
+      const canFuse=recipeKinds.some(k=>orbRecipes[k].needs.some(need=>matchesIngredient(o.kind,need)));
+      const toRecipe=canFuse?action('进阶配方',recipes,'cream'):'';
+      if(!need) return header+actions(toRecipe,action('已满级',()=>open()));
       const spend=Math.min(need-o.xp,b.essence);
       return header+`<div class="ob-up">${orbIcon(o.kind,o.level+1)}<div><b>升至 ${o.level+1} 级</b>${spec.describe(o.level+1)}</div></div>
-        <span class="ob-balance">${dustIcon} 持有珠尘 ${b.essence}　还需 ${need-o.xp}</span>`+
-        actions(get,action(!spend?'珠尘不足':spend+o.xp===need?'升级 · '+spend:'注入 '+spend+' 珠尘',
+        <span class="ob-balance">${dustIcon} 持有珠尘 ${b.essence}　下一级还需 ${need-o.xp}</span>
+        <small>升至 ${orbMax} 级还需 ${orbRemaining(o)} 珠尘。${canFuse?'17 级起可作为进阶材料。':''}</small>`+
+        actions(get,toRecipe,action(!spend?'珠尘不足':spend+o.xp===need?'升级 · '+spend:'注入 '+spend+' 珠尘',
           ()=>send({type:'orbs',op:'level',id:o.id}),'orange',!spend));
     }
     if(v.page==='salvage') return header+`<p>分解可得 <strong>${orbSalvage(o)}</strong> 珠尘，此操作无法撤销。</p>`+
@@ -206,6 +256,63 @@ export class OrbView {
       worn?action('卸下',()=>send({type:'orbs',op:'remove',id:o.id})):
       dest>=0?action('镶嵌',()=>set(dest)):action('选择替换',()=>open({page:'replace',id:o.id})));
   }
+}
+function fusionDialog(b:OrbBoard,v:FusionDialog,{button,open,send}:Controls,recipes:()=>void) {
+  const {kind}=v, recipe=orbRecipes[kind];
+  const {first,second,left,right}=fusionChoices(b,v);
+  const ready=first&&second, confirming=!!ready&&v.confirm;
+  const chosen={...v,first:first?.id,second:second?.id};
+  const refund=first&&second?fusionRefund(first)+fusionRefund(second):0;
+  const used=new Set([first?.id,second?.id]);
+  const cards=recipe.needs.map((need,i)=>{
+    const o=i?second:first, options=i?right:left;
+    const requirement=ingredientName(need)+' · '+orbFusionLevel+' 级起';
+    if(o) {
+      const index=options.indexOf(o);
+      const cycle=()=>{
+        const next=options[(index+1)%options.length]!;
+        open(i?{...chosen,second:next.id}:{...chosen,first:next.id});
+      };
+      return `<article><small>${requirement}</small>
+        <div>${orbIcon(o.kind,o.level)}<b>${labelOf(o)}<small>编号 ${o.id}</small></b></div>
+        ${!confirming&&options.length>1?button('切换材料 '+(index+1)+'/'+options.length,cycle,'ob-choice'):
+          '<small>'+orbStatText(o)+'</small>'}</article>`;
+    }
+    const candidate=b.items.filter(it=>!used.has(it.id)&&matchesIngredient(it.kind,need))
+      .sort((x,y)=>y.level-x.level)[0];
+    let go:OrbDialog={page:'daily'}, text='去获取';
+    if(candidate) {
+      used.add(candidate.id);
+      const worn=b.slots.includes(candidate.id);
+      text=worn?'去卸下':candidate.locked?'去解锁':'去升级';
+      go={page:worn||candidate.locked?'item':'level',id:candidate.id};
+    } else if(need==='anyDual'||isRecipe(need)) {
+      if(need!=='anyDual') go={page:'fuse',kind:need};
+      text='查看配方';
+    }
+    const sample=need==='anyDual'?'attackDamage':need;
+    return `<article class="missing"><small>${requirement}</small>
+      <div>${orbIcon(candidate?.kind??sample,candidate?.level??orbFusionLevel)}
+        <b>${candidate?labelOf(candidate):'缺少材料'}<small>${candidate?'编号 '+candidate.id:'尚未持有'}</small></b></div>
+      ${button(text,!candidate&&need==='anyDual'?recipes:()=>open(go),'ob-choice')}</article>`;
+  }).join('');
+  const submit=()=>{
+    if(!first||!second) return;
+    if(confirming) send({type:'orbs',op:'fuse',result:kind,id:first.id,partner:second.id});
+    else open({...chosen,confirm:true});
+  };
+  const preview=(level:number)=>orbStatText({kind,level});
+  return title((confirming?'确认进阶':'宝珠进阶')+' · '+recipe.name)+
+    `<div class="ob-materials">${cards}</div>
+    <div class="ob-up ob-result">${orbIcon(kind,orbFusionStart)}<div>
+      <b>${typeLabel(kind)}宝珠 · ${recipe.name} ${orbFusionStart} 级</b>
+      成品效果　${preview(orbFusionStart)}<br>升至 ${orbMax} 级　${preview(orbMax)}</div></div>
+    <p class="ob-warning">${confirming?'<strong>以上两颗宝珠将被消耗，无法撤销。</strong>':'材料需解锁并卸下，成品自动锁定。'}
+      <br>${refund?'退回 17 级后投入的 '+refund+' 珠尘。':'进阶后从 3 级开始，消耗珠尘可继续升级。'}</p>
+    <div class="inv-actions">
+      ${button(confirming?'返回选择':'取消',()=>open(confirming?{...chosen,confirm:false}:undefined),'inv-action inv-cream')}
+      ${button(!ready?'材料不足':confirming?'确认消耗':'核对材料',submit,'inv-action '+(confirming?'inv-red':'inv-orange'),'',!ready)}
+    </div>`;
 }
 function drillCostsHtml(b:OrbBoard) {
   return drillCosts.map((n,i)=>`<span class="${i+initialHoles===b.open?'current':''}"><b>${i+initialHoles+1} 孔</b>${i+initialHoles<b.open?'已开启':n+' 把'}</span>`).join('');

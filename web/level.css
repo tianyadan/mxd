@@ -68,3 +68,132 @@
   letter-spacing: 0;
   pointer-events: none;
 }
+
+/* Mounted above the bag, below dialogs and toasts, outside the re-rendered view. */
+.lv-rise {
+  position:absolute; left:50%; top:188px; width:520px; height:230px; margin-left:-260px;
+  z-index:19; pointer-events:none;
+}
+#panel:not([hidden]) ~ .lv-rise, #notice:not([hidden]) ~ .lv-rise {top:263px}
+.lv-announcement {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+.lv-crest {position:absolute; inset:0; animation:lv-arrive 2.4s both}
+.lv-crest::before {
+  content:""; position:absolute; inset:-120px -94px;
+  background:radial-gradient(ellipse,#ffe868 10%,#ffad20b8 37%,#ffa70e00 70%);
+}
+.lv-rays {
+  position:absolute; width:790px; height:790px; top:-286px; left:-135px;
+  background:repeating-conic-gradient(#fffbbc 0 3deg,transparent 5deg 13deg,#fff7b2 14deg 20deg,transparent 21deg 30deg);
+  mask-image:radial-gradient(#000 18%,transparent 67%);
+  animation:lv-radiate 2.4s ease-out both;
+}
+.lv-flare {
+  position:absolute; inset:-105px -190px;
+  background:radial-gradient(ellipse 49% 5%,white 7%,#ffefa1b0 33%,transparent),
+    radial-gradient(circle at center,white 0 20%,#ffffacad 32%,transparent 49%);
+  opacity:0; animation:lv-flare .74s .08s both;
+}
+.lv-wings {position:absolute; inset:0; width:100%; filter:drop-shadow(0 6px 3px #53291f7a)}
+.lv-wing {transform-origin:222px 103px; animation:lv-unfold .69s .13s ease-out both}
+.lv-portrait {
+  position:absolute; width:160px; height:160px; left:180px; top:-50px;
+  border-radius:50%; border:4px solid #ffe977;
+  background:radial-gradient(#fff 19%,#e5d6ff 48%,#bb79f3 63%,#642396 71%);
+  box-shadow:0 0 0 2px #bd6419,0 0 18px 4px #fff7a9,inset 0 0 0 3px #8645bc;
+  animation:lv-medal .61s cubic-bezier(.24,.74,.32,1) both;
+}
+.lv-portrait .lv-hero {position:absolute; width:192px; height:208px; left:-20px; bottom:-8px}
+.lv-rank {
+  position:absolute; left:309px; top:25px; --badge-size:81px;
+  filter:drop-shadow(0 0 3px #fff68f);
+  animation:lv-medal .41s .22s cubic-bezier(.24,.74,.32,1) both;
+}
+.lv-ribbon {
+  position:absolute; left:88px; top:98px; width:344px; height:90px;
+  display:grid; place-content:center; border:4px solid #ffdf58; border-radius:50% / 16%;
+  background:linear-gradient(90deg,#6e0624af,transparent 15% 85%,#6e0624af),
+    linear-gradient(#ff9261,#fa482e 24%,#d21c30 67%,#89162e);
+  box-shadow:inset 0 0 0 2px #b83914, inset 0 7px #ffbe68, inset 0 -5px #6b072d,
+    0 0 0 3px #762914, 0 5px 0 3px #651834, 0 8px 7px 1px #68131d8c;
+  animation:lv-banner .48s .25s cubic-bezier(.18,.77,.35,1.26) both;
+}
+.lv-ribbon b {
+  font-size:53px; font-weight:1000; letter-spacing:4px; transform:skew(-9deg) translateY(-2px);
+  background:linear-gradient(#fffdeb 21%,#ffec96 46%,#ffb124 61%,#fff794 82%);
+  background-clip:text; -webkit-background-clip:text; color:transparent;
+  -webkit-text-stroke:1px #fff486;
+  filter:drop-shadow(0 3px #8a200d) drop-shadow(0 2px #5d1c0a);
+}
+.lv-ribbon::before,.lv-ribbon::after {
+  content:""; position:absolute; top:30px; width:19px; height:19px;
+  background:linear-gradient(115deg,#fff8ed 44%,#73f3ff 45%,#388cd6 79%);
+  border:3px solid #ffec91; box-shadow:2px 2px #9d2819; border-radius:3px; transform:rotate(45deg);
+}
+.lv-ribbon::before {left:14px}
+.lv-ribbon::after {right:14px}
+.lv-jump {
+  position:absolute; width:226px; height:52px; top:179px; left:147px; gap:14px;
+  display:flex; align-items:center; justify-content:center;
+  color:white; font:900 26px/1 Arial,sans-serif; text-shadow:0 2px #32111d;
+  background:linear-gradient(#305889,#202944); border:3px solid #ffdf60; border-radius:32px;
+  box-shadow:inset 0 3px 0 #8acfe482, 0 0 0 2px #7b3d21, 0 4px 4px #602416ad;
+  animation:lv-banner .41s .39s ease-out both;
+}
+.lv-jump strong {color:#ffec72; font-size:32px}
+.lv-jump i {
+  width:34px; height:22px; background:linear-gradient(#fffa9e,#ffb01c);
+  clip-path:polygon(0 32%,50% 32%,50% 0,100% 50%,50% 100%,50% 68%,0 68%);
+}
+.lv-stars {position:absolute; inset:0; filter:drop-shadow(0 0 5px #ff9711) drop-shadow(0 0 2px #fff98b)}
+.lv-stars i {
+  position:absolute; left:248px; top:94px; width:25px; height:32px;
+  background:radial-gradient(ellipse,white 26%,#fff983 54%);
+  clip-path:polygon(50% 0,63% 39%,100% 50%,63% 61%,50% 100%,37% 61%,0 50%,37% 39%);
+  animation:lv-spark 1.5s var(--delay) ease-out both;
+}
+.lv-stars i:nth-child(1) {--x:110px;--y:-112px;--delay:.29s}
+.lv-stars i:nth-child(2) {--x:-118px;--y:-103px;--delay:.34s}
+.lv-stars i:nth-child(3) {--x:213px;--y:-88px;--delay:.33s}
+.lv-stars i:nth-child(4) {--x:-239px;--y:-66px;--delay:.43s}
+.lv-stars i:nth-child(5) {--x:272px;--y:12px;--delay:.39s}
+.lv-stars i:nth-child(6) {--x:-257px;--y:77px;--delay:.31s}
+.lv-stars i:nth-child(7) {--x:205px;--y:96px;--delay:.48s}
+.lv-stars i:nth-child(8) {--x:-154px;--y:110px;--delay:.56s}
+.lv-stars i:nth-child(9) {--x:-103px;--y:-123px;--delay:.63s}
+.lv-stars i:nth-child(10) {--x:241px;--y:-59px;--delay:.74s}
+@keyframes lv-arrive {
+  0% {opacity:0; transform:translateY(44px)}
+  12%,85% {opacity:1; transform:translateY(0)}
+  100% {opacity:0; transform:translateY(-40px)}
+}
+@keyframes lv-medal {
+  0% {opacity:0; transform:translateY(70px) scale(.2)}
+  63% {opacity:1; transform:scale(1.22)}
+  83% {transform:scale(.95)}
+}
+@keyframes lv-unfold {
+  0% {opacity:0; transform:scaleX(.12) rotate(-40deg)}
+  42% {opacity:1; transform:scaleX(1.07) rotate(6deg)}
+  68% {transform:scaleX(.98) rotate(-3deg)}
+}
+@keyframes lv-banner {from {opacity:0; transform:scale(.34,.72)}}
+@keyframes lv-radiate {
+  0% {transform:rotate(-37deg) scale(.27); opacity:0}
+  20% {opacity:.86}
+  100% {transform:rotate(23deg); opacity:.25}
+}
+@keyframes lv-flare {
+  0% {transform:scale(.1); opacity:0}
+  42% {transform:scale(1); opacity:1}
+  100% {transform:scale(1.22); opacity:0}
+}
+@keyframes lv-spark {
+  0% {transform:scale(.1); opacity:0}
+  30% {transform:translate(var(--x),var(--y)) scale(1.15); opacity:1}
+  58% {opacity:.9}
+  100% {transform:translate(calc(var(--x)*1.22),calc(var(--y) - 37px)) rotate(95deg) scale(.17); opacity:0}
+}
+@media (prefers-reduced-motion:reduce) {
+  .lv-crest,.lv-crest * {animation:none}
+  .lv-rays,.lv-stars,.lv-flare {display:none}
+}

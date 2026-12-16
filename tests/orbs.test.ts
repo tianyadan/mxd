@@ -9,7 +9,7 @@ import { orbKinds, orbMax, orbTypes, orbNext, editOrbs, orbTier, firstBoard, orb
 import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
 import { Store } from '../server/store';
 import { Camp } from '../server/camp';
-import { onVictory } from '../server/quests';
+import { claimQuest, onVictory } from '../server/quests';
 import { profileMarkup } from '../web/battle-profile';
 import { orbIcon } from '../web/orb-art';
 
@@ -87,10 +87,10 @@ test('孔位严格区分 1 攻 2 防 9 属性，限制 3 颗同名属性，替�
   assert.deepEqual(upgradeProfile(p),p);
 });
 
-test('20 种宝珠四档图标各自独立，升级保留余量，禁止分解已锁定或已镶嵌宝珠',()=>{
+test('20 种基础宝珠七档图标各自独立，升级保留余量，禁止分解已锁定或已镶嵌宝珠',()=>{
   assert.equal(orbKinds.length,20);
-  assert.equal(new Set(orbKinds.flatMap(k=>[1,3,6,9].map(l=>orbIcon(k,l)))).size,80);
-  assert.deepEqual([1,2,3,5,6,8,9,12].map(orbTier),[0,0,1,1,2,2,3,3]);
+  assert.equal(new Set(orbKinds.flatMap(k=>[1,3,6,9,13,17,21].map(l=>orbIcon(k,l)))).size,140);
+  assert.deepEqual([1,2,3,5,6,8,9,12,13,16,17,20,21].map(orbTier),[0,0,1,1,2,2,3,3,4,4,5,5,6]);
   for(const kind of orbKinds) {
     const def=orbTypes[kind];
     for(let l=1;l<orbMax;l++) assert.ok(def.value(l+1)>def.value(l)||def.chance(l+1)>def.chance(l));
@@ -144,9 +144,13 @@ test('正式通关及任务分别结算，星辉礼按北京时间重置，重�
   assert.match(grantVictory(p,'first-seed',8,3),/宝珠/);
   assert.equal(p.orbs!.drops,1);
   const tasks=onVictory(store,id,p,'first-seed','easy',now);
-  assert.equal(tasks.orbCount,1);
-  assert.equal(p.orbs!.drops,2);
+  assert.deepEqual(tasks.completed,['easy-first-seed']);
+  assert.equal(p.orbs!.drops,1);
   store.save(id,p);
+  const claim=()=>claimQuest(store,id,{id:'easy-first-seed',period:0});
+  assert.equal(claim().claimed,true);
+  assert.equal(claim().claimed,false);
+  assert.equal(camp.state(id).profile.orbs!.drops,2);
   const daily=()=>({version:CONTENT_VERSION,nonce:randomUUID(),room:'',revision:0,
     command:{type:'edit',profileKey:camp.state(id).profileKey,action:{type:'orbs',op:'daily'}}} as const);
   const request=daily();

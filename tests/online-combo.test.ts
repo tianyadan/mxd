@@ -4,6 +4,7 @@ import {
   act, aim, comboAngles, comboCost, createArena, playbackDuration, trajectory, validateShot,
   type Arena, type Combo, type Fighter, type ShotSkill,
 } from '../assets/scripts/online/arena';
+import { actionDelay, addComboCard, bestBoosts } from '../assets/scripts/online/combat';
 
 const nine: Combo = { extra: 2, fork: true, boost: 50 };
 const hero: Fighter = {
@@ -18,6 +19,86 @@ function fire(a: Arena, target: string, combo?: Combo, skill: ShotSkill = 'basic
   return a.lastShot!;
 }
 
+test('追加可重复和混用，限一次三叉，体力不足保留已选组合', () => {
+  const empty: Combo = { extra: 0, fork: false, boost: 0 };
+  const one = addComboCard(empty, 'plus1', 220)!;
+  const two = addComboCard(one, 'plus1', 220)!;
+  assert.equal(comboCost(one), 110);
+  assert.equal(comboCost(two), 220);
+  assert.equal(addComboCard(two, 'plus2', 329), undefined);
+  const mixed = addComboCard(two, 'plus2', 330)!;
+  assert.equal(comboCost(mixed), 330);
+  assert.equal(comboCost(addComboCard(mixed, 'plus2', 440)), 440);
+  const fork = addComboCard(mixed, 'fork', 440)!;
+  assert.equal(addComboCard(fork, 'fork', 1000), undefined);
+  assert.equal(comboCost(fork), 440);
+  assert.equal(addComboCard(empty, 'fork', 1000, true), undefined);
+});
+
+test('一键增伤按剩余体力最大化总百分比，相同时优先高档', () => {
+  // 125 点可以选 30%+20%，135 点可以选 40%+20%，同分都优先 50%。
+  for (const [stamina, expected] of [
+    [0, []], [49, []], [50, [10]], [55, [20]], [69, [20]], [70, [30]], [80, [40]],
+    [85, [50]], [125, [50]], [135, [50, 10]], [155, [50, 30]], [165, [50, 40]],
+    [170, [50, 50]], [240, [50, 50, 30]], [260, [50, 50, 50]],
+  ] as const) assert.deepEqual(bestBoosts(stamina), expected, String(stamina));
+  const base: Combo = { extra: 2, fork: true, boost: 0 };
+  assert.equal(addComboCard(base, 'boost', 269), undefined);
+  assert.deepEqual(addComboCard(base, 'boost', 290), { ...base, boost: 30 });
+  const all = addComboCard(base, 'boost', 385)!;
+  assert.equal(comboCost(all), 385);
+  assert.deepEqual(all.boost, [50, 40]);
+  assert.equal(addComboCard(all, 'boost', 385), undefined);
+  // 切换必杀后退回三叉，优化整个增伤组合，只多预留差价。
+  const refunded = { ...all, fork: false };
+  const upgrade = addComboCard(refunded, 'boost', 385, true)!;
+  assert.deepEqual(upgrade.boost, [50, 50, 50]);
+  assert.equal(comboCost(upgrade) - comboCost(refunded), 90);
+});
+
+test('额外波次和增伤逐次计费、累计延迟和伤害，多次追加不能少发或少扣', () => {
+  for (const [extra, count, delay] of [
+    [[1, 1], 3, 1000], [[1, 2], 4, 1100], [[2, 2], 5, 1200],
+  ] as const) {
+    const a = createArena('twilight-warden', 2, [hero, ally]);
+    const p = a.players[0]!;
+    const combo = { extra, fork: false, boost: 50 };
+    const shot = fire(a, 'boss', combo);
+    assert.equal(p.stamina, 4);
+    assert.equal(p.readyAt, 840 + delay + 400);
+    assert.equal(shot.bullets.length, count);
+    assert.equal(shot.damage, 140); // 36 × (1 + 2 × 0.8) × 1.5
+    assert.equal(shot.bullets.reduce((sum,b)=>sum+b.damage,0), 140);
+    let end = 0;
+    for (const bullet of shot.bullets) {
+      assert.equal(bullet.delay, end ? end + 320 : 0);
+      end = bullet.delay + bullet.flightMs!;
+    }
+    assert.equal(a.events.find(e=>e.kind==='shoot')!.duration, end);
+  }
+  const a = createArena('twilight-warden', 2, [hero, ally]);
+  const combo = { extra: 1, fork: false, boost: [50,40] } as const;
+  assert.equal(actionDelay(hero, combo), 2080);
+  const shot = fire(a, 'boss', combo);
+  assert.equal(shot.damage, 123); // 36 × 1.8 × (1 + 0.5 + 0.4)
+  assert.equal(a.players[0]!.stamina, 34);
+});
+
+test('叠加后每拍均执行三叉，体力不足拒绝整组且不改变战局', () => {
+  const a = createArena('twilight-warden', 2, [{...hero, agility:2700}, ally]);
+  const combo = { extra: [2, 2], fork: true, boost: 0 } as const;
+  const before = JSON.stringify(a);
+  assert.throws(()=>fire(a, 'boss', { ...combo, boost:10 }), /体力还差 50/);
+  assert.throws(()=>fire(a, 'boss', combo, 'ultimate'), /不能叠加/);
+  assert.equal(JSON.stringify(a),before);
+  const shot = fire(a, 'boss', combo);
+  assert.equal(shot.bullets.length, 15);
+  assert.equal(new Set(shot.bullets.map(b=>b.delay)).size, 5);
+  assert.equal(new Set(shot.bullets.map(b=>b.angle)).size, 3);
+  assert.equal(shot.damage, 140);
+  assert.equal(a.players[0]!.stamina, 0);
+});
+
 test('组合计费、角度边界及伪造指令', () => {
   assert.deepEqual([0, 10, 20, 30, 40, 50].map(boost => comboCost({ extra: 0, fork: false, boost })), [0, 50, 55, 70, 80, 85]);
   assert.equal(comboCost(nine), 305);
@@ -26,7 +107,10 @@ test('组合计费、角度边界及伪造指令', () => {
   const a = createArena('twilight-warden', 2, [{...hero,agility:0}]);
   const before = JSON.stringify(a);
   for (const invalid of [null, {}, { ...nine, boost: 60 }, { ...nine, boost: '10' }, { ...nine, extra: -1 },
-    { ...nine, extra: 3 }, { ...nine, fork: 1 }, { ...nine, multiplier: 2 }]) {
+    { ...nine, extra: 3 }, { ...nine, fork: 1 }, { ...nine, multiplier: 2 },
+    { ...nine, extra: [1,0] }, { ...nine, extra: [2,3] }, { ...nine, extra: [1,'2'] },
+    { ...nine, boost: [50, -10] }, { ...nine, boost: [50, 0] }, { ...nine, boost: [100] },
+    { ...nine, extra: [] }, { ...nine, boost: [] }, { ...nine, fork: [true, true] }]) {
     assert.throws(() => fire(a, 'boss', invalid as Combo), /组合/);
   }
   assert.throws(() => fire(a, 'boss', nine, 'ultimate'), /不能叠加/);
@@ -106,7 +190,7 @@ test('九枚同中按目标累计取整，一次暴击判定、一次回怒和�
   assert.equal(p.stamina,309);
 });
 
-test('全部 36 种基础组合的伤害、次数与扣费一致', () => {
+test('旧版 36 种基础组合的伤害、次数与扣费一致', () => {
   for (const extra of [0, 1, 2] as const) for (const fork of [false, true]) {
     for (const boost of [0, 10, 20, 30, 40, 50]) {
       const a = createArena('twilight-warden', 2, [hero, ally]);

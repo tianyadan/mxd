@@ -1,4 +1,6 @@
+import { needsMentor, journey, dressed, mentor, prepareMentor, coachTurn } from './journey';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   act, abandon, defaultSkills, skillLoadout, validatePlane, dungeonRounds, isFinal, nextStage, stageOrder, chargeCycleMs, chargePower, createArena, dungeons, dungeonFor, requiredLevel, playbackDuration, validateShot,
   type Arena, type Fighter, type Combo, type ShotSkill, type Player,
@@ -13,9 +15,9 @@ import {
   type Profile,
 } from '../assets/scripts/online/progression';
 import {
-  CONTENT_VERSION, signals, turnMs, victoryMs,
+  CONTENT_VERSION, signals, turnMs, lessonTurnMs, adventureGuideLevel, victoryMs,
   expeditionPrices, type ExpeditionCurrency,
-  type Envelope,
+  type Envelope, type Lesson,
   type Input,
   type Listing,
   type Room,
@@ -29,7 +31,7 @@ import { botTurn, duelView } from './duel';
 import { botWaitMs, duelMap } from '../assets/scripts/online/duel';
 import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
-import { onVictory, questRevision, seedQuests } from './quests';
+import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
 import { bossSupplies, type Attachment } from '../assets/scripts/online/market';
 import { trainingDrops, trainingUnlock } from '../assets/scripts/online/training';
 import { latestOverflow, storeOverflow } from './overflow';
@@ -50,7 +52,7 @@ interface Member {
   skills: Tactic[];
 }
 interface RecordRoom extends Selection {
-  duel?: { seed?:number; since:number; searching:boolean; bots:DuelBot[] };
+  duel?: { lesson?:Lesson; seed?:number; since:number; searching:boolean; bots:DuelBot[] };
   version: string;
   code: string;
   revision: number;
@@ -121,8 +123,9 @@ function eligible(p: Profile, r: Selection) {
 }
 
 // An omitted default combo and an explicitly empty combo describe the same shot.
-function sameCombo(a?: Combo, b?: Combo) {
-  return (a?.extra ?? 0) === (b?.extra ?? 0) && !!a?.fork === !!b?.fork && (a?.boost ?? 0) === (b?.boost ?? 0);
+const emptyCombo: Combo = {extra:0, fork:false, boost:0};
+function sameCombo(a = emptyCombo, b = emptyCombo) {
+  return isDeepStrictEqual(a, b);
 }
 
 // Rooms are disposable, profiles and personal receipts are not. Commands always load a
@@ -143,8 +146,9 @@ export class Camp {
         // Existing actions have already settled. Restart resumes at a turn
         // boundary. Keep existing targets and fighter snapshots intact.
         // Newly started stages use the latest tuning and equipped cards.
-        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace(/\+combat-1[12]\+/, '+combat-13+')
-          .replace(/\+pack-[45]\+/, '+pack-6+');
+        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace(/\+combat-1[123]\+/, '+combat-14+')
+          .replace(/\+pack-[45]\+/, '+pack-6+')
+          .replace('+market-3+quests-2','+market-4+quests-3');
         const pve = compatible?.replace(/\+duel-[123]$/, '');
         if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===compatible.replace(/\+duel-3$/, '+duel-4')) {
           // A v3 duel was always 1v1. Keep the original combatants, terrain
@@ -258,17 +262,26 @@ export class Camp {
     this.pay(r,'boss',currency,nonce);
     r.notice='已直达首领关 · 全队整备后开战';
   }
+  private needsSeedGuide(id:string) {
+    if(!this.db.prepare('SELECT 1 FROM journeys WHERE user_id=? AND graduated=1').get(id)) return false;
+    const p=this.store.profile(id);
+    return p.level>=adventureGuideLevel && !p.cleared['first-seed'];
+  }
   private nextTurn(r: RecordRoom, playback = 0) {
     r.token = randomUUID();
     r.charge = 0;
     r.cancelled = false;
     r.opensAt = this.clock() + playback;
     const bot=r.duel?.bots.some(b=>r.arena?.active===b.id);
-    r.deadline = r.opensAt + (bot ? 1450 : turnMs);
+    const lesson=r.duel?.lesson;
+    if(lesson) coachTurn(r.arena!,lesson);
+    const guided=lesson || (!r.duel && r.partySize===1 && r.dungeon==='first-seed' &&
+      r.difficulty==='easy' && this.needsSeedGuide(r.owner));
+    r.deadline = r.opensAt + (bot ? 1450 : guided ? lessonTurnMs : turnMs);
   }
   private loading(r: RecordRoom) {
     if(r.duel) {
-      r.duel.seed=randomInt(0x100000000);
+      r.duel.seed=r.duel.lesson ? 1 : randomInt(0x100000000);
       r.duel.searching=false;
       r.match=randomUUID();
       r.notice='匹配成功';
@@ -298,6 +311,12 @@ export class Camp {
   private search(r: RecordRoom) {
     if(!this.readyParty(r)) fail('请确认队员在线、可参赛且机器人仍可用');
     const duel=r.duel!;
+    if(duel.lesson) {
+      if(r.seats.length!==1 || duel.bots.length) fail('教学赛只允许单人参加');
+      duel.bots=[mentor(r.code)];
+      this.loading(r);
+      return this.persist(r);
+    }
     duel.searching=true;
     duel.since=this.clock();
     r.deadline=duel.since+botWaitMs;
@@ -348,6 +367,7 @@ export class Camp {
     } else if(c.type==='match') {
       return this.search(r);
     } else if(c.type==='duelBot') {
+      if(duel.lesson) fail('首场为单人教学赛，结束后即可组队');
       if(typeof c.enabled!=='boolean') fail('机器人选项无效',400);
       if(c.enabled) {
         if(r.seats.length+duel.bots.length>=2) fail('己方队伍已满');
@@ -390,12 +410,13 @@ export class Camp {
         teams[bot.team].push({...botFighter(bot,reference),team:bot.team});
       }
       if(teams[0].length!==teams[1].length || teams[0].length*2!==r.partySize) fail('双方人数不一致，请重新匹配');
-      const first=randomInt(2);
+      const first=r.duel.lesson ? 0 : randomInt(2);
       players.length=0;
       for(let i=0;i<teams[0].length;i++) players.push(teams[first]![i]!,teams[1-first]![i]!);
     }
     r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
     r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel,r.duel?.seed);
+    if(r.duel?.lesson) prepareMentor(r.arena);
     r.arena.roundOffset = r.priorRounds;
     if(!r.duel) r.arena.limit = dungeonRounds - r.priorRounds;
     r.arena.practice = false;
@@ -410,6 +431,10 @@ export class Camp {
     }
     r.opensAt = this.clock() + playbackDuration(a, seq);
     if(r.duel) {
+      if(r.duel.lesson?.shots) {
+        const graduate=this.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=? AND graduated=0').run(r.owner);
+        if(graduate.changes) onFirstDuel(this.store,r.owner,this.clock());
+      }
       r.phase='result';
       r.deadline=r.opensAt+60000;
       r.charge=0;
@@ -459,12 +484,7 @@ export class Camp {
         const now=this.clock();
         deliverDaily(this.store,s.id,now);
         const tasks=onVictory(this.store,s.id,p,r.dungeon,r.difficulty??'easy',now);
-        if(tasks.completed.length) {
-          reward+=' · 任务 ×'+tasks.completed.length;
-          if(tasks.xp) reward+=' 经验 +'+tasks.xp;
-          if(tasks.orbCount) reward+=' 宝珠 ×'+tasks.orbCount;
-          if(tasks.gold) reward+=' 金币 +'+tasks.gold;
-        }
+        if(tasks.completed.length) reward+=' · 完成 '+tasks.completed.length+' 项任务，请到「任务」领取奖励';
         const trainingPotions=p.level>=trainingUnlock ? trainingDrops[r.difficulty??'easy'] : 0;
         const supplies=bossSupplies(r.dungeon,r.difficulty??'easy',p.level,randomInt);
         const rewards={...(trainingPotions?{trainingPotion:trainingPotions}:{}),...supplies};
@@ -588,6 +608,16 @@ export class Camp {
         skill: r.chargingSkill, combo: r.chargingCombo }));
       r.charge = 0;
     } else rule(() => act(a, id, input));
+    const lesson=r.duel?.lesson;
+    if(lesson) {
+      if(input.type==='fly') lesson.flew=true;
+      if(input.type==='shoot') {
+        lesson.shots++;
+        if(input.skill==='ultimate') lesson.ultimate=true;
+        // One demonstration charge, scoped to this first match only.
+        if(lesson.shots===1 && !lesson.ultimate && a.status==='playing') a.players[0]!.rage=100;
+      }
+    }
     this.check(r, turn, seq);
   }
   private remove(r: RecordRoom, id: string) {
@@ -721,6 +751,7 @@ export class Camp {
       const excess:Attachment[]=[];
       rule(() => tradeAction(this.store, p, c.action,excess,this.clock()));
       storeOverflow(this.store,id,excess);
+      dressed(this.store,id,c.action);
       // Same write transaction as the card and ledger. Public lookups use users.name.
       if (c.action.type==='rename') {
         this.db.prepare('UPDATE users SET name=? WHERE id=?').run(p.name,id);
@@ -770,6 +801,7 @@ export class Camp {
           priorRounds: 0,
           notice: '房间已创建',
         };
+        if(r.duel && needsMentor(this.store,id)) r.duel.lesson={shots:0,flew:false,ultimate:false};
         if(c.type==='match') return this.search(r);
         if(c.type==='duelCreate') return this.persist(r);
         if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');
@@ -781,6 +813,7 @@ export class Camp {
         if (c.duel!==undefined && c.duel!==!!r.duel) fail('房间类型已改变');
         if (c.inviter!==undefined && (!r.duel || !r.seats.some(s=>s.id===c.inviter))) fail('竞技邀请已过期');
         if (r.duel) {
+          if(r.duel.lesson || needsMentor(this.store,id)) fail('请先单人完成首场教学赛，再组队对战');
           if(r.seats.length+r.duel.bots.length>=2) fail('己方队伍已满');
           seat.team=0;
           r.seats.push(seat);
@@ -906,7 +939,7 @@ export class Camp {
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
         duel: r.duel && {
           mapId:r.arena?.terrain?.mapId ?? (r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id),
-          searching:r.duel.searching,
+          searching:r.duel.searching,lesson:r.duel.lesson,
           waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
         },
         notice: r.notice,
@@ -969,6 +1002,7 @@ export class Camp {
           });
       }
     }
-    return { version: CONTENT_VERSION, serverTime:this.clock(), questRevision:questRevision(this.store),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
+    return { version: CONTENT_VERSION, serverTime:this.clock(), questRevision:questRevision(this.store),
+      questClaimable:questClaimable(this.store,id),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), journey:journey(this.store,id), room, rooms };
   }
 }

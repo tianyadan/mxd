@@ -1,3 +1,25 @@
+/* The count and the steady halo remain when the player reduces motion. */
+.dock [data-go=quests], .prep-tools [data-go=quests] { position:relative; }
+:is([data-go=quests][data-claimable], #stage:has([data-go=quests][data-claimable]) .ob-quests) {
+  filter:drop-shadow(0 0 5px #fff6a1) drop-shadow(0 0 5px #ff9711);
+  animation:quest-reminder 1.65s ease-in-out infinite;
+}
+[data-go=quests][data-claimable]::after {
+  content:attr(data-claimable); pointer-events:none; position:absolute; top:1px; right:2px;
+  display:grid; place-items:center; min-width:27px; height:27px; padding:0 5px; border-radius:20px;
+  border:2px solid #fff6ac; color:white; font:bold 16px/1 system-ui; text-shadow:0 1px 1px #8f1c06;
+  background:linear-gradient(#ff764f,#e8251f 70%); box-shadow:0 2px 0 #a72815,0 0 0 1px #b46011;
+}
+.route-quest[data-claimable]::after { top:-5px; right:-8px; }
+@keyframes quest-reminder {
+  0%,56%,100% { translate:0 0; }
+  18%,42% { translate:0 -8px; filter:drop-shadow(0 0 6px #fffbc6) drop-shadow(0 0 11px #ffb20a); }
+  30% { translate:0 -1px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is([data-go=quests][data-claimable], #stage:has([data-go=quests][data-claimable]) .ob-quests) { animation:none; }
+}
+
 /* The journal lives on the same fixed landscape stage as the inventory. */
 .quests {
   position:absolute; inset:0; background:#081e32a6; isolation:isolate; outline:none;
@@ -57,6 +79,11 @@
 }
 .qt-group img { width:44px; height:44px; filter:drop-shadow(0 2px 1px #722b123d); }
 .qt-group small { margin-left:auto; font-size:18px; letter-spacing:0; }
+.qt-group .qt-ready {
+  border:1px solid #fff4bd; border-radius:18px; padding:2px 11px 4px; font-size:17px;
+  color:#fffce1; text-shadow:0 1px #a0190c; background:linear-gradient(#f65d33,#c62418);
+  box-shadow:0 1px 2px #9b43177a;
+}
 .qt-group i {
   width:13px; height:13px; rotate:-45deg; border:solid; border-width:0 4px 4px 0;
   margin:0 5px 0 7px; border-radius:2px;
@@ -102,6 +129,8 @@
   color:#8f623a; font-weight:600;
 }
 .qt-rows [data-state=done] small { color:#32721f; }
+.qt-rows [data-state=claimable] small { color:#b32c0a; }
+.qt-rows [data-state=claimable] img { filter:drop-shadow(0 0 3px #ffae00); }
 .quests .qt-rows button[aria-pressed=true] {
   color:#8b350d; background:linear-gradient(90deg,#fff9c1,#ffe779); border-color:#fb9f22;
   box-shadow:inset 0 0 0 2px #fffbd4,0 2px 2px #b3581b44;
@@ -120,6 +149,7 @@
   background:#2b5046; padding:18px 35% 17px 23px; min-height:184px; display:grid; align-content:center;
   color:#fffbe0; text-shadow:0 2px 2px #352027,0 1px 4px #21141c; overflow-wrap:anywhere;
 }
+.qt-page:has(.qt-prizes button) .qt-hero { min-height:152px; padding-block:12px; }
 .qt-hero .qt-scene { position:absolute; z-index:-3; width:100%; height:100%; inset:0; object-fit:cover; object-position:50% 44%; }
 .qt-hero::before {
   content:""; position:absolute; inset:0; z-index:-2;
@@ -134,6 +164,7 @@
 }
 .qt-hero[data-state=active] div span { background:linear-gradient(#15bfab,#018473); border-color:#8bffe4; }
 .qt-hero[data-state=done] div span { background:linear-gradient(#8eba23,#50820f); border-color:#dfff86; }
+.qt-hero[data-state=claimable] div span { background:linear-gradient(#ff8833,#d43d13); border-color:#ffe57c; }
 .qt-hero h2 { margin:9px 0 10px; font-size:32px; line-height:1.28; color:#fff; }
 .qt-hero p { color:#fff1c6; font-size:18px; }
 .quests .qt-copy {
@@ -164,7 +195,16 @@
   margin:0 12px 12px; padding:10px 12px; border:1px solid #dc9b52; border-radius:12px;
   background:linear-gradient(#ffebb4,#ffe2a6); box-shadow:0 2px #ffeaba,inset 0 0 0 2px #fff5d4;
 }
-.qt-label span { font-size:17px; color:#9b531f; }
+.qt-label small { font-size:16px; }
+.qt-label span { margin-left:auto; font-size:17px; color:#9b531f; }
+.quests .qt-claim {
+  display:flex; flex:none; align-items:center; justify-content:center; gap:6px; margin-left:auto;
+  min-width:158px; height:48px; padding:0 15px 3px 10px; border:2px solid #994015; border-radius:15px;
+  color:#fffbed; font-weight:1000; font-size:22px; text-shadow:0 2px 2px #882605;
+  background:linear-gradient(#ffd858,#ff9925 27%,#f46116 72%,#da3e0c);
+  box-shadow:inset 0 0 0 2px #ffda61,inset 0 -5px #dc450e,0 3px #8c3215,0 4px 9px #c77d3066;
+}
+.qt-claim img { width:34px; height:34px; filter:drop-shadow(0 2px 1px #8f4113aa); }
 .qt-prizes { display:flex; flex-wrap:wrap; align-items:center; gap:12px 8px; margin-top:7px; }
 .qt-funds { display:grid; gap:7px; min-width:204px; flex:auto; max-width:278px; }
 .qt-funds span {

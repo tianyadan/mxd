@@ -1,3 +1,5 @@
+import { firstDuelExperience } from '../assets/scripts/online/quests';
+import { presetLook } from "../assets/scripts/online/look";
 import { fighter } from '../assets/scripts/online/progression';
 import { botWaitMs, duelStats, duelWon, sameTeam } from '../assets/scripts/online/duel';
 import { type Snapshot } from '../assets/scripts/online/protocol';
@@ -76,7 +78,8 @@ export function versus(s:Snapshot) {
   const result=r?.phase==='result' && !!arena;
   const queuing=r?.phase==='lobby' && !!r.duel?.searching;
   const host=r?.owner===s.self;
-  const editable=!result && !queuing && (!r || host);
+  const lesson=!!r?.duel?.lesson || (!r && s.journey && !s.journey.graduated);
+  const editable=!lesson && !result && !queuing && (!r || host);
   const verdict=!result?'':!arena.duel?.winner?'平局':duelWon(arena,s.self)?'胜利':'惜败';
   const me=arena?.players.find(p=>p.id===s.self);
   const preview=arena?undefined:duelStats(fighter(s.profile,s.self));
@@ -110,24 +113,26 @@ export function versus(s:Snapshot) {
   const side=(own:boolean, team:Member[])=>`<div class="vs-side ${own?'ice':'ruby'}">
     <div class="vs-ribbon">${own?'我方':'对方'}</div>
     ${team.map(member).join('')}
-    ${team.length===0?empty(queuing?'匹配中…':'等待匹配'):''}
+    ${lesson && !own && !result ? `<div class="vs-seat">${avatarHtml(presetLook('02'),'stand','','wave')}
+      <strong>星铃教练</strong><small>练习对手 · 机器人</small></div>` : team.length===0?empty(queuing?'匹配中…':'等待匹配'):''}
     ${team.length===2?'':own && editable ? invite : !result && (!own && (count===2||editable)) ?
       empty(count===2?(queuing?'匹配中…':'等待匹配'):'双人对战') : ''}
   </div>`;
   const status=result?safe(arena.message):queuing?'正在匹配　<time>00:00</time>':
     r&&!host?'已加入队伍，等待房主匹配':`场内生命 ${preview!.hp}　体力 ${preview!.stamina}　基础伤害 ${preview!.damage}`;
-  const hint=result?'自由对战不消耗副本道具。':queuing?
+  const hint=lesson ? (result ? (s.journey?.duelPrize?'回大厅后在任务中领取 '+firstDuelExperience+' 经验，开启第一段冒险。':'请在教学赛完成至少一次发射，再来试试。')
+    :'先练调角、蓄力和道具。完成首战后可组队匹配，任务奖励 '+firstDuelExperience+' 经验。') : result?'自由对战不消耗副本道具。':queuing?
     (r?.notice==='等待人数相同的对手'?'暂时没有足够的机器人，继续等待同人数的队伍。':
       `优先匹配同人数队伍，${botWaitMs/1000} 秒后可由机器人补位。`):
     count===2?'双方各两人，击倒所有对手或使其坠落即可获胜。':
     '单人匹配 1 对 1，邀请好友或添加机器人后匹配 2 对 2。';
-  const action=result?duelButton('leave','返回大厅'):queuing?
+  const action=result?duelButton('leave','返回大厅'):lesson?duelButton('match','开始教学赛'):queuing?
     (host?duelButton('duel-cancel','取消匹配','vs-blue'):duelButton('askleave','退出队伍','vs-blue')):
     r?(host?duelButton('match','开始匹配'):duelButton('askleave','退出队伍','vs-blue')):
     duelButton('duel-join','加入房间','vs-blue')+duelButton('duel-create','创建房间','vs-teal')+duelButton('match','直接匹配');
   return `<section class="star-versus ${r?'full':''}" aria-label="星雪竞技场" role="dialog">
     <small>${result?'战斗结算　·　第 '+arena.turn+' 回合':r?'房间号　'+safe(r.code):'实时对战'}　·　${mode}</small>
-    <h1>${verdict||'星雪竞技场'}</h1>
+    <h1>${verdict||(lesson?'初试锋芒':'星雪竞技场')}</h1>
     <div class="star-duel">${side(true,allies)}<em>VS</em>${side(false,others)}</div>
     <footer><b>${status}</b><p>${hint}</p><div>${action}</div></footer>
     ${!queuing&&!result?`<button type="button" class="duel-atlas-open" data-go="duel-atlas">${mapIcon}地图图鉴</button>`:''}

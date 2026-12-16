@@ -2,7 +2,8 @@ import {
   smithMark,smithPlan,smithEquipped,smithGilded,salvageOptions,oreCosts,spiritParts,jewelParts,sigils,
   type SmithAction,type SmithUpgrade,type SpiritPart,type JewelPart,
 } from '../assets/scripts/online/smith';
-import { type Profile, type ProfileAction, advanceCost,weaponStats,weaponForm } from '../assets/scripts/online/progression';
+import { type Profile, type ProfileAction, weaponStats,weaponForm } from '../assets/scripts/online/progression';
+import { advanceCost, advancePlan, affordableStones, enhancePlan, luckPerStone, rollSize, xpPerStone } from '../assets/scripts/online/weapon-growth';
 import { limits, weapons } from '../assets/scripts/online/progression-data';
 import { owned } from '../assets/scripts/online/market';
 import { goods } from './catalog';
@@ -35,6 +36,12 @@ const icons={enhance:'market/sand',advance:'market/stones',inlay:'market/smith-b
 const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
 const escape=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const img=(path:string)=>`<img draggable="false" alt="" src="/game-art/${escape(path)}.webp">`;
+const percentage=(rate:number)=>rate/(rollSize/100);
+export const rateText=(rate:number)=>percentage(rate)+'%';
+function progress(label:string,value:number,total:number,detail:string) {
+  return `<div class="sm-growth"><div><span>${label} <b>${value} / ${total}</b></span><strong>${detail}</strong></div>
+    <progress aria-label="${label}" value="${value}" max="${total}"></progress></div>`;
+}
 const art=(key:string)=>img(goods(key)?.art??'pack/shard');
 const label=(key:string)=>escape(goods(key)?.name??'材料');
 const templates:Record<JewelPart,string>={ring1:'ruby',ring2:'sapphire',bracelet1:'violet',bracelet2:'jade',wedding:'wedding'};
@@ -71,13 +78,29 @@ export function smithNotice(before:Profile,p:Profile,a:SmithAction) {
   return names[a.op]+'成功 · '+describe(a,done.level);
 }
 
+type GrowthAction=Extract<ProfileAction,{type:'enhance'|'advance'}>;
+export function growthNotice(before:Profile,p:Profile,a:GrowthAction) {
+  if(a.type==='enhance' && a.kind==='offhand') return '强化成功';
+  const item=p.weapons[a.id]!,prev=before.weapons[a.id]!;
+  if(a.type==='enhance') {
+    const paid='消耗强化石 '+(before.sand-p.sand)+' 颗';
+    if(item.level>prev.level) return '强化成功 +'+item.level+' · '+paid;
+    return paid+' · 还需 '+enhancePlan(item).remaining+' 颗升至 +'+(item.level+1);
+  }
+  const paid='消耗进阶石 '+(before.stones-p.stones)+' 颗';
+  if(item.tier>prev.tier) return '进阶成功 · '+steps[3+item.tier]+' · '+paid;
+  const {rate,remaining}=advancePlan(item);
+  return '本次未进阶 · '+paid+' · '+(remaining===1?'下次必成':'下次 '+rateText(rate));
+}
+
 interface Option {
   id:string;
   title:string;
   summary:string;
   image:string;
   empty?:boolean;
-  action:SmithAction|{type:'advance';id:string};
+  action:SmithAction|Extract<GrowthAction,{type:'advance'}>;
+  growth?:ReturnType<typeof advancePlan>;
   material:string;
   cost:number;
   before:string;
@@ -127,24 +150,26 @@ function options(p:Profile,tab:Active):Option[] {
         confirm:'将永久移除'+source+'「'+title+'」× '+cost+'<br>获得绑定的'+result+'，分解后无法恢复。'};
     });
     case 'advance':return weapons.filter(w=>p.weapons[w.id]).map(w=>{
-      const id=w.id,g=p.weapons[id]!,cost=advanceCost(g.tier),title=label('weapon:'+id);
+      const id=w.id,g=p.weapons[id]!,growth=advancePlan(g),title=label('weapon:'+id);
       const ready=g.level===limits.enhance,full=g.tier===limits.tier,tune=g.custom??p.tuning?.[id];
       const stats=(n:number)=>weaponStats(id,g.level,n,tune);
       const prev=stats(g.tier),next=stats(Math.min(limits.tier,g.tier+1));
-      const step=weaponForm(g),summary=(p.weapon===id?'已装备　':'')+(g.tier?steps[step]:'+'+g.level);
+      const step=weaponForm(g),summary=(p.weapon===id?'已装备 ':'')+(g.tier?steps[step]:'+'+g.level);
       const image=img(mainArt(id,ready&&!full?step+1:step));
-      return {id,title,summary,image,material:'material:stones',cost,full,
+      const {rate,remaining}=growth;
+      const chance=remaining===1?'本次必成 · 100%':'下次成功率 '+rateText(rate)+' · '+remaining+' 颗内必成';
+      return {id,title,summary,image,material:'material:stones',cost:advanceCost(g.tier),full,growth,
         action:{type:'advance',id},blocked:full?'已满阶':!ready?'需强化至 +12':'',
         before:'伤害 '+prev.damage,after:full?'已满阶':ready?'伤害 '+next.damage:'强化 +'+g.level,
-        note:ready&&!full?steps[step]+' → '+steps[step+1]+'　·　强化保留':'当前 '+summary,
-        hint:ready&&!full?'进阶后　攻击 '+next.attack+'　防御 '+next.defense+'　敏捷 '+next.agility+'　幸运 '+next.luck:undefined,
-        confirm:title+(g.alternate?' · 异纹':'')+'　'+steps[step]+' → '+steps[step+1]+'<br>伤害 '+prev.damage+' → '+next.damage+'　·　保留强化 +12'};
+        note:remaining?chance:'当前 '+summary,
+        hint:remaining?steps[step+1]+'　攻击 '+next.attack+'　防御 '+next.defense+'　敏捷 '+next.agility+'　幸运 '+next.luck:undefined,
+        confirm:title+(g.alternate?' · 异纹':'')+'　'+steps[step]+' → '+steps[step+1]+'<br>伤害 '+prev.damage+' → '+next.damage+'　·　保留强化 +12<br>'+chance};
     });
   }
 }
 
 const notes:Record<Active,string>={
-  advance:'选择已拥有的武器。强化至 +12 后，依次消耗 10、20、30 颗进阶石。左侧预览下一阶造型。',
+  advance:'武器强化至 +12 后可进阶三次。每颗进阶石单独判定，失败提高成功率。换装、跨天均保留进度。',
   inlay:'四象合成提升武器栏的四项属性。每种最高 5 级，换装保留。失败消耗一颗合成石，提升保底进度。',
   smelt:'分解闲置装备和材料获得矿砂。选择一种结晶定向熔炼，背包满时产物会寄到邮箱。',
   salvage:'可分解多余碎片、四象石和闲置装备。已穿戴、已培养、定制、初始或限定装备受保护。产物绑定。',
@@ -160,7 +185,29 @@ const empty=`<div class="sm-empty">${img('dock/forge')}<b>暂无可分解物品<
 export class SmithView {
   private tab:Page='enhance';
   private chosen='';
-  open(tab:Page) {this.tab=tab; this.chosen='';}
+  private batches={enhance:Infinity,advance:1};
+  open(tab:Page) {this.tab=tab; this.chosen='';this.batches.advance=1;}
+  private quantity(op:'enhance'|'advance',max:number,ui:Pick<SmithUI,'button'|'refresh'>) {
+    const count=Math.max(1,Math.min(max,this.batches[op]));
+    if(max<=1) return {count,html:''};
+    const options=max>10?[1,10,max]:[1,max];
+    const buttons=options.map(n=>{
+      const title=(n===max?'最多 ':'')+n+' 颗';
+      return ui.button(title,()=>{this.batches[op]=n===max?Infinity:n;ui.refresh();},
+        'inv-sub',title,false,n===count);
+    }).join('');
+    return {count,html:'<div class="sm-quantity"><span>投入</span>'+buttons+'</div>'};
+  }
+  enhancement(p:Profile,id:string,ui:Pick<SmithUI,'button'|'refresh'>) {
+    const gear=p.weapons[id]!;
+    const {count,html}=this.quantity('enhance',affordableStones(gear,p),ui);
+    const plan=enhancePlan(gear,count);
+    const {invested,remaining,limit}=plan;
+    const gauge=progress('强化经验',invested*xpPerStone,limit*xpPerStone,'还需 '+remaining+' 颗升至 +'+(gear.level+1));
+    const result=count===remaining?'本次升至 +'+(gear.level+1):'还需 '+(remaining-count)+' 颗升级';
+    const confirm='每颗 +'+xpPerStone+' 经验 · '+result+'<br>强化经验 '+invested*xpPerStone+' → '+(invested+count)*xpPerStone+' / '+limit*xpPerStone;
+    return {plan,controls:gauge+html,confirm};
+  }
   material(id:string) {
     if(id==='ore') return this.open('smelt');
     if(id==='soul') return this.open('enchant');
@@ -206,7 +253,7 @@ export class SmithView {
     const current=this.chosen||(tab==='advance'?ui.selected??p.weapon:'');
     const selected=list.find(row=>row.id===current)??(tab==='advance'?list.find(row=>row.id===p.weapon):undefined)??list[0];
     const {button,refresh}=ui;
-    const choose=(id:string)=>{this.chosen=id;if(tab==='advance') ui.chooseWeapon?.(id);refresh();};
+    const choose=(id:string)=>{this.chosen=id;if(tab==='advance') {this.batches.advance=1;ui.chooseWeapon?.(id);}refresh();};
     const size=tab==='smelt'?8:6, offset=selected?Math.floor(list.indexOf(selected)/size)*size:0;
     const visible=list.slice(offset,offset+size);
     const cards=visible.map(o=>
@@ -221,16 +268,29 @@ export class SmithView {
       </div>`:'';
     const heading=tab==='inlay'||tab==='smelt'?'':`<div class="sm-label">${pages[tab]} · ${tab==='salvage'?'选择要分解的物品':tab==='advance'?'选择武器':'选择部位'}</div>`;
     const layout=tab==='smelt'?'sm-more':tab==='gild'||tab==='awaken'?'sm-slots':visible.length<=2?'sm-few':'';
+    const plan=selected?.growth;
+    const note=plan?.remaining
+      ? progress('幸运值',plan.invested*luckPerStone,plan.limit*luckPerStone,'已投 '+plan.invested+' / '+plan.limit+' 颗')+
+        (plan.remaining===1?'下一颗必成，进阶后保留 +12。':
+          '每颗 +'+luckPerStone+' 幸运。失败后成功率提高 '+percentage(plan.increase)+' 个百分点，进度跨天保留。')
+      :notes[tab];
     const right=`<div class="inv-panel sm-right">${heading}
       <div class="sm-options ${layout}">${cards||empty}</div>${pager}
-      <div class="sm-notes">${selected?.hint?'<b>'+selected.hint+'</b>':''}${notes[tab]}</div>
+      <div class="sm-notes">${selected?.hint?'<b>'+selected.hint+'</b>':''}${note}</div>
       </div>`;
     if(!selected) return `<div class="sm-placeholder">${img('market/smith-ore')}<strong>分解可获得星辉矿砂</strong>
       ${button('查看背包',ui.bag,'inv-action inv-teal')}</div>`+right;
-    const o=selected,have=owned(p,o.material),lack=have<o.cost;
+    const o=selected,have=owned(p,o.material);
+    const batch=plan?.remaining?this.quantity('advance',Math.min(plan.remaining,have),ui):undefined;
+    const due=batch?.count??o.cost,lack=have<due;
     const cta=tab==='smelt'?'熔炼':tab==='awaken'?'启灵':pages[tab];
-    const confirm=()=>ui.order('确认'+cta,o.confirm,o.action,[[label(o.material),have,o.cost]]);
-    const act=button(o.blocked||(lack?'材料不足':cta),confirm,
+    const confirm=()=>{
+      const action=o.action.type==='advance'?{...o.action,count:due}:o.action;
+      const detail=plan&&plan.remaining>1
+        ? '<br>'+(due>1?'最多用 '+due+' 颗，逐颗判定，成功即停。':'消耗 1 颗，失败保留幸运值。'):'';
+      ui.order('确认'+cta,o.confirm+detail,action,[[label(o.material),have,due]]);
+    };
+    const act=button(o.blocked||(lack?'材料不足':batch&&due>1?'连续进阶':cta),confirm,
       'inv-action '+(tab==='salvage'?'inv-red':'inv-orange'),'确认'+cta,!!o.blocked||lack);
     const link=tab==='smelt'?button('去分解',()=>change('salvage'),'inv-action inv-teal')
       :tab==='salvage'?button('去熔炼',()=>change('smelt'),'inv-action inv-teal')
@@ -239,14 +299,14 @@ export class SmithView {
       :button('购买材料',()=>ui.shop(tab==='advance'?'material':'smith'),'inv-action inv-teal');
     const cost=o.full?`<div class="sm-price">该项已满级</div>`:
       `<div class="sm-price">${art(o.material)}${label(o.material)}
-      <b class="${lack?'inv-short':'inv-green'}">${have} / ${o.cost}</b></div>`;
-    return `<div class="sm-bench" data-page="${tab}">
+      <b class="${lack?'inv-short':'inv-green'}">${have} / ${due}</b></div>`;
+    return `<div class="sm-bench${batch?.html?' sm-batch':''}" data-page="${tab}">
       <div class="sm-display">
         <div class="sm-wheel"></div><div class="sm-gem${o.empty?' muted':''}">${o.image}</div>
         <b class="sm-heading">${o.title}</b><div class="sm-banner">${o.note}</div>
       </div>
       <div class="sm-stats"><b>${o.before}</b><i>➜</i><b>${o.after}</b></div>
-      ${cost}
+      ${cost}${batch?.html??''}
       <div class="inv-actions">${link}${act}</div>
     </div>`+right;
   }

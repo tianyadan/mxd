@@ -232,10 +232,8 @@
   display:grid; gap:10px; width:56px;
 }
 .mb-near-right .mb-cards { bottom:440px; width:auto; grid-template-columns:repeat(4,56px) }
-.mb-near-right .mb-boost { bottom:425px; right:285px }
 .mb-arena.mb-near-right .mb-cards { bottom:554px }
-.mb-arena.mb-near-right .mb-boost { bottom:519px }
-.mb-cards button,.mb-used b:has(img),.mb-boost button {
+.mb-cards button,.mb-used b:has(img) {
   background:linear-gradient(135deg,#aaa299,#544439 42%,#201723 82%);
   border:2px solid #ffe7ad;
   box-shadow:0 0 0 2px #512f1e,0 4px 6px #2a100691,inset 0 1px 4px white,inset 0 -3px #10051a94;
@@ -253,7 +251,7 @@
 }
 .mb-cards em { left:-6px }
 .mb-cards small { right:-5px; color:#caff71 }
-.mb-cards button.chosen,.mb-boost button.chosen {
+.mb-cards button.chosen {
   border-color:#fffcd4; color:white;
   box-shadow:0 0 0 3px #f3ab00,0 0 15px #fff34c,inset 0 0 6px 3px #ffdc1d;
 }
@@ -262,13 +260,16 @@
   background:#4b9f0e; border-radius:50%; color:white; padding:1px 3px;
   border:1px solid white; font-weight:bold; text-shadow:none;
 }
-.mb-boost {
-  position:absolute; z-index:3; right:87px; bottom:197px; display:flex; gap:7px; padding:12px;
-  border-radius:20px; background:#372111e8; box-shadow:var(--mb-shade);
+.mb .mb-cards button:disabled { cursor:default; filter:grayscale(1) brightness(.72) }
+.mb-cards [data-combo="boost"].chosen::before { top:13px; bottom:auto }
+.mb-cards button.chosen:not([data-combo="boost"],[data-count="1"])::before,.mb-used b[data-count]::after {
+  content:'×' attr(data-count); border-radius:7px; font:bold 15px/17px system-ui;
 }
-.mb-boost button {width:74px;height:89px;display:grid;justify-items:center;color:#ffeab3}
-.mb-boost .cast-icon {width:66px;height:64px}
-.mb-boost small { font-size:15px }
+.mb-used b[data-count] {position:relative}
+.mb-used b[data-count]::after {
+  position:absolute; left:-5px; top:-5px; padding:1px 3px;
+  background:#583115; color:#fff9ae; border:1px solid #ffde79;
+}
 .mb-load {
   position:absolute; top:10px; left:420px; width:396px; height:26px; padding:0 4px 0 10px;
   display:flex; align-items:center; justify-content:space-between; white-space:nowrap;

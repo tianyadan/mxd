@@ -2,6 +2,7 @@ import { dressPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
 import { editCards } from '../assets/scripts/online/cards';
 import { editSmith } from '../assets/scripts/online/smith';
+import { setInvestment } from '../assets/scripts/online/weapon-growth';
 import { editOrbs, firstBoard, orbUnlock, rubyEssence } from '../assets/scripts/online/orbs';
 import { editTraining } from '../assets/scripts/online/training';
 import type { Store } from './store';
@@ -77,7 +78,10 @@ export function deposit(p:Profile,item:Goods,a:Attachment,completion=false) {
     return;
   }
   switch(item.kind) {
-    case 'weapon': p.weapons[id]={level,tier,bound,active:false,custom}; break;
+    case 'weapon':
+      p.weapons[id]={level,tier,bound,active:false,custom};
+      setInvestment(p.weapons[id],a.invested);
+      break;
     case 'offhand': p.offhands[id]={level,bound,active:false}; break;
     case 'outfit': case 'piece':
       // Mail delivers a full set. A shop completion only purchases the missing pieces.
@@ -105,6 +109,7 @@ export function withdraw(p:Profile,items:Goods[],request:LineItem & {slot?:numbe
   const shipment:Attachment={key,count,bound};
   if(row.level!==undefined) shipment.level=row.level;
   if(row.tier) shipment.tier=row.tier;
+  setInvestment(shipment,row.invested);
   if(row.custom) shipment.custom=row.custom;
   if(slot!==undefined) {
     check(amount(slot,p.trade.reserve.length-1,0),'副本编号无效');
@@ -144,6 +149,8 @@ function selectCopy(p:Profile,slot:number) {
   check(state,'请重新打开背包');
   p.trade.reserve[slot]={key:a.key,count:1,bound:!!state.bound,level:state.level,
     tier:kind==='weapon'?p.weapons[id]!.tier:0,custom:state.custom};
+  setInvestment(p.trade.reserve[slot],state.invested);
+  setInvestment(state,a.invested);
   state.bound=true;
   state.custom=a.custom;
   state.level=a.level??0;
@@ -239,7 +246,7 @@ function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachme
   const keys=Object.keys(p.trade.bound);
   const before=keys.map(k=>owned(p,k));
   const recipe=action.type==='craft'?recipes.find(x=>x.id===action.id):undefined;
-  editProfile(p,action);
+  editProfile(p,action,randomInt);
   let used=false;
   keys.forEach((key,i)=>{
     const consumed=before[i]!-owned(p,key);

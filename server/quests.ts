@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { dungeons, requiredLevel } from '../assets/scripts/online/arena-data';
 import type { Difficulty } from '../assets/scripts/online/arena';
-import { awardXp, clearXp } from '../assets/scripts/online/experience';
-import { clearGold, type Profile } from '../assets/scripts/online/progression';
-import { orbReward } from '../assets/scripts/online/orbs';
-import { questGroups, type Quest, type QuestBoard, type QuestViewData } from '../assets/scripts/online/quests';
+import { awardXp, clearXp, totalXp } from '../assets/scripts/online/experience';
+import { clearGold, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
+import { orbReward, orbUnlock } from '../assets/scripts/online/orbs';
+import { needsMentor } from './journey';
+import { firstBossQuest, firstDuelExperience, firstDuelId, questGroups, questKey, type Quest, type QuestBoard, type QuestClaim, type QuestViewData } from '../assets/scripts/online/quests';
 import type { Attachment } from '../assets/scripts/online/market';
 import { amount, catalogFor, check, fields } from './catalog';
 import { receive } from './trade';
 import { storeOverflow } from './overflow';
+import { assertIdle } from './post';
 import type { Store } from './store';
 
 const maps=dungeons.map(({id,name})=>({id,name}));
@@ -17,6 +19,8 @@ const dayMs=86400000;
 const day=(now:number)=>Math.floor((now+8*3600000)/dayMs);
 const defaultQuest:Quest={id:'',group:'main',title:'',description:'',target:1,dungeon:'',difficulty:'',
   enabled:true,prerequisite:'',start:0,end:0,xp:0,gold:0,items:[]};
+const firstDuel:Quest={...defaultQuest,id:firstDuelId,group:'side',title:'初试锋芒',
+  description:'在星铃教练的教学赛中至少发射一次并完成对战。胜负都算，中途退出不计。',xp:firstDuelExperience};
 
 function campaign() {
   const list:Quest[]=[];
@@ -31,6 +35,10 @@ function campaign() {
       previous=id;
     }
   }
+  const opening=list.find(q=>q.id===firstBossQuest)!;
+  opening.title='新芽启程';
+  opening.gold+=1000;
+  opening.items=[{key:'material:sand',count:5,bound:true}];
   return list.concat([
     {...defaultQuest,id:'side-sprout',group:'side',title:'再访芽田',description:'带新伙伴回到最初的芽田，再把这片土地照看一遍。',
       dungeon:dungeons[0]!.id,target:2,xp:60,gold:80},
@@ -94,39 +102,107 @@ export function saveQuest(store:Store,input:{revision:number;quest:Quest}) {
   });
 }
 
-export function questBoard(store:Store,id:string,now=Date.now()):QuestBoard {
-  const {quests,dungeons}=adminQuests(store);
+function currentQuests(store:Store,id:string,now:number):QuestViewData[] {
+  const {quests}=adminQuests(store);
   const today=day(now);
   const progress=new Map(store.db.prepare('SELECT * FROM quest_progress WHERE user_id=? AND period IN (0,?)')
     .all(id,today).map(row=>[row.quest+'@'+row.period,row]));
-  const state=new Map(quests.map(q=>[q.id,progress.get(q.id+'@'+(q.group==='daily'?today:0))]));
-  return {now,dungeons,quests:quests.filter(q=>q.enabled).map((q):QuestViewData=>{
+  // Show the side quest on registration. Only onFirstDuel may advance it.
+  if(progress.get(firstDuelId+'@0')?.completed || needsMentor(store,id)) quests.unshift(firstDuel);
+  const period=(q:Quest)=>q.group==='daily'?today:0;
+  const state=new Map(quests.map(q=>[q.id,progress.get(q.id+'@'+period(q))]));
+  return quests.filter(q=>q.enabled).map(q=>{
     const row=state.get(q.id);
     const status=row?.completed?'done':q.end && now>=q.end?'expired':now<q.start?'upcoming':
       q.prerequisite && !state.get(q.prerequisite)?.completed?'locked':'active';
-    return {...q,status,progress:status==='done'?q.target:Math.min(q.target,Number(row?.progress??0))};
-  })};
+    return {...q,period:period(q),status,progress:status==='done'?q.target:Math.min(q.target,Number(row?.progress??0))};
+  });
+}
+
+export function questClaimable(store:Store,id:string) {
+  return Number(store.db.prepare('SELECT count(*) n FROM quest_pending WHERE user_id=?').get(id)!.n);
+}
+
+export function questBoard(store:Store,id:string,now=Date.now()):QuestBoard {
+  const pending=new Map<string,QuestViewData>();
+  for(const row of store.db.prepare('SELECT body FROM quest_pending WHERE user_id=? ORDER BY period').all(id)) {
+    const q=JSON.parse(String(row.body)) as QuestViewData;
+    pending.set(questKey(q),q);
+  }
+  const quests=currentQuests(store,id,now).map(q=>{
+    const key=questKey(q), saved=pending.get(key);
+    pending.delete(key);
+    return saved??q;
+  });
+  // Keep yesterday's awards and those from quests retired by an administrator.
+  return {now,dungeons:maps,quests:quests.concat([...pending.values()])};
+}
+
+function saveAward(store:Store,id:string,q:Quest,period:number,now:number,orbBonus:boolean) {
+  const award:QuestViewData={...q,period,progress:q.target,status:'claimable',completedAt:now,orbBonus};
+  store.db.prepare('INSERT INTO quest_pending(user_id,quest,period,body) VALUES(?,?,?,?)')
+    .run(id,q.id,period,JSON.stringify(award));
+}
+
+// Called only from the server's tutorial completion transaction.
+export function onFirstDuel(store:Store,id:string,now:number) {
+  const result=store.db.prepare(`INSERT INTO quest_progress(user_id,quest,period,progress,completed)
+    VALUES(?,?,0,1,1) ON CONFLICT(user_id,quest,period) DO NOTHING`).run(id,firstDuelId);
+  if(result.changes) saveAward(store,id,firstDuel,0,now,false);
 }
 
 // Called inside the same room transaction as the final boss receipt. Freeze
 // prerequisites before applying the event so one win cannot clear a chain.
-export function onVictory(store:Store,id:string,p:Profile,dungeon:string,difficulty:Difficulty,now:number) {
-  const {quests}=questBoard(store,id,now);
-  const record=store.db.prepare('INSERT OR REPLACE INTO quest_progress(user_id,quest,period,progress,completed) VALUES(?,?,?,?,?)');
-  const excess:Attachment[]=[], completed:string[]=[];
-  let xp=0, gold=0, orbCount=0;
+export function onVictory(store:Store,id:string,p:Readonly<Profile>,dungeon:string,difficulty:Difficulty,now:number) {
+  const quests=currentQuests(store,id,now);
+  const record=store.db.prepare(`INSERT INTO quest_progress(user_id,quest,period,progress,completed) VALUES(?,?,?,?,?)
+    ON CONFLICT(user_id,quest,period) DO UPDATE SET progress=excluded.progress,completed=excluded.completed
+    WHERE quest_progress.completed=0`);
+  const completed:string[]=[];
   for(const q of quests) {
-    if(q.status!=='active'||(q.dungeon && q.dungeon!==dungeon)||(q.difficulty && q.difficulty!==difficulty)) continue;
+    if(q.id===firstDuelId||q.status!=='active'||(q.dungeon && q.dungeon!==dungeon)||(q.difficulty && q.difficulty!==difficulty)) continue;
     const count=Math.min(q.target,q.progress+1), done=count===q.target;
-    record.run(id,q.id,q.group==='daily'?day(now):0,count,Number(done));
-    if(!done) continue;
+    const result=record.run(id,q.id,q.period,count,Number(done));
+    if(!done||!result.changes) continue;
     completed.push(q.id);
-    xp+=awardXp(p,q.xp);
-    p.gold+=q.gold;
-    gold+=q.gold;
-    if(orbReward(p,'quest')) orbCount++;
-    for(const a of q.items) receive(p,catalogFor(store).data.items,a,excess);
+    // Include a level-up from this quest, but don't turn low-level awards into orbs by waiting.
+    const orbBonus=totalXp(p.level)+p.xp+q.xp>=totalXp(orbUnlock);
+    saveAward(store,id,q,q.period,now,orbBonus);
   }
-  storeOverflow(store,id,excess);
-  return {completed,xp,gold,...(orbCount?{orbCount}:{})};
+  return {completed};
+}
+
+export function claimQuest(store:Store,user:string,input:QuestClaim) {
+  check(fields(input,['id','period']) && typeof input.id==='string' && /^[a-z0-9-]{1,128}$/.test(input.id) &&
+    amount(input.period,Number.MAX_SAFE_INTEGER,0),'任务领取参数无效');
+  const {id,period}=input;
+  return store.transaction(()=>{
+    // The exact account, quest and day are the idempotency key. A failed write also rolls back the delete.
+    const row=store.db.prepare('DELETE FROM quest_pending WHERE user_id=? AND quest=? AND period=? RETURNING body')
+      .get(user,id,period);
+    if(!row) {
+      const progress=store.db.prepare('SELECT completed FROM quest_progress WHERE user_id=? AND quest=? AND period=?')
+        .get(user,id,period);
+      check(progress?.completed,'该任务尚未完成');
+      return {claimed:false,overflow:false,message:'该任务奖励已领取'};
+    }
+    assertIdle(store,user);
+    const q=JSON.parse(String(row.body)) as QuestViewData;
+    const p=store.profile(user),before=walletSnapshot(p);
+    const xp=awardXp(p,q.xp);
+    p.gold+=q.gold;
+    const orb=q.orbBonus?orbReward(p,'quest'):'';
+    const excess:Attachment[]=[],{data,keyed}=catalogFor(store);
+    for(const a of q.items) receive(p,data.items,a,excess);
+    storeOverflow(store,user,excess);
+    store.save(user,p);
+    const receipt={id,period,xp,gold:q.gold,orb,items:q.items};
+    store.db.prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES(?,?,?,?,?,?)')
+      .run(user,'quest:'+questKey(input),JSON.stringify(receipt),JSON.stringify(before),JSON.stringify(walletSnapshot(p)),Date.now());
+    const rewards=[xp?'经验 +'+xp:'',q.gold?'金币 +'+q.gold:'',...q.items.map(a=>keyed.get(a.key)!.name+' ×'+a.count),orb];
+    const overflow=excess.length>0;
+    const message=overflow?'奖励已领取，背包放不下的物品已寄到邮箱，请在 7 天内领取。':
+      '已领取「'+q.title+'」　'+rewards.filter(Boolean).join(' · ');
+    return {claimed:true,overflow,message};
+  });
 }

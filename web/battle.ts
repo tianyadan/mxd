@@ -22,7 +22,7 @@ import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
 import { targetable, planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
-import { duelRules, actionDelay, availableWalk, toolsCost, comboPrices } from '../assets/scripts/online/combat';
+import { duelRules, actionDelay, addComboCard, availableWalk, toolsCost, comboPicks, comboPrices, comboTotal, type ComboCard } from '../assets/scripts/online/combat';
 import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
@@ -48,12 +48,10 @@ type Bubble = {
 };
 const clearCombo = (): Combo => ({ extra: 0, fork: false, boost: 0 });
 const difficultyTitles = { easy: '简单', normal: '普通', hard: '困难' };
-const boostLevels = [10, 20, 30, 40, 50];
 const cards = [
-  ['plus1', 'Z', '+1', '追加', comboPrices.extra[1]!], ['plus2', 'X', '+2', '追加', comboPrices.extra[2]!],
-  ['fork', 'C', '⋔', '三叉', comboPrices.fork], ['boost', 'V', '↑', '增伤', 0],
+  ['plus1', 'Z', '追加 +1', comboPrices.extra[1]!], ['plus2', 'X', '追加 +2', comboPrices.extra[2]!],
+  ['fork', 'C', '三叉', comboPrices.fork], ['boost', 'V', '自动增伤', 0],
 ] as const;
-type Card = typeof cards[number][0];
 type FieldGesture = {
   role: 'field'; id: number; x: number; y: number; camera: number; canAim: boolean; drag?: 'pan' | 'aim';
 };
@@ -101,11 +99,8 @@ const markup = `
   <button class="mb-recap" hidden>跳过演出</button>
   <div class="mb-live">
     <div class="mb-cards">
-      ${cards.map(([key, hotkey, glyph, caption, cost]) => `<button data-combo="${key}" aria-label="${caption} ${glyph}" title="${caption} ${glyph}（${hotkey}）">
-        <b>${tile(key)}</b><em>${hotkey}</em><small>${cost || '⌄'}</small></button>`).join('')}
-    </div>
-    <div class="mb-boost" hidden>
-      ${boostLevels.map(boost => `<button data-boost="${boost}" aria-label="增伤 ${boost}%">${tile('boost',boost)}<small>体力 ${comboCost({ ...clearCombo(), boost })}</small></button>`).join('')}
+      ${cards.map(([key, hotkey, caption, cost]) => `<button data-combo="${key}" aria-label="${caption}" aria-keyshortcuts="${hotkey}">
+        <b>${tile(key)}</b><em>${hotkey}</em><small>${cost || ''}</small></button>`).join('')}
     </div>
     <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
     <button class="mb-item" hidden><img alt=""><span></span></button>
@@ -212,7 +207,6 @@ export class BattleView {
   private effects = new Map<string, { start: number; end: number; cue: ArtCue }>();
 
   private flying=false;
-  private cardOpen = false;
   private chargeStart = 0;
   private self!: Player;
   private active!: Player;
@@ -292,6 +286,16 @@ export class BattleView {
 
   private get ready() {
     return this.mine && !this.locked && !this.menu && !this.hud.inspecting && !this.gesture;
+  }
+
+  /** Read-only HUD state. The guide never charges, aims or fires on behalf of the player. */
+  get coaching() {
+    return {
+      ready:this.ready, mine:this.mine, holding:this.gesture?.role==='charge',
+      flying:this.flying, mode:this.mode, combo:this.combo, fork:this.pattern.fork,
+      angle:this.centerAngle, direction:this.aim.direction,
+      assist:this.auto ? {target:this.target,aim:this.aim} : undefined,
+    };
   }
 
   private get instant() {
@@ -413,7 +417,6 @@ export class BattleView {
       if (!dragging) this.gesture = undefined;
       this.currentPower = 0;
       this.combo = clearCombo();
-      this.cardOpen = false;
       this.mode = 'basic';
       this.aid = this.active.guide ? 'shield' : 'guide';
       // Restore the actual center angle (including fork clamping) per player.
@@ -530,7 +533,6 @@ export class BattleView {
     const dragging = previous.duel && this.gesture?.role === 'field';
     if (!dragging) this.gesture = undefined;
     this.flying=false;
-    this.cardOpen = false;
     this.currentPower = 0;
     this.arena = { ...previous, players: previous.players.map(p => ({ ...p })), targets: previous.targets.map(t => ({ ...t })) };
     this.self = this.arena.players.find(p => p.id === this.selfId)!;
@@ -895,7 +897,6 @@ export class BattleView {
       this.flying=!this.flying;
       if (this.flying) this.target='';
       this.auto=false;
-      this.cardOpen=false;
       this.prediction='';
       gameAudio.item();
       this.refresh();
@@ -907,9 +908,7 @@ export class BattleView {
     });
     onClick('.mb-recap', () => this.finishPlayback(true));
     this.root.querySelectorAll<HTMLButtonElement>('[data-combo]').forEach(button =>
-      button.onclick = () => this.changeCombo(button.dataset.combo as Card));
-    this.root.querySelectorAll<HTMLButtonElement>('[data-boost]').forEach(button =>
-      button.onclick = () => this.changeCombo('boost', Number(button.dataset.boost)));
+      button.onclick = () => this.changeCombo(button.dataset.combo as ComboCard));
     onClick('.mb-return', () => this.toggleMenu(false));
     onClick('.mb-exit', () => this.leave());
     onClick('.ms-close', () => this.toggleMenu(false));
@@ -973,8 +972,6 @@ export class BattleView {
   private toggleMenu(open: boolean) {
     this.cancel();
     this.menu = open;
-    this.cardOpen = false;
-    this.el('.mb-boost').hidden = true;
     this.el('.mb-overlay').hidden = !open;
     if (!open) return;
     this.el('.mb-return').focus({ preventScroll: true });
@@ -1001,7 +998,6 @@ export class BattleView {
     if (e.repeat && (!chargeKeys.includes(e.code) || e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'Escape') {
       if (this.gesture) this.cancel();
-      else if (this.cardOpen) { this.cardOpen = false; this.refresh(); }
       else if (!this.menu && this.mode !== 'basic') this.select('basic');
       else this.toggleMenu(!this.menu);
       return;
@@ -1033,7 +1029,7 @@ export class BattleView {
       case 'KeyZ': this.changeCombo('plus1'); break;
       case 'KeyX': this.changeCombo('plus2'); break;
       case 'KeyC': this.changeCombo('fork'); break;
-      case 'KeyV': this.changeCombo('boost', (this.combo.boost + 10) % 60); break;
+      case 'KeyV': this.changeCombo('boost'); break;
       case 'Backspace': this.changeCombo('clear'); break;
       case 'KeyT': {
         const viable = this.arena.targets.filter(targetable);
@@ -1073,12 +1069,8 @@ export class BattleView {
       return;
     }
     if (hold || !e.isPrimary) return;
-    if (this.cardOpen && !e.target.closest('.mb-boost, .mb-cards')) {
-      this.cardOpen = false;
-      this.el('.mb-boost').hidden = true;
-    }
     const field = e.target === this.board || (this.arena.duel &&
-      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-boost, .mb-conditions, .mb-settings, .bp-backdrop'));
+      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-conditions, .mb-settings, .bp-backdrop'));
     if (field) {
       // A press on an enemy can still be the start of a pan. Wait for release
       // before picking a target or aiming at an empty point.
@@ -1197,7 +1189,8 @@ export class BattleView {
     const p = this.active;
     this.target = '';
     this.auto = false;
-    this.aim = { angle:48, power:50, ...p.lastAim, direction:p.facing };
+    const lesson=this.room?.duel?.lesson;
+    this.aim = { angle:lesson && !lesson.shots ? 35 : 48, power:50, ...p.lastAim, direction:p.facing };
     if (!p.lastAim && !p.moved && this.assistAim) this.choose(this.arena.recommended,false);
   }
 
@@ -1259,7 +1252,7 @@ export class BattleView {
     const p = buffer.projected;
     if (!availableWalk(p, this.reserved)) {
       this.hold = undefined;
-      return this.notice(this.reserved ? '体力不足，可取消已选道具' : '移动体力不足');
+      return this.notice(this.reserved ? '体力不足，可清空组合或取消飞行' : '移动体力不足');
     }
     if (!buffer.enqueue(this.arena,dx,this.reserved)) {
       this.hold = undefined;
@@ -1325,22 +1318,17 @@ export class BattleView {
     this.refresh();
   }
 
-  private changeCombo(key: Card | 'clear', boost?: number) {
+  private changeCombo(key: ComboCard | 'clear') {
     if (!this.ready) return;
+    const candidate = key === 'clear' ? clearCombo() :
+      addComboCard(this.combo, key, this.self.stamina, this.mode === 'ultimate');
+    if (!candidate) {
+      if (key === 'fork' && this.mode === 'ultimate') return this.notice('必杀不可叠加三叉');
+      if (key === 'fork' && this.combo.fork) return this.notice('三叉每回合限用一次');
+      if (key === 'boost' && this.combo.boost) return this.notice('已选最高增伤');
+      return this.notice('体力不足，已保留原组合');
+    }
     this.flying = false;
-    if(key==='fork' && this.mode==='ultimate') return this.notice('必杀不可叠加三叉');
-    if (key === 'boost' && boost === undefined) {
-      this.cardOpen = !this.cardOpen;
-      this.refresh();
-      return;
-    }
-    this.cardOpen = false;
-    const candidate = this.nextCombo(key, boost);
-    const cost = comboCost(candidate);
-    if (cost > this.self.stamina && cost >= comboCost(this.combo)) {
-      this.refresh();
-      return this.notice('体力还差 ' + (cost - this.self.stamina) + ' 点，已保留原组合');
-    }
     const oldFork = this.combo.fork;
     this.combo = candidate;
     if(key==='clear' && this.mode==='ultimate') this.mode='basic';
@@ -1355,17 +1343,6 @@ export class BattleView {
     }
     if(key!=='clear') gameAudio.item();
     this.refresh();
-  }
-
-  private nextCombo(key: Card | 'clear', boost = 0): Combo {
-    const c = this.combo;
-    switch (key) {
-      case 'plus1': return { ...c, extra: c.extra === 1 ? 0 : 1 };
-      case 'plus2': return { ...c, extra: c.extra === 2 ? 0 : 2 };
-      case 'fork': return { ...c, fork: !c.fork };
-      case 'boost': return { ...c, boost: c.boost === boost ? 0 : boost };
-      default: return clearCombo();
-    }
   }
 
   private get pattern() {
@@ -1384,27 +1361,36 @@ export class BattleView {
     const plane = this.flying || (spectator && this.room?.chargingPlane) || this.playback?.actions.some(t => t.action.flight);
     const skill = fired?.skill ?? (spectator ? this.room?.chargingSkill : this.playback ? undefined : this.mode);
     const used = this.el('.mb-used');
-    const badges = [skill==='ultimate' && '激怒', this.active.hidden && '隐身', plane && '飞行', c.extra && '+' + c.extra,
-      c.fork && '三叉', c.boost && c.boost + '%', skill && skill !== 'basic' && skill !== 'ultimate' && skills[skill]];
+    const extras = comboPicks(c.extra), boosts = comboPicks(c.boost);
+    const badges = [skill==='ultimate' && '激怒', this.active.hidden && '隐身', plane && '飞行',
+      ...extras.map(n => '+' + n), c.fork && '三叉', ...boosts.map(n => n + '%'),
+      skill && skill !== 'basic' && skill !== 'ultimate' && skills[skill]];
     const cast = this.playback?.actions.find(t => t.action.source === this.active.id && t.action.cast)?.action.cast;
     if (cast && !badges.includes(cast)) badges.push(cast);
+    const counts = new Map<string,number>();
+    for (const label of badges) if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
     used.replaceChildren();
-    for (const label of badges) if (label) {
+    for (const [label, uses] of counts) {
       const tag = document.createElement('b');
       const icon = label==='激怒'?'ultimate':label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
         label==='+1'?'plus1':label==='+2'?'plus2':label.endsWith('%')?'boost':undefined;
-      if (icon) tag.innerHTML=tile(icon, c.boost);
+      if (icon) tag.innerHTML=tile(icon, icon==='boost' ? parseInt(label,10) : 0);
       else tag.textContent = label;
       tag.title=label==='激怒'?'激怒 · '+finisher(this.active.weapon).name:label;
+      if (uses > 1) {
+        tag.dataset.count = String(uses);
+        tag.title += ' ×' + uses;
+      }
       tag.setAttribute('aria-label',tag.title);
       tag.className = label==='激怒'?'mb-rage-item':label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
       used.append(tag);
     }
     const cost = comboCost(c);
-    const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina : this.self.stamina;
+    const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina :
+      this.predictedWalk?.projected.stamina ?? this.self.stamina;
     const special=skill==='ultimate';
     const name=finisher(this.active.weapon);
-    const count = (1 + c.extra) * (c.fork || (special&&name.fork) ? 3 : 1);
+    const count = fired?.bullets.length ?? (1 + comboTotal(c.extra)) * (c.fork || (special&&name.fork) ? 3 : 1);
     const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c,this.active);
     const info = [(a.duel?'基础 ':'')+count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
       actionDelay(this.active,c)+' D'];
@@ -1417,19 +1403,40 @@ export class BattleView {
     this.el('.mb-fury i').style.width=this.self.rage+'%';
     this.el('.mb-clear').hidden = !this.mine || !!this.gesture;
     this.el('.mb-load').classList.toggle('low', cost > stamina);
-    this.el('.mb-boost').hidden = !this.cardOpen || !this.mine;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-combo], [data-boost]').forEach(button => {
-      const key = button.dataset.combo as Card | undefined;
-      const boost = Number(button.dataset.boost);
-      const chosen = key === 'fork' ? c.fork : key === 'plus1' ? c.extra === 1 : key === 'plus2' ? c.extra === 2 :
-        key === 'boost' ? !!c.boost : c.boost === boost;
-      const needed = comboCost(this.nextCombo(key ?? 'boost', key === 'boost' ? c.boost || 10 : boost));
-      button.classList.toggle('chosen', chosen);
-      button.setAttribute('aria-pressed', String(chosen));
-      button.disabled=key==='fork' && this.mode==='ultimate';
-      button.classList.toggle('dim', button.disabled || (!chosen && needed > this.self.stamina));
-      if (key === 'boost') button.querySelector('b')!.innerHTML = tile('boost',c.boost);
-    });
+    const canAdd = this.mine && this.gesture?.role !== 'charge';
+    for (const [key, hotkey, caption, price] of cards) {
+      const button = this.el<HTMLButtonElement>('[data-combo="'+key+'"]');
+      const uses = key === 'fork' ? Number(c.fork) : key === 'boost' ? boosts.length :
+        counts.get(key === 'plus1' ? '+1' : '+2') ?? 0;
+      const next = canAdd ? addComboCard(c, key, stamina, special) : undefined;
+      button.classList.toggle('chosen', uses > 0);
+      button.setAttribute('aria-pressed', String(uses > 0));
+      button.dataset.count = String(uses);
+      button.disabled = !next;
+      button.classList.toggle('dim', button.disabled);
+      let label: string = caption;
+      if (key === 'boost') {
+        const plan = next?.boost ?? c.boost;
+        const total = comboTotal(plan);
+        const levels = comboPicks(plan);
+        const needed = next ? comboCost(next) - cost : comboCost({ ...clearCombo(), boost: plan });
+        const icon = button.querySelector('b')!;
+        if (icon.dataset.power !== String(total)) {
+          icon.dataset.power = String(total);
+          icon.innerHTML = tile('boost', total);
+        }
+        button.querySelector('small')!.textContent = needed ? String(needed) : comboPrices.boost[1]+'+';
+        const details = levels.length > 1 ? '（' + levels.join('% + ') + '%）' : '';
+        if (uses && next) label += ' ' + comboTotal(c.boost) + '% → ' + total + '%' + details + ' · 再用 ' + needed + ' 体力';
+        else if (total) label += ' ' + total + '%' + details + ' · 消耗 ' + needed + ' 体力' + (uses ? ' · 已选' : '');
+        else if (canAdd) label += ' · 体力不足';
+      } else {
+        label += ' · ' + price + ' 体力' + (key === 'fork' ? ' · 每回合一次' : ' · 可叠加');
+        if (uses) label += ' · 已选 ' + uses + ' 次';
+      }
+      button.setAttribute('aria-label', label);
+      button.title = label + '（' + hotkey + '）';
+    }
     for(const k of ['fly','hide'] as const) {
       const btn=this.el<HTMLButtonElement>('.mb-'+k), p=this.self;
       const cd=(k==='fly'?p.flyAt:p.hideAt)-p.turns;
@@ -1515,7 +1522,6 @@ export class BattleView {
     if (comboCost(this.combo) > this.self.stamina) {
       return this.notice('体力还差 ' + (comboCost(this.combo) - this.self.stamina) + ' 点，请调整组合');
     }
-    this.cardOpen = false;
     this.hud.showConditions(false);
     const originalDeadline = this.deadline, started = performance.now();
     const hold: Gesture = { role:'charge', id, started, frozen:originalDeadline-started };

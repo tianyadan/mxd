@@ -181,6 +181,12 @@ class GameAudio {
   private get fx() {return this.active && prefs.volume ? this.engine?.cues : undefined}
   ui() { this.fx?.ui(); }
   item() { this.fx?.item(); }
+  gacha(count:number,short=false) {
+    // Leave space for the quieter crank before the capsules pop.
+    this.duck(short ? .28 : .85);
+    return this.fx?.gacha(count,short);
+  }
+  levelUp() { this.duck(1.2); return this.fx?.levelUp(); }
   ultimate() { this.duck(.98); this.fx?.ultimate(); }
   victory() { this.duck(1.68); this.fx?.victory(); }
   angle(degrees:number) { this.fx?.angle(degrees); }

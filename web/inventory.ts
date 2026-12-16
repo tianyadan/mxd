@@ -1,6 +1,7 @@
 import { CardsView, type CardDialog } from './cards-view';
 import { cardUnlock, cardStarter, cardPackIds } from '../assets/scripts/online/cards';
-import { SmithView, smithNotice } from './smith-view';
+import { SmithView, smithNotice, growthNotice, rateText } from './smith-view';
+import { advanceCost, advancePlan, enhancePlan } from '../assets/scripts/online/weapon-growth';
 import { TrainingView, type TrainingDialog } from './training-view';
 import { trainingDay, trainingNames, trainingUnlock, trainingXp, trainingDaily } from '../assets/scripts/online/training';
 import { OrbView, type OrbDialog } from './orb-view';
@@ -8,7 +9,7 @@ import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../a
 import { formName, mainArt, steps } from './weapon-forms';
 import { bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
 import { listings, goods } from './catalog';
-import { type Line, traitNames, agilityScale } from '../assets/scripts/online/combat';
+import { type Line, traitNames, agilityScale, bestBoosts, comboTotal } from '../assets/scripts/online/combat';
 import { comboCost } from '../assets/scripts/online/arena';
 import {
   type Recipe, type Slot, type Study, accessoryFor, gearLines, ornamentLines, aura, bubbles, craftBlock, ingredientCount, ingredientName,
@@ -16,7 +17,7 @@ import {
 } from '../assets/scripts/online/pack';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import {
-  type Profile, type ProfileAction, nicknameOf, editProfile, advanceCost, enhanceCost, offhandUses,
+  type Profile, type ProfileAction, nicknameOf, editProfile, enhanceCost, offhandUses,
   stats, weaponDamage, weaponStats, weaponForm,
 } from '../assets/scripts/online/progression';
 import {
@@ -275,9 +276,9 @@ export class EquipmentDialog {
     this.clicks[Number(button.dataset.inv)]?.();
   };
 
-  private button(content: string, callback: () => void, cls: string, label = '', disabled = false, selected?: boolean, weapon?: Grade): string {
+  private button(content: string, callback: () => void, cls: string, label = '', disabled = false, selected?: boolean, weapon?: Grade, stockKey?:string): string {
     const index = this.clicks.push(callback) - 1;
-    return `<button type="button" data-inv="${index}" class="${cls}"${qualityAttr(weapon)}${label ? ` aria-label="${escapeText(label)}"` : ''}
+    return `<button type="button" data-inv="${index}"${stockKey?' data-stock="'+escapeText(stockKey)+'"':''} class="${cls}"${qualityAttr(weapon)}${label ? ` aria-label="${escapeText(label)}"` : ''}
       ${selected === undefined ? '' : `aria-pressed="${selected}"`} ${disabled ? 'disabled' : ''}>${content}</button>`;
   }
 
@@ -363,7 +364,9 @@ export class EquipmentDialog {
         buy: '购买成功，已收入背包', equip: action.type==='equip' && action.kind==='pet' ? (action.id?'伙伴已出战':'伙伴已休息') :
           'id' in action && action.id ? '已保存搭配' : '已卸下',
         buyPart: '单件已解锁，可保存搭配', saveLook: '已穿戴并保存至方案 ' + (this.slot + 1),
-        activate: '图鉴已点亮', star: '升星成功', enhance: '强化成功', advance: '进阶成功',
+        activate: '图鉴已点亮', star: '升星成功',
+        enhance: action.type==='enhance'?growthNotice(before,this.player,action):'',
+        advance: action.type==='advance'?growthNotice(before,this.player,action):'',
       }[action.type]);
     } catch (err) {
       const message=err instanceof Error ? err.message : '操作未完成，请重试';
@@ -477,9 +480,10 @@ export class EquipmentDialog {
         description += '<br><span class="inv-short">背包放不下的物品会寄至邮箱。</span>';
       }
     }
+    const variable = action.type === 'advance' && (action.count ?? 1) > 1;
     const lines = charges.map(([label, have, due]) => `<div class="inv-line"><b>${label}</b>
-      <span>${have} − ${due}</span><strong class="${due > have ? 'inv-short' : ''}">
-        ${due > have ? `还差 ${due - have}` : `剩余 ${have - due}`}</strong></div>`).join('');
+      <span>${variable?'持有 '+have+' · 最多用 '+due:have+' − '+due}</span><strong class="${due > have ? 'inv-short' : ''}">
+        ${due > have ? `还差 ${due - have}` : `${variable?'至少':''}剩余 ${have - due}`}</strong></div>`).join('');
     this.popup = { kind: 'order', title, description, action, lines, allowed: charges.every(([, have, due]) => have >= due) };
     this.render();
   }
@@ -831,7 +835,7 @@ export class EquipmentDialog {
       badgeText, () => {
         if (this.selection) this.toggleRows([row], !!checked);
         else this.openRow(row);
-      }, 'inv-square', labelText, disabled, checked, item);
+      }, 'inv-square', labelText, disabled, checked, item, row.key);
   }
 
   private bagGrid(): string {
@@ -978,6 +982,7 @@ export class EquipmentDialog {
       use = this.action('宠物图鉴', () => { this.petView.select(id); this.go('pet'); }, 'teal');
     } else if (item.kind === 'weapon' || item.kind === 'offhand') {
       use = this.action('切换装备', () => this.wear({type:'selectCopy', slot:row.slot!}, escapeText(item.name), !row.bound), 'teal');
+      if (row.invested) extra = '<br>本'+(row.level===limits.enhance?'阶已投进阶石':'级已投强化石')+' '+row.invested+' 颗';
     } else if (item.kind === 'piece' || item.kind === 'outfit') {
       const mismatch = item.gender !== undefined && item.gender !== this.player.gender;
       const piece = pieceFor(row);
@@ -1058,10 +1063,15 @@ export class EquipmentDialog {
 
   private orbNotice(a:OrbAction) {
     const b=this.player.orbs!;
+    if(a.op==='fuse') {
+      this.popup={kind:'orbs',view:{page:'item',id:b.next-1}};
+      return '进阶成功，成品已自动锁定';
+    }
+    if(a.op==='recycle') return '钻头已提炼，珠尘已入账';
     if(a.op==='level'||a.op==='lock') {
       this.popup={kind:'orbs',view:{page:a.op==='level'?'level':'item',id:a.id}};
       const o=b.items.find(it=>it.id===a.id)!;
-      if(a.op==='lock') return o.locked?'已锁定，无法分解':'已解锁';
+      if(a.op==='lock') return o.locked?'已锁定，无法分解或作为材料':'已解锁';
       return o.xp?'已注入珠尘':'宝珠升至 '+o.level+' 级';
     }
     if(a.op==='drill') {
@@ -1137,9 +1147,9 @@ export class EquipmentDialog {
     const current = weaponStats(id, level, tier,tune);
     const added = current.damage - weaponDamage(id, 0,0,tune);
     const lines = gearLines('weapon', id, level, alternate);
-    const cost = enhanceCost(level);
-    const upgrade = cost.gold ? `强化至 +${level + 1}　金币 ${cost.gold} · 强化石 ${cost.sand}` :
-      tier < limits.tier ? `升至${steps[4 + tier]}　进阶石 ${advanceCost(tier)}` : '强化与进阶已满';
+    const cost = enhancePlan(instance ?? {level}), rank = advancePlan(instance ?? {level,tier});
+    const upgrade = cost.gold ? `升至 +${level + 1} 还需 ${cost.sand} 强化石 · ${cost.gold} 金币` :
+      rank.remaining ? `${steps[4 + tier]} · 下次 ${rateText(rank.rate)} · ${rank.remaining} 颗内必成` : '强化与进阶已满';
     const stages = [[0, 0], [10, 0], [limits.enhance, 0], [limits.enhance, 1], [limits.enhance, 2], [limits.enhance, 3]] as const;
     const rows = stages.map(([lv, rank]) => {
       const values = weaponStats(id, lv, rank,tune);
@@ -1175,7 +1185,7 @@ export class EquipmentDialog {
       const cls=x===y?'':(y>x)===(k!=='delay')?'higher':'lower';
       return `<span>${label} <b class="${cls}">${x===y?x:x+' → '+y}</b></span>`;
     }).join('');
-    const boost=[0,10,20,30,40,50].filter(boost=>comboCost({extra:2,fork:true,boost})<=after.maxStamina).pop()!;
+    const boost=comboTotal(bestBoosts(after.maxStamina-comboCost({extra:2,fork:true,boost:0})));
     const toggle=wornCard?this.button(this.compareWorn?'收起对比':'对比当前装备',()=>{
       this.compareWorn=!this.compareWorn;
       this.render();
@@ -1415,6 +1425,8 @@ export class EquipmentDialog {
         const gender = genderForPart(part, piece.id);
         if (!gender) return true;
         if (gender !== wearer) return false;
+        // Include the two free starter alternatives even before a preset is collected.
+        if ((part === 'coat' || part === 'top') && p.wardrobe.includes(piece.key)) return true;
         return piece.price || piece.id === starter[part] || piece.id === draft[part] || piece.id === p.look[part] ||
           (piece.id !== '01' && p.outfits.includes(piece.id));
       });
@@ -1525,12 +1537,12 @@ export class EquipmentDialog {
       wallet, close: this.closeButton(), inert: !!this.popup,
       button:this.button.bind(this),order:this.order.bind(this),refresh:()=>this.render(),
       shop:group=>this.openShop(group),bag:()=>this.navigate({bag:'gear'}),
-      legacy:tab=>tab==='craft'?this.workshop():this.upgradePage(),
+      legacy:tab=>tab==='craft'?this.workshop():this.upgradePage(smith),
       kind:this.gear,selected:this.selected.weapon,chooseWeapon:id=>{this.selected.weapon=id;},select:k=>{this.gear=k;},
     });
   }
 
-  private upgradePage(): string {
+  private upgradePage(smith: SmithView): string {
     if (this.gear === 'craft') return this.workshop();
     const kind = this.gear;
     const id = this.selected[kind];
@@ -1541,15 +1553,17 @@ export class EquipmentDialog {
     const gear = main ? p.weapons[id] : p.offhands[id];
     const level = gear?.level ?? 0;
     const tier = main ? p.weapons[id]?.tier ?? 0 : 0;
-    const cost = enhanceCost(level, kind);
+    const growth = main && gear && level < limits.enhance
+      ? smith.enhancement(p,id,{button:this.button.bind(this),refresh:()=>this.render()}) : undefined;
+    const cost = growth?.plan ?? enhanceCost(level, kind);
     const canAdvance = main && level === limits.enhance && tier < limits.tier;
-    const due = advanceCost(tier);
+    const rank = canAdvance ? advancePlan(p.weapons[id]!) : undefined;
     const capped = !cost.gold && !canAdvance;
     const upgrade = () => {
-      if (canAdvance) {
-        this.order('确认进阶', itemName(kind, item) + '　·　' + steps[4 + tier] + '　·　保留强化 +12',
-          { type: 'advance', id }, [['进阶石', p.stones, due]]);
-      } else void this.perform({ type: 'enhance', kind, id });
+      if (canAdvance) return this.openForge({forge:'advance'});
+      if (growth) return this.order('确认强化', itemName(kind, item)+(gear?.alternate?' · 异纹':'')+' +'+level+'<br>'+growth.confirm,
+        {type:'enhance',kind,id,count:cost.sand}, [['强化石',p.sand,cost.sand],['金币',p.gold,cost.gold]]);
+      void this.perform({ type: 'enhance', kind, id });
     };
     const comparison = (after: boolean) => {
       const lv = after && cost.gold ? level + 1 : level;
@@ -1562,25 +1576,25 @@ export class EquipmentDialog {
         ${tag(step > 3 ? `+12　${steps[step]}` : '+' + lv)}<strong>${stat}</strong>
         ${values ? statStrip(values) + `<small>四维合计　${statTotal(values)}</small>` : ''}</div>`;
     };
-    const reason = canAdvance ? `进阶后保留 +12　伤害 +${weaponDamage(id,level,tier+1,gear?.custom??p.tuning?.[id]) - weaponDamage(id,level,tier,gear?.custom??p.tuning?.[id])}` :
+    const reason = rank ? `进阶保留 +12　下次 ${rateText(rank.rate)} · ${rank.remaining} 颗内必成` :
       main ? '换形 +5 / 9 / 12　光圈 +5 / 8 / 12 / 进阶三' : '强化至 +5、+10 各增加 1 次使用机会';
     const info = !gear ? (weapon?.dropOnly ? `<div class="inv-drop">副本限定　${dropSource(id)}<br>${dropRule}</div>` : '未持有，可在下方购买')
       : capped ? (main ? '进阶三 · 已满阶' : '已满级') :
-      canAdvance ? this.cost('stones', due) : this.cost('sand', cost.sand) + this.cost('gold', cost.gold);
-    const shortage = canAdvance ? p.stones < due : p.sand < cost.sand || p.gold < cost.gold;
-    const missing = canAdvance ? `进阶石还差 ${due - p.stones} 颗` :
-      [cost.sand > p.sand ? `强化石还差 ${cost.sand - p.sand} 份` : '',
+      canAdvance ? this.cost('stones', advanceCost(tier)) : this.cost('sand', cost.sand) + this.cost('gold', cost.gold);
+    const shortage = p.sand < cost.sand || p.gold < cost.gold;
+    const missing = [cost.sand > p.sand ? `强化石还差 ${cost.sand - p.sand} 颗` : '',
         cost.gold > p.gold ? `金币还差 ${cost.gold - p.gold} 枚` : ''].filter(Boolean).join('，');
     return `<div class="inv-lead inv-forge">
       <div class="inv-title">${itemName(kind, item)}${gear?.alternate?' · 异纹':''}</div>
       <div class="inv-comparison">${comparison(false)}${!capped ? '<b>➜</b>' + comparison(true) : ''}</div>
-      <div class="inv-rule">${gear && shortage ? missing : reason}</div>
+      ${growth?.controls??''}
+      ${growth && !shortage ? '' : `<div class="inv-rule">${gear && shortage ? missing : reason}</div>`}
       <div class="inv-info inv-need">${info}</div>
       <div class="inv-actions">
         ${main ? this.action('形态预览', () => this.showGallery(id), 'teal') : ''}
         ${main ? this.action('属性对比', () => this.gearPopup('weapon', id), 'cream') : ''}
         ${!gear ? this.buyButton(kind, id) : capped ? '' :
-          this.action(shortage ? '材料不足' : canAdvance ? '进阶' : '强化', upgrade, 'orange', shortage)}
+          this.action(shortage ? '材料不足' : canAdvance ? '前往进阶' : '强化', upgrade, 'orange', shortage)}
       </div>
       </div>
       <div class="inv-panel">

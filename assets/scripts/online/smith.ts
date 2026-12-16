@@ -140,7 +140,7 @@ export function salvageOptions(p:Profile) {
     if(owned(p,key)) all.push({key,slot:null,cost,yield:yieldCount});
   const catalog=defaultCatalog().items.filter(i=>['weapon','offhand','accessory'].includes(i.kind));
   for(const row of stock(p,catalog)) {
-    if(row.lock||row.custom||row.level||row.tier||row.count!==1||row.slot===-1) continue;
+    if(row.lock||row.custom||row.level||row.tier||row.invested||row.count!==1||row.slot===-1) continue;
     const [kind,id]=row.key.split(':');
     if(kind!=='weapon' && kind!=='offhand' && kind!=='accessory') continue;
     // A reserved copy must be removed first. Never silently promote it or

@@ -34,7 +34,7 @@ test('v16 升级保留账号、角色和凭证，补一张绑定卡，满包的�
   const bag=store.profile(full), items=catalogFor(store).data.items;
   while(bagSize(bag,items).items<bagLimits.items) bag.trade.reserve.push({key:'orb',count:1,bound:false});
   store.save(full,bag);
-  store.db.exec(`DROP TABLE login_accounts;
+  store.db.exec(`DROP TABLE journeys; DROP TABLE quest_pending; DROP TABLE login_accounts;
     UPDATE users SET profile=json_remove(profile,'$.trade.renameCards');
     PRAGMA user_version=16;`);
   store.close();
@@ -55,6 +55,7 @@ test('v16 升级保留账号、角色和凭证，补一张绑定卡，满包的�
   assert.equal(store.profile(first).trade.renameCards,1);
   const rename=edit({type:'rename',nickname:' 夏夜 '});
   const changed=rename();
+  assert.equal(changed.journey,undefined);
   assert.equal(changed.room!.seats[0]!.name,'夏夜');
   assert.equal(changed.profile.name,'夏夜');
   assert.equal(changed.profile.diamonds,old.diamonds);

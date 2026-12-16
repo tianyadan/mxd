@@ -4,9 +4,11 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-13+market-3+quests-2+duel-4';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-14+market-4+quests-3+duel-4';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
+export const lessonTurnMs = 45_000;
+export const adventureGuideLevel = 2;
 export const victoryMs = 3000;
 export const expeditionPrices = {
   revive:{pollen:20, diamonds:2},
@@ -75,8 +77,22 @@ export interface CardBoard {
   revealed: boolean;
   introMs: number;
 }
+/** Only present for characters created after the tutorial was introduced. */
+export interface Journey {
+  gear:boolean;
+  weapon:boolean;
+  outfit:boolean;
+  graduated:boolean;
+  duelPrize:boolean;
+  bossPrize:boolean;
+}
+export interface Lesson {
+  shots:number;
+  flew:boolean;
+  ultimate:boolean;
+}
 export interface Room extends Selection {
-  duel?: { waitedMs:number; mapId?:string; searching?:boolean };
+  duel?: { lesson?:Lesson; waitedMs:number; mapId?:string; searching?:boolean };
   board?: CardBoard;
   chargeMs?: number;
   code: string;
@@ -101,10 +117,12 @@ export interface Room extends Selection {
   notice: string;
 }
 export interface Snapshot {
+  journey?: Journey;
   serverTime?:number;
   marketRevision?: number;
   overflow?:string;
   questRevision?:number;
+  questClaimable?:number;
   pvpUntil?: number;
   version: string;
   self: string;

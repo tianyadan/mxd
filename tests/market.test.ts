@@ -382,7 +382,7 @@ test('混合分堆须确认后才全绑，不改变纯未绑定道具，批量�
   const p=edit({type:'organize',bind:true});
   assert.equal(boundCount(p,key),15);
   assert.equal(boundCount(p,'material:sand'),0);
-  assert.deepEqual(bagSize(p,items),{gear:5,items:2,style:0});
+  assert.deepEqual(bagSize(p,items),{gear:6,items:2,style:0});
   const lines=bagRows(p,items).filter(r=>r.key==='weapon:04'||r.key===key).map(({key,count,bound,slot})=>({key,count,bound,slot}));
   const sale={type:'sellMany',revision:0,lines} as const;
   assert.throws(()=>edit({...sale,lines:[...lines,lines[0]!]}),/重复/);

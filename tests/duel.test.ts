@@ -15,8 +15,8 @@ async function pair(t:TestContext) {
   t.after(()=>store.close());
   const clock=()=>time;
   let camp=new Camp(store,clock);
-  const alice=store.authenticate(await store.register('雪中月','123456','female'));
-  const bob=store.authenticate(await store.register('远行人','123456','male'));
+  const alice=await player(store,'雪中月');
+  const bob=await player(store,'远行人','male');
   const state=(id:string)=>camp.state(id);
   const room=(id:string)=>state(id).room!;
   function send(id:string,command:Command) {
@@ -62,9 +62,9 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.lastShot!.damage>0);
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
-  // Both versions keep the original terrain and turn when upgrading.
-  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+']) {
-    const old=CONTENT_VERSION.replace('+pack-6+combat-13+',previous);
+  // Earlier versions keep the original terrain and turn when upgrading.
+  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+']) {
+    const old=CONTENT_VERSION.replace('+pack-6+combat-14+',previous).replace('+market-4+quests-3','+market-3+quests-2');
     assert.notEqual(old,CONTENT_VERSION);
     store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
     restart();
@@ -200,8 +200,11 @@ test('旧版竞技房归档，玩家保留原档案并可重新匹配',async t=>
   assert.equal(match(bob).phase,'loading');
 });
 
-async function player(store:Store,name:string) {
-  return store.authenticate(await store.register(name,'123456','female'));
+async function player(store:Store,name:string,gender:'female'|'male'='female') {
+  const id=store.authenticate(await store.register(name,'123456',gender));
+  // Matchmaking fixtures represent players who already finished the introductory duel.
+  store.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=?').run(id);
+  return id;
 }
 
 test('竞技房仅接受有效的同队邀请，非房主不可排队，退出或取消会解除锁定', async t=>{

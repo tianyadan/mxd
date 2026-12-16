@@ -38,12 +38,72 @@ export function availableWalk(p: { moved: number; stamina: number; rooted: numbe
 export const toolsCost = { hide: 50, fly: 150, delay: 200 };
 export const comboPrices = { extra: [0, 110, 110], fork: 110, boost: [0, 50, 55, 70, 80, 85] };
 const delays = { extra: [0, 500, 600], fork: 600, boost: [0, 70, 150, 200, 340, 400] };
+export const boostLevels = [50, 40, 30, 20, 10] as const;
+
+// 单次沿用原有数字格式。两张 +1 和一张 +2 发数相同，费用和延迟不同。
+export function comboPicks<T extends number>(value: T | readonly T[]): readonly T[] {
+  return typeof value === 'number' ? (value ? [value] : []) : value;
+}
+export function comboTotal(value: number | readonly number[]) {
+  return typeof value === 'number' ? value : value.reduce((sum, n) => sum + n, 0);
+}
 export function tally(c: Combo, table = comboPrices) {
-  return table.extra[c.extra]! + (c.fork ? table.fork : 0) + table.boost[c.boost / 10]!;
+  let cost = c.fork ? table.fork : 0;
+  for (const n of comboPicks(c.extra)) cost += table.extra[n]!;
+  for (const n of comboPicks(c.boost)) cost += table.boost[n / 10]!;
+  return cost;
 }
 export function perBullet(c?: Combo) {
-  return c ? ([1, 0.9, 0.6][c.extra]! * (c.fork ? 0.5 : 1) * (100 + c.boost)) / 100 : 1;
+  if (!c) return 1;
+  // +1 和 +2 原本全中均为 180%。每次增加 80 个百分点，均摊至所有波次。
+  const perWave = (100 + 80 * comboPicks(c.extra).length) / (100 * (1 + comboTotal(c.extra)));
+  return perWave * (c.fork ? 0.5 : 1) * (100 + comboTotal(c.boost)) / 100;
 }
+
+// 每档均可重复。同分时保留先遇到的高档，依次得到 50%、40%… 的优先顺序。
+export function bestBoosts(stamina: number): number[] {
+  if (!Number.isFinite(stamina) || stamina <= 0) return [];
+  let budget = Math.floor(stamina);
+  const totals = new Int32Array(budget + 1);
+  const picks = new Uint8Array(budget + 1);
+  for (let i = 1; i <= budget; i++) {
+    for (const level of boostLevels) {
+      const price = comboPrices.boost[level / 10]!;
+      if (price > i) continue;
+      const total = level + totals[i - price]!;
+      if (total <= totals[i]!) continue;
+      totals[i] = total;
+      picks[i] = level;
+    }
+  }
+  const result = [];
+  while (picks[budget]) {
+    const level = picks[budget]!;
+    result.push(level);
+    budget -= comboPrices.boost[level / 10]!;
+  }
+  return result;
+}
+
+export type ComboCard = 'plus1' | 'plus2' | 'fork' | 'boost';
+/** 预览、点击和快捷键共用。不可追加时保留当前组合。 */
+export function addComboCard(c: Combo, key: ComboCard, stamina: number, ultimate = false): Combo | undefined {
+  if (key === 'boost') {
+    // 改选必杀会退回手动三叉的体力，可再次按新预算优化。
+    const boosts = bestBoosts(stamina - tally({ ...c, boost: 0 }));
+    if (comboTotal(boosts) <= comboTotal(c.boost)) return;
+    return { ...c, boost: boosts.length === 1 ? boosts[0]! : boosts };
+  }
+  const remaining = stamina - tally(c);
+  if (key === 'fork') {
+    if (c.fork || ultimate || remaining < comboPrices.fork) return;
+    return { ...c, fork: true };
+  }
+  const extra = key === 'plus1' ? 1 : 2;
+  if (remaining < comboPrices.extra[extra]!) return;
+  return { ...c, extra: c.extra ? [...comboPicks(c.extra), extra] : extra };
+}
+
 export function actionDelay(p: Ratings & { moved?: number; extraDelay?: number; duelTempo?: number }, c?: Combo) {
   const cost = (p.extraDelay ?? 0) + walkCost(p.moved ?? 0) * 2 + (c ? tally(c, delays) : 0);
   // The HUD and server share this clock. In a duel even the most expensive

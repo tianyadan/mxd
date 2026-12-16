@@ -126,6 +126,21 @@ export const migrations = [`
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     account TEXT NOT NULL COLLATE NOCASE UNIQUE
   ) STRICT;
+`, `
+  -- Earlier completions were paid on victory. Only new completions create a pending award.
+  CREATE TABLE IF NOT EXISTS quest_pending (
+    user_id TEXT NOT NULL, quest TEXT NOT NULL, period INTEGER NOT NULL,
+    body TEXT NOT NULL CHECK(json_type(body)='object'),
+    PRIMARY KEY(user_id,quest,period),
+    FOREIGN KEY(user_id,quest,period) REFERENCES quest_progress(user_id,quest,period) ON DELETE CASCADE
+  ) STRICT;
+`, `
+  -- Only new registrations opt into this journey. Existing accounts remain unrestricted.
+  CREATE TABLE IF NOT EXISTS journeys (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    gear INTEGER NOT NULL DEFAULT 0, weapon INTEGER NOT NULL DEFAULT 0,
+    outfit INTEGER NOT NULL DEFAULT 0, graduated INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -282,6 +297,22 @@ CREATE TABLE quest_progress (
   progress BIGINT NOT NULL,
   completed BIGINT NOT NULL,
   PRIMARY KEY(user_id,quest,period),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE quest_pending (
+  user_id VARCHAR(36) NOT NULL,
+  quest VARCHAR(128) NOT NULL,
+  period BIGINT NOT NULL,
+  body LONGTEXT NOT NULL CHECK(JSON_VALID(body) AND JSON_TYPE(body)='OBJECT'),
+  PRIMARY KEY(user_id,quest,period),
+  FOREIGN KEY(user_id,quest,period) REFERENCES quest_progress(user_id,quest,period) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE journeys (
+  user_id VARCHAR(36) PRIMARY KEY,
+  gear BIGINT NOT NULL DEFAULT 0,
+  weapon BIGINT NOT NULL DEFAULT 0,
+  outfit BIGINT NOT NULL DEFAULT 0,
+  graduated BIGINT NOT NULL DEFAULT 0,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ${giftMysql}

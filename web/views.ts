@@ -15,7 +15,7 @@ import { bossPreview } from '../assets/scripts/online/encounter';
 import { requiredLevel, sceneKey, stageOrder, type Stage } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings } from '../assets/scripts/online/combat';
-import { questIcon } from './quests';
+import { questButton } from './quests';
 import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, weaponForm, clearGold } from '../assets/scripts/online/progression';
@@ -70,7 +70,7 @@ function chooseCharacter() {
   return `<fieldset class="choose-character">
     <legend>选择角色性别</legend>
     <div>${cards.join('')}</div>
-    <p>${pic('weapon/01-01')}赠送新手装和${weapons[0]!.name} · 属性相同</p>
+    <p>${pic('weapon/16-01')}赠送两把武器、新手装和晨星军衔</p>
   </fieldset>`;
 }
 
@@ -171,7 +171,8 @@ export function town(state: Snapshot) {
       <nav class="stance-menu" aria-label="选择动作" hidden></nav>
     </div>
     <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : done===dungeons.length ? '星树重生，重温冒险' : '提升等级，解锁下一站'}　›</span></button>
-    <nav class="dock">${dock.map(([go, name]) => `<button data-go="${go}">${go==='quests'?questIcon:pic(go==='shop'||go==='friends'?'market/'+go:'dock/'+go)}<b>${name}</b>${go==='friends'?'<span data-friend-requests hidden></span>':''}</button>`).join('')}</nav>
+    <nav class="dock">${dock.map(([go, name]) => go==='quests'?questButton('dock',state.questClaimable):
+      `<button data-go="${go}">${pic(go==='shop'||go==='friends'?'market/'+go:'dock/'+go)}<b>${name}</b>${go==='friends'?'<span data-friend-requests hidden></span>':''}</button>`).join('')}</nav>
   </div>`;
 }
 export function prizeIcon(path:string, cls='') {
@@ -242,7 +243,7 @@ export function atlas(state: Snapshot, s: Selection) {
 
   return `<section class="map-view atlas">
     ${back('back')}${banner(state.room ? '切换副本' : '远征手册')}
-    <button data-go="quests" class="route-quest">${questIcon}任务</button>
+    ${questButton('route',state.questClaimable)}
     <div class="routes">${cards}</div>
     <div class="paper chapter">
       <section class="chapter-info">
@@ -310,7 +311,7 @@ export function team(s: Snapshot) {
       <p>${goal(d, r.stage)}</p><button data-go="bag" class="equipped">${prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
       <button class="skill-row" data-go="skills">${me.skills.map(k=>`<span>${k?tile(k):'<i>＋</i>'}${k?tactics[k]:'空位'}</span>`).join('')}　换技 ›</button>
       <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['pet','宠物'],['forge','铁匠铺'],['quests','任务']].map(([go,label])=>
-        `<button data-go="${go}">${go==='quests'?questIcon:pic('dock/'+go)}${label}</button>`).join('')}</nav>
+        go==='quests'?questButton('prep',s.questClaimable):`<button data-go="${go}">${pic('dock/'+go)}${label}</button>`).join('')}</nav>
     </div>
     <div class="team-footer"><div class="room-news"><strong>${safe(r.notice || '整备完成后请房主开始游戏')}</strong>
       ${r.result ? `<button data-go="receipt">上局 ${r.result.rounds} 回合 · 查看战果 ›</button>` : '<small>每次行动 10 秒 · 全程 200 回合</small>'}</div>

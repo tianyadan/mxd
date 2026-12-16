@@ -247,7 +247,8 @@ test('双人实际蓄力完成三关，重连与重启换令牌，结算故障�
     const { room, profile } = h.state(id);
     assert.ok(room!.result!.stars >= 1);
     assert.match(room!.result!.reward, /首通/);
-    assert.equal(profile.gold, before.gold + 120 + 60);
+    assert.equal(profile.gold, before.gold + 120);
+    assert.equal(h.state(id).questClaimable,1);
     assert.equal(profile.pollen, before.pollen);
     assert.deepEqual(profile.cleared[seed.dungeon], { stars: room!.result!.stars, bestRounds: rounds });
   }
@@ -287,11 +288,13 @@ test('四人按席位行动，老玩家与新队员按个人历史结算，拒�
   const veteran = h.state(a).profile, novice = h.state(b).profile;
   runTeam();
   assert.match(h.room(a).result!.reward, /再胜/);
-  assert.equal(h.state(a).profile.gold, veteran.gold + 60 + 80);
+  assert.equal(h.state(a).profile.gold, veteran.gold + 60);
+  assert.equal(h.state(a).questClaimable,2);
   assert.equal(h.state(a).profile.pollen, veteran.pollen);
   for (const guest of [b, c, d]) {
     assert.match(h.room(guest).result!.reward, /首通/);
-    assert.equal(h.state(guest).profile.gold, novice.gold + 120 + 60);
+    assert.equal(h.state(guest).profile.gold, novice.gold + 120);
+    assert.equal(h.state(guest).questClaimable,1);
     assert.equal(h.state(guest).profile.pollen, novice.pollen);
   }
   assert.throws(()=>h.send(a,{ type:'return' }), /自动返回/);
@@ -436,6 +439,26 @@ test('困难首领房、单人计时、蓄力锁定与取消、重登后时间�
   assert.deepEqual(h.state(id).profile,before);
 });
 
+test('蓄力锁定每张追加和增伤，跨网络传输后相同组合可出手，伪造同发数指令失败', async t => {
+  const h = fixture(t), a = await h.player('星星'), b = await h.player('向阳');
+  h.joinTeam(a,b);
+  h.start(a,b);
+  const release = {type:'shoot', power:50, angle:45} as const;
+  for (const [id,combo,forged,count,left] of [
+    [a,{extra:[1,1],fork:false,boost:0},{extra:2,fork:false,boost:0},3,40],
+    [b,{extra:0,fork:false,boost:[50,10]},{extra:0,fork:false,boost:[40,20]},1,125],
+  ] as const) {
+    h.play(id,{type:'charge',combo});
+    assert.deepEqual(h.room(id===a?b:a).chargingCombo,combo);
+    h.tick(1200);
+    assert.throws(()=>h.play(id,{...release,combo:forged}),/变更组合/);
+    const result=h.play(id,{...release,combo:structuredClone(combo)}).room!.arena!;
+    assert.equal(result.lastShot!.bullets.length,count);
+    assert.deepEqual(result.lastShot!.combo,combo);
+    assert.equal(result.events.find(e=>e.source===id && e.kind==='shoot')!.staminaAfter,left);
+  }
+});
+
 test('切换难度取消准备，非单人房间不能暂停，所有队友收到相同的外观与蓄力组合', async t => {
   const h = fixture(t), a = await h.player('枫叶'), b = await h.player('松果');
   h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5)").run();
@@ -457,9 +480,47 @@ test('切换难度取消准备，非单人房间不能暂停，所有队友收�
   assert.equal(h.room(b).arena!.players[0]!.stamina,260);
 });
 
+test('强化与概率进阶在重启后保留单件进度，重发、改参或旧快照无法二次扣款或重抽', async t => {
+  const h=fixture(t), id=await h.player('铁匠');
+  const p=h.state(id).profile, weapon=p.weapon;
+  p.weapons[weapon]!.level=11;
+  p.weapons[weapon]!.invested=790;
+  p.sand=110;
+  p.stones=300;
+  p.trade.bound['material:sand']=25;
+  p.trade.bound['material:stones']=8;
+  h.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(p),id);
+  const order=(type:'enhance'|'advance',count:number)=>h.packet(id,{
+    type:'edit',profileKey:h.state(id).profileKey,action:{type,id:weapon,count},
+  });
+  const partial=order('enhance',10);
+  const saved=h.execute(id,partial).profile;
+  assert.equal(saved.weapons[weapon]!.invested,800);
+  assert.deepEqual([saved.sand,saved.trade.bound['material:sand']],[100,15]);
+  h.restart();
+  assert.deepEqual(h.execute(id,partial).profile,saved);
+  assert.throws(()=>h.execute(id,{...partial,nonce:randomUUID()}),/资料已变更/);
+  const ready=h.execute(id,order('enhance',100)).profile;
+  assert.deepEqual([ready.weapons[weapon]!.level,ready.sand],[12,0]);
+  const batch=order('advance',10);
+  const result=h.execute(id,batch).profile;
+  const spent=ready.stones-result.stones;
+  assert.ok(spent>=1&&spent<=10);
+  assert.equal(result.trade.bound['material:stones']??0,Math.max(0,8-spent));
+  const w=result.weapons[weapon]!;
+  if(!w.tier) assert.deepEqual([spent,w.invested],[10,10]);
+  else assert.deepEqual([w.tier,w.invested],[1,undefined]);
+  h.restart();
+  assert.deepEqual(h.state(id).profile,result);
+  assert.deepEqual(h.execute(id,batch).profile,result);
+  assert.throws(()=>h.execute(id,{...batch,nonce:randomUUID()}),/资料已变更/);
+  assert.throws(()=>h.execute(id,{...order('advance',1),nonce:batch.nonce}),/重复的操作编号/);
+  assert.deepEqual(h.state(id).profile,result);
+});
+
 test('正式挑战逐档解锁，三关结算按难度保存且重启后不重复发首通资源', async t => {
   const h = fixture(t), id = await h.player('新芽');
-  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',90,'$.weapon','01') WHERE id=?").run(id);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.level',5,'$.sand',3536,'$.weapon','01') WHERE id=?").run(id);
   for (let i = 0; i < 12; i++) {
     h.send(id, { type: 'edit', profileKey: h.state(id).profileKey, action: { type: 'enhance', id: '01' } });
   }
@@ -481,7 +542,8 @@ test('正式挑战逐档解锁，三关结算按难度保存且重启后不重�
     h.restart();
   }
   const saved = h.state(id).profile;
-  assert.equal(saved.gold, before.gold + 120 + 150 + 180 + 60 + 88 + 120 + 80 + 150);
+  assert.equal(saved.gold, before.gold + 120 + 150 + 180);
+  assert.equal(h.state(id).questClaimable,5);
   assert.equal(saved.pollen, before.pollen);
   assert(saved.cleared[seed.dungeon] && saved.records.normal[seed.dungeon] && saved.records.hard[seed.dungeon]);
   const runs = h.db.prepare('SELECT difficulty FROM results ORDER BY difficulty').all();
@@ -608,10 +670,10 @@ test('翻牌保密、同格互斥、事务回滚、重连、每人一张及首�
   assert.deepEqual(beforeFlip.shards,old.shards);
   assert.deepEqual(beforeFlip.weapons,old.weapons);
   assert.equal(beforeFlip.sand,old.sand+2); // 两场小关各发一张卡。
-  assert.equal(beforeFlip.gold,old.gold+180);
+  assert.equal(beforeFlip.gold,old.gold+120);
   assert.equal(beforeFlip.pollen,old.pollen);
   assert.equal(h.db.prepare('SELECT count(*) n FROM letters WHERE recipient=? AND claimed=0').get(a)?.n,1);
-  assert.equal(beforeFlip.level,2);
+  assert.deepEqual([beforeFlip.level,beforeFlip.xp],[1,70]);
   assert.throws(()=>h.execute(a,flip(a,3)),/尚未/);
   h.tick(boss.board!.introMs);
   assert.throws(()=>h.execute(a,{...pick,nonce:randomUUID()}),/结束/);
@@ -663,7 +725,9 @@ test('正式通关与任务在同一事务内，小关不计整本进度，错�
     h.db.exec('DROP TRIGGER stop_result');
     const state=h.execute(id,packet);
     assert.equal(stats()?.completed,1);
-    assert.deepEqual([state.profile.level,state.profile.xp,state.profile.gold],[2,0,10180]);
+    assert.deepEqual([state.profile.level,state.profile.xp,state.profile.gold],[1,70,10120]);
+    assert.equal(state.questClaimable,1);
+    assert.match(state.room!.result!.reward,/请到「任务」领取奖励/);
     assert.deepEqual(h.execute(id,packet).profile,state.profile);
     assert.equal(h.db.prepare("SELECT count(*) n FROM social_chat WHERE prize IS NOT NULL").get()!.n,0);
     // Deterministic card for the actual settlement route, leaving reveal, nonce

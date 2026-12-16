@@ -1,0 +1,36 @@
+/* Guide coordinates share the 1280 × 720 playfield's scale. */
+.coach { position:absolute;inset:0;pointer-events:none;z-index:24 }
+.co-paper {
+  position:absolute; display:flex;align-items:center;gap:12px;width:490px;
+  background:linear-gradient(#fffdf1,#ffe8af);border:3px solid #a9541b;color:#63331a;
+  border-radius:22px;padding:11px 14px 12px 8px;
+  box-shadow:inset 0 0 0 3px #fff8e3,0 3px 0 #5a2818,0 8px 14px #35192c50;
+}
+.co-paper img {flex:none;width:74px;height:78px;filter:drop-shadow(0 3px 1px #96613658)}
+.co-paper div {flex:1;font-size:19px;line-height:1.37}
+.co-paper b {font-size:21px;color:#b64c0b}
+.co-paper button {
+  flex:none;pointer-events:auto;padding:7px 11px;font-size:17px;border-radius:18px;
+  background:linear-gradient(#4fd8c2,#169987);color:white;
+  border:2px solid #187669;text-shadow:0 2px #227b69;box-shadow:inset 0 2px #d3fffaaa,0 2px #145c50;
+}
+.coach.compact .co-paper {top:83px!important;left:22px!important;display:block;background:none;
+  width:auto;box-shadow:none;border:none;padding:0}
+.coach.compact :is(img,i,[role=status]) {display:none}
+.co-ring {
+  position:absolute;border:3px solid #fffa9e;border-radius:15px;
+  box-shadow:0 0 0 2px #ee9102,0 0 17px 3px #ffae00,inset 0 0 12px #ffdc6e;
+  animation:co-shine .92s infinite alternate ease-in-out;
+}
+.co-ring.co-round {border-radius:50%}
+.co-ring::after {
+  content:"";width:28px;height:22px;position:absolute;left:50%;top:-25px;
+  background:linear-gradient(#fff8bc,#ffac14);clip-path:polygon(0 0,50% 20%,100% 0,50% 100%);
+  transform:translateX(-50%);animation:co-point .72s infinite alternate ease-in-out;
+}
+.co-mark {position:absolute;width:6px;height:30px;transform:translateX(-50%);background:#9cffff;
+  box-shadow:0 0 0 2px #095779,0 0 6px 2px #0efafc;border-radius:4px}
+.co-mark::before {content:"";position:absolute;top:-12px;left:-6px;border:9px solid transparent;border-top-color:#70ffff}
+@keyframes co-point {to{transform:translate(-50%,-10px)}}
+@keyframes co-shine {to{border-color:white;box-shadow:0 0 0 2px #ffbe13,0 0 25px 5px #fff27b,inset 0 0 12px #ffdc6e}}
+@media(prefers-reduced-motion:reduce){.co-ring,.co-ring::after{animation:none}}

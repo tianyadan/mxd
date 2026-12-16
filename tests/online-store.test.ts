@@ -1,4 +1,5 @@
 import { migrations } from '../server/schema';
+import { newPack } from '../assets/scripts/online/pack';
 import { firstBoard } from '../assets/scripts/online/orbs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -243,7 +244,7 @@ test('v4 背包升级保留搭配和强化，重启后不再补礼盒，缺失 v
   store.close();
   const next=open();
   const migrated=next.profile(id);
-  assert.deepEqual(migrated,{...old,version:9,pack:{...pack,gift:1},diamonds:0,trade:{...trade,bound:{}}});
+  assert.deepEqual(migrated,{...old,version:9,pack:{...newPack(),gift:1},diamonds:0,trade:{...trade,bound:{}}});
   editProfile(migrated,{type:'use',id:'gift'});
   editProfile(migrated,{type:'craft',id:'pendant'});
   editProfile(migrated,{type:'wear',slot:'necklace',id:'pendant'});
@@ -261,6 +262,7 @@ test('v5 已穿戴饰品升级后原位保留，异纹与独立强化可跨 SQLi
   const db=open();
   const id=db.authenticate(await db.register('雾海','abc123','female'));
   const old=db.profile(id);
+  old.pack=newPack(); // 旧角色没有注册教学发放的军衔
   old.trade.bound={}; // v5 没有分堆记录
   old.pack.gift=1;old.sand=2;
   editProfile(old,{type:'use',id:'gift'});
@@ -366,6 +368,7 @@ test('v9 库内离线角色批量重算等级，回收宠物，绑定身上装�
     const id=old.authenticate(await old.register('旧旅人'+i,'abc123','male'));
     ids.push(id);
     const v8=old.profile(id);
+    v8.pack=newPack();
     v8.version=8;v8.xp=xp;
     v8.weapon='01'; delete v8.weapons['16'];
     v8.pet='01';v8.pets['01']={level:6,xp:70,active:1,stars:2};

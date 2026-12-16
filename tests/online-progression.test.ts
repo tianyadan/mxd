@@ -106,7 +106,7 @@ test('每把武器都有七个演出阶段，+12 达到基础伤害的 314%，�
     editProfile(player, { type: 'equip', kind: 'weapon', id });
     const gear = player.weapons[id]!;
     player.gold = 7800;
-    player.sand = 90;
+    player.sand = 3536;
     const expected = [0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3];
     for (const [level, form] of expected.entries()) {
       if (level) editProfile(player, { type: 'enhance', id });
@@ -118,9 +118,10 @@ test('每把武器都有七个演出阶段，+12 达到基础伤害的 314%，�
     assert.equal(player.sand, 0);
     rejected(player, { type: 'enhance', id });
     const statsBefore = stats(player);
-    player.stones = 60;
-    for (const [index, remaining] of [50, 30, 0].entries()) {
-      editProfile(player, { type: 'advance', id });
+    player.stones = 1800;
+    for (const [index, count] of [300, 500, 1000].entries()) {
+      const remaining = player.stones - count;
+      editProfile(player, { type: 'advance', id, count }, size=>size-1);
       assert.equal(player.stones, remaining);
       assert.equal(fighter(player, 'a').form, 4 + index);
       assert.equal(stats(player).damage,Math.round(weapon.damage*3.14*(1+.06*(index+1))));

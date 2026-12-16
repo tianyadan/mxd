@@ -1,3 +1,5 @@
+import { LevelEffects } from './level-effects';
+import { Coach } from './coach';
 import { haloPath } from './weapon-halo';
 import { petArt } from './pet-art';
 import { duelWon } from '../assets/scripts/online/duel';
@@ -14,7 +16,7 @@ import { tile } from './skill-art';
 import { guardSprites } from '../assets/scripts/online/meadow';
 import { Guide } from './guide';
 import { MarketView } from './market-view';
-import type { QuestBoard } from '../assets/scripts/online/quests';
+import type { QuestBoard, QuestClaim } from '../assets/scripts/online/quests';
 import { FarmView } from './farm';
 import { QuestView } from './quests';
 import { SocialView } from './social';
@@ -54,6 +56,8 @@ import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, bu
 
 import { renderCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
+const levelEffects=new LevelEffects(host);
+const coach=new Coach(host);
 // Capture before controls take the pointer. Stay outside the scaled playfield.
 const rippleLayer = document.createElement('div');
 rippleLayer.className = 'tap-ripples';
@@ -153,12 +157,12 @@ function popup(title: string, html: string, form = '') {
     <h2>${title}</h2>${html}</form>`;
   dialog.hidden = false;
 }
-async function syncQuests() {
+async function syncQuests(board?:QuestBoard) {
   const view=quests, current=++questRequest;
   if(!view) return;
   clearTimeout(questTimer);
   try {
-    const data=await request<QuestBoard>('quests');
+    const data=board??await request<QuestBoard>('quests');
     if(current!==questRequest) return;
     view.update(data,listings);
     const midnight=86400000-(data.now+8*3600000)%86400000;
@@ -169,15 +173,32 @@ async function syncQuests() {
     if(current!==questRequest) return;
     view.update({now:0,quests:[],dungeons:[]},listings);
     failure(err);
+    if(view===quests) questTimer=window.setTimeout(()=>void syncQuests(),5000);
+  }
+}
+async function claimQuest(input:QuestClaim) {
+  const user=session?.self;
+  try {
+    await enqueue(async()=>{
+      if(!user || session?.self!==user) return;
+      const result=await request<{state:Snapshot;board:QuestBoard;message:string}>('quests',input);
+      if(session?.self!==user) return;
+      receive(result.state,result.board);
+      toast(result.message);
+    });
+  } catch(err) {
+    failure(err);
+    refresh();
   }
 }
 function openQuests() {
   if(!session) return;
+  if(session.room && session.room.phase!=='lobby') return toast('请在结算结束后回到整备房或大厅领取任务奖励');
   battle?.releaseHoldForPanel();
   closeBag();
   notice.hidden=true;
   panel.hidden=false;
-  quests=new QuestView(panel,closeBag);
+  quests=new QuestView(panel,closeBag,claimQuest);
   void reveal('查看任务',panel,[],[syncQuests()]);
 }
 function openGuide() {
@@ -247,6 +268,8 @@ function setupLogin(name=rememberedName) {
   update();
 }
 function reset(name?:string) {
+  coach.reset();
+  levelEffects.reset();
   gameAudio.town(false);
   stopTown?.();
   stopTown = undefined;
@@ -396,6 +419,8 @@ function render() {
   renderScene();
   if(!session) return;
   const r=session.room;
+  levelEffects.update(session,!!battle);
+  coach.update(session,battle);
   social??=new SocialView(socialHost,toast,refresh,(code,inviter)=>{
     void send({type:'join',code,password:'',duel:true,inviter}).catch(failure);
   });
@@ -482,7 +507,7 @@ function renderScene() {
   else if (r) show(team(s));
   else show(town(s));
 }
-function receive(next: Snapshot) {
+function receive(next: Snapshot, board?:QuestBoard) {
   const before = session?.room;
   const joined = before?.code !== next.room?.code;
   if (before && before.phase === 'loading' && next.room?.phase !== 'battle'
@@ -503,7 +528,8 @@ function receive(next: Snapshot) {
     toast('已重新连接营地');
   }
   receivedAt = performance.now();
-  if(quests && (session?.questRevision!==next.questRevision || lastKey!==next.profileKey)) void syncQuests();
+  if(quests && (board || session?.questRevision!==next.questRevision ||
+    session?.questClaimable!==next.questClaimable || lastKey!==next.profileKey)) void syncQuests(board);
   session = next;
   if(next.overflow && overflowSeen!==next.overflow) {
     overflowSeen=next.overflow;

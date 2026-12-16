@@ -5,6 +5,7 @@ import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Tr
 import { firstBoard, orbStats, orbReward, validateOrbs, orbUnlock, equippedOrbs, type OrbBoard, type OrbAction } from './orbs';
 import { newTrade, validateSupplies, validTune, type Tune, type MarketAction, type TradeState } from './market';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
+import { enhanceCost, enhancePlan, rollAdvance, setInvestment, validInvestment, type Investment } from './weapon-growth';
 import { requiredLevel } from './arena-data';
 export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
@@ -22,12 +23,12 @@ import {
 export { catalog, currencies, extensions, limits, offhands, outfits, pets, weapons } from './progression-data';
 export type { Currency, ItemKind, Wallet } from './progression-data';
 
-export interface GearState {
+export interface GearState extends Investment {
   // 唯一键由类别、模板和原纹/异纹构成。图鉴只激活一次。
   bound?:boolean;
   custom?:Tune;
   alternate?: boolean;
-  spare?: {level:number;tier:number;bound?:boolean;custom?:Tune};
+  spare?: Investment & {level:number;tier:number;bound?:boolean;custom?:Tune};
   level: number;
   active: boolean;
 }
@@ -87,8 +88,9 @@ export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | 
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
   | { type: 'duplicate'|'swapGear'; kind:'weapon'|'offhand'; id:string }
-  | { type: 'enhance'; kind?: 'weapon' | 'offhand'; id: string }
-  | { type: 'advance' | 'star'; id: string };
+  | { type: 'enhance'; kind?: 'weapon' | 'offhand'; id: string; count?: number }
+  | { type: 'advance'; id: string; count?: number }
+  | { type: 'star'; id: string };
 
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -128,15 +130,8 @@ export function offhandUses(level: number): number {
   return 1 + Math.floor(level / 5);
 }
 
-export function enhanceCost(level: number, kind: 'weapon' | 'offhand' = 'weapon') {
-  const cap = kind === 'weapon' ? limits.enhance : limits.offhand;
-  if (level >= cap) return { gold: 0, sand: 0 };
-  return { gold: 100 * (level + 1), sand: 2 + level };
-}
-
-export function advanceCost(tier: number): number {
-  return tier < limits.tier ? 10 * (tier + 1) : 0;
-}
+export { enhanceCost };
+export { advanceCost } from './weapon-growth';
 
 export function starCost(stars: number) {
   if (stars >= limits.stars) return { gold: 0, shards: 0 };
@@ -219,7 +214,8 @@ function validateProgress(profile: Profile): void {
     Array.isArray(trade.potions) && trade.potions.length===5 && trade.potions.every(n=>integer(n)) &&
     Array.isArray(trade.reserve) && trade.reserve.every(a=>record(a)&&typeof a.key==='string'&&
       a.count===1 && typeof a.bound==='boolean' && (a.custom===undefined||validTune(a.custom as Tune)) &&
-      (a.level===undefined||integer(a.level,0,12)) && (a.tier===undefined||integer(a.tier,0,3))),error);
+      (a.level===undefined||integer(a.level,0,12)) && (a.tier===undefined||integer(a.tier,0,3)) &&
+      validInvestment(a,a.key.startsWith('weapon:'))),error);
   check((trade.renameCards===undefined || integer(trade.renameCards)) &&
     (trade.bound.renameCard??0)<=(trade.renameCards??0),error);
   validateSupplies(trade);
@@ -240,7 +236,7 @@ function validateProgress(profile: Profile): void {
   for(const kind of ['weapon','offhand'] as const) {
     for(const gear of Object.values(kind==='weapon'?profile.weapons:profile.offhands)) {
       for(const copy of [gear,gear.spare]) if(copy) check((copy.bound===undefined||typeof copy.bound==='boolean') &&
-        (copy.custom===undefined||(kind==='weapon' && validTune(copy.custom))),error);
+        (copy.custom===undefined||(kind==='weapon' && validTune(copy.custom))) && validInvestment(copy,kind==='weapon'),error);
       if(gear.spare===undefined) check(gear.alternate===undefined,error);
       else {
         const extra=gear.spare;
@@ -564,7 +560,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 }
 
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
-export function editProfile(profile: Profile, action: ProfileAction): void {
+export function editProfile(profile: Profile, action: ProfileAction, randomInt?: (size: number) => number): void {
   check(record(action), '物品操作无效');
   if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='rename'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
@@ -609,6 +605,7 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
     return;
   }
   const keys = ['type', 'id'];
+  if (action.type === 'advance' || (action.type === 'enhance' && action.kind !== 'offhand')) keys.push('count');
   if (action.type === 'buy') keys.push('activate');
   if (action.type !== 'star' && action.type !== 'advance') keys.push('kind');
   check(Object.keys(action).every(key => keys.includes(key)), '物品操作参数无效');
@@ -661,6 +658,8 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       check(spare,'尚未获得第二件装备');
       state.spare={level:state.level,tier:kind==='weapon'?profile.weapons[id]!.tier:0,
         ...(state.bound!==undefined?{bound:state.bound}:{}), ...(state.custom?{custom:state.custom}:{})};
+      setInvestment(state.spare,state.invested);
+      setInvestment(state,spare.invested);
       state.bound=true;
       if(spare.custom) state.custom=spare.custom; else delete state.custom;
       state.alternate=!state.alternate;
@@ -675,24 +674,33 @@ export function editProfile(profile: Profile, action: ProfileAction): void {
       item(catalog[kind], id);
       const gear = kind === 'weapon' ? profile.weapons[id] : profile.offhands[id];
       check(gear, '请先获取该装备');
-      const cost = enhanceCost(gear.level, kind);
+      const plan = kind === 'weapon' ? enhancePlan(gear, action.count) : undefined;
+      const cost = plan ?? enhanceCost(gear.level, kind);
       check(cost.gold > 0, '强化已满级');
       check(profile.gold >= cost.gold, '金币不足');
       check(profile.sand >= cost.sand, '强化石不足');
       profile.gold -= cost.gold;
       profile.sand -= cost.sand;
-      gear.level++;
+      if (plan && plan.sand < plan.remaining) setInvestment(gear, plan.invested + plan.sand);
+      else {
+        setInvestment(gear);
+        gear.level++;
+      }
       return;
     }
     case 'advance': {
       item(weapons, id);
       const weapon = profile.weapons[id];
       check(weapon && weapon.level === limits.enhance, '武器需先强化至 +12');
-      const cost = advanceCost(weapon.tier);
-      check(cost > 0, '已满阶');
-      check(profile.stones >= cost, '进阶石还差 ' + (cost - profile.stones) + ' 颗');
-      profile.stones -= cost;
-      weapon.tier++;
+      check(weapon.tier < limits.tier, '已满阶');
+      const count = action.count === undefined ? 1 : action.count;
+      check(integer(count, 1), '进阶石数量无效');
+      check(profile.stones >= count, '进阶石还差 ' + (count - profile.stones) + ' 颗');
+      check(randomInt, '进阶须经服务端结算');
+      const { used, success } = rollAdvance(weapon, count, randomInt);
+      profile.stones -= used;
+      setInvestment(weapon, success ? 0 : (weapon.invested ?? 0) + used);
+      if (success) weapon.tier++;
       return;
     }
     case 'star': {

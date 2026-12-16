@@ -128,3 +128,55 @@ test('各竞技地图环境声、必杀开场和胜利终曲独立，短音符�
     signatures.add(signature);
   }
 });
+
+test('单抽与十连均有转动、出球和开壳声，十连在每颗蛋飞出时响应',()=>{
+  for(const count of [1,10]) {
+    const {cues,starts,stops}=recorder();
+    cues.gacha(count);
+    assert.ok(starts.some(t=>t<.1));
+    const launches=starts.filter(t=>t>=.725 && t<1.14);
+    for(let i=0;i<count;i++) {
+      assert.ok(launches.some(t=>Math.abs(t-(.725+i*.044))<.01));
+    }
+    if(count===1) assert.ok(launches.every(t=>t<.769));
+    assert.ok(starts.some(t=>Math.abs(t-1.62)<.01));
+    assert.equal(starts.length,stops.length);
+    stops.forEach((end,i)=>assert.ok(end>starts[i]! && end<=2.16));
+  }
+});
+
+test('减少动态效果直接开奖，保留短音，后续没有延迟出球声',()=>{
+  const {cues,starts,stops}=recorder();
+  cues.gacha(10,true);
+  assert.ok(starts.length>1);
+  assert.ok(stops.every(end=>end<.725));
+});
+
+test('跳过扭蛋或退出升级只停止对应声部，重复取消和切后台不重放',()=>{
+  for(const action of ['gacha','levelUp']) {
+    const {cues,starts,stops}=recorder();
+    cues.ui();
+    const otherVoices=starts.length;
+    const cancel=action==='gacha'?cues.gacha(10):cues.levelUp();
+    const total=starts.length;
+    assert.ok(total>otherVoices);
+    cancel();
+    cancel();
+    assert.equal(stops.length-total,total-otherVoices);
+    cues.stop();
+    cancel();
+    assert.equal(stops.length,total*2);
+  }
+});
+
+test('角色升级与战斗胜利音型不同，升调短句在徽章退场前收尾',()=>{
+  const level=recorder(),win=recorder();
+  level.cues.levelUp();
+  win.cues.victory();
+  assert.notDeepEqual(level.events,win.events);
+  assert.ok(level.starts.length>1);
+  assert.equal(level.starts.length,level.stops.length);
+  assert.ok(level.starts.some(t=>t<.1));
+  assert.ok(level.starts.some(t=>t>.45));
+  level.stops.forEach((end,i)=>assert.ok(end>level.starts[i]! && end<2.5));
+});

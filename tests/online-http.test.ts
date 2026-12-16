@@ -8,7 +8,10 @@ import { test, type TestContext } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { CONTENT_VERSION, type Command, type Envelope, type Snapshot } from '../assets/scripts/online/protocol';
+import type { QuestBoard } from '../assets/scripts/online/quests';
 import { gameServer } from '../server/http';
+import { Store } from '../server/store';
+import { onVictory } from '../server/quests';
 
 async function fixture(t: TestContext, onDisk = false) {
   const dir = mkdtempSync(join(tmpdir(), 'moss-http-'));
@@ -81,6 +84,40 @@ function envelope(state: Snapshot, command: Command): Envelope {
     nonce: randomUUID(), command,
   };
 }
+
+test('任务接口按账号和周期手动领取，重复查看无副作用，并发请求只提交一笔',async t=>{
+  const {client,database}=await fixture(t,true);
+  const first=client(),other=client(),claim={id:'easy-first-seed',period:0};
+  await first.request('quests',claim,401);
+  const initial=await first.snapshot('register',{name:'手动领奖',password:'forest-123',gender:'female'});
+  await other.snapshot('register',{name:'另一名玩家',password:'forest-123',gender:'male'});
+  await first.request('quests',claim,400);
+  const store=new Store(database);
+  try {
+    store.transaction(()=>onVictory(store,initial.self,initial.profile,'first-seed','easy',Date.now()));
+  } finally {store.close();}
+  await other.request('quests',claim,400);
+  await first.request('quests',{...claim,items:[]},400);
+  await first.request('quests',{...claim,period:1},400);
+  for(let i=0;i<2;i++) {
+    const board:QuestBoard=await first.request('quests');
+    assert.equal(board.quests.find(q=>q.id===claim.id)?.status,'claimable');
+    assert.equal(board.quests.find(q=>q.id==='first-duel')?.status,'active');
+    const state=await first.snapshot();
+    assert.deepEqual(state.profile,initial.profile);
+    assert.equal(state.questClaimable,1);
+  }
+  const race=await Promise.all([first.request('quests',claim),first.request('quests',claim)]);
+  assert.equal(race.filter(r=>r.claimed).length,1);
+  for(const r of race) {
+    assert.equal(r.state.questClaimable,0);
+    assert.equal(r.state.profile.gold,initial.profile.gold+1060);
+    assert.equal(r.state.profile.xp,30);
+    assert.equal(r.state.profile.sand,initial.profile.sand+5);
+    assert.equal((r.board as QuestBoard).quests.find(q=>q.id===claim.id)?.status,'done');
+  }
+  assert.equal((await other.snapshot()).questClaimable,0);
+});
 
 test('重登保留进度，接管与注销均使旧会话失效并关闭实时连接', async t => {
   const { client } = await fixture(t);

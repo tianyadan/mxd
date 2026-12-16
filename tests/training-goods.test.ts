@@ -11,7 +11,7 @@ import { Camp } from '../server/camp';
 import { catalogFor } from '../server/catalog';
 import { adminGifts, redeemGift } from '../server/gifts';
 import { manage, socialRequest } from '../server/post';
-import { adminQuests, saveQuest } from '../server/quests';
+import { adminQuests, claimQuest, saveQuest } from '../server/quests';
 import { Store } from '../server/store';
 
 const key='trainingPotion';
@@ -152,7 +152,7 @@ test('后台礼包与邮件可分别发放绑定和非绑定修炼药水',async 
   assert.equal(boundCount(profile(),key),7);
 });
 
-test('从 24 级通关升至 25 级同时领取任务与副本药水，重发结算不重复发放',async t=>{
+test('从 24 级通关升至 25 级时只发副本药水，另领任务药水，重发请求不重复发放',async t=>{
   const {store,id,profile,send,packet,advance}=await fixture(t,24);
   const p=profile(), dungeon='first-seed';
   p.xp=xpNeeded(24)-1;
@@ -181,9 +181,16 @@ test('从 24 级通关升至 25 级同时领取任务与副本药水，重发结
   assert.match(room.result.reward,/晨露卡盒 ×1/);
   const next=profile();
   assert.equal(next.level,25);
-  assert.equal(owned(next,key),4+trainingDrops.easy);
+  assert.equal(owned(next,key),trainingDrops.easy);
   assert.equal(boundCount(next,key),trainingDrops.easy);
   assert.equal(boundCount(next,'cardPack:1'),1);
   const stones=['bird','shell','dragon','tiger'];
   assert.equal(stones.reduce((n,id)=>n+boundCount(next,'smith:'+id),0),1);
+  const claim=()=>claimQuest(store,id,{id:'easy-'+dungeon,period:0});
+  assert.throws(claim,/战斗结束/);
+  send(packet({type:'leave'}));
+  assert.equal(claim().claimed,true);
+  assert.equal(claim().claimed,false);
+  assert.equal(owned(profile(),key),4+trainingDrops.easy);
+  assert.equal(boundCount(profile(),key),trainingDrops.easy);
 });

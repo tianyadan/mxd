@@ -5,7 +5,7 @@ import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type Equ
 import { orbIcon } from './orb-art';
 import { trainingIcon } from './training-art.mjs';
 import { trainingNames, trainingStats, trainingUnlock, trainingBonus } from '../assets/scripts/online/training';
-import { orbTypes, orbUnlock } from '../assets/scripts/online/orbs';
+import { orbTypes, orbUnlock, orbStatText } from '../assets/scripts/online/orbs';
 import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
 import { agilityScale, duelRules, traitNames, type Trait } from '../assets/scripts/online/combat';
@@ -194,7 +194,7 @@ function detail(p: Player, index: number, round:number) {
       const spec=orbTypes[kind];
       const cooldown=Math.max(0,(p.orbReady?.[kind]??0)-round);
       return `<div>${orbIcon(kind,level)}<span><b>${spec.name} ${level}级</b><small>${spec.family==='stat'?
-        spec.name+' +'+spec.value(level):cooldown?'冷却 '+cooldown+' 回合':'触发率 '+spec.chance(level)+'%'}</small></span></div>`;
+        orbStatText({kind,level},'<br>'):cooldown?'冷却 '+cooldown+' 回合':'触发率 '+spec.chance(level)+'%'}</small></span></div>`;
     }).join('');
     return `<section class="bp-orbs">${rows||'<p>暂无镶嵌宝珠</p>'}
       ${legacy?'<p>赤焰宝珠 Lv.'+legacy+' · 攻击 +'+legacy+'</p>':''}</section>`;

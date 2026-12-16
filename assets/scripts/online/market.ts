@@ -7,6 +7,7 @@ import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
 import type { Profile } from './progression';
+import { setInvestment, type Investment } from './weapon-growth';
 
 export type Money = 'gold' | 'pollen' | 'diamonds';
 export type Tune = { damage:number; base:[number,number,number,number]; effect:string };
@@ -16,7 +17,7 @@ export type Goods = {
   stack:boolean; shop:boolean; weapon?:Tune; gender?:Gender;
 };
 export interface CatalogData { revision:number; items:Goods[] }
-export interface Attachment {
+export interface Attachment extends Investment {
   key:string; count:number; bound:boolean;
   level?:number; tier?:number; custom?:Tune;
 }
@@ -217,9 +218,10 @@ export function stock(p:Profile,items:Goods[]):StockRow[] {
       if(state.active) lock='图鉴已激活';
       extra.level=state.level;
       extra.tier=it.kind==='weapon'?p.weapons[id]!.tier:0;
+      setInvestment(extra,state.invested);
       extra.custom=state.custom;
       if(state.spare) rows.push({key,count:1,bound:!!state.spare.bound,level:state.spare.level,tier:state.spare.tier,
-        custom:state.spare.custom,slot:-1,lock:'异纹不可转移'});
+        custom:state.spare.custom,invested:state.spare.invested,slot:-1,lock:'异纹不可转移'});
     } else if(it.kind==='accessory') {
       if(Object.values(p.pack.worn).includes(id)||p.pack.owned.includes(id+'-2')) lock='已穿戴或有异纹';
       extra.level=p.pack.instances[id]!.level;

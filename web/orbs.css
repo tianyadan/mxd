@@ -59,6 +59,9 @@
 .inventory .ob-cell.tier0 {border-color:#91bc76;background:radial-gradient(#fff,#e1f5cd)}
 .inventory .ob-cell.tier1 {border-color:#75b5e8;background:radial-gradient(#fff,#ceeaff)}
 .inventory .ob-cell.tier2 {border-color:#c491e3;background:radial-gradient(#fff,#eed6ff)}
+.inventory .ob-cell.tier4 {border-color:#ed8435;background:radial-gradient(#fff,#ffd093)}
+.inventory .ob-cell.tier5 {border-color:#42aecc;background:radial-gradient(#fff,#b9fcf3)}
+.inventory .ob-cell.tier6 {border-color:#da913e;background:radial-gradient(#fff7ce,#f8ddff)}
 .inventory .ob-cell .ob-gem {width:69px;height:69px;margin:-3px auto -2px}
 .ob-cell b {font-size:16px;line-height:20px;color:#6b3510;text-shadow:0 1px white}
 .ob-family,.ob-cell em {position:absolute;left:-1px;top:-1px;border-radius:7px 2px;color:#fff;line-height:18px;font-size:13px;padding:0 4px;font-style:normal;background:#8552b4}
@@ -71,12 +74,32 @@
 .ob-pages small {margin-right:auto;font-size:16px}
 .ob-pages b {min-width:73px}
 .inventory .ob-page {width:48px;height:37px;border-radius:7px;background:linear-gradient(#fff5d7,#f8bf61);color:#a34d17;border:1px solid #d48e3c;box-shadow:0 2px #b27338}
-.ob-right nav {display:grid;grid-template-rows:repeat(4,1fr);gap:10px;padding:5px 0}
+.ob-right nav {display:grid;grid-template-rows:repeat(5,1fr);gap:9px;padding:5px 0}
 .inventory .ob-tab {display:grid;place-content:center;justify-items:center;gap:5px;background:linear-gradient(#ffe7b0,#edc884);border:1px solid #cf9852;border-radius:9px;color:#a85b1d;box-shadow:inset 0 2px #fff9d7,0 3px #b27f4b}
 .ob-tab svg {width:33px;height:33px}
 .ob-tab span {writing-mode:vertical-lr;letter-spacing:2px;font-size:22px}
 .inventory .ob-tab[aria-pressed=true] {background:linear-gradient(#fffdaa,#ffd622);border-color:#f28a16;color:#c24a08;box-shadow:inset 0 0 7px white,0 3px #d88523}
+.ob-recipes {grid-template-rows:32px 1fr 32px 108px 25px;gap:7px;color:#894510}
+.ob-recipes header {display:flex;align-items:center;justify-content:space-between;font-size:21px;border-bottom:2px solid #e4ba81}
+.ob-recipes small {font-size:16px;color:#925522}
+.ob-recipes>small {text-align:center;align-self:center}
+.ob-pairs,.ob-advanced {display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.ob-advanced {grid-template-columns:repeat(3,1fr)}
+.inventory .ob-recipe {display:grid;grid-template-columns:60px 1fr;align-items:center;text-align:left;
+  font-size:20px;border:1px solid #dba965;color:#8e400d;border-radius:10px;
+  background:linear-gradient(#fffdf1,#ffe4bc);box-shadow:inset 0 0 0 2px #fff7d7,0 2px #cb864e64}
+.ob-recipe .ob-gem {width:54px;height:54px;grid-row:1/3;justify-self:center}
+.ob-recipe b {align-self:end}
+.ob-recipe small {align-self:start;font-size:15px}
+.ob-recipe em {position:absolute;right:4px;top:4px;font-style:normal;background:#edd3aa;color:#8a461b;padding:2px 6px;border-radius:8px;font-size:13px}
+.inventory .ob-recipe.ready {border-color:#4da980;background:linear-gradient(#fffdf1,#ceffdb)}
+.ob-recipe.ready em {background:#17785b;color:#fff;text-shadow:none}
+.inventory .ob-advanced .ob-recipe {grid-template-columns:1fr;justify-items:center;align-content:end;padding-bottom:5px}
+.ob-advanced .ob-gem {grid-row:auto;width:49px;height:49px}
+.ob-advanced .ob-recipe em {top:2px;right:2px}
+.ob-advanced .ob-recipe.ready em {right:2px;padding-inline:4px}
 .inventory .inv-dialog.inv-orbs {gap:16px;width:620px;padding:27px 29px 24px}
+.inventory .inv-overlay:has(.inv-orbs)+.inv-toast {top:4px;padding-block:5px}
 .ob-opening,.ob-balance {justify-content:center}
 .ob-opening .ob-bit {width:90px;height:90px}
 .ob-opening .ob-meter {margin-top:6px;width:260px}
@@ -90,6 +113,9 @@
 .ob-detail.tier1 h2 {color:#5be8ff}
 .ob-detail.tier2 h2 {color:#edb2ff}
 .ob-detail.tier3 h2 {color:#ffc969}
+.ob-detail.tier4 h2 {color:#ffab78}
+.ob-detail.tier5 h2 {color:#a0fff6}
+.ob-detail.tier6 h2 {color:#ffed99}
 .ob-detail .ob-meter {margin-top:9px;width:260px;box-shadow:none}
 .ob-detail .ob-key {display:grid;justify-items:center;margin-left:auto;color:#fff2c8}
 .ob-key .ob-lock {color:#4ee1b5;width:29px}
@@ -97,15 +123,29 @@
 .ob-up,.ob-sources article {font-size:17px;color:#764728;gap:10px}
 .ob-up b,.ob-sources b {display:block;color:#9b4708;font-size:21px;margin-bottom:4px}
 .ob-up .ob-gem {width:87px;height:87px}
+.ob-materials {display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.ob-materials article {display:grid;justify-items:center;gap:6px;border:2px solid #ba8357;border-radius:14px;
+  background:linear-gradient(#fff4cf,#ffdfa2);box-shadow:inset 0 0 0 3px #fff6e1;padding:12px 6px}
+.ob-materials article>div {display:flex;align-items:center;gap:8px}
+.ob-materials .ob-gem {width:78px;height:78px}
+.ob-materials .missing .ob-gem {filter:grayscale(.6);opacity:.7}
+.ob-materials small {display:block;color:#884419}
+.ob-materials article>small:last-child {line-height:34px;font-size:16px}
+.inventory .ob-choice {padding:4px 17px;font-size:17px;border-radius:9px;color:#883d13;background:#fff8de;border:1px solid #c3833a;box-shadow:0 2px #bd743c}
+.ob-up.ob-result {justify-content:center;background:linear-gradient(120deg,#463049,#623f49);color:#fff5d3;border-color:#dda554;text-shadow:0 1px #622d16}
+.ob-result b {color:#ffdc87}
+.ob-warning {font-size:18px}
 .ob-sources {display:grid;gap:8px}
-.ob-sources article>svg,.ob-sources article>img {width:58px;height:58px;flex:none}
+.ob-sources article {padding:9px 12px}
+.ob-sources article>svg,.ob-sources article>img {width:54px;height:54px;flex:none}
+.ob-sources article>div {flex:1}
 .ob-sources .inv-action {margin-left:auto;max-width:98px}
 .ob-bonus,.ob-swap,.ob-evolution {display:grid;gap:8px;grid-template-columns:repeat(3,1fr)}
 .ob-bonus span,.inventory .ob-replace,.inventory .ob-stage {display:flex;align-items:center;justify-content:center;gap:4px;padding:3px;border-radius:10px;background:#fae4bf;color:#814711;font-size:17px;border:1px solid #dca261}
 .ob-bonus img,.ob-replace img {width:44px;height:44px}
-.ob-evolution {grid-template-columns:repeat(4,1fr)}
-.inventory .ob-stage {flex-direction:column;padding:10px 0;font-size:19px}
-.ob-stage img {width:95px;height:95px}
+.ob-evolution {grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:5px}
+.inventory .ob-stage {flex-direction:column;padding:9px 0;font-size:17px}
+.ob-stage img {width:67px;height:67px}
 .inventory .ob-stage[aria-pressed=true] {background:#fffabc;box-shadow:inset 0 0 0 3px #ffae21}
 .ob-sealed {grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;isolation:isolate}
 .ob-sealed .ob-compass {left:50%;transform:translateX(-50%);z-index:-1;opacity:.13}

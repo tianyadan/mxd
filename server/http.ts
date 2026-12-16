@@ -8,7 +8,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError, rememberedSeconds } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
-import { adminQuests, questBoard, saveQuest } from './quests';
+import { adminQuests, claimQuest, questBoard, saveQuest } from './quests';
 import { farmRequest } from './farm';
 import { gachaConfig, saveGacha } from './farm-gacha';
 import { expireLetters } from './overflow';
@@ -223,8 +223,13 @@ export function gameServer(database: string, dist = 'dist') {
           if(board.draw?.mailed) push(undefined,new Set([id]),'social');
           return;
         }
-        if(!posted && url==='/api/quests') {
-          json(questBoard(store,id));
+        if(url==='/api/quests') {
+          if(!posted) return json(questBoard(store,id));
+          const result=validate(()=>claimQuest(store,id,input));
+          const state=camp.state(id);
+          json({...result,state,board:questBoard(store,id)});
+          if(result.claimed) push(undefined,new Set(state.room?.seats.map(s=>s.id)??[id]));
+          if(result.overflow) push(undefined,new Set([id]),'social');
           return;
         }
         if(!posted && url==='/api/market') {

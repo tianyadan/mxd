@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { newProfile } from '../assets/scripts/online/progression';
-import { SmithView } from '../web/smith-view';
+import { growthNotice, SmithView } from '../web/smith-view';
 
 function workshop() {
   const view = new SmithView(), profile = newProfile('小铸', 'female');
@@ -22,6 +22,7 @@ function workshop() {
   };
   ui.refresh();
   return {
+    profile, view, ui,
     get html() { return html; },
     click(label: string) {
       const action = buttons.get(label);
@@ -62,4 +63,48 @@ test('材料入口直达对应工位，四象石定位到指定属性', () => {
     assert.ok(shop.material(id).includes(`data-page="${page}"`), id);
   }
   assert.match(shop.material('dragon'), /class="sm-heading">青龙 · 敏捷/);
+});
+
+test('强化按可负担数量报价，经验和进阶幸运值独立显示，确认连续进阶前注明最多消耗', () => {
+  const shop=workshop(),{profile:p,view,ui}=shop,id=p.weapon;
+  const w=p.weapons[id]!;
+  w.level=1;
+  w.invested=1;
+  p.gold=80;
+  p.sand=100;
+  const partial=view.enhancement(p,id,ui);
+  assert.deepEqual([partial.plan.sand,partial.plan.gold],[2,80]);
+  assert.match(partial.controls,/强化经验 <b>10 \/ 50/);
+  assert.match(partial.confirm,/还需 2 颗升级/);
+  assert.match(shop.click('进阶'),/需强化至 \+12/);
+  w.level=12;
+  w.tier=2;
+  p.stones=400;
+  let orders=0;
+  ui.order=(title,description,action,charges)=>{
+    assert.equal(title,'确认进阶');
+    assert.match(description,/最多用 10 颗，逐颗判定，成功即停/);
+    assert.deepEqual(action,{type:'advance',id,count:10});
+    assert.deepEqual(charges,[['进阶石',400,10]]);
+    orders++;
+  };
+  ui.refresh();
+  assert.match(shop.html,/下次成功率 0\.663% · 999 颗内必成/);
+  assert.match(shop.html,/幸运值 <b>50 \/ 50000/);
+  assert.match(shop.click('10 颗'),/连续进阶/);
+  shop.click('确认进阶');
+  assert.equal(orders,1);
+  w.invested=989;
+  const before=structuredClone(p);
+  w.invested=999;
+  p.stones-=10;
+  ui.refresh();
+  assert.match(shop.html,/本次必成 · 100%/);
+  assert.doesNotMatch(shop.html,/连续进阶/);
+  assert.match(growthNotice(before,p,{type:'advance',id}),/未进阶.*10 颗.*下次必成/);
+  const prior=structuredClone(p);
+  delete w.invested;
+  w.tier=3;
+  p.stones--;
+  assert.match(growthNotice(prior,p,{type:'advance',id}),/进阶成功.*进阶三.*1 颗/);
 });

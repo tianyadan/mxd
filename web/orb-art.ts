@@ -1,7 +1,7 @@
-import { orbTier, type OrbKind } from '../assets/scripts/online/orbs';
+import { isRecipe, orbRecipes, orbTier, type BaseOrbKind, type OrbKind } from '../assets/scripts/online/orbs';
 
 // Cut seals at 40 × 40. Silhouettes remain legible without the colour or tier label.
-const seals:Record<OrbKind,string>={
+const seals:Record<BaseOrbKind,string>={
   attack:'M7 25L26 6 36 4 34 14 15 33 8 27M5 19L21 35M12 28 5 35M25 15 16 24',
   defense:'M20 3Q25 8 35 9V19Q33 30 20 37Q7 30 5 19V9Q13 9 20 3ZM20 11V28M12 18H28',
   agility:'M4 31Q9 7 37 5L31 15 22 17 29 20 23 26 14 27 16 30 4 31ZM4 35L20 19',
@@ -28,39 +28,58 @@ const shades=[
   ['#113471','#1d66db','#16ccff','#d7ffff'],
   ['#431579','#7733de','#cb7cff','#fff4ff'],
   ['#7c1254','#cb087e','#ff58bf','#fff4b0'],
+  ['#6a191b','#dc3c1e','#ff9a20','#fff5b0'],
+  ['#07286e','#0456ae','#2effef','#ffffff'],
+  ['#390b66','#7238ce','#ef7cd6','#fffab9'],
 ] as const;
 const uri=(body:string)=>'data:image/svg+xml,'+encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">'+body+'</svg>');
 const cache=new Map<string,string>();
 function cut(kind:OrbKind,t:number) {
   const [ink,shade,lit,pale]=shades[t]!;
-  const metal=t===3?['#fffdbe','#ffcc31','#b44912','#ffd854','#fffb9d']:['#fff','#e5f9ff','#757693','#b0aacb','#fff'];
-  const points=[0,4,6,8][t]!;
+  const main:BaseOrbKind=kind==='superArmor'?'armor':isRecipe(kind)?orbRecipes[kind].first:kind;
+  const accent=kind==='superArmor'?'damage':isRecipe(kind)?orbRecipes[kind].second:undefined;
+  const metal=t>=3?['#fffdbe','#ffcc31','#b44912','#ffd854','#fffb9d']:['#fff','#e5f9ff','#757693','#b0aacb','#fff'];
+  const points=[0,4,6,8,10,8,12][t]!;
   const frame=Array.from({length:points},(_,i)=>{
-    const y=t===3&&i%2===1?6:t===2?3:1;
+    const y=t>=3&&i%2===1?6:t===2?3:1;
     return `<g transform="rotate(${360*i/points} 50 50)">
-      <path d="M38 16 50 ${y} 62 16 50 27Z" fill="url(#metal)" stroke="${t===3?'#9f5316':'#4a4569'}" stroke-width="2"/>
+      <path d="M38 16 50 ${y} 62 16 50 27Z" fill="url(#metal)" stroke="${t>=3?'#9f5316':'#4a4569'}" stroke-width="2"/>
       <path d="M44 15 50 ${y+5} 56 15 50 22Z" stroke="white" fill="${shade}"/>
       <path d="M44 15 50 ${y+5} 50 16Z" fill="${pale}"/></g>`;
   }).join('');
+  const badge=accent&&kind!=='damageArmor'?`<g transform="translate(71 70) scale(.8)">
+    <circle r="20" fill="url(#metal)" stroke="#813518" stroke-width="2.5"/>
+    <circle r="16" fill="${accent==='damage'?'#b62d34':'#144eb0'}"/>
+    <path d="${seals[accent]}" transform="translate(-14 -14) scale(.7)" stroke="#fffcd3" stroke-width="4" fill="none"/>
+    </g>`:'';
+  const seal=kind==='damageArmor'?`<g stroke-linejoin="round" stroke="#fff8de" stroke-width="4">
+    <path d="M28 28A31 31 0 0 0 72 72Z" fill="#144eb0" fill-opacity=".8" stroke="none"/>
+    <path d="M28 28A31 31 0 0 1 72 72Z" fill="#b62d34" fill-opacity=".8" stroke="none"/>
+    <path d="M27 27 73 73" stroke-width="2"/>
+    <path d="${seals.damage}" transform="translate(48 28) scale(.58)" fill="#ffbf50"/>
+    <path d="${seals.armor}" transform="translate(28 48) scale(.58)" fill="#4e9cff"/>
+    </g>`:`<g transform="${accent?'translate(25 25) scale(.96)':'translate(29 29) scale(1.05)'}" fill="none">
+      <use href="#seal" stroke="${ink}" stroke-width="6"/><use href="#seal" stroke="${pale}" stroke-width="3.3"/>
+    </g>`;
   return uri(`<defs>
     <linearGradient id="metal" x2=".25" y2="1">${metal.map((c,i)=>`<stop offset="${i/4}" stop-color="${c}"/>`).join('')}</linearGradient>
     <radialGradient id="marble" cx=".45" cy=".24" r=".8">
     <stop stop-color="${pale}"/><stop offset=".33" stop-color="${lit}"/><stop offset=".72" stop-color="${shade}"/><stop offset=".9" stop-color="${ink}"/><stop offset="1" stop-color="${lit}"/></radialGradient>
     <linearGradient id="shine" x2=".1" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="${pale}" stop-opacity="0"/></linearGradient>
-    <path id="seal" d="${seals[kind]}"/></defs>
-    <circle cx="50" cy="50" r="40" fill="url(#metal)" stroke="${t===3?'#974413':'#4d435b'}" stroke-width="3"/>
+    <path id="seal" d="${seals[main]}"/></defs>
+    <circle cx="50" cy="50" r="40" fill="url(#metal)" stroke="${t>=3?'#974413':'#4d435b'}" stroke-width="3"/>
     <circle cx="50" cy="50" r="38" fill="none" stroke="white" stroke-width="2"/>
     ${frame}
     <circle cx="50" cy="50" r="33" fill="url(#marble)" stroke="${ink}" stroke-width="3"/>
     <circle cx="50" cy="50" r="31" fill="none" stroke="${pale}" stroke-width="2"/>
     <path d="M27 47Q35 19 68 28Q44 40 27 47" fill="url(#shine)" opacity=".95"/>
     <path d="M30 65Q50 90 71 59Q49 74 30 65" fill="${lit}" opacity=".89"/>
-    <g transform="translate(29 29) scale(1.05)" fill="none">
-      <use href="#seal" stroke="${ink}" stroke-width="6"/><use href="#seal" stroke="${pale}" stroke-width="3.3"/>
-    </g>
+    ${seal}
     <ellipse cx="33" cy="32" rx="7" ry="4" fill="#fff" opacity=".9" transform="rotate(-31 33 32)"/>
-    <path d="M73 46 75 54 82 56 75 58 73 66 71 58 64 56 71 54Z" fill="#fff"/>`);
+    <path d="M73 46 75 54 82 56 75 58 73 66 71 58 64 56 71 54Z" fill="#fff"/>
+    ${t>=5?`<circle cx="50" cy="50" r="38" stroke="${t===6?'#76fffb':'#ffed81'}" stroke-width="4" fill="none" stroke-dasharray="6 9"/>`:''}
+    ${badge}`);
 }
 export function orbIcon(kind:OrbKind,level:number) {
   const tier=orbTier(level), key=kind+tier;

@@ -1,3 +1,7 @@
+// Milliseconds from the start of the farm animation. The canvas and audio
+// clock share these beats even when a frame is missed.
+export const gachaTiming={eject:725,step:44,open:1620,end:2160};
+
 // Short one-shots are scheduled on the audio clock. The only sample shared by
 // voices is a second of seeded white noise, shaped by the instrument filters.
 function whiteNoise(ctx:BaseAudioContext) {
@@ -107,6 +111,74 @@ export class GameCues {
     this.note(0,523,527,.15,.125);
     this.note(.044,784,790,.185,.105);
     this.bell(.084,1046.5,.087);
+  }
+
+  // Only cancel notes scheduled by this animation. A skip can coincide with
+  // a button tap or a notification that should still be heard.
+  private sequence(schedule:()=>void) {
+    const existing=new Set(this.oneshots);
+    schedule();
+    const sounds=Array.from(this.oneshots).filter(s=>!existing.has(s));
+    return ()=>{
+      for(const sound of sounds) if(this.oneshots.delete(sound)) sound.stop();
+    };
+  }
+
+  gacha(count:number,short=false) {
+    return this.sequence(()=>{
+      // An accelerating ratchet with hollow plastic knocks inside the dome.
+      const ticks=short ? [0,.056] : [0,.127,.235,.327,.409,.481,.547,.606,.661];
+      for(const [i,t] of ticks.entries()) {
+        const p=i%2?-.19:-.42, f=410+(i*137)%243;
+        this.wind(t,3550,830,.054,.22,.002,p);
+        this.note(t,f*1.25,f,.087,.137,.002,p,'triangle');
+        this.note(t+.017,243+i*7,164,.076,.097,.002,p+.13);
+      }
+      if(!short) {
+        // One spring release. Ten capsules follow it in a single run.
+        this.note(.69,248,73,.29,.24,.006,-.3);
+        this.wind(.7,490,3400,.54,.19,.14,-.2);
+        for(let i=0;i<count;i++) {
+          const t=(gachaTiming.eject+i*gachaTiming.step)/1000;
+          const f=310+(i%5)*41+Math.floor(i/5)*121, pan=-.25+i*.065;
+          this.note(t,f,f*2.6,.192,count===1?.19:.105,.01,pan);
+          this.wind(t,1520,520,.093,.19,.002,pan,2);
+        }
+        this.note(1.4,477,188,.134,.17,.003,.3,'triangle');
+        this.note(1.465,651,306,.109,.11,.002,.3);
+      }
+      // The short cue goes straight from turning the knob to the shell pop.
+      const pop=short?.13:gachaTiming.open/1000;
+      this.wind(pop,5170,1610,.14,.27,.003,.2);
+      this.note(pop,680,153,.163,.185,.002,.2);
+      for(const [i,f] of [783.99,1174.66,1567.98].entries()) {
+        const t=pop+.028+i*.065;
+        this.note(t,f,f,.364,.122,.004,.28-i*.23);
+        this.note(t,f*2.65,f*2.62,.132,.03,.002,.28-i*.23);
+      }
+    });
+  }
+
+  levelUp() {
+    return this.sequence(()=>{
+      // Pick up the crest on a rising run, then open out into D6/9. The
+      // upper chimes answer left and right as the stars leave the wings.
+      this.wind(0,450,5250,.57,.21,.28,0,1.3);
+      for(const [i,f] of [440,587.33,739.99,880,1174.66].entries()) {
+        const t=i*.078, p=i*.14-.28;
+        this.note(t,f,f,.31,.128,.009,p,'triangle');
+        this.note(t,f*2,f*2,.19,.042,.005,-p);
+      }
+      this.wind(.395,6150,1770,.74,.17,.014);
+      this.note(.395,176,77,.64,.228);
+      for(const [i,f] of [293.66,440,587.33,739.99,987.77,1318.51].entries()) {
+        this.note(.4+i*.011,f*.998,f,1.62,.106,.047,(i-2.5)*.14,'triangle');
+      }
+      this.bell(.41,1174.66,.13);
+      for(const [i,f] of [1479.98,1760,2349.32,1975.53,2349.32].entries()) {
+        this.bell(.58+i*.123,f,.073-i*.006,i%2?.46:-.46);
+      }
+    });
   }
 
   // One activation sting per 1.55 s finisher intro, before any weapon wave.

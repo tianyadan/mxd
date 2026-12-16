@@ -2,6 +2,7 @@ import { crops, exchanges, farmLevel, pickable, type FarmAction, type FarmBoard,
 import type { Profile } from '../assets/scripts/online/progression';
 import { clock, dialogView, fieldView, phase, plotFeedback, type Page, type Selection } from './farm-view';
 import { animateDraw } from './farm-gacha';
+import { gameAudio } from './game-audio';
 import { plotAt } from './farm-layout';
 import { FarmWalk } from './farm-walk';
 import { request, requestId, ServiceError } from './transport';
@@ -130,6 +131,7 @@ export class FarmView {
         if(data.home && s.page==='pets' && !data.home.stock[s.item]) s.item=this.firstFood();
         if(action.type==='draw' && data.draw) {
           s.gacha={currency:data.draw.currency,result:data.draw,spinning:!matchMedia('(prefers-reduced-motion: reduce)').matches};
+          if(!s.gacha.spinning) gameAudio.gacha(data.draw.rewards.length,true);
         } else if(data.message) this.toast(data.message);
       }
       this.renderField();

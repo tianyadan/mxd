@@ -3,7 +3,7 @@ import { scheduleVolley, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
-import { type Ratings, actionDelay, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
+import { type Ratings, actionDelay, boostLevels, comboTotal, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
   spiritUltimate, toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
@@ -29,7 +29,11 @@ export interface Point { x: number; y: number }
 export interface Aim { angle: number; power: number; direction: Direction }
 /** Empty hit can still mean a ground impact. An off-map path has no impact. */
 export interface Flight { simMs?:number; path: Point[]; hit: string; offMap?: true; terrainHit?:boolean }
-export interface Combo { extra: 0 | 1 | 2; fork: boolean; boost: number }
+export interface Combo {
+  extra: 0 | 1 | 2 | readonly (1 | 2)[];
+  fork: boolean;
+  boost: number | readonly number[];
+}
 export interface Bullet extends Flight { flightMs?:number; sky?:SkyInterval; crater?:Crater; angle: number; delay: number; damage: number }
 export type ShotSkill = 'basic' | 'ultimate';
 export interface Shot extends Flight, Aim {
@@ -127,12 +131,19 @@ export function playbackDuration(a: Arena, afterSeq: number): number {
   return a.events.reduce((ms, event) => ms + (event.seq > afterSeq ? event.duration : 0), 0);
 }
 
+function validPicks(value: number | readonly number[], choices: readonly number[]) {
+  if (typeof value === 'number') return value === 0 || choices.includes(value);
+  if (!Array.isArray(value) || !value.length) return false;
+  for (const card of value) if (!choices.includes(card)) return false;
+  return true;
+}
+
 export function comboCost(combo?: Combo): number {
   if (combo === undefined) return 0;
   if (!combo || typeof combo !== 'object' || Array.isArray(combo)
     || Object.keys(combo).some(key => !['extra', 'fork', 'boost'].includes(key))
-    || ![0, 1, 2].includes(combo.extra) || typeof combo.fork !== 'boolean'
-    || ![0, 10, 20, 30, 40, 50].includes(combo.boost)) throw new Error('投射组合无效');
+    || !validPicks(combo.extra, [1, 2]) || typeof combo.fork !== 'boolean'
+    || !validPicks(combo.boost, boostLevels)) throw new Error('投射组合无效');
   return tally(combo);
 }
 
@@ -537,10 +548,10 @@ function resolveHits(a:Arena,p:Player,shot:Shot,contacts:Map<Target,ImpactSeries
       else if(guard.recover) heal(a,opponent,opponent,duelRecovery(guard.recover,a.turn),'回春宝珠');
     }
     // Spread mitigation proportionally across connected projectiles. Never
-    // apply the duel curve separately to each of the nine possible hits.
+    // apply the duel curve separately to individual hits.
     const scale=sum>0 ? (guard?.damage??adjusted)/sum : 1;
     for (const [index, impact] of impacts.entries()) {
-      // 累计后相减，避免九枚各自取整失真。锁血后的余弹不再扣血。
+      // 累计后相减，避免多枚各自取整失真。锁血后的余弹不再扣血。
       const nominal = Math.round(cumulative[index]!*scale)-Math.round((cumulative[index-1]??0)*scale);
       const dealt = Math.min(remaining, nominal);
       const projectile = shot.bullets[impact.bullet!]!;
@@ -582,7 +593,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     (direction !== -1 && direction !== 1)) throw new Error('角度、方向或力度不合法');
   validateShot(p, skill, combo);
   const angles = comboAngles(p.weapon, angle, shotPattern(p.weapon,skill,combo));
-  const extra = combo?.extra ?? 0;
+  const extra = combo ? comboTotal(combo.extra) : 0;
   const aim = { angle: angles[0]!, power, direction };
   const bullets = volley(a, aim, angles, extra);
   const primary = bullets[0]!;

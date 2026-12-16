@@ -1,5 +1,7 @@
 import type { FarmBoard, GachaCurrency, GachaDraw, GachaPrize } from '../assets/scripts/online/farm';
 import { goods } from './catalog';
+import { gameAudio } from './game-audio';
+import { gachaTiming } from './game-cues';
 import { pic, safe } from './views';
 
 export interface GachaState {
@@ -112,11 +114,12 @@ export function animateDraw(root:HTMLElement,draw:GachaDraw,done:()=>void) {
   const x=(rect.left-box.left)*scale+w*.5, y=(rect.top-box.top)*scale;
   const output=y+h*.838, dome=y+h*.39;
   const count=draw.rewards.length;
+  const stopSound=gameAudio.gacha(count);
   let frame=0;
   const start=performance.now();
   const update=(now:number)=>{
     const t=now-start;
-    if(!ctx||t>2160) return done();
+    if(!ctx||t>gachaTiming.end) return done();
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.save();
     ctx.beginPath();ctx.ellipse(x,dome,w*.415,h*.198,0,0,Math.PI*2);ctx.clip();
@@ -127,13 +130,13 @@ export function animateDraw(root:HTMLElement,draw:GachaDraw,done:()=>void) {
     }
     ctx.restore();
     for(let i=0;i<count;i++) {
-      const flight=unit((t-725-i*44)/675);
+      const flight=unit((t-gachaTiming.eject-i*gachaTiming.step)/675);
       if(!flight) continue;
       const targetX=count===1?1015:712+i%5*148,targetY=count===1?334:243+Math.floor(i/5)*164;
-      const u=flight*(2-flight),open=unit((t-1620-i*20)/260);
+      const u=flight*(2-flight),open=unit((t-gachaTiming.open-i*20)/260);
       const px=x+(targetX-x)*u,py=output+(targetY-output)*u-Math.sin(flight*Math.PI)*157;
       const r=w*.102*(count===1?1+1.55*u:1+.24*u)*unit(flight*8);
-      ctx.save();ctx.globalAlpha=unit((2160-t)/280);
+      ctx.save();ctx.globalAlpha=unit((gachaTiming.end-t)/280);
       const glow=ctx.createRadialGradient(px,py,0,px,py,2.5*r);
       glow.addColorStop(0,'white');glow.addColorStop(.36,'#ffe260d9');glow.addColorStop(1,'#ffb71800');
       ctx.fillStyle=glow;ctx.fillRect(px-r*2.5,py-r*2.5,5*r,5*r);
@@ -150,5 +153,5 @@ export function animateDraw(root:HTMLElement,draw:GachaDraw,done:()=>void) {
     frame=requestAnimationFrame(update);
   };
   frame=requestAnimationFrame(update);
-  return ()=>cancelAnimationFrame(frame);
+  return ()=>{cancelAnimationFrame(frame);stopSound?.()};
 }

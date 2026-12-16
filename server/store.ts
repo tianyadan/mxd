@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isAsyncFunction } from 'node:util/types';
 import type { Attachment } from '../assets/scripts/online/market';
+import { addOrnament } from '../assets/scripts/online/pack';
 import { bindStarter, receive } from './trade';
 import { newProfile, nicknameOf, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
 import { snapshot } from './snapshot';
@@ -169,12 +170,16 @@ export class Store {
     return this.transaction(() => {
       if(this.db.prepare('SELECT 1 FROM login_accounts WHERE account=?').get(account))
         throw new AuthError('账号已存在，请登录或更换账号',409);
+      const profile=bindStarter(newProfile(display,gender));
+      addOrnament(profile.pack,'rank');
+      profile.pack.instances.rank!.bound=true;
       const result = this.db.prepare(`
         INSERT INTO users (id, name, salt, password_hash, profile) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(name) DO NOTHING
-      `).run(id, display, salt, hash, JSON.stringify(bindStarter(newProfile(display, gender))));
+      `).run(id, display, salt, hash, JSON.stringify(profile));
       if (!result.changes) throw new AuthError('昵称已被使用，请换一个',409);
       this.db.prepare('INSERT INTO login_accounts(user_id,account) VALUES (?,?)').run(id,account);
+      this.db.prepare('INSERT INTO journeys(user_id) VALUES (?)').run(id);
       return this.issue(id);
     });
   }
