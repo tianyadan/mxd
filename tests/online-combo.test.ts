@@ -188,12 +188,12 @@ test('三叉逐路判断出界，跨屏和越过上沿后仍能在地图内落�
   const a = createArena('first-seed', 1, [{...hero, weapon:'02'}, ally]);
   a.targets = [];
   a.wind = 0;
-  const high = trajectory(a, 75, 80);
+  const high = trajectory(a, 75, 70);
   assert.ok(high.path.some(q => q.y < 0));
   assert.ok(high.path.at(-1)!.x > 1280 && high.path.at(-1)!.x < a.width);
   assert.equal(high.path.at(-1)!.y, 499);
   assert.ok(!high.offMap);
-  act(a, hero.id, {type:'shoot', angle:46, power:49, combo:nine});
+  act(a, hero.id, {type:'shoot', angle:46, power:50, combo:nine});
   assert.deepEqual(a.lastShot!.bullets.map(b => !!b.offMap), [true,false,true,true,false,true,true,false,true]);
   assert.deepEqual(a.events.filter(e => e.kind === 'miss').map(e => e.bullet), [1,4,7]);
 });

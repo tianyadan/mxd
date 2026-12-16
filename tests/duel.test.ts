@@ -40,7 +40,7 @@ async function pair(t:TestContext) {
 }
 
 test('竞技匹配与远征隔离，真人优先、双方加载、服务器判伤、投降无副本奖励',async t=>{
-  const {alice,bob,state,room,match,load,play,fire,send,restart}=await pair(t);
+  const {alice,bob,state,room,match,load,play,fire,send,restart,store}=await pair(t);
   const key=state(alice).profileKey;
   const q=match(alice);
   assert.ok(q.duel);
@@ -62,6 +62,9 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.lastShot!.damage>0);
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
+  // A pre-flight-clock duel should keep its map, craters and next turn.
+  const old=CONTENT_VERSION.replace('+combat-12+','+combat-11+');
+  store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
   restart();
   assert.deepEqual(room(second).arena!.terrain,after.terrain);
   assert.equal(room(second).arena!.active,second);

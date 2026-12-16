@@ -1,4 +1,5 @@
 import { classicFury } from './classic-fury';
+import { branchFrame } from './flight-fx';
 import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
 import { litTorch, torchVolley } from './torch-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
@@ -637,11 +638,11 @@ export class BattleArt {
     }
     const c = this.c;
     for (let i = 0; i < bullets.length; i++) {
-      const {delay, path, offMap} = bullets[i]!;
-      const age = elapsed - delay, after = age - flightMs;
-      const end = path[path.length - 1];
+      const frame=branchFrame(bullets[i]!,elapsed,flightMs,lastBeat,style);
+      if(!frame) continue;
+      const {delay, path} = bullets[i]!;
+      const {age, after, end, duration, progress}=frame;
       const repeated = delay < lastBeat;
-      if (!end || age < 0 || (offMap && after >= 0) || after >= (repeated ? 300 : impactMs)) continue;
       c.save();
       if (festival(style.motif)) {
         const motif=style.motif, branch=split?i%3:0;
@@ -652,17 +653,17 @@ export class BattleArt {
             festivalRelease(c,motif,style,style.radius,age/240,skill==='ultimate');
             c.restore();
           }
-          const points=flightRibbon(path,age/flightMs,prefs.trails && !reduced ? style.length : 0,this.pool);
+          const points=flightRibbon(path,progress,prefs.trails && !reduced ? style.length : 0,this.pool);
           festivalFlight(c,motif,points,style,age,branch,skill==='ultimate',reduced,this.image(style.image));
         } else {
           c.translate(end.x,end.y);
-          festivalImpact(c,motif,style,after/(repeated?300:impactMs),branch,skill==='ultimate',reduced);
+          festivalImpact(c,motif,style,after/duration,branch,skill==='ultimate',reduced);
         }
       } else if (after < 0) {
         if (age < 175 && delay !== bullets[i - 1]?.delay && !reduced && path.length > 1) {
           this.launch(path[0]!, path[1]!, age / 175, style);
         }
-        this.flight(p, path, age / flightMs, style, reduced);
+        this.flight(p, path, progress, style, reduced);
       } else {
         // Clear the burst before the following wave leaves the player.
         if (repeated) c.globalAlpha *= 1 - rise(after, 120, 300);
@@ -924,7 +925,7 @@ export class BattleArt {
     // Only the direction of the surface spray depends on the contact point.
     // A miss and a zero-damage mechanism trigger the same weapon bloom.
     const floor = end.y >= ground - weaponTraits(p.weapon).radius - .01;
-    c.translate(end.x, Math.max(0, end.y));
+    c.translate(end.x, end.y);
     c.globalAlpha *= 1 - rise(ms / impactMs, .68, 1);
     c.save();
     const ring = radius * (.18 + .93 * rise(t, 0, .66));

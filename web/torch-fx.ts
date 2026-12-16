@@ -1,5 +1,6 @@
 import { effectScale, prefs } from './preferences';
-import { flightRibbon, impactMs, type ProjectileStyle, type RibbonPool } from './projectile';
+import { flightRibbon, type ProjectileStyle, type RibbonPool } from './projectile';
+import { branchFrame } from './flight-fx';
 import type { Bullet, ShotSkill } from '../assets/scripts/online/arena';
 import { torchFlame } from './torch-flame';
 
@@ -217,8 +218,8 @@ function emberScroll(c:Canvas,spin:number) {
 }
 
 function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
-                         travel:number,branch:number,reduced:boolean,ultimate:boolean){
-  const {x,y,ny}=points[0]!;
+                         travel:number,branch:number,spinSign:number,reduced:boolean,ultimate:boolean){
+  const {x,y,nx,ny}=points[0]!;
   const phase=reduced?0:age*.0116;
   if(points.length>1 && !reduced){
     if(ultimate) flamePath(c,points,fx,phase,branch);
@@ -227,7 +228,9 @@ function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
   c.translate(x,y);
   const length=fx.radius*(ultimate?2.72:2.45)+23;
   c.scale(length,length);
-  const angle=.75+(ny<0?-1:1)*phase+(branch===0?0:branch===1?-.29:.29);
+  // Follow the current tangent while retaining the original spin direction.
+  // Wind can reverse horizontal motion without reversing the accumulated spin.
+  const angle=PI/2+Math.atan2(-nx,ny)+spinSign*phase+(branch===0?0:branch===1?-.29:.29);
   c.rotate(angle);
   if(ultimate){
     haze(c,0,0,.81,'#0dfccbce');
@@ -238,7 +241,7 @@ function flyTorch(c:Canvas,points:Ribbon,fx:ProjectileStyle,age:number,
   for(let side=0;side<2;side++){
     c.save();
     if(side)c.rotate(PI);
-    if(ny<0)c.scale(-1,1);
+    if(spinSign<0)c.scale(-1,1);
     if(!reduced && fx.tier>=4){
       c.save();c.globalAlpha*=.42;c.scale(1.21,1.21);c.rotate(-.25);
       gust(c,fx.accent,phase+side);c.restore();
@@ -410,18 +413,15 @@ export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool
   for(const [index,b] of bullets.entries()){
     const {path,delay}=b;
     const branch=split?index%3:0;
-    const end=path[path.length-1];
-    const age=elapsed-delay;
-    const after=age-flightMs;
-    const duration=delay<last?300:impactMs;
-    if(!end || age<0 || after>=duration || (b.offMap && after>=0))continue;
+    const frame=branchFrame(b,elapsed,flightMs,last,fx);
+    if(!frame)continue;
+    const {end,age,after,duration,progress}=frame;
     c.save();
     if(after<0){
       if(!reduced && age<470 && !branch){
         if(ultimate)kindle(c,path[0]!.x,path[0]!.y,fx.radius,age/470);
         releaseRings(c,path[0]!.x,path[0]!.y,age,fx.radius);
       }
-      const progress=age/flightMs;
       const points=flightRibbon(path,progress,prefs.trails&&!reduced?fx.length:0,pool);
       const cursor=progress*(path.length-1);
       let travel=0;
@@ -429,9 +429,10 @@ export function torchVolley(c:Canvas, image:(key:string)=>HTMLImageElement, pool
         const a=path[j]!,next=path[j+1]!;
         travel+=Math.hypot(next.x-a.x,next.y-a.y)*Math.min(1,cursor-j);
       }
-      models.push(flyTorch(c,points,fx,age,travel,branch,reduced,ultimate));
+      const spinSign=path.length>1 && path[1]!.x<path[0]!.x ? -1 : 1;
+      models.push(flyTorch(c,points,fx,age,travel,branch,spinSign,reduced,ultimate));
     }else{
-      c.translate(end.x,Math.max(0,end.y));
+      c.translate(end.x,end.y);
       if(delay<last)c.globalAlpha*=clamp((duration-after)/110);
       bloomTorch(c,image('vfx/torch-embers'),fx,after,duration,branch,ultimate,reduced);
     }

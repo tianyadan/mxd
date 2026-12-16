@@ -185,7 +185,7 @@ test('同屏连发镜头稳定，跨屏落点和下一波起点之间平滑跟�
   const replay={shot,track,start:1000,impact:3760,end:4090};
   const view=Object.assign(Object.create(BattleView.prototype),{
     active, self:active, replay, camera:0, cameraAt:0, playback:{actions:[]},
-    map:{paint(){}}, root:{classList:{toggle(){}}}, image(){}, el:()=>({}),
+    map:{flights(){},paint(){}}, root:{classList:{toggle(){}}}, image(){}, el:()=>({}),
   });
   for(let t=1000;t<=4080;t+=16){
     view.updateCamera(arena,t);

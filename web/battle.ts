@@ -1,3 +1,5 @@
+import { arrivalMs, flightProgress } from '../assets/scripts/online/flight-clock';
+import { drawFlightGuide } from './flight-guide';
 import { DuelRenderer } from './duel-render';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
@@ -134,6 +136,24 @@ const markup = `
     ${settingsMarkup()}
   </div>`;
 
+// Equipment previews and snapshots from before combat-12 supplied a single
+// duration. For new shots, each branch carries its own precise flight clock.
+function fallbackMs(r:Replay) {
+  return r.impact-r.start-r.shot.bullets.at(-1)!.delay;
+}
+
+function livePoints(r:Replay,now:number) {
+  const points:Point[]=[];
+  for(const b of r.shot.bullets) {
+    const age=now-r.start-b.delay;
+    if(age<0 || age>=(b.flightMs??fallbackMs(r)) || b.path.length<2) continue;
+    const u=flightProgress(b,age,fallbackMs(r))*(b.path.length-1);
+    const i=Math.floor(u),a=b.path[i]!,z=b.path[i+1]??a;
+    points.push({x:a.x+(z.x-a.x)*(u-i), y:a.y+(z.y-a.y)*(u-i)});
+  }
+  return points;
+}
+
 function currentWave(r:Replay,now:number){
   const bullets=r.shot.bullets;
   let index=0;
@@ -143,12 +163,14 @@ function currentWave(r:Replay,now:number){
   }
   const first=bullets[index]!;
   let focus=first;
-  for(let i=index;i<bullets.length && bullets[i]!.delay===first.delay;i++){
+  const elapsed=now-r.start-first.delay;
+  // Keep the main target through impact, then follow any surviving branch.
+  const rank=(b:typeof first)=>(elapsed<(b.flightMs??fallbackMs(r))+120?4:0)+(b.damage?2:b.offMap?0:1);
+  for(let i=index+1;i<bullets.length && bullets[i]!.delay===first.delay;i++){
     const b=bullets[i]!;
-    if(b.damage){focus=b;break;}
-    if(focus.offMap && !b.offMap) focus=b;
+    if(rank(b)>rank(focus)) focus=b;
   }
-  return {index,focus,elapsed:now-r.start-first.delay};
+  return {index,focus,elapsed};
 }
 
 export class BattleView {
@@ -500,6 +522,7 @@ export class BattleView {
     this.manual = undefined;
     this.bubble = undefined;
     const shot = this.latest.lastShot;
+    this.replay=undefined;
     const cuts:number[]=[];
     let cursor = start;
     const actions: TimedEvent[] = [];
@@ -515,23 +538,25 @@ export class BattleView {
       if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
         const shooter = previous.players.find(p => p.id === e.source);
         if (shooter) {
-          // Compress only the sky above play. Preserve world x and all collision
-          // points on the playable field. Never change a server snapshot.
-          const sky = previous.terrain ? 145 : 180;
-          const bullets = shot.bullets.map(b => ({ ...b, path:b.path.map(q =>
-            q.y >= sky ? q : {x:q.x, y:sky - (sky-60)*(1-Math.exp((q.y-sky)/(sky-60)))}) }));
-          // A fork can still land when the center branch flies out of the map.
-          const focus = bullets.find(b => b.damage) ?? bullets.find(b => !b.offMap) ?? bullets[0]!;
-          this.replay = { shot:{...shot,bullets}, player:shooter, track:focus.path, start:from, impact:cursor,
-            end:cursor + (focus.offMap ? 0 : impactMs), launched:-1, sounded:-1 };
+          // The canvas clips the sprite, never the world trajectory. The
+          // same unmodified samples drive the art, camera and minimap.
+          const bullets=shot.bullets;
+          const focus=bullets.find(b=>b.damage)??bullets.find(b=>!b.offMap)??bullets[0]!;
+          this.replay={ shot, player:shooter, track:focus.path, start:from, impact:cursor,
+            end:cursor+impactMs, launched:-1, sounded:0 };
+          if(shooter.id===this.selfId) {
+            this.currentPower=shot.power;
+            this.aim={angle:shot.angle,power:shot.power,direction:shot.direction};
+          }
         }
       }
       if(e.kind==='shoot' && this.latest.terrain) {
         // Hidden opponents have no public trajectory. Reveal only the final
         // terrain once their shot ends. Otherwise synchronize each wave.
         if(shot && shot.turn===e.turn) {
-          const firstImpact=cursor-shot.bullets.at(-1)!.delay;
-          for(const b of shot.bullets) if(b.crater) cuts.push(firstImpact+b.delay);
+          const legacy=e.duration-shot.bullets.at(-1)!.delay;
+          for(const b of shot.bullets) if(b.crater) cuts.push(from+arrivalMs(b,legacy));
+          cuts.sort((a,b)=>a-b);
         } else {
           const count=this.latest.terrain.holes.length-(previous.terrain?.holes.length??0);
           for(let i=0;i<count;i++) cuts.push(cursor);
@@ -541,10 +566,13 @@ export class BattleView {
       if (this.replay && this.replay.shot.turn === e.turn && e.bullet !== undefined) {
         const shots = this.replay.shot.bullets;
         const bullet = shots[e.bullet];
-        if (bullet) at = this.replay.impact - shots[shots.length - 1]!.delay + bullet.delay;
+        if (bullet) at = this.replay.start + arrivalMs(bullet,fallbackMs(this.replay));
       }
       actions.push({ action: e, start: from, end: cursor, at, shown: false });
     }
+    // Polling can cross several impacts at once. Apply them in contact
+    // order so a slow frame cannot restore HP from an earlier branch.
+    actions.sort((a,b)=>a.at-b.at);
     this.playback = { end, actions, cuts };
     this.combo = clearCombo();
     this.noteUntil = 0;
@@ -575,14 +603,20 @@ export class BattleView {
           this.arena.terrain={mapId:terrain.mapId,holes:terrain.holes.slice(0,count)};
           this.map.invalidateMarkers();
         }
-        // Accelerate downwards between the two server-confirmed surfaces.
-        for(const {action:e,at} of actions) {
-          if(e.kind!=='fall' || now<at || !e.from || !e.to) continue;
-          const unit=this.arena.players.find(p=>p.id===e.target);
-          if(!unit) continue;
-          const dy=e.to.y-e.from.y;
-          const u=this.reduced?1:clamp((now-at)/(e.after===0?600:Math.min(280,Math.sqrt(dy)*38)));
-          unit.y=e.from.y+dy*u*u;
+        // Several branches may remove support before a fall finishes.
+        // Carry the unfinished distance into the next drop so the avatar
+        // never teleports to an intermediate surface, even on a late frame.
+        for(const unit of this.arena.players) {
+          let pending=0;
+          for(const {action:e,at} of actions) {
+            if(at>now) break;
+            if(e.kind!=='fall' || e.target!==unit.id || !e.from || !e.to) continue;
+            const dy=e.to.y-e.from.y;
+            const duration=e.after===0 ? 600 : Math.min(280,Math.sqrt(dy)*38);
+            const u=this.reduced || duration<=0 ? 1 : clamp((now-at)/duration);
+            pending+=dy*(1-u*u);
+            unit.y=e.to.y-pending;
+          }
         }
       }
       for (const t of actions) {
@@ -1588,8 +1622,9 @@ export class BattleView {
     this.el('.mb-power s').hidden = marker.hidden;
     marker.style.left = this.aim.power + '%';
     const previous = this.el('.mb-power em');
-    previous.hidden = !p.lastAim;
-    if (p.lastAim) previous.style.left = p.lastAim.power + '%';
+    const confirmed=this.playback && this.replay?.player.id===p.id ? this.replay.shot : p.lastAim;
+    previous.hidden = !confirmed;
+    if (confirmed) previous.style.left = confirmed.power + '%';
     this.previewPower = -1;
     this.refreshPower();
   }
@@ -1613,7 +1648,9 @@ export class BattleView {
     if (power === this.previewPower) return;
     this.previewPower = power;
     this.el('.mb-power i').style.width = power + '%';
-    this.write('.mb-shoot b', !this.mine || this.instant ? '' : this.gesture?.role === 'charge' || this.locked ? power + '%' : '');
+    const confirmed=this.playback && this.replay?.player.id===this.selfId;
+    this.write('.mb-shoot b', confirmed ? power+' 力' :
+      !this.mine || this.instant ? '' : this.gesture?.role === 'charge' || this.locked ? power+'%' : '');
     if (this.gesture?.role === 'charge' && this.auto && power === this.aim.power) gameAudio.chime(900, 1250, .075);
   }
 
@@ -1645,7 +1682,7 @@ export class BattleView {
     this.refreshPower();
     const scene = this.arena;
     const c = this.ctx;
-    this.updateCamera(scene,now);
+    const live=this.updateCamera(scene,now);
     // Each frame starts in screen space, even after a resize or a long pan.
     c.setTransform(this.board.width / 1280, 0, 0, this.board.height / 720, 0, 0);
     c.clearRect(0, 0, 1280, 720);
@@ -1702,6 +1739,9 @@ export class BattleView {
       c.restore();
     }
     c.restore();
+    if(this.replay && live.some(p=>p.y<0)) {
+      drawFlightGuide(c,live,this.camera,this.image(projectileStyle(this.replay.player,false).image));
+    }
 
     {
       const buttons = this.el('.mb-team').children;
@@ -2153,25 +2193,33 @@ export class BattleView {
   }
 
   private drawShot(replay: Replay, now: number) {
-    const { shot, player, start, impact } = replay;
+    const { shot, player, start } = replay;
     if (now < start) return;
     if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
-    const flight = impact - start - bullets[bullets.length - 1]!.delay;
-    this.artboard.volley(player, bullets, now - start, flight, this.reduced, shot.skill);
+    const elapsed=now-start, fallback=fallbackMs(replay);
+    this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
     const wave=currentWave(replay,now);
-    // One sound per wave. Split branches share a launch and impact.
-    if(wave.elapsed<flight && replay.launched!==wave.index) {
+    if(replay.launched!==wave.index) {
       replay.launched=wave.index;
       if(wave.elapsed<240) gameAudio.launch(player.weapon,shot.skill==='ultimate');
     }
-    if(wave.elapsed>=flight && replay.sounded!==wave.index) {
-      replay.sounded=wave.index;
-      if(!wave.focus.offMap && wave.elapsed-flight<300) gameAudio.impact(player.weapon,shot.skill==='ultimate');
+    // Coalesce simultaneous sounds, never suppress a later fork impact.
+    let sound=false;
+    for(const [i,b] of bullets.entries()) {
+      if(b.offMap || (replay.sounded & (1<<i))) continue;
+      const after=elapsed-arrivalMs(b,fallback);
+      if(after<0) continue;
+      replay.sounded|=1<<i;
+      if(after<250) sound=true;
     }
-    if (now < impact) return;
+    if(sound) gameAudio.impact(player.weapon,shot.skill==='ultimate');
     if (shot.critical && shot.damage) {
-      const p = replay.track[replay.track.length - 1]!;
+      const critical=bullets.find(b=>b.damage);
+      if(!critical) return;
+      const after=elapsed-arrivalMs(critical,fallback);
+      if(after<0 || after>=impactMs) return;
+      const p=critical.path.at(-1)!;
       this.label('暴击', clamp(p.x + 46, 75, this.arena.width - 120), clamp(p.y - 126, 182, 378), 31, '#ffee52', '#9e250a');
     }
   }
@@ -2192,9 +2240,8 @@ export class BattleView {
     const flight = this.playback?.actions.find(t => t.action.flight && t.start <= now && t.end >= now);
     let tracking = false;
     if (replay && replay.start <= now && replay.end > now && replay.track.length) {
-      const duration = replay.impact - replay.start - replay.shot.bullets[replay.shot.bullets.length-1]!.delay;
       const wave=currentWave(replay,now);
-      x=atProgress(wave.focus.path,wave.elapsed/duration);
+      x=atProgress(wave.focus.path,flightProgress(wave.focus,wave.elapsed,fallbackMs(replay)));
       // Keep a distant impact in view across repeated shots at the same spot.
       if(a.terrain && wave.index>0) {
         const first=replay.track.at(-1)!, next=wave.focus.path.at(-1)!;
@@ -2222,6 +2269,8 @@ export class BattleView {
       this.positionTools(a);
     }
     this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined,this.selfId);
+    const live=replay && now>=replay.start && now<replay.impact ? livePoints(replay,now) : [];
+    this.map.flights(a,live);
     const dest = a.targets.find(t => t.id === (this.target || a.recommended));
     const button = this.el('.mb-offscreen');
     const left = dest && dest.x < camera;
@@ -2232,5 +2281,6 @@ export class BattleView {
       const distance = (Math.abs(dest.x-focus.x)/distanceUnit).toFixed(1);
       this.write('.mb-offscreen',(left?'◀ ':'')+dest.name+' '+distance+'距'+(left?'':' ▶'));
     }
+    return live;
   }
 }

@@ -41,11 +41,17 @@ test('95 力高抛按顺风加角，逆风减角，左右镜像，30 度 48 力�
     assert.equal(end.y,502);
     return dir * (end.x-path[0]!.x)/distanceUnit;
   }
-  for (const [dist,power] of [[1,14],[5,32],[10,48],[15,60],[20,71]] as const) {
-    for (const wind of [-2,0,2]) {
-      const total = range(wind*10,30,power-wind)+26/distanceUnit;
-      assert.ok(Math.abs(total-dist)<.01);
-    }
+  const chart = [14,20,25,29,32,36,39,42,45,48,50,53,55,58,60,63,65,67,69,71];
+  for (const [index,power] of chart.entries()) {
+    const calm = range(0,30,power);
+    assert.ok(Math.abs(calm + 26/distanceUnit - (index+1))<.01);
+    // Wind now accelerates the projectile throughout the flight. It cannot
+    // be cancelled by adding a flat number of charge ticks at every range.
+    const tailwind = range(20,30,power);
+    const headwind = range(-20,30,power);
+    assert.ok(headwind < calm && calm < tailwind);
+    assert.ok(Math.abs((tailwind+headwind)/2-calm)<1e-7);
+    assert.ok(Math.abs(range(-20,30,power,-1)-tailwind)<1e-7);
   }
   for (const w of [-20,-10,0,10,20]) {
     const angle = 75 + 2*w/10;

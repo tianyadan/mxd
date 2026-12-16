@@ -136,9 +136,10 @@ export class Camp {
       seedPools(this.store);
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
-        // Grove 7/8 add equipment. Duel 3 changes PvP combat snapshots
-        // only. Keep older co-op battles, never mix PvP rating systems.
-        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+');
+        // Existing actions have already settled. Restart resumes at a turn
+        // boundary, so combat-11 saves can use the new flight clock from the
+        // next shot. Pre-terrain duels still require a new match.
+        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace('+combat-11+', '+combat-12+');
         const pve = compatible?.replace(/\+duel-[12]$/, '');
         if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-3')) {
           r.version=CONTENT_VERSION;

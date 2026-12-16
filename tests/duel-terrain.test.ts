@@ -89,7 +89,8 @@ test('所有武器的普攻与必杀命中后都能破坏地形，飞出场外�
     act(a,me!.id,{type:'shoot',...duelAim(a)!,skill});
     const bullets=a.lastShot!.bullets;
     assert.ok(bullets.every(b=>b.crater && b.crater.r>0),weapon.id);
-    assert.deepEqual(a.terrain!.holes,bullets.map(b=>b.crater));
+    const contacts=[...bullets].sort((x,y)=>x.delay-y.delay || x.simMs!-y.simMs!);
+    assert.deepEqual(a.terrain!.holes,contacts.map(b=>b.crater));
     assert.ok(rival!.y!>y,weapon.id);
   }
   const a=match(0);
@@ -129,6 +130,45 @@ test('隐身期间坐标、投射起点不外泄，机器人的选择不依赖�
 });
 
 const barrage={extra:2,fork:false,boost:0} as const;
+
+test('三叉连发混合命中角色和平台，每次按实际到达顺序扣血、挖坑并下落',()=>{
+  const a=match(2);
+  const rival=a.players[1]!;
+  let hp=rival.hp,feet=rival.y!;
+  act(a,a.active,{type:'shoot',angle:50,power:38,direction:1,combo:{...barrage,fork:true}});
+  const {bullets}=a.lastShot!;
+  assert.equal(bullets.length,9);
+  assert.ok(bullets.some(b=>b.terrainHit) && bullets.some(b=>b.hit===rival.id));
+  const order=bullets.map((_,i)=>i).sort((i,j)=>{
+    const x=bullets[i]!,y=bullets[j]!;
+    return (x.delay+x.flightMs!)-(y.delay+y.flightMs!);
+  });
+  // The lower branch arrives first. The middle and upper branches trade
+  // places in the third wave after the platform has already been carved.
+  assert.deepEqual(order,[2,0,1,5,3,4,8,7,6]);
+  assert.deepEqual(a.terrain!.holes,order.map(i=>bullets[i]!.crater));
+  const drops=a.events.filter(e=>e.kind==='fall' && e.target===rival.id);
+  for(const [index,i] of order.entries()) {
+    const hit=a.events.find(e=>e.kind==='hit' && e.bullet===i);
+    if(hit) {
+      assert.equal(hit.before,hp);
+      hp-=hit.amount!;
+      assert.equal(hit.after,hp);
+    }
+    const surface={...a.terrain!,holes:a.terrain!.holes.slice(0,index+1)};
+    const next=standingY(surface,rival.x,feet)!;
+    if(next>feet) {
+      const drop=drops.shift()!;
+      assert.equal(drop.bullet,i);
+      assert.equal(drop.from!.y,feet);
+      assert.equal(drop.to!.y,next);
+      feet=next;
+    }
+  }
+  assert.equal(drops.length,0);
+  assert.equal(rival.y,feet);
+  assert.equal(rival.hp,hp);
+});
 
 test('连续挖同侧脚下，后续炮弹随地表下降，仍有剩余生命时坠落判负',()=>{
   for(const [index,map] of duelMaps.entries()) {

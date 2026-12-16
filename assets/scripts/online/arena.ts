@@ -1,3 +1,4 @@
+import { arrivalMs, scheduleVolley, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
@@ -23,9 +24,9 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Point { x: number; y: number }
 export interface Aim { angle: number; power: number; direction: Direction }
 /** Empty hit can still mean a ground impact. An off-map path has no impact. */
-export interface Flight { path: Point[]; hit: string; offMap?: true; terrainHit?:boolean }
+export interface Flight { simMs?:number; path: Point[]; hit: string; offMap?: true; terrainHit?:boolean }
 export interface Combo { extra: 0 | 1 | 2; fork: boolean; boost: number }
-export interface Bullet extends Flight { crater?:Crater; angle: number; delay: number; damage: number }
+export interface Bullet extends Flight { flightMs?:number; sky?:SkyInterval; crater?:Crater; angle: number; delay: number; damage: number }
 export type ShotSkill = 'basic' | 'ultimate';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
@@ -355,18 +356,15 @@ export function validateShot(p: Player, skill: ShotSkill = 'basic', combo?: Comb
   if (skill === 'ultimate' && p.rage < 100) throw new Error('怒气不足');
 }
 
-/** 每拍中、上、下三路。所有轨迹以松手时的同一帧做碰撞检测。 */
-function volley(a: Arena, aim: Aim, angles: number[], repeats: number) {
-  const routes = angles.map(angle => ({ ...trajectory(a, angle, aim.power, aim.direction), angle }));
-  // Keep trajectories and damage independent of the replay clock. A fork
-  // finishes together and leaves a short impact beat before the next launch.
-  const flightMs = 2 * Math.min(610, Math.max(285, ...routes.map(r => r.path.length * 16)));
-  const interval = flightMs + 320;
-  const bullets: Bullet[] = [];
-  for (let beat = 0; beat <= repeats; beat++) {
-    for (const route of routes) bullets.push({ ...route, damage: 0, delay: beat * interval });
+// Preserve branch order for mechanics keyed to the central projectile.
+// Repeated paths in PvP are replaced once the previous wave has landed.
+function volley(a:Arena, aim:Aim, angles:number[], repeats:number) {
+  const routes=angles.map(angle=>({...trajectory(a,angle,aim.power,aim.direction),angle}));
+  const bullets:Bullet[]=[];
+  for(let wave=0;wave<=repeats;wave++) {
+    for(const route of routes) bullets.push({...route,damage:0,delay:wave});
   }
-  return {bullets,flightMs,interval};
+  return bullets;
 }
 
 // 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
@@ -400,6 +398,8 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
   }
   let recovery=0;
   for (const [t, impacts] of contacts) {
+    // Apply HP changes in contact order, without renumbering fork branches.
+    impacts.sort((x,y)=>arrivalMs(shot.bullets[x.bullet!]!)-arrivalMs(shot.bullets[y.bullet!]!));
     let hp = t.hp;
     // 一次行动共用一次随机数，各目标按自己的抗暴判断。护甲按整组结算。
     const opponent=a.duel ? a.players.find(q=>q.id===t.id) : undefined;
@@ -489,7 +489,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const angles = comboAngles(p.weapon, angle, shotPattern(p.weapon,skill,combo));
   const extra = combo?.extra ?? 0;
   const aim = { angle: angles[0]!, power, direction };
-  const {bullets,flightMs,interval} = volley(a, aim, angles, extra);
+  const bullets = volley(a, aim, angles, extra);
   const primary = bullets[0]!;
   p.stamina -= comboCost(combo);
   if (skill === 'ultimate') {
@@ -513,7 +513,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   // Roll once per attack, not per projectile or victim. An extra shot never fans out.
   const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
   const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
-  if(orb?.kind==='combo') bullets.push({...primary,delay:(extra+1)*interval});
+  if(orb?.kind==='combo') bullets.push({...primary,delay:extra+1});
   let unit=p.damage*ratio;
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
@@ -524,9 +524,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
+  const duration=scheduleVolley(bullets);
   a.lastShot = shot;
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
-    duration: flightMs + bullets[bullets.length-1]!.delay, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
+    duration, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
   resolveHits(a, p, shot, a.targets.slice(), unit, range,orb,dig?.feet);
   if(dig) {
     a.terrain=dig.terrain;

@@ -1,6 +1,7 @@
 import type { Bullet } from '../assets/scripts/online/arena';
 import { prefs } from './preferences';
-import { flightRibbon, impactMs, type ProjectileStyle, type RibbonPool } from './projectile';
+import { flightRibbon, type ProjectileStyle, type RibbonPool } from './projectile';
+import { branchFrame } from './flight-fx';
 import { Brush, type Fury, cos, sin, tau, unit, ease } from './fury-paint';
 import { acorn, sun, lotus, bell, rose, harp } from './fury-spells';
 import { plume, bamboo, crescent, chick } from './fury-relics';
@@ -46,9 +47,10 @@ export function classicFury(c:CanvasRenderingContext2D,id:string,image:(key:stri
   let branch=0;
   for(const [index,b] of bullets.entries()){
     branch=b.delay===bullets[index-1]?.delay?branch+1:0;
-    const {path}=b, end=path[path.length-1];
-    const age=elapsed-b.delay, after=age-flightMs, duration=b.delay<last?300:impactMs;
-    if(!end||age<0||after>=duration||(b.offMap&&after>=0))continue;
+    const frame=branchFrame(b,elapsed,flightMs,last,fx);
+    if(!frame)continue;
+    const {path}=b;
+    const {end,age,after,duration,progress}=frame;
     const p=new Brush(c,fx,branch);
     p.push();
     c.lineCap=c.lineJoin='round';
@@ -58,7 +60,7 @@ export function classicFury(c:CanvasRenderingContext2D,id:string,image:(key:stri
     }else{
       const spin=reduced?0:age*.005+branch*2.1;
       const length=prefs.trails&&!reduced?fx.length*1.36:0;
-      const points=flightRibbon(path,age/flightMs,length,pool);
+      const points=flightRibbon(path,progress,length,pool);
       const head=points[0]!;
       // Light the launch once per wave rather than stacking three full flashes.
       if(!reduced&&!branch&&age<280&&path.length>1){

@@ -5,15 +5,21 @@ import { beginRound, enemyPhase } from '../assets/scripts/online/arena-enemies';
 
 const hero:Fighter={id:'a',name:'露珠',weapon:'01',hp:700,damage:46,agility:2100,pet:'',form:0,outfit:'01'};
 const other={...hero,id:'b'};
-test('单发和连射均保留弹道，旧版 610 毫秒的长抛改为每波 1220 毫秒',()=>{
+test('高抛时间取自实际轨迹，单发及连击每波落地后再间隔 320 毫秒',()=>{
   for(const extra of [0,1,2] as const){
-    const a=createArena('first-seed',3,[hero,other]);
-    act(a,'a',{type:'shoot',power:98,angle:69,combo:{extra,boost:0,fork:false}});
+    const a=createArena('first-seed',1,[{...hero,weapon:'16'},other]);
+    a.wind=0;
+    act(a,'a',{type:'shoot',power:95,angle:80,combo:{extra,boost:0,fork:false}});
     const bullets=a.lastShot!.bullets;
-    assert.ok(bullets[0]!.path.length>=39);
     assert.equal(bullets.length,extra+1);
-    assert.equal(a.events.find(e=>e.kind==='shoot')!.duration-bullets[extra]!.delay,1220);
-    for(let i=1;i<bullets.length;i++) assert.ok(bullets[i]!.delay>bullets[i-1]!.delay+1220);
+    let end=0;
+    for(const b of bullets) {
+      assert.ok(b.simMs!>4000 && b.sky && b.flightMs!>2000);
+      assert.equal(b.flightMs,Math.round(b.simMs!)-b.sky.saved);
+      assert.equal(b.delay,end ? end+320 : 0);
+      end=b.delay+b.flightMs!;
+    }
+    assert.equal(a.events.find(e=>e.kind==='shoot')!.duration,end);
   }
 });
 

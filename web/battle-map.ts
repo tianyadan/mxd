@@ -1,7 +1,7 @@
 import { isMeadow, isFinal } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
 import type { Arena, Point } from '../assets/scripts/online/arena';
-import { distanceUnit, screenWidth as W } from '../assets/scripts/online/arena-aim';
+import { distanceUnit, ground, screenWidth as W } from '../assets/scripts/online/arena-aim';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { Terrain } from '../assets/scripts/online/duel-shapes';
 
@@ -17,6 +17,7 @@ export function followX(a: Pick<Arena, 'width' | 'origin'>, x: number, tracking 
 
 // One projection for the terrain, markers, pointer and draggable frame.
 const miniWidth = 206;
+const duelMiniScale = 55/540;
 export const miniX = (width: number, x: number) => x / width * miniWidth;
 export const worldX = (width: number, fraction: number) => width * Math.max(0, Math.min(1, fraction));
 export const frameRatio = (width: number) => Math.min(1, W / width);
@@ -68,7 +69,7 @@ function scenery(region: number, screen: number, boss: boolean) {
 // canvas so the navigator never suggests that distant scenery is cover.
 export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,self:string) {
   const map=getDuelMap(terrain.mapId);
-  const sx=miniWidth/a.width, sy=55/540;
+  const sx=miniWidth/a.width, sy=duelMiniScale;
   c.save();
   const fill=c.createLinearGradient(0,24,0,54);
   fill.addColorStop(0,map.colors[0]);fill.addColorStop(.56,map.colors[1]);fill.addColorStop(1,map.colors[2]);
@@ -135,6 +136,8 @@ export class BattleMap {
   private location = '';
   private x = -1;
   private mini: HTMLCanvasElement;
+  private flightLayer: CanvasRenderingContext2D;
+  private hasFlights=false;
   private panel: HTMLElement;
   private range: HTMLElement;
   private track: HTMLElement;
@@ -144,6 +147,16 @@ export class BattleMap {
     this.readout = host.querySelector('.mb-location')!;
     this.track.append(...this.plates);
     this.mini = host.querySelector('.mb-map canvas')!;
+    // Above the dimmed viewfinder, independent of the cached terrain. The
+    // original map canvas remains the only pointer target, even during flight.
+    const overlay=document.createElement('canvas');
+    overlay.width=this.mini.width;
+    overlay.height=this.mini.height;
+    overlay.setAttribute('aria-hidden','true');
+    overlay.className='mb-flight-layer';
+    this.mini.parentElement!.append(overlay);
+    this.flightLayer=overlay.getContext('2d')!;
+    this.flightLayer.scale(2,2);
     this.panel=host.querySelector('.mb-map')!;
     const legend=document.createElement('span');
     legend.className='mb-duel-legend';
@@ -184,7 +197,40 @@ export class BattleMap {
 
   invalidateMarkers() { this.previous = ''; }
 
+  private clearFlights() {
+    if(this.hasFlights) this.flightLayer.clearRect(0,0,miniWidth,60);
+    this.hasFlights=false;
+  }
+
+  flights(a:Arena, points:readonly Point[]) {
+    this.clearFlights();
+    if(!points.length) return;
+    this.hasFlights=true;
+    const c=this.flightLayer;
+    const sy=a.terrain ? duelMiniScale : 46/ground;
+    c.lineJoin='round';
+    c.strokeStyle='#402119';
+    c.lineWidth=1.7;
+    for(const point of points) {
+      if(point.x<0 || point.x>a.width) continue;
+      const x=miniX(a.width,point.x);
+      const y=Math.max(5,point.y*sy);
+      c.beginPath();
+      if(point.y<0) {
+        c.moveTo(x,1);c.lineTo(x+5,9);c.lineTo(x,7.5);c.lineTo(x-5,9);
+      } else {
+        c.moveTo(x,y-4.5);c.lineTo(x+4,y);c.lineTo(x,y+4.5);c.lineTo(x-4,y);
+      }
+      c.closePath();
+      c.fillStyle='#ffb520';
+      c.fill();c.stroke();
+      c.fillStyle='#ffffe8';
+      c.beginPath();c.arc(x,y,.95,0,Math.PI*2);c.fill();
+    }
+  }
+
   prepare(scene: string, y: number, height: number, panoramicWidth?:number) {
+    this.clearFlights();
     this.x = this.lastTile = -1;
     this.previous = '';
     this.areaX = -1;

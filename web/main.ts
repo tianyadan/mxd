@@ -19,6 +19,7 @@ import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market
 import { listings, installCatalog } from './catalog';
 import { fetchDrops, request } from './transport';
 import { installMeter } from './metrics';
+import { earlyRelease, prepareChargeCheck } from './charge-check';
 import { settingsMarkup, bindSettings } from './settings';
 import { studies, type Study } from '../assets/scripts/online/pack';
 import { isGender } from '../assets/scripts/online/look';
@@ -510,7 +511,11 @@ function receive(next: Snapshot) {
     if (!next.room) go('join:' + code);
   }
 }
-function enqueue<T>(task: () => Promise<T>): Promise<T> {
+// Only the queue tail can overlap a release. Even a refresh closes this slot.
+type ChargeSlot = { sent?: Snapshot };
+let chargeSlot: ChargeSlot | undefined;
+function enqueue<T>(task: () => Promise<T>, hold?: ChargeSlot): Promise<T> {
+  chargeSlot = hold;
   const work = chain.then(task);
   chain = work.then(
     () => {},
@@ -532,6 +537,7 @@ function refresh() {
 }
 function send(command: Command) {
   if (!session) return Promise.reject(Error('请先登录'));
+  const check = prepareChargeCheck(session, command);
   const envelope = {
     version: CONTENT_VERSION,
     nonce: requestId(),
@@ -540,10 +546,20 @@ function send(command: Command) {
     command,
   };
   const user = session.self;
+  const hold: ChargeSlot | undefined = command.type === 'play' && command.input.type === 'charge' &&
+    !command.input.plane ? {} : undefined;
+  const early = check && chargeSlot?.sent === session
+    ? earlyRelease(client, envelope, session, () => session) : undefined;
   return enqueue(async () => {
     if (session?.self !== user) throw Error('会话已经切换');
     try {
-      const next=await client.command(envelope);
+      if (hold && command.type === 'play' && session.room?.token === command.token &&
+          session.room.code === envelope.room && !session.room.chargingId) hold.sent = session;
+      const sentAt = check ? performance.now() : 0;
+      const reply = early ? await early() : { next: await client.command(envelope), sentAt, receivedAt: undefined };
+      if (!reply) return;
+      const { next } = reply;
+      const sample = check?.(next, reply.sentAt, reply.receivedAt);
       if (command.type==='edit' && command.action.type==='changeGender') {
         rememberedName='';
         register=false;
@@ -552,12 +568,15 @@ function send(command: Command) {
         return;
       }
       receive(next);
+      if (sample) window.dispatchEvent(new CustomEvent('moss-charge-check', { detail: sample }));
     } catch (error) {
       if (error instanceof ServiceError && [0, 401].includes(error.status)) failure(error);
       else refresh();
       throw error;
+    } finally {
+      if (hold) hold.sent = undefined;
     }
-  });
+  }, hold);
 }
 async function enter(form: HTMLFormElement, values: FormData) {
   const submit = form.querySelector<HTMLButtonElement>('.enter-btn')!;

@@ -1,3 +1,4 @@
+import { flightStride } from './flight-clock';
 import { availableWalk, walkCost } from './combat';
 import { abyss, duelSurface } from './duel-physics';
 import type { Player } from './arena';
@@ -45,47 +46,43 @@ export function previewWalk(a: Arena, p: Player, delta: number, reserved = 0) {
   return { x, ...(a.terrain ? {y} : {}), direction, distance, cost: walkCost(p.moved + distance) - walkCost(p.moved) };
 }
 
-// Calibrate level shots in screen tenths. Both the solver and the replay use the
-// same launch parameters. Wind is signed in world space, in tenths of a unit.
-// The 30° chart is measured from the player's feet to the ground marker.
-// Convert each anchor to a game speed once, including the hand offset.
+// A single power curve for every direction, angle, wind and map. Keep the
+// 30° no-wind reference points measured from the player's feet, with a 26 px
+// hand offset and 34 px drop to the standard projectile's ground contact.
 const powers = [0,14,20,25,29,32,36,39,42,45,48,50,53,55,58,60,63,65,67,69,71];
 const speeds = powers.map((_,i) => {
   const dx = i*distanceUnit - 26;
   return i ? dx * Math.sqrt(GRAVITY/(1.5*(34+dx/Math.sqrt(3)))) : 0;
 });
+
+// Continue the last segment with the same initial slope, flattening smoothly
+// towards 1510 at power 95 (roughly 15 distances at 75°) without a hard cap.
+const last = powers.length-1;
+const slope = (speeds[last]!-speeds[last-1]!)/(powers[last]!-powers[last-1]!);
+const taper = slope/(1510-speeds[last]!) - 1/(95-powers[last]!);
 function chartSpeed(power:number) {
+  const extra = power-powers[last]!;
+  if (extra>0) return speeds[last]! + slope*extra/(1+taper*extra);
   let i = 1;
-  while (i < powers.length-1 && powers[i]! < power) i++;
+  while (i < last && powers[i]! < power) i++;
   const t = (power - powers[i-1]!) / (powers[i]!-powers[i-1]!);
   return speeds[i-1]! + t*(speeds[i]!-speeds[i-1]!);
 }
-function calibration(angle: number, wind: number, direction: Direction) {
-  const rad = angle * Math.PI / 180;
-  const bend = Math.min(1, Math.max(0, (angle - 50) / 20));
-  const flat = 10 / (48 ** 2 * Math.sin(Math.PI / 3));
-  const high = (90 - angle) / (95 ** 2 * Math.sin(2 * rad));
-  const speed = Math.sqrt(GRAVITY * distanceUnit * (flat + (high - flat) * bend));
-  const drift = (1 - bend) / (24 * Math.tan(Math.PI / 6)) + bend * 2 / ((90 - angle) * Math.tan(rad));
-  const weight = Math.max(0, 1 - Math.abs(30-angle)/12);
-  const acceleration = wind / 10 * GRAVITY * drift * (1-weight);
-  const launch = (power:number) => {
-    if (!weight) return power*speed;
-    const adjusted = power + direction * wind / 10 * Math.min(1,power/10);
-    return power*speed*(1-weight) + chartSpeed(adjusted)*weight;
-  };
-  const powerFor = (v:number) => {
-    if (!weight) return Math.round(v/speed);
-    // The chart is monotone. Choose the nearest representable integer power.
-    let lo = 0, hi = 101;
-    while (hi-lo > 1) {
-      const mid = Math.floor((lo+hi)/2);
-      if (launch(mid) < v) lo = mid; else hi = mid;
-    }
-    return v-launch(lo) < launch(hi)-v ? lo : hi;
-  };
-  return { launch, powerFor, acceleration };
+
+// Release power is quantized, so the solver can invert the exact same table.
+const launchSpeeds = Array.from({length:101},(_,power)=>chartSpeed(power));
+function powerFor(speed:number) {
+  let lo = 0, hi = launchSpeeds.length-1;
+  while (hi-lo > 1) {
+    const mid = (lo+hi) >> 1;
+    if (launchSpeeds[mid]! < speed) lo = mid; else hi = mid;
+  }
+  return speed-launchSpeeds[lo]! < launchSpeeds[hi]!-speed ? lo : hi;
 }
+
+// Signed world acceleration per displayed wind unit. A long high arc drifts
+// about two distances per unit. A shorter flight experiences less drift.
+const windAcceleration = (wind:number) => wind/10*19.5;
 
 // The head and torso share one id. An area effect overlapping both still hits once.
 export function volumes(t: Target): { id: string; x: number; y: number; radius: number }[] {
@@ -105,9 +102,9 @@ export function volumes(t: Target): { id: string; x: number; y: number; radius: 
 // The hand position and hit volumes are independent of the costume and VFX.
 export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1): Flight {
   const player = a.players.find(p => p.id === a.active);
-  if (!player) return { path: [], hit: '' };
-  const { launch, acceleration } = calibration(angle, a.wind, direction);
-  const velocity = launchVelocity(angle, launch(power), direction);
+  if (!player) return { path: [], hit: '', simMs:0 };
+  const acceleration = windAcceleration(a.wind);
+  const velocity = launchVelocity(angle, launchSpeeds[power] ?? chartSpeed(power), direction);
   const start = { x: player.x + 26 * direction, y: launchHeight(player) };
   const path: Point[] = [start];
   const radius = weaponTraits(player.weapon).radius;
@@ -118,11 +115,16 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
     // the hand offset. Do not start the projectile through that obstacle.
     const body={ x:player.x, y:start.y };
     const contact=surface.sweep(body,start,radius);
-    if(contact<=1) return {path:[body,{x:body.x+26*direction*contact,y:body.y}],hit:'',terrainHit:true};
+    if(contact<=1) return {path:[body,{x:body.x+26*direction*contact,y:body.y}],hit:'',terrainHit:true,simMs:0};
   }
   const circles = a.targets.filter(t => t.kind !== 'plate' && t.kind !== 'ground').flatMap(volumes);
+  // The lower world boundary determines the time horizon, including arcs
+  // far above the viewport. One extra step covers a sample exactly on it.
+  const drop = (surface ? abyss : floor) - start.y;
+  const landing = (Math.sqrt(velocity.y**2 + 2*GRAVITY*drop) - velocity.y) / GRAVITY;
+  const steps = Math.ceil(landing/FIXED_STEP)+1;
   let prev = start;
-  for (let i = 1; i <= 8 / FIXED_STEP; i++) {
+  for (let i = 1; i <= steps; i++) {
     const t = i * FIXED_STEP;
     const next = { x: start.x + velocity.x * t + acceleration * t * t / 2, y: start.y + velocity.y * t + GRAVITY * t * t / 2 };
     let first = Infinity, hit = '';
@@ -144,17 +146,18 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
         surface && next.y>abyss ? (abyss-prev.y)/(next.y-prev.y) : Infinity);
       if (edge < first) {
         path.push(next);
-        return { path, hit: '', offMap: true };
+        return { path, hit: '', offMap: true, simMs:t*1000 };
       }
     }
     if (first <= 1) {
       path.push({ x: prev.x + (next.x - prev.x) * first, y: prev.y + (next.y - prev.y) * first });
-      return surface && !hit ? { path, hit, terrainHit:true } : { path, hit };
+      const simMs = (i-1+first)*FIXED_STEP*1000;
+      return surface && !hit ? { path, hit, terrainHit:true, simMs } : { path, hit, simMs };
     }
-    if (i % 5 === 0) path.push(next);
+    if (i % flightStride === 0) path.push(next);
     prev = next;
   }
-  return surface ? {path,hit:'',offMap:true} : { path, hit: '' };
+  return {path,hit:'',offMap:true,simMs:steps*FIXED_STEP*1000};
 }
 
 // Solve for flight time at each angle, then verify the quantized shot against the
@@ -165,6 +168,7 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
   if (!target || !player || target.kind === 'plate' || a.status !== 'playing') return null;
   const direction = target.x < player.x ? -1 : 1;
   const [min, max] = angleRange(player.weapon);
+  const acceleration = windAcceleration(a.wind);
   // Probe a shallow arc first when already inside the target volume.
   if (target.kind==='enemy' && Math.abs(target.x-player.x)<190 &&
       trajectory(a,min,25,direction).hit===target.id) return {angle:min,power:25,direction};
@@ -182,13 +186,16 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
       if (angle < min || angle > max) continue;
       const radians = angle * Math.PI / 180;
       const tangent = Math.tan(radians);
-      const {powerFor, acceleration} = calibration(angle, a.wind, direction);
       const time2 = 2 * (dy + dx * tangent) / (GRAVITY + direction * acceleration * tangent);
-      if (time2 <= 0) continue;
+      if (time2 <= 0 || !Number.isFinite(time2)) continue;
       const speed = (dx - direction * acceleration * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
-      const power = powerFor(speed);
-      if (power < 0 || power > 100) continue;
-      if (trajectory(a, angle, power, direction).hit === target.id) return { angle, power, direction };
+      if (speed<0) continue;
+      const nearest = powerFor(speed);
+      // An adjacent integer can just clear a ledge blocking the center line.
+      for (const power of [nearest,nearest-1,nearest+1]) {
+        if (power < 0 || power > 100) continue;
+        if (trajectory(a, angle, power, direction).hit === target.id) return { angle, power, direction };
+      }
     }
   }
   return null;

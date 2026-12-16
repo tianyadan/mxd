@@ -65,7 +65,7 @@ test('跨屏连击按每波命中更新地面与角色，后两次落点留在�
     const start=1000,end=start+events.reduce((ms,e)=>ms+e.duration,0);
     const view=Object.assign(Object.create(BattleView.prototype),{
       latest:a, selfId:previous.active, camera:0, cameraAt:0, refresh(){}, effect(){},
-      map:{paint(){},invalidateMarkers(){}}, root:{classList:{toggle(){}}}, image(){}, el:()=>({}),
+      map:{flights(){},paint(){},invalidateMarkers(){}}, root:{classList:{toggle(){}}}, image(){}, el:()=>({}),
     });
     view.startPlayback(previous,events,start,end);
     const initial=previous.terrain!.holes.length;

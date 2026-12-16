@@ -23,8 +23,8 @@ function cut(b:Bullet, victim:Player, offset:number, r:number):Crater|undefined 
   }
 }
 
-// Compute a volley against a scratch copy. Within a wave the branches
-// collide simultaneously. Later waves see all previous cuts and drops.
+// Compute a volley against a scratch copy. Branches share the terrain at
+// launch. Later waves see all previous cuts and drops.
 // Keep one combat roll and one aggregate damage limit for the entire shot.
 export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const players=a.players.map(p=>({...p}));
@@ -40,7 +40,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
     let last=first+1;
     while(last<bullets.length && bullets[last]!.delay===bullets[first]!.delay) last++;
     const r=last-first>1 ? Math.round(.84*radius) : radius;
-    const cuts:Crater[]=[];
+    const cuts:number[]=[];
     for(let i=first;i<last;i++) {
       const b=bullets[i]!;
       if(first) {
@@ -50,18 +50,23 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       feet.push(rival.y!);
       const branch=bullets[i]!;
       const crater=cut(branch,rival,traits.radius,r);
-      if(crater) { branch.crater=crater; cuts.push(crater); }
+      if(crater) { branch.crater=crater; cuts.push(i); }
     }
-    if(cuts.length) {
-      terrain.holes.push(...cuts);
+    // Branches in this wave share the launch snapshot, but their cuts
+    // and loss of support become visible in actual contact order.
+    for(const bullet of cuts.sort((i,j)=>bullets[i]!.simMs!-bullets[j]!.simMs!)) {
+      terrain.holes.push(bullets[bullet]!.crater!);
       for(const p of players) {
         const from=p.y!;
+        if(from>=660) continue;
         const support=standingY(terrain,p.x,from);
         if(support!==undefined && support<=from+.001) continue;
         const to=support??660;
-        falls.push({id:p.id,from,to,bullet:first,fatal:support===undefined});
+        falls.push({id:p.id,from,to,bullet,fatal:support===undefined});
         p.y=to;
       }
+    }
+    if(cuts.length) {
       if(falls.some(d=>d.fatal)) {
         // A lethal breach ends the volley. Never launch from empty air.
         bullets.length=last;
