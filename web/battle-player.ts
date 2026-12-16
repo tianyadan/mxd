@@ -1,3 +1,4 @@
+import { giltLight } from './gild';
 import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
@@ -99,6 +100,12 @@ class PlayerLayer {
         ...motion, x: center, y: 1, width, height: frameHeight*scale,
         right: dir === 1, pose: 'prone',
       });
+      if(p.gilded) {
+        const time=reduced?0:now, {weapon:gold,body,hat}=p.gilded;
+        if(gold&&!p.trial) giltLight(c,{weapon:true,body:false,hat:false},equipment,-9-lift,59,59,time);
+        if(body) giltLight(c,{weapon:false,body,hat:false},center,0,width,frameHeight*scale,time);
+        if(hat) giltLight(c,{weapon:false,body:false,hat},0,0,73,frameHeight*scale,time);
+      }
     }
     scene.save();
     scene.translate(x + center, y);

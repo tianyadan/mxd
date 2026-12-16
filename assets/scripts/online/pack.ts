@@ -229,6 +229,7 @@ export function editPack(p:Profile, action:PackAction) {
     case 'study': {
       const s=studies.find(entry=>entry.id===id);
       check(s,'培养类别无效');
+      check(s.id!=='card','请在卡牌页使用卡魂升级');
       check(s.id!=='train','请在修炼页使用修炼药水');
       check(s.id!=='jewel','请在宝珠页镶嵌或升级');
       const level=b.studies[s.id];

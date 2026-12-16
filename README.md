@@ -4,6 +4,12 @@
 
 [开服、组队、备份与恢复](docs/camp.md) · [联机架构与内容扩展](docs/online.md) · [游戏设计](docs/game-design/README.md) · [美术图册](art-source/ui-review/README.md)
 
+## 套牌、铁匠铺与副本
+
+- 15 级打开「背包 → 卡牌」领取 10 个卡盒。消耗卡盒抽取铜、银、金卡，使用卡魂升级。[六套卡牌](docs/game-design/cards.md)可以混搭，出战的同套卡片达到 2、4、5 张时叠加组合属性。
+- [铁匠铺](docs/game-design/smith.md)提供强化、进阶、合成、分解、镀金、附魔和奇灵。商城的道具区可以筛选卡盒、材料和铁匠铺物品。
+- 在远征手册中选择「通关补给」查看独立掉落。参阅[前五个副本的平衡调整](docs/game-design/pve-balance.md)，用 `npm run check:pve` 复测各档难度。
+
 ## 新春大厅、礼包和竞技场
 
 - 点击大厅右上角的「活动」，在左侧选择「礼包兑换码」。管理员可在 `/admin/` 生成限时礼包码、配置奖励并查看领取记录。

@@ -1,6 +1,8 @@
+import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type CardAction } from './cards';
+import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
 import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Training, type TrainingAction } from './training';
 import { firstBoard, orbStats, orbReward, validateOrbs, orbUnlock, equippedOrbs, type OrbBoard, type OrbAction } from './orbs';
-import { newTrade, validTune, type Tune, type MarketAction, type TradeState } from './market';
+import { newTrade, validateSupplies, validTune, type Tune, type MarketAction, type TradeState } from './market';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { requiredLevel } from './arena-data';
 export { xpNeeded } from './experience';
@@ -49,6 +51,8 @@ export interface Profile extends Wallet {
   trade: TradeState;
   orbs?: OrbBoard;
   training?: Training;
+  cards?: Cards;
+  smith?: Smith;
   // Filled by the store from the current, versioned template catalog. Never persisted.
   tuning?:Record<string,Tune>;
   gender: Gender | null;
@@ -72,7 +76,7 @@ export interface Profile extends Wallet {
   activeLook: LookSlot;
 }
 
-export type ProfileAction = PackAction | MarketAction | OrbAction | TrainingAction
+export type ProfileAction = PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
@@ -194,6 +198,11 @@ function validateProgress(profile: Profile): void {
   validatePack(profile.pack);
   if (profile.training!==undefined) validateTraining(profile.training,profile.level);
   if (profile.orbs!==undefined) validateOrbs(profile.orbs);
+  if (profile.cards!==undefined) {
+    check(profile.level>=cardUnlock,'未到卡牌开放等级');
+    validateCards(profile.cards);
+  }
+  if (profile.smith!==undefined) validateSmith(profile.smith);
   const trade=profile.trade;
   check(record(trade) && integer(trade.jewels) && (trade.trainingPotions===undefined || integer(trade.trainingPotions)) &&
     (trade.genderCards===undefined || integer(trade.genderCards)) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
@@ -201,6 +210,7 @@ function validateProgress(profile: Profile): void {
     Array.isArray(trade.reserve) && trade.reserve.every(a=>record(a)&&typeof a.key==='string'&&
       a.count===1 && typeof a.bound==='boolean' && (a.custom===undefined||validTune(a.custom as Tune)) &&
       (a.level===undefined||integer(a.level,0,12)) && (a.tier===undefined||integer(a.tier,0,3))),error);
+  validateSupplies(trade);
   check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
   check(currencyIds.every(key => integer(profile[key])), error);
@@ -445,12 +455,17 @@ export function stats(profile: Profile) {
     if(stat==='agility') trainedAgility=value;
     else attributes[stat]+=value;
   }
+  // New systems express agility in final rating points, as do orbs and training.
+  const {agility:cardAgility=0,...cards}=cardStats(profile);
+  const {agility:smithAgility=0,...smith}=smithStats(profile);
+  addAttributes(attributes,cards);
+  addAttributes(attributes,smith);
   const traits=equippedTraits(profile);
   if(armor) traits.armor=(traits.armor??0)+armor;
   if(shred) traits.shred=(traits.shred??0)+shred;
   const {damage,attack}=attributes;
   const uses=profile.offhand ? offhandUses(profile.offhands[profile.offhand]!.level) : 0;
-  const sheet={...attributes,agility:attributes.agility*agilityScale+agility+trainedAgility,...traits,uses,
+  const sheet={...attributes,agility:attributes.agility*agilityScale+agility+trainedAgility+cardAgility+smithAgility,...traits,uses,
     shot:Math.round(damage*(100+attack)/100)};
   return {...sheet,maxStamina:maxStamina(sheet.agility),delay:actionDelay(sheet),power:rating(sheet)};
 }
@@ -459,15 +474,21 @@ export function fighter(profile: Profile, id: string): Fighter {
   const { name, weapon, pet, outfit, offhand } = profile;
   const { shot, power, delay, ...sheet } = stats(profile);
   const training=trainingLevels(profile);
+  const cards=equippedCards(profile);
+  const awakened=smithPowers(profile);
+  const gilded=smithGilded(profile);
   const equipped = profile.weapons[weapon]!;
   return {
     display: {
       level: profile.level, xp: profile.xp, power, petLevel: profile.pets[pet]?.level ?? 0,
       studies: { ...profile.pack.studies },
+      ...(cards.length ? {cards} : {}),
       ...(training && Object.values(training).some(Boolean) ? {training} : {}),
       worn: Object.fromEntries(Object.entries(profile.pack.worn).map(([slot,uid]) =>
         [slot,profile.pack.instances[uid]!.template])),
     },
+    ...(Object.values(gilded).some(Boolean) ? {gilded} : {}),
+    ...(Object.values(awakened).some(Boolean) ? {awakened} : {}),
     orbs: equippedOrbs(profile),
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
@@ -522,7 +543,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
+  if (action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');

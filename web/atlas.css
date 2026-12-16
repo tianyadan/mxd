@@ -22,7 +22,7 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .atlas-hero small {position:absolute;bottom:6px;left:11px;color:#ffe6a1;font-size:15px}
 .prize-preview {display:flex;align-items:center;gap:6px;margin-top:5px;color:#fff2cb;height:110px;border:2px solid #a45d2b;box-shadow:inset 0 0 0 1px #ffdd88;border-radius:8px;background:linear-gradient(#7e4428,#3a1d1c);padding:5px}
 .prize-tabs {display:grid;gap:5px;flex:0 0 100px}
-.prize-tabs button {height:40px;color:#ffedc5;font-size:15px;border-radius:6px;box-shadow:inset 0 0 0 1px #d29059;background:#54281c}
+.prize-tabs button {height:28px;color:#ffedc5;font-size:15px;border-radius:6px;box-shadow:inset 0 0 0 1px #d29059;background:#54281c}
 .prize-tabs button[aria-pressed=true] {color:#682710;background:linear-gradient(#fff8bc,#ffac23);box-shadow:inset 0 0 0 2px #ffe190,0 2px #7c300c}
 .prize-scroll {display:flex;gap:5px;align-items:center;height:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#f5bc50 transparent;overscroll-behavior:contain}
 .preview-loot {position:relative;display:grid;place-items:center;flex:none;min-width:72px;padding:2px 4px;background:radial-gradient(ellipse at top,#8b5345,#2b1b21);border:1px solid #c88d54;border-radius:7px;font-size:13px;line-height:1.25;white-space:nowrap}
@@ -72,3 +72,10 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .atlas-meadow figure {margin:0;text-align:center}
 .atlas-meadow figure img {display:block;position:static;width:95px;height:99px}
 .atlas-meadow figcaption {display:inline-block;font-size:15px;font-weight:900;background:#542d14cd;color:#fff2c0;padding:1px 10px;border-radius:14px}
+
+.prize-supplies {flex:1;display:flex;gap:6px;justify-content:space-evenly;align-items:center;font-size:14px}
+.prize-supplies>div {display:grid;place-items:center;gap:2px}
+.prize-supplies strong {color:#ffde7c;font-size:14px}
+.prize-supplies img {height:39px;width:39px;object-fit:contain;filter:drop-shadow(0 2px 1px #190808)}
+.prize-supplies img+img {margin-left:-11px}
+.prize-supplies span {font-size:13px}

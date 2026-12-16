@@ -1,5 +1,7 @@
 import { rubyEssence,orbUnlock } from './orbs';
 import { trainingUnlock, trainingXp } from './training';
+import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
+import type { Difficulty } from './arena';
 import { designs, fashion } from './fashion';
 import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
@@ -29,6 +31,8 @@ export interface TradeState {
   jewels:number;
   genderCards?:number; // Omitted in pre-card inventories.
   trainingPotions?:number;
+  /** Stack totals keyed by catalog code. No individual card is a tradable item. */
+  supplies?:Record<string,number>;
   reserve:Attachment[];
 }
 export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,trainingPotions:0,reserve:[]});
@@ -47,6 +51,51 @@ export const doses = [100,500,1000,10000,100000] as const;
 export const qualities = Object.keys(qualityColors) as Quality[];
 const pieceImage:Record<string,string> = {frontHair:'bangs',backHair:'rear',faceType:'portraits',
   hat:'hats',shoes:'boots'};
+
+const smithMaterials=[
+  {id:'bird',name:'朱雀石',description:'在铁匠铺合成，提升攻击。',quality:'精良',price:30,source:'boss'},
+  {id:'shell',name:'玄武石',description:'在铁匠铺合成，提升防御。',quality:'精良',price:30,source:'boss'},
+  {id:'dragon',name:'青龙石',description:'在铁匠铺合成，提升敏捷。',quality:'精良',price:30,source:'boss'},
+  {id:'tiger',name:'白虎石',description:'在铁匠铺合成，提升幸运。',quality:'精良',price:30,source:'boss'},
+  {id:'blessing',name:'祝福宝珠',description:'30 级后可在铁匠铺为武器、衣服或帽子永久镀金。',quality:'卓越',price:80,source:'advanced'},
+  {id:'soul',name:'灵魂石',description:'40 级后可在铁匠铺为戒指、手镯或婚戒附魔。',quality:'史诗',price:50,source:'advanced'},
+  {id:'spirit',name:'启灵珠',description:'50 级后可在铁匠铺的奇灵页提升装备部位的启灵等级。',quality:'卓越',price:60,source:'advanced'},
+  {id:'ore',name:'星辉矿砂',description:'铁匠铺分解所得，可合成四象石、祝福宝珠、灵魂石或启灵珠。',quality:'优秀',price:0,source:'salvage'},
+] as const;
+const supplyKeys=new Set([
+  ...cardPackIds.map(id=>'cardPack:'+id), ...smithMaterials.map(it=>'smith:'+it.id),
+]);
+export function validateSupplies(trade:TradeState) {
+  const {supplies,bound}=trade;
+  if(supplies!==undefined && (!supplies || typeof supplies!=='object' || Array.isArray(supplies)
+    || Object.entries(supplies).some(([key,n])=>!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0))) {
+    throw Error('卡盒或铁匠铺材料存档无效');
+  }
+  for(const [key,n] of Object.entries(bound)) if(/^(cardPack|smith):/.test(key)) {
+    if(!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0 || n>(supplies?.[key]??0))
+      throw Error('卡盒或铁匠铺材料绑定数量无效');
+  }
+}
+
+const stones=smithMaterials.filter(it=>it.source==='boss').map(it=>'smith:'+it.id);
+const advanced=smithMaterials.filter(it=>it.source==='advanced').map(it=>'smith:'+it.id);
+/** Independent of the flip deck. One item type is awarded per eligible pool. */
+export function bossSupplyPools(dungeon:string,difficulty:Difficulty) {
+  const pack=cardDungeonPack(dungeon);
+  const count={easy:1,normal:2,hard:3}[difficulty];
+  const pools=[{keys:['cardPack:'+pack],level:cardUnlock,count}];
+  if(pack!=='any') pools.push({keys:stones,level:1,count});
+  pools.push({keys:advanced,level:30,count});
+  return pools;
+}
+export function bossSupplies(dungeon:string,difficulty:Difficulty,level:number,randomInt:(size:number)=>number) {
+  const loot:Record<string,number>={};
+  for(const pool of bossSupplyPools(dungeon,difficulty)) if(level>=pool.level) {
+    const {keys,count}=pool;
+    loot[keys[keys.length===1?0:randomInt(keys.length)]!]=count;
+  }
+  return loot;
+}
 
 export function defaultCatalog():CatalogData {
   const items:Goods[]=[];
@@ -81,6 +130,14 @@ export function defaultCatalog():CatalogData {
   add('trainingPotion','修炼药水','market/training-potion',
     `角色 ${trainingUnlock} 级后可在背包的修炼页使用，每瓶为所选属性增加 ${trainingXp} 点修炼经验。`,
     '普通','道具',50,'pollen',0,{stack:true});
+  for(const id of cardPackIds) {
+    const pool=id==='any'?'全部套牌':'「'+cardDecks.find(deck=>deck.id===id)!.name+'」套牌';
+    add('cardPack:'+id,cardPacks[id],'market/cardPack-'+id,
+      `${cardUnlock} 级后从${pool}随机抽一张卡并获得 ${openingSouls} 卡魂。概率为${cardOddsText}，重复卡转为卡魂。`,
+      id==='any'?'精良':'史诗','道具',id==='any'?30:50,'pollen',0,{stack:true});
+  }
+  for(const it of smithMaterials) add('smith:'+it.id,it.name,'market/smith-'+it.id,it.description,
+    it.quality,'道具',it.price,'pollen',0,{stack:true});
   for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
     '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{listed:w.price>0 && w.quality!=='传说' && !w.dropOnly,weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
   for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,o.quality,'装备',o.price,'gold',30);
@@ -113,6 +170,7 @@ export function owned(p:Profile,key:string):number {
     case 'egg': return p.pack.eggs[id]??0;
     case 'genderCard': return p.trade.genderCards??0;
     case 'trainingPotion': return p.trade.trainingPotions??0;
+    case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;
     case 'orb': return p.trade.jewels;
     case 'legacy': return p.pack.xpPotions;
     case 'potion': return p.trade.potions[+id-1]??0;

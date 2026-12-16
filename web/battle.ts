@@ -1371,7 +1371,7 @@ export class BattleView {
     const special=skill==='ultimate';
     const name=finisher(this.active.weapon);
     const count = (1 + c.extra) * (c.fork || (special&&name.fork) ? 3 : 1);
-    const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c);
+    const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c,this.active);
     const info = [(a.duel?'基础 ':'')+count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
       actionDelay(this.active,c)+' D'];
     this.write('.mb-load span', info.join(' · '));

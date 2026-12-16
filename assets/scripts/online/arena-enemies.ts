@@ -5,7 +5,7 @@ import { orbTypes } from './orbs';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
 import { dungeonFor, isMeadow, type Stage } from './arena-data';
-import { formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
+import { earlyMobHealth, formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
 import type { Dungeon } from './arena-data';
 
 export const plates = [505, 775, 640] as const;
@@ -54,10 +54,14 @@ const reach = 150;
 export function mob(a: Arena, index: number, name: string, x: number, hp: number,
   behavior: 'melee' | 'ranged' = 'ranged'): void {
   x += a.origin;
+  const d=dungeonFor(a.dungeonId);
+  if(d.rule==='first-seed' || d.rule==='mushroom-crossing') {
+    hp=earlyMobHealth(hp,a.partySize,a.difficulty);
+  }
   const t = target('mob' + index, name, x, ground - 52, 'enemy', 43, hp);
   t.behavior = behavior;
   t.spawnX = x;
-  Object.assign(t,enemyRatings(dungeonFor(a.dungeonId).rule,a.difficulty,false,dungeonFor(a.dungeonId).level));
+  Object.assign(t,enemyRatings(d.rule,a.difficulty,false,d.level));
   a.targets.push(t);
   if (a.turn) emit(a, { kind: 'summon', source: 'boss', target: t.id, text: name + '加入，下轮行动', to: pos(t), duration: 240 });
 }
@@ -83,9 +87,9 @@ export function spawn(a: Arena, count: number): void {
   if (rule === 'mushroom-crossing') {
     a.durability = 90;
     a.relic = '缚藤夹';
-    mob(a, 0, '芽灵甲', 520, 52);
-    mob(a, 1, '芽灵乙', 770, 52);
-    mob(a, 2, '石壳菇', 930, 68, 'melee');
+    mob(a, 0, '芽灵甲', 520, 98);
+    mob(a, 1, '芽灵乙', 770, 98);
+    mob(a, 2, '石壳菇', 930, 158, 'melee');
   }
   if (rule === 'sky-harbor') {
     a.durability = 100;
@@ -192,12 +196,12 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
   if (a.stage === 1) {
     switch (rule) {
       case 'first-seed': attack('吐籽', 8, 46); break;
-      case 'mushroom-crossing': attack('飞孢', 10, 52); break;
-      case 'twilight-warden': attack('俯冲', 12, 52); break;
-      case 'sand-workshop': attack('抛沙', 9, 48); break;
+      case 'mushroom-crossing': attack('飞孢', 12, 52); break;
+      case 'twilight-warden': attack('俯冲', 15, 52); break;
+      case 'sand-workshop': attack('抛沙', 16, 48); break;
       case 'snow-observatory': {
         a.threat = odd ? 'right' : 'left';
-        zone('扑' + (odd ? '右' : '左') + '灯', 10, a.origin + (odd ? 980 : 545), 100);
+        zone('扑' + (odd ? '右' : '左') + '灯', 18, a.origin + (odd ? 980 : 545), 100);
         break;
       }
       case 'sky-harbor':
@@ -350,7 +354,7 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
   const x=a.origin+(a.ridgeX??0);
   const cover=a.ridgeX && !a.broken && !intent.radius && !intent.all &&
     (player.x-x)*(t.x-x)<0 && Math.abs(player.x-x)<=170 ? .7 : 1;
-  const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t):1)
+  const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t,player):1)
     - (player.absorb??0) - (player.ward?4:0));
   return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)*(1-(t.chill??0)/100)));
 }

@@ -14,6 +14,7 @@ import type { QuestBoard } from '../assets/scripts/online/quests';
 import { FarmView } from './farm';
 import { QuestView } from './quests';
 import { SocialView } from './social';
+import { cardUnlock } from '../assets/scripts/online/cards';
 import { trainingStatus, trainingUnlock } from '../assets/scripts/online/training';
 import { orbUnlock } from '../assets/scripts/online/orbs';
 import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market';
@@ -307,10 +308,12 @@ function show(markup: string) {
   if(panel) {
     const showDrops=()=>fetchDrops(panel.dataset.drops!).then(groups=>{
       if(!panel.isConnected) return;
-      panel.innerHTML=prizeList(groups,1);
+      const mode=panel.dataset.mode;
+      const pool=(i:number)=>prizeList(groups,i,panel.dataset.drops!,mode==='normal'||mode==='hard'?mode:'easy');
+      panel.innerHTML=pool(1);
       panel.onclick=e=>{
         const tab=(e.target as Element).closest<HTMLElement>('[data-pool]');
-        if(tab) panel.innerHTML=prizeList(groups,Number(tab.dataset.pool));
+        if(tab) panel.innerHTML=pool(Number(tab.dataset.pool));
         const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
         if(slide) {
           const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
@@ -625,11 +628,20 @@ function pick(id?: string) {
   render();
 }
 const serverNow=()=>session?.serverTime===undefined?Date.now():session.serverTime+(performance.now()-receivedAt);
-function trainingLabel(p:Snapshot['profile']) {
-  if(p.level<trainingUnlock) return trainingUnlock+'级开放';
-  return '余'+trainingStatus(p,'attack',serverNow()).available+'次';
+function growthShortcut(t:typeof studies[number],p:Snapshot['profile']) {
+  let art='pack/'+t.art, label='Lv.'+p.pack.studies[t.id];
+  if(t.id==='card') {
+    art='market/cardPack-any';
+    label=p.level<cardUnlock?cardUnlock+'级开放':(p.cards?.slots.filter(Boolean).length??0)+'/5';
+  } else if(t.id==='train') {
+    art='market/training-potion';
+    label=p.level<trainingUnlock?trainingUnlock+'级开放':'余'+trainingStatus(p,'attack',serverNow()).available+'次';
+  } else if(t.id==='jewel') {
+    label=p.level<orbUnlock?orbUnlock+'级开放':(p.orbs?.slots.filter(Boolean).length??0)+'颗';
+  }
+  return `<button data-go="study:${t.id}">${pic(art)}${t.name} ${label}</button>`;
 }
-function openInventory(tab: Tab, study: Study | '' = '') {
+function openInventory(tab: Tab, study: Study | '' = '', group?:'cardPack'|'smith'|'material') {
   closeBag();
   notice.hidden=true;
   panel.hidden = false;
@@ -637,7 +649,7 @@ function openInventory(tab: Tab, study: Study | '' = '') {
     const ticket=curtain.begin('正在布置商城');
     syncCatalog();
     market=new MarketView(panel,(lines,revision)=>send({type:'edit',profileKey:session!.profileKey,
-      action:{type:'checkout',lines,revision}}),closeBag,toast);
+      action:{type:'checkout',lines,revision}}),closeBag,toast,group);
     market.update(session!.profile,listings);
     void reveal('正在布置商城',panel,['market/shopkeeper','market/shop'],catalogRequest?[catalogRequest]:[],ticket);
     return;
@@ -646,7 +658,7 @@ function openInventory(tab: Tab, study: Study | '' = '') {
     panel,
     tab,
     (action) => send({ type: 'edit', profileKey: session!.profileKey, action }),
-    closeBag, study, ()=>openInventory('shop'),
+    closeBag, study, group=>openInventory('shop','',group),
     place=>{
       if(place==='quests') return openQuests();
       closeBag();
@@ -873,7 +885,7 @@ async function choose(key: string) {
       return send({ type: cmd });
     case 'room-tools':
       return popup('远征功能',`<div class="room-tools">
-        ${studies.map(t=>`<button data-go="study:${t.id}">${pic(t.id==='train'?'market/training-potion':'pack/'+t.art)}${t.name} ${t.id==='train'?trainingLabel(s.profile):t.id==='jewel'?(s.profile.level<orbUnlock?orbUnlock+'级开放':(s.profile.orbs?.slots.filter(Boolean).length??0)+'颗'):'Lv.'+s.profile.pack.studies[t.id]}</button>`).join('')}
+        ${studies.map(t=>growthShortcut(t,s.profile)).join('')}
         <button data-go="tasks">${pic('ui/star')}副本任务</button>
         <button data-go="invite">${pic('dock/team')}邀请好友</button>
         <button data-go="skills">${tile('fly')}携带技能</button>

@@ -1,5 +1,5 @@
 import type { Arena, Fighter, Player, ShotSkill, Target } from './arena';
-import { duelRules, duelPressure, maxStamina, type Ratings } from './combat';
+import { duelRules, duelPressure, maxStamina, spiritCrit, spiritGuard, type Ratings } from './combat';
 import { aim, ground } from './arena-aim';
 
 export const duelLimit = 30;
@@ -29,8 +29,8 @@ export function duelMultiplier(attacker:Ratings, target:Ratings, wave:number, cr
   const defense=Math.max(0,(target.defense??0)-(attacker.pierce??0)-(attacker.luck??0)*.5);
   const armor=Math.max(0,(target.armor??0)-(attacker.shred??0)-65*wave);
   const reduction=Math.min(.15,(target.reduction??0)/1000);
-  const bonus=critical ? .35+.25*growth(attacker.surge??0,250) : 0;
-  return (1-.21*growth(defense,85))*(1-.14*growth(armor,120))*(1-reduction)*(1+bonus);
+  const bonus=critical ? (.35+.25*growth(attacker.surge??0,250))*spiritCrit(target) : 0;
+  return (1-.21*growth(defense,85))*(1-.14*growth(armor,120))*(1-reduction)*(1+bonus)*spiritGuard(target);
 }
 
 // Smooth the *combined* burst, including procs, before fixed absorption.

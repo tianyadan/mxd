@@ -178,8 +178,12 @@ test('从 24 级通关升至 25 级同时领取任务与副本药水，重发结
   }
   assert.ok(room.result?.won);
   assert.match(room.result.reward,/修炼药水 ×3/);
+  assert.match(room.result.reward,/晨露卡盒 ×1/);
   const next=profile();
   assert.equal(next.level,25);
   assert.equal(owned(next,key),4+trainingDrops.easy);
   assert.equal(boundCount(next,key),trainingDrops.easy);
+  assert.equal(boundCount(next,'cardPack:1'),1);
+  const stones=['bird','shell','dragon','tiger'];
+  assert.equal(stones.reduce((n,id)=>n+boundCount(next,'smith:'+id),0),1);
 });

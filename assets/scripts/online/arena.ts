@@ -3,16 +3,18 @@ import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
 import { type Ratings, actionDelay, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
-  toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
+  spiritUltimate, toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
 import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
 import { offhands, offhandHeal, offhandWard } from './progression-data';
 import { guardDamage } from './arena-enemies';
+import { pveImpact } from './encounter';
 import { duelLimit, duelOver, duelTarget, duelTurn, duelStats, duelMultiplier, duelImpact } from './duel';
 import type { Guard } from './meadow';
 import type { Look } from './look';
+import type { EquippedCard } from './cards';
 import type { TrainingStat } from './training';
 import type { Slot, Study } from './pack';
 
@@ -45,9 +47,11 @@ export interface BattleEvent {
 export interface BattleProfile {
   level: number; xp: number; power: number; petLevel: number;
   training?: Record<TrainingStat, number>;
+  cards?: EquippedCard[];
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  gilded?: {weapon:boolean;body:boolean;hat:boolean};
   orbs?:EquippedOrb[];
   effect?: string;
   ultimateSkin?: string;
@@ -343,8 +347,8 @@ export function shotPattern(weapon:string, skill:ShotSkill, combo?:Combo):Combo|
   if(skill!=='ultimate') return combo;
   return { extra:combo?.extra??0, fork:!!finisher(weapon).fork, boost:combo?.boost??0 };
 }
-export function shotRatio(weapon:string, skill:ShotSkill, combo?:Combo) {
-  const bonus=skill==='ultimate'?weaponTraits(weapon).ultimate:1;
+export function shotRatio(weapon:string, skill:ShotSkill, combo?:Combo, source?:Ratings) {
+  const bonus=skill==='ultimate'?weaponTraits(weapon).ultimate*spiritUltimate(source):1;
   return perBullet(combo)*bonus*(skill==='ultimate' && finisher(weapon).fork ? .72 : 1);
 }
 
@@ -417,7 +421,9 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
         : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
       return sum;
     });
-    const total=Math.round(opponent ? duelImpact(sum,t.maxHp,shot.skill,a.turn) : sum);
+    const adjusted=opponent ? duelImpact(sum,t.maxHp,shot.skill,a.turn)
+      : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill);
+    const total=Math.round(adjusted);
     const ward=opponent?.ward ? offhandWard(opponent.maxHp,true) : 0;
     const guard=opponent && guardDamage(a,opponent,p.id,Math.max(0,total-(opponent.absorb??0)-ward));
     if(opponent) opponent.ward=false;
@@ -445,7 +451,7 @@ function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: nu
     }
     // Spread mitigation proportionally across connected projectiles. Never
     // apply the duel curve separately to each of the nine possible hits.
-    const scale=guard && sum>0 ? guard.damage/sum : 1;
+    const scale=sum>0 ? (guard?.damage??adjusted)/sum : 1;
     for (const [index, impact] of impacts.entries()) {
       // 累计后相减，避免九枚各自取整失真。锁血后的余弹不再扣血。
       const nominal = Math.round(cumulative[index]!*scale)-Math.round((cumulative[index-1]??0)*scale);
@@ -504,7 +510,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const range = 35 + weapon.extraRange;
   // Intrinsic fork splits the power over three paths. A central hit still
   // gets a bonus, with extra damage against a group or a large target.
-  const ratio=shotRatio(p.weapon,skill,combo);
+  const ratio=shotRatio(p.weapon,skill,combo,p);
   const end = primary.path[primary.path.length - 1]!;
   a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。

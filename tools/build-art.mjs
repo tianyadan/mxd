@@ -314,6 +314,7 @@ export async function buildArt() {
   }
   await buildRelics(output);
   await (await import('./build-market-art.mjs')).buildMarketArt(output);
+  await (await import('./build-supplies-art.mjs')).buildSuppliesArt(output);
   await (await import('./build-fashion.mjs')).buildFashion(output);
   await buildBeasts(output);
   await buildAtlas(output);

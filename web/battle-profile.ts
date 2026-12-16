@@ -1,3 +1,4 @@
+import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type EquippedCard } from '../assets/scripts/online/cards';
 import { orbIcon } from './orb-art';
 import { trainingIcon } from './training-art.mjs';
 import { trainingNames, trainingStats, trainingUnlock, trainingBonus } from '../assets/scripts/online/training';
@@ -13,7 +14,7 @@ import { avatarHtml } from './avatar';
 import { artKey } from './projectile';
 import { pic, safe, prizeIcon } from './views';
 
-export const profileTabs = ['个人资料', '宝珠', '修炼', '宠物', '刻印', '圣核'] as const;
+export const profileTabs = ['个人资料', '宝珠', '修炼', '卡牌', '宠物', '刻印', '圣核'] as const;
 type Entry = { name: string; icon: string; detail: string };
 
 function gear(p: Player) {
@@ -30,6 +31,13 @@ function gear(p: Player) {
 function effectRows(p: Player) {
   const rows: Entry[] = [];
   const add = (name: string, icon: string, detail: string) => rows.push({name, icon, detail});
+  const powers=p.awakened;
+  if(powers?.weapon) add('武器启灵','market/smith-spirit','必杀伤害 +'+powers.weapon+'%');
+  if(powers?.body) add('衣服启灵','market/smith-spirit','受到的直接伤害 −'+powers.body*.5+'%');
+  if(powers?.hat) add('帽子启灵','market/smith-spirit','受到的暴击额外伤害 −'+powers.hat*3+'%');
+  if(p.gilded?.weapon) add('武器镀金','market/smith-blessing','武器基础伤害 +10%');
+  if(p.gilded?.body) add('衣服镀金','market/smith-blessing','生命 +60　防御 +6');
+  if(p.gilded?.hat) add('帽子镀金','market/smith-blessing','幸运 +6　敏捷 +90');
   if (p.shield) add('减伤','skill/04','剩余 '+p.shield+' 轮');
   if (p.hidden) add('隐身','skill/05','避开点名，范围伤害仍生效');
   if (p.barrier) add('微光护佑','skill/04','可吸收 '+p.barrier+' 点伤害');
@@ -139,8 +147,31 @@ function trainingDetail(p: Player) {
   </section>`;
 }
 
+function cardDetail(p:Player) {
+  const old=p.display?.studies.card??0;
+  const extra=old?'　·　守林者卡 防御 +'+old:'';
+  if((p.display?.level??0)<cardUnlock) return `<p class="bp-empty">角色 ${cardUnlock} 级开放卡牌${extra}</p>`;
+  const cards=p.display?.cards??[];
+  if(!cards.length) return `<p class="bp-empty">暂无出战卡牌${extra}</p>`;
+  const effects=cardEffects(cards), sets=cardBonuses(cards);
+  const main=cards.find(card=>cardById[card.id]!.main);
+  const lineup:(EquippedCard|undefined)[]=[main,...cards.filter(c=>c!==main)];
+  const slots=Array.from({length:5},(_,i)=>{
+    const c=lineup[i], label=i?'副卡':'主卡';
+    if(!c) return `<li class="bp-card-empty">${label}</li>`;
+    const spec=cardById[c.id]!;
+    return `<li data-grade="${c.quality}"><span>${label} · ${cardQualities[c.quality]}</span>
+      ${pic(spec.art)}<b>${safe(spec.name)}</b><small>Lv.${c.level}</small></li>`;
+  }).join('');
+  return `<section class="bp-cards"><h3>${safe(p.name)}的出战卡牌</h3>
+    <ul>${slots}</ul><p>${sets.join('　｜　')||'尚未激活套牌效果'}</p>
+    <footer>攻击 +${effects.attack}　防御 +${effects.defense}　生命 +${effects.hp}　敏捷 +${effects.agility}　幸运 +${effects.luck}${extra}</footer>
+  </section>`;
+}
+
 function detail(p: Player, index: number, round:number) {
   const label = profileTabs[index];
+  if (label === '卡牌') return cardDetail(p);
   if (label === '修炼') return trainingDetail(p);
   if (label === '宠物') {
     const pet = pets.find(it=>it.id===p.pet);

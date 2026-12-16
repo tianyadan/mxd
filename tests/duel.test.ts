@@ -62,12 +62,15 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.lastShot!.damage>0);
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
-  // A pre-flight-clock duel should keep its map, craters and next turn.
-  const old=CONTENT_VERSION.replace('+combat-12+','+combat-11+');
-  store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
-  restart();
-  assert.deepEqual(room(second).arena!.terrain,after.terrain);
-  assert.equal(room(second).arena!.active,second);
+  // Both versions keep the original terrain and turn when upgrading.
+  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+']) {
+    const old=CONTENT_VERSION.replace('+pack-6+combat-13+',previous);
+    assert.notEqual(old,CONTENT_VERSION);
+    store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
+    restart();
+    assert.deepEqual(room(second).arena!.terrain,after.terrain);
+    assert.equal(room(second).arena!.active,second);
+  }
   send(first,{type:'leave'});
   const end=room(second);
   assert.equal(end.phase,'result');

@@ -1,3 +1,7 @@
+import { trainingUnlock, trainingDrops } from '../assets/scripts/online/training';
+import { bossSupplyPools } from '../assets/scripts/online/market';
+import { goods } from './catalog';
+import { smithGilded } from '../assets/scripts/online/smith';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
 import { tile } from './skill-art';
@@ -5,10 +9,10 @@ import { weaponKey } from './weapon-forms';
 import { levelBadge, xpBar } from './level';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import { clearXp } from '../assets/scripts/online/experience';
-import { bossHealth } from '../assets/scripts/online/encounter';
+import { bossPreview } from '../assets/scripts/online/encounter';
 import { requiredLevel, sceneKey, stageOrder, type Stage } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
-import { enemyRatings, meanHit } from '../assets/scripts/online/combat';
+import { enemyRatings } from '../assets/scripts/online/combat';
 import { questIcon } from './quests';
 import { starterLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
@@ -119,7 +123,7 @@ export function entrance(register: boolean, invite: string) {
 }
 
 export function town(state: Snapshot) {
-  const p = state.profile;
+  const p = state.profile, gild=smithGilded(p);
   const marker = (go: string, name: string, x: number, y: number, active = false) =>
     `<button data-go="${go}" class="place ${active ? 'featured' : ''}" style="left:${x}px;top:${y}px">${active ? pic('ui/pointer') : ''}<b>${name}</b></button>`;
   const counter = (icon: string, n: number, label: string, go: string) =>
@@ -129,7 +133,7 @@ export function town(state: Snapshot) {
     ['bag', '背包'],
     ['pet', '宠物'],
     ['collection', '图鉴'],
-    ['forge', '强化'],
+    ['forge', '铁匠铺'],
     ['friends', '好友'],
     ['quests', '任务'],
   ];
@@ -150,8 +154,8 @@ export function town(state: Snapshot) {
     ${marker('shop', '商城', 259, 156)}${marker('forge', '铁匠铺', 176, 305)}${marker('adventure', '冒险大厅', 640, 179, true)}
     ${marker('pvp', '竞技场', 966, 135)}${marker('farm', '宠物农场', 959, 271)}
     <div class="plaza-cast">
-      <div class="my-weapon">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
-      <button class="your-hero" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(p.look)}</button>
+      <div class="my-weapon" data-gilt="${gild.weapon}">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
+      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(p.look)}</button>
       <button class="plaza-pet" data-go="pet" aria-label="${p.pet?'查看宠物':'选择出战宠物'}">
         ${p.pet?pic('pet/'+p.pet,'my-pet pet-'+p.pet):
           '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><ellipse cx="12" cy="27" rx="6" ry="8"/><ellipse cx="25" cy="15" rx="6" ry="9"/><ellipse cx="39" cy="15" rx="6" ry="9"/><ellipse cx="52" cy="27" rx="6" ry="8"/><path d="M15 46 Q32 10 49 46 Q54 63 32 54 Q10 63 15 46"/></g></svg><b>+</b>'}
@@ -171,9 +175,22 @@ export function prizeIcon(path:string, cls='') {
   const w=path.startsWith('weapon/') && weapons.find(w=>w.id===path.slice(7,9));
   return w ? `<img class="quality-edge ${cls}" style="--edge:${qualityColors[w.quality]}" src="${art(path)}" alt="${w.quality}">` : pic(path,cls);
 }
-export function prizeList(groups:DropPreview[][], group:number) {
-  return `<div class="prize-tabs">${['小关 · 翻 1 张','首领 · 翻 2 张'].map((name,i)=>
-    `<button data-pool="${i}" aria-pressed="${i===group}">${name}</button>`).join('')}</div>
+export function prizeList(groups:DropPreview[][], group:number, dungeon:string, difficulty:NonNullable<Selection['difficulty']>) {
+  const tabs=`<div class="prize-tabs">${['小关 · 翻 1 张','首领 · 翻 2 张','通关补给'].map((name,i)=>
+    `<button data-pool="${i}" aria-pressed="${i===group}">${name}</button>`).join('')}</div>`;
+  if(group===2) {
+    const pools=bossSupplyPools(dungeon,difficulty);
+    pools.splice(1,0,{keys:['trainingPotion'],level:trainingUnlock,count:trainingDrops[difficulty]});
+    return tabs+`<div class="prize-supplies">${pools.map(({keys,count,level})=>{
+      const items=keys.map(key=>goods(key)!);
+      const label=keys.length===1?items[0]!.name:keys.length+' 种随机 1 种';
+      return `<div title="${items.map(it=>safe(it.name)).join('、')}">
+        <strong>${level===1?'通关必得':level+' 级起'} ×${count}</strong>
+        <div>${items.map(it=>`<img src="${art(it.art)}" alt="${safe(it.name)}">`).join('')}</div>
+        <span>${safe(label)}</span></div>`;
+    }).join('')}</div>`;
+  }
+  return `${tabs}
     <button class="loot-page" data-slide="-1" aria-label="上一组奖励">‹</button>
     <div class="prize-scroll">${groups[group]!.map(prize=>{
       const odds=Number((prize.chance*100).toFixed(3))+'%';
@@ -216,6 +233,7 @@ export function atlas(state: Snapshot, s: Selection) {
   const player=stats(p);
   const meadow=d.rule==='first-seed' && s.stage===2;
   const enemy=enemyRatings(d.rule,difficulty,true,d.level);
+  const preview=bossPreview(d,difficulty,player,enemy);
   const xp=p.level===70 ? '已满级' : '经验 +'+clearXp(d.level,difficulty).toLocaleString('en-US');
   const reward = (score ? '通关' : '首通') + '　'+xp+'　金币 +'+clearGold(d.level,difficulty,!score);
 
@@ -230,11 +248,11 @@ export function atlas(state: Snapshot, s: Selection) {
           <div>${formations[0]!.map(id=>`<figure>${pic(guardArt(id))}<figcaption>${guards[id].name}</figcaption></figure>`).join('')}</div>
         </div>`:`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,stageOrder(d).at(-1)!))})">
           ${pic(bossArt(d))}<h2>${d.name}</h2>
-          <strong>${min} 级　·　${d.boss}</strong>
+          <strong>${min} 级　·　${d.boss}${preview.resilient?'　·　高伤减免':''}</strong>
           <div>${d.story}</div>
-          <small>单人生命 ${bossHealth(d,difficulty)}　防御 ${enemy.defense??0}　护甲 ${enemy.armor??0}　均伤 ${Math.round(meanHit(player,enemy,player.shot))}</small>
+          <small>单人生命 ${preview.maxHp}　防御 ${enemy.defense??0}　护甲 ${enemy.armor??0}　普攻均伤 ${preview.average}</small>
         </div>`}
-        <div class="prize-preview" data-drops="${d.id}">正在读取翻卡奖励…</div>
+        <div class="prize-preview" data-drops="${d.id}" data-mode="${difficulty}">正在读取翻卡奖励…</div>
         <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
           `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>
         <div class="route-options"><b>关卡预览</b><small>依次挑战 · 每关结算后回房</small>

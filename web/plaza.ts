@@ -1,3 +1,4 @@
+import { giltLight } from './gild';
 import type { Profile } from '../assets/scripts/online/progression';
 import { avatarHtml, type AvatarExpression } from './avatar';
 import { gestures } from './expressions';
@@ -34,6 +35,9 @@ function openCamera(root: HTMLElement, name: string) {
   const hero=root.querySelector<HTMLCanvasElement>('.your-hero canvas')!;
   const avatar=hero.parentElement as HTMLElement & { ready: Promise<unknown> };
   const weapon=root.querySelector<HTMLImageElement>('.my-weapon img')!;
+  const tags=root.querySelector<HTMLElement>('.your-hero')!.dataset;
+  const goldWeapon=weapon.parentElement?.dataset.gilt==='true';
+  const body=tags.giltBody==='true', hat=tags.giltHat==='true';
   const pet=root.querySelector<HTMLImageElement>('.plaza-pet img');
   const studio=document.createElement('section');
   studio.className='photo-mode';
@@ -67,6 +71,8 @@ function openCamera(root: HTMLElement, name: string) {
     place(weapon,404,y-14,168,53);
     if(pet) place(pet,868,y,147);
     place(hero,640,y,390,-4);
+    if(goldWeapon) giltLight(ctx,{weapon:true,body:false,hat:false},404,y-67,168,168,0);
+    if(body||hat) giltLight(ctx,{weapon:false,body,hat},640,y,235,365,0);
     const color=grades[grade]![1];
     if(color) {
       ctx.save();

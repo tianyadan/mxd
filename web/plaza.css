@@ -66,3 +66,18 @@ body:has(.photo-mode) .tap-ripples {visibility:hidden}
 .shutter {margin-left:auto;width:94px;color:#ffedb4}
 .shutter i {width:57px;height:57px;background:linear-gradient(#ffdc5d,#ff7e1b);border:4px solid white;box-shadow:0 0 0 3px #ffae22,inset 0 2px #fff9bd}
 .clear-camera {padding:0 18px;font-size:18px;height:43px}
+
+.my-weapon[data-gilt=true] img {filter:drop-shadow(0 0 2px #fffce8) drop-shadow(0 0 9px #ffc424) drop-shadow(0 5px 5px #e69420)}
+.your-hero[data-gilt-body=true]::before {
+  bottom:-3px; inset-inline:8%; border:3px double #fff6bf; border-radius:50%;
+  box-shadow:0 0 5px 2px #ffad19, inset 0 0 5px 2px #ffe251;
+}
+.my-weapon[data-gilt=true]::after,.your-hero[data-gilt-hat=true]::after {
+  content:'✦'; position:absolute; inset:5% auto auto 11%; z-index:2; pointer-events:none;
+  color:#fffcca; font-size:31px; line-height:1; text-shadow:0 0 4px #ff8c00,0 0 9px #ffc200;
+  background:none; transform:none; filter:drop-shadow(82px 19px 2px #fff493);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .my-weapon[data-gilt=true]::after,.your-hero[data-gilt-hat=true]::after {animation:gilt-glint 1.7s ease-in-out alternate infinite}
+}
+@keyframes gilt-glint {from{opacity:.62;transform:scale(.8)}to{opacity:1;transform:translateY(-6px) scale(1.12)}}

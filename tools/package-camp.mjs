@@ -26,7 +26,8 @@ await cp(path.join(root, 'dist'), path.join(out, 'dist'), {
   filter: (source) => !source.endsWith('entrance.webp') && !source.endsWith('.map') && !source.includes('.tmp'),
 });
 await cp(path.join(root, 'docs/camp.md'), path.join(out, 'README.md'));
-for (const arenaDoc of ['game-design/arena-balance.md', 'game-design/duel-maps.md', 'game-design/training.md']) {
+for (const arenaDoc of ['game-design/arena-balance.md', 'game-design/duel-maps.md', 'game-design/training.md',
+  'game-design/cards.md', 'game-design/smith.md', 'game-design/pc-systems-reference.md', 'game-design/pve-balance.md']) {
   await cp(path.join(root, 'docs', arenaDoc), path.join(out, arenaDoc));
 }
 await cp(path.join(root, 'LICENSE'), path.join(out, 'LICENSE'));

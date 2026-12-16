@@ -1,3 +1,6 @@
+import { randomInt } from 'node:crypto';
+import { editCards } from '../assets/scripts/online/cards';
+import { editSmith } from '../assets/scripts/online/smith';
 import { editOrbs, firstBoard, orbUnlock, rubyEssence } from '../assets/scripts/online/orbs';
 import { editTraining } from '../assets/scripts/online/training';
 import type { Store } from './store';
@@ -33,6 +36,10 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'egg': if(next) p.pack.eggs[id]=next; else delete p.pack.eggs[id]; break;
     case 'genderCard': p.trade.genderCards=next; break;
     case 'trainingPotion': p.trade.trainingPotions=next; break;
+    case 'cardPack': case 'smith':
+      if(next) (p.trade.supplies??={})[key]=next;
+      else if(p.trade.supplies) delete p.trade.supplies[key];
+      break;
     case 'orb': p.trade.jewels=next; break;
     case 'legacy': p.pack.xpPotions=next; break;
     case 'potion': p.trade.potions[+id-1]=next; break;
@@ -167,6 +174,30 @@ export function receive(p:Profile,items:Goods[],a:Attachment,excess:Attachment[]
   if(fits(p,next,items)) Object.assign(p,next);
   else excess.push(a);
 }
+/** Only server-computed recipes reach this point. Consume inputs before
+ * granting outputs so a freed slot can hold the product of the same action. */
+export function settleSupplies(store:Store,p:Profile,deltas:Record<string,number>,excess:Attachment[]) {
+  const entries=Object.entries(deltas);
+  if(!entries.length) return;
+  const {keyed,data}=catalogFor(store);
+  for(const [key,n] of entries) {
+    const it=keyed.get(key);
+    check(it?.stack && ['cardPack','smith','material','fragment'].includes(it.kind)
+      && Number.isSafeInteger(n),'配方物品或数量无效');
+    const next=owned(p,key)+n;
+    check(next>=0,it.name+'不足');
+    check(Number.isSafeInteger(next),it.name+'数量已达上限');
+  }
+  for(const [key,n] of entries) if(n<0) {
+    const bound=Math.min(boundCount(p,key),-n);
+    if(bound) change(p,key,-bound,true);
+    if(n+bound<0) change(p,key,n+bound,false);
+  }
+  for(const [key,count] of entries) if(count>0) {
+    receive(p,data.items,{key,count,bound:true},excess);
+  }
+}
+
 function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:Attachment[]) {
   const {data,keyed}=catalogFor(store);
   check(data.revision===revision,'商品或价格已更新，请重新确认');
@@ -248,6 +279,8 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
     case 'orbs': return editOrbs(p,a,now);
+    case 'cards': return settleSupplies(store,p,editCards(p,a,randomInt),excess);
+    case 'smith': return settleSupplies(store,p,editSmith(p,a,randomInt),excess);
     case 'training': {
       const key='trainingPotion';
       const delta=editTraining(p,a,now);

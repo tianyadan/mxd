@@ -18,7 +18,8 @@ export const traitNames = {
 };
 export type Trait = keyof typeof traitNames;
 export type Traits = Partial<Record<Trait, number>>;
-export type Ratings = Traits & { attack?: number; defense?: number; luck?: number; agility?: number };
+export type Awakening = {weapon:number;body:number;hat:number};
+export type Ratings = Traits & { awakened?: Awakening; attack?: number; defense?: number; luck?: number; agility?: number };
 export type Line = [Trait, number];
 export const traits = Object.keys(traitNames) as Trait[];
 
@@ -65,10 +66,15 @@ export function duelRecovery(amount:number, turn:number) {
   return Math.ceil(amount*(100-duelPressure(turn))/100);
 }
 export const enemyPeriod = 1600;
+// Awakening levels travel with the fighter. Only direct hits are scaled,
+// leaving status damage, fall deaths and scripted defeats untouched.
+export const spiritUltimate=(p?:Ratings)=>1+(p?.awakened?.weapon??0)*.01;
+export const spiritGuard=(p:Ratings)=>1-(p.awakened?.body??0)*.005;
+export const spiritCrit=(p?:Ratings)=>1-(p?.awakened?.hat??0)*.03;
 export function multiplier(a: Ratings, b: Ratings) {
   const d = Math.max(0, (b.defense ?? 0) - (a.pierce ?? 0) - (a.luck ?? 0) * 0.5);
   const g = Math.max(0, (b.armor ?? 0) - (a.shred ?? 0));
-  return (((100 / (100 + d)) * 500) / (500 + g)) * (1 - Math.min(0.4, (b.reduction ?? 0) / 1000));
+  return (((100 / (100 + d)) * 500) / (500 + g)) * (1 - Math.min(0.4, (b.reduction ?? 0) / 1000))*spiritGuard(b);
 }
 // 后续命中波次在本次攻击内削甲；同一波的扇形弹共享穿透值。
 export function waveMultiplier(a: Ratings, b: Ratings, wave: number) {
@@ -77,9 +83,9 @@ export function waveMultiplier(a: Ratings, b: Ratings, wave: number) {
 export function critRate(a: Ratings, b: Ratings) {
   return Math.max(0, Math.min(0.6, ((a.luck ?? 0) * 10 + (a.crit ?? 0) - (b.resist ?? 0)) / 2000));
 }
-export const critBonus = (a: Ratings) => 0.5 + (a.surge ?? 0) / 1000;
+export const critBonus = (a: Ratings, b?:Ratings) => (0.5 + (a.surge ?? 0) / 1000)*spiritCrit(b);
 export function meanHit(a: Ratings, b: Ratings, amount: number) {
-  return amount * multiplier(a, b) * (1 + critRate(a, b) * critBonus(a));
+  return amount * multiplier(a, b) * (1 + critRate(a, b) * critBonus(a,b));
 }
 export const poisonTick = (a: Ratings, b: Ratings) =>
   Math.round((12 * (a.venom ?? 0)) / (100 + (a.venom ?? 0) + (b.antidote ?? 0)));
@@ -88,11 +94,11 @@ export const stolen = (a: Ratings, b: Ratings, loss: number) =>
 export function enemyRatings(rule: Dungeon['rule'], difficulty: Difficulty, boss: boolean, level=0): Ratings {
   const table: Record<Dungeon['rule'], Ratings> = {
     'expedition': { defense: 18, armor: 110, resist: 130 },
-    'first-seed': { defense: 5 },
-    'mushroom-crossing': { armor: 75, venom: 32 },
-    'twilight-warden': { defense: 18, armor: 40, antidote: 80 },
-    'sand-workshop': { armor: 140, resist: 80 },
-    'snow-observatory': { defense: 8, armor: 100, resist: 180 },
+    'first-seed': { defense: 9 },
+    'mushroom-crossing': { armor: 95, venom: 32 },
+    'twilight-warden': { defense: 18, armor: 60, antidote: 80 },
+    'sand-workshop': { armor: 175, resist: 80 },
+    'snow-observatory': { defense: 10, armor: 125, resist: 180 },
     'sky-harbor': { armor: 90, antidote: 100 },
     'dew-gallery': { resist: 200, shred: 35 },
     'star-tide-court': { defense: 15, armor: 90, resist: 100, suppress: 45, venom: 26 },

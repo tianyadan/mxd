@@ -126,7 +126,8 @@ test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与�
   const shot = a.lastShot!;
   assert.equal(shot.bullets.filter(b => b.hit === 'bell').length, 3);
   assert.equal(shot.bullets.filter(b => b.hit === 'mob2').length, 6);
-  assert.equal(shot.damage, 68);
+  assert.equal(shot.damage, 97);
+  assert.equal(a.targets.find(t=>t.id==='mob2')!.hp,Math.round(158*1.4)-97);
   assert.equal(a.waiting, false);
   assert.ok(!a.events.some(e => e.kind === 'mechanism'));
 });

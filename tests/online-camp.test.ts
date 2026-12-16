@@ -410,7 +410,7 @@ test('困难首领房、单人计时、蓄力锁定与取消、重登后时间�
   assert.equal(snapshot.remainingMs,10_000);
   assert.equal(snapshot.arena!.players[0]!.weapon,'01');
   assert.equal(snapshot.arena!.players[0]!.trial,undefined);
-  assert.equal(snapshot.arena!.targets.find(x=>x.id==='boss')!.hp,788);
+  assert.equal(snapshot.arena!.targets.find(x=>x.id==='boss')!.hp,900);
   assert.throws(()=>h.play(id,{type:'rage'}),/练习|无效/);
   assert.throws(()=>h.play(id,{type:'charge',combo:{extra:2,fork:true,boost:50}}),/差 65/);
   const combo = { extra:2, fork:true, boost:0 } as const;

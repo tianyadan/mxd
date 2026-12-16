@@ -336,8 +336,8 @@ export function hitMechanism(a: Arena, t: Target): void {
           text: '花苞保护 −1', bubble: '我的花苞……开了？' });
         if (a.progress === 2) {
           a.flags[2] = a.turn;
-          mob(a, 0, '花芽卫', 630, 18, 'melee');
-          mob(a, 1, '花芽卫', 770, 18);
+          mob(a, 0, '花芽卫', 630, 132, 'melee');
+          mob(a, 1, '花芽卫', 770, 94);
         }
       }
       break;

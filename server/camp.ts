@@ -30,7 +30,7 @@ import { botWaitMs, duelMap, finishDuel } from '../assets/scripts/online/duel';
 import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onVictory, questRevision, seedQuests } from './quests';
-import type { Attachment } from '../assets/scripts/online/market';
+import { bossSupplies, type Attachment } from '../assets/scripts/online/market';
 import { trainingDrops, trainingUnlock } from '../assets/scripts/online/training';
 import { latestOverflow, storeOverflow } from './overflow';
 import { deliverDaily } from './post';
@@ -138,10 +138,10 @@ export class Camp {
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
         // Existing actions have already settled. Restart resumes at a turn
-        // boundary, so combat-11 saves can use the new flight clock from the
-        // next shot. Pre-terrain duels still require a new match.
-        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace('+combat-11+', '+combat-12+')
-          .replace('+pack-4+', '+pack-5+');
+        // boundary. Keep existing targets and fighter snapshots intact.
+        // Newly started stages use the latest tuning and equipped cards.
+        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace(/\+combat-1[12]\+/, '+combat-13+')
+          .replace(/\+pack-[45]\+/, '+pack-6+');
         const pve = compatible?.replace(/\+duel-[12]$/, '');
         if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-3')) {
           r.version=CONTENT_VERSION;
@@ -354,13 +354,16 @@ export class Camp {
           if(tasks.gold) reward+=' 金币 +'+tasks.gold;
         }
         const trainingPotions=p.level>=trainingUnlock ? trainingDrops[r.difficulty??'easy'] : 0;
-        if(trainingPotions) {
-          const excess:Attachment[]=[];
-          receive(p,catalogFor(this.store).data.items,{key:'trainingPotion',count:trainingPotions,bound:true},excess);
-          storeOverflow(this.store,s.id,excess);
-          reward+=' · 修炼药水 ×'+trainingPotions+(excess.length?'（已寄存）':'');
+        const supplies=bossSupplies(r.dungeon,r.difficulty??'easy',p.level,randomInt);
+        const rewards={...(trainingPotions?{trainingPotion:trainingPotions}:{}),...supplies};
+        const excess:Attachment[]=[], catalog=catalogFor(this.store);
+        for(const [key,count] of Object.entries(rewards)) {
+          receive(p,catalog.data.items,{key,count,bound:true},excess);
+          reward+=' · '+catalog.keyed.get(key)!.name+' ×'+count;
+          if(excess.some(a=>a.key===key)) reward+='（已寄存）';
         }
-        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks, trainingPotions }, before, p);
+        storeOverflow(this.store,s.id,excess);
+        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks, trainingPotions, supplies }, before, p);
       }
       if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
       this.db

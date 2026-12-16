@@ -631,3 +631,22 @@
 .mb-duel-map i {background:none;box-shadow:0 0 0 220px #000e2430,inset 0 0 0 1px #2c1a3838}
 .mb-duel-map~.mb-recap {top:144px}
 .mb .mb-map .mb-flight-layer {position:absolute;inset:0;pointer-events:none}
+
+.bp-window .bp-cards {height:452px; margin:20px 24px; text-align:center; color:#854421}
+.bp-window .bp-cards ul {display:flex; gap:21px; justify-content:center; margin:18px 0 25px}
+.bp-window .bp-cards li {
+  --metal:#c67540; --light:#ffc9a2;
+  display:flex; flex-direction:column; align-items:center; width:158px; height:231px;
+  border-radius:14px; border:4px solid var(--metal); padding:7px;
+  background:radial-gradient(ellipse at center,#fffbed 18%,var(--light) 88%);
+  box-shadow:inset 0 0 0 2px #fffbe2,0 3px 3px #833b1354;
+}
+.bp-window .bp-cards li[data-grade="1"] {--metal:#6b8eb4; --light:#b6e2ff}
+.bp-window .bp-cards li[data-grade="2"] {--metal:#ec9617; --light:#ffe072}
+.bp-window .bp-cards li span {font-size:16px; width:95%; border-radius:10px; color:#fff; background:var(--metal); text-shadow:0 1px 2px #582b0a}
+.bp-window .bp-cards img {width:128px; height:120px; margin:4px 0; object-fit:contain; filter:drop-shadow(0 3px 2px #7a321655)}
+.bp-window .bp-cards b {font-size:20px}
+.bp-window .bp-cards small {font-size:16px; line-height:20px}
+.bp-window .bp-cards .bp-card-empty {border:2px dashed #b99156; color:#b4976c; justify-content:center; background:#f3e2c7; box-shadow:none}
+.bp-window .bp-cards p {font-size:18px; color:#9e5912; line-height:38px}
+.bp-window .bp-cards footer {margin:8px 16px; border-radius:9px; font-size:18px; line-height:44px; background:#eddbb9}
