@@ -9,7 +9,7 @@ export interface Solid {
   part?: string; // named details painted by this map's scenery artist
 }
 export interface DuelMap {
-  id: string; // '01' to '20'
+  id: string; // '01' to '21'
   name: string;
   width: number; // world units, 128 per distance
   sky: string; // e.g. 'stage/06-1'

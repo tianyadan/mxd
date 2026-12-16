@@ -60,10 +60,10 @@ export function openDuelAtlas(dialog:HTMLElement) {
   const total=duelMaps.length;
   dialog.hidden=false;
   dialog.innerHTML=`<section class="duel-atlas" aria-label="竞技地图图鉴" role="dialog" aria-modal="true">
-    <header>${mapIcon}<h1>地图图鉴</h1><span>1 对 1　·　匹配时随机抽取地图</span></header>
+    <header>${mapIcon}<h1>地图图鉴</h1><span>1 对 1 / 2 对 2　·　匹配时随机抽取地图</span></header>
     <button type="button" class="star-close" data-go="pvp" aria-label="返回竞技场">${pic('ui/close')}</button>
     <nav aria-label="地图列表">${duelMaps.map((map,i)=>
-      `<button data-chart="${i}"><b>${map.id}</b>${safe(map.name)}</button>`).join('')}</nav>
+      `<button data-chart="${i}"${map.id==='21'?' class="da-season"':''}><b>${map.id}</b>${safe(map.name)}</button>`).join('')}</nav>
     <article>
       <div class="da-heading"><h2></h2><span></span>
         <button class="da-prev" aria-label="上一张地图"></button>
@@ -72,8 +72,8 @@ export function openDuelAtlas(dialog:HTMLElement) {
       </div>
       <div class="da-field"><canvas role="img"></canvas><button class="da-load" disabled></button></div>
       <div class="da-rules">
-        <p><b>出生点</b>双方分居两侧，各从同侧的两个位置中随机选一个。</p>
-        <p><b>破坏地形</b>击穿对手脚下的地面，让对手坠入深渊也能获胜。</p>
+        <p><b>出生点</b>双方分居两侧。单人随机选一席，双人同侧相邻出生。</p>
+        <p><b>破坏地形</b>击穿脚下的地面可让对手坠落。全队出局才会落败。</p>
       </div>
     </article>
   </section>`;

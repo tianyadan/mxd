@@ -16,12 +16,12 @@ import {
 } from '../assets/scripts/online/pack';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import {
-  type Profile, type ProfileAction, editProfile, advanceCost, enhanceCost, offhandUses, petStats,
+  type Profile, type ProfileAction, editProfile, advanceCost, enhanceCost, offhandUses,
   stats, weaponDamage, weaponStats, weaponForm,
 } from '../assets/scripts/online/progression';
 import {
   type ItemKind, type Attributes, type Currency, type Weapon,
-  catalog, currencies, extensions, limits, outfits, pets, weapons, offhands, qualityColors, rareDenominator,
+  catalog, currencies, extensions, limits, outfits, weapons, offhands, qualityColors, rareDenominator,
 } from '../assets/scripts/online/progression-data';
 import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
@@ -31,7 +31,7 @@ import { stageCostume } from './star-stage';
 import { isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
-import { petMotion } from './pet-motion';
+import { PetView } from './pet-view';
 import { levelBadge, xpBar } from './level';
 
 type Tab = 'bag' | 'outfit' | 'pet' | 'shop' | 'vip';
@@ -140,7 +140,7 @@ export class EquipmentDialog {
 
   private gear: Gear | 'craft' = 'weapon';
   private selected: Record<ItemKind, string> = { weapon: '', offhand: '', pet: '', outfit: '' };
-  private previewStars = 0;
+  private petView = new PetView();
   private draft!: Look;
   private slot: LookSlot = 0;
   private history: Array<{ look: Look; slot: LookSlot }> = [];
@@ -296,7 +296,6 @@ export class EquipmentDialog {
       if(tab==='shop') return this.openShop();
       this.current = tab;
       this.popup = null;
-      this.previewStars = 0;
       this.flash = '';
       this.render();
     });
@@ -321,7 +320,6 @@ export class EquipmentDialog {
     try {
       await this.submit(action);
       if (this.disposed) return;
-      this.previewStars = 0;
       if (action.type === 'sellMany') this.selection = null;
       if (action.type === 'organize') this.pageIndex = 0;
       if (action.type === 'chooseGender' || action.type === 'saveLook' || (action.type === 'equip' && action.kind === 'outfit')) this.resetDraft();
@@ -337,7 +335,10 @@ export class EquipmentDialog {
       if(action.type==='cards' && action.op==='upgrade') {
         this.popup={kind:'cards',view:{page:'card',id:action.id}};
       }
+      if (action.type==='petCare' && action.op==='hatch') this.current='pet';
+      if (action.type==='star') this.petView.select(action.id);
       this.notify({
+        petCare:action.type==='petCare'?this.petView.success(this.player,before,action):'',
         cards: action.type==='cards' ? {
           starter:(this.player.trade.supplies?.['cardPack:any']??0)>(before.trade.supplies?.['cardPack:any']??0)
             ? '已领取星轨卡盒 ×'+cardStarter : '卡盒已寄至邮箱',
@@ -356,7 +357,8 @@ export class EquipmentDialog {
         use: '已打开补给礼盒',
         changeGender:'性别已更换，请重新登录',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
-        buy: '购买成功，已收入背包', equip: 'id' in action && action.id ? '已保存搭配' : '已卸下',
+        buy: '购买成功，已收入背包', equip: action.type==='equip' && action.kind==='pet' ? (action.id?'伙伴已出战':'伙伴已休息') :
+          'id' in action && action.id ? '已保存搭配' : '已卸下',
         buyPart: '单件已解锁，可保存搭配', saveLook: '已穿戴并保存至方案 ' + (this.slot + 1),
         activate: '图鉴已点亮', star: '升星成功', enhance: '强化成功', advance: '进阶成功',
       }[action.type]);
@@ -950,8 +952,10 @@ export class EquipmentDialog {
       use = recipe ? this.action('前往合成', () => this.openCraft(recipe.id), 'teal') : this.action('前往培养', () => {
         this.section = 'core'; this.popup = null; this.render();
       }, 'teal');
+    } else if (item.kind === 'egg') {
+      use = this.action('孵化 1 枚', () => this.petView.hatch(this.player,row,this.order.bind(this)), 'teal');
     } else if (item.kind === 'shard') {
-      use = this.action('宠物图鉴', () => { this.selected.pet = id; this.go('pet'); }, 'teal');
+      use = this.action('宠物图鉴', () => { this.petView.select(id); this.go('pet'); }, 'teal');
     } else if (item.kind === 'weapon' || item.kind === 'offhand') {
       use = this.action('切换装备', () => this.wear({type:'selectCopy', slot:row.slot!}, escapeText(item.name), !row.bound), 'teal');
     } else if (item.kind === 'piece' || item.kind === 'outfit') {
@@ -968,7 +972,7 @@ export class EquipmentDialog {
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
-    const controls = item.stack && !['genderCard','trainingPotion','cardPack','smith'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
+    const controls = item.stack && !['genderCard','trainingPotion','cardPack','smith','egg'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
       <input type="number" inputmode="numeric" aria-label="数量" min="1" max="${max}" value="${quantity()}">
       ${this.button('＋', () => set(quantity()+1), 'inv-sub','增加')}${this.button('全部', () => set(max), 'inv-sub')}
       ${value ? `<span>经验 +<b data-mult="${value}">${value*quantity()}</b></span>` : ''}</div>` : '';
@@ -1590,41 +1594,10 @@ export class EquipmentDialog {
   }
 
   private petPage(): string {
-    const p = this.player;
-    const id = this.selected.pet;
-    const item = pets.find(entry => entry.id === id)!;
-    const pet = p.pets[id];
-    const level = pet?.level ?? 1;
-    const rank = pet?.stars ?? 1;
-    const preview = this.previewStars || rank;
-    const totals = petStats(id, { level, stars: preview });
-    const list = pets.map(entry => this.button(img('pet/' + entry.id) + entry.name, () => {
-      this.selected.pet = entry.id; this.previewStars = 0; this.render();
-    }, 'inv-species', entry.name, false, id === entry.id,goods('egg:'+entry.id))).join('');
-    return `<div class="inv-lead inv-pet-lead">
-      <div class="inv-species-list">${list}</div>
-      <div class="inv-pedestal"><div class="inv-title">${item.name}</div>
-        <div class="inv-stage"><div class="inv-halo"></div>${petMotion(id)}</div>
-        ${stars(preview)}
-        <div class="inv-info">${pet?(p.pet===id?'出战中':'已拥有')+' · '+(level===limits.petLevel?'已满级':'经验 '+pet.xp+' / '+limits.petXp):'暂未获得 · 属性预览'}</div>
-        <button type="button" data-go="farm" class="inv-action inv-teal">宠物农场</button>
-      </div>
-      </div>
-      <div class="inv-panel inv-pet">
-        <div class="inv-row"><strong>${item.description.split(' · ').slice(0,2).join(' · ')}</strong>${tag('Lv.' + level + (pet && rank===preview ? ' · 当前' : ' · 预览'))}</div>
-        <div class="inv-strip">${Array.from({ length: limits.stars }, (_, i) => this.button(
-          (i + 1) + ' 星', () => { this.previewStars = i + 1; this.render(); }, 'inv-sub', '预览' + (i + 1) + '星', false, i + 1 === preview)).join('')}</div>
-        <div class="inv-pet-data"><div class="inv-table">
-          <div><b>属性</b><b>总值</b><b>资质</b><b>带入</b></div>
-          ${keys(totals).map(key => `<div><span>${statNames[key]}</span><b>${totals[key]}</b>
-            <span>${(item.growth[key] * (9 + preview) / 10).toFixed(2)}</span>
-            <strong>+${Math.floor(totals[key] / 5)*(key==='agility'?agilityScale:1)}</strong></div>`).join('')}</div>
-          <div class="inv-skills"><strong>伙伴成长</strong><span>在宠物农场喂食果蔬，提升伙伴等级。</span>
-            <strong>出战加成</strong><span>携带伙伴可获得左侧带入属性。</span></div>
-        </div>
-        <div class="inv-info"><div class="inv-row"><b>图鉴加成预览</b><strong>${item.bonus}</strong></div>
-          选择星级，查看属性变化。预览不会改变角色属性。</div>
-      </div>`;
+    return this.petView.page(this.player,this.rows,{
+      button:this.button.bind(this),order:this.order.bind(this),perform:action=>void this.perform(action),
+      refresh:()=>this.render(),
+    });
   }
 
   private vipPage(): string {

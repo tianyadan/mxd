@@ -1,3 +1,4 @@
+import { petClothes, type PetAction } from './pets';
 import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type CardAction } from './cards';
 import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
 import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Training, type TrainingAction } from './training';
@@ -36,6 +37,7 @@ export interface WeaponState extends GearState {
 }
 
 export interface PetState {
+  clothes?:string;
   level: number;
   xp: number;
   stars: number;
@@ -67,6 +69,7 @@ export interface Profile extends Wallet {
   offhands: Record<string, GearState>;
   outfits: string[];
   pets: Record<string, PetState>;
+  petClothes?:string[];
   shards: Record<string, number>;
   cleared: Clears;
   records: { normal: Clears; hard: Clears };
@@ -76,7 +79,7 @@ export interface Profile extends Wallet {
   activeLook: LookSlot;
 }
 
-export type ProfileAction = PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
+export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
@@ -238,10 +241,18 @@ function validateProgress(profile: Profile): void {
       }
     }
   }
+  for(const [key,count] of Object.entries(trade.bound)) {
+    if(key.startsWith('egg:')) check(count<=(profile.pack.eggs[key.slice(4)]??0),error);
+    if(key.startsWith('shard:')) check(count<=(profile.shards[key.slice(6)]??0),error);
+  }
+  const clothes=profile.petClothes;
+  check(clothes===undefined || (Array.isArray(clothes) && new Set(clothes).size===clothes.length &&
+    clothes.every(id=>petClothes.some(c=>c.id===id))),error);
   for (const [id, pet] of Object.entries(profile.pets)) {
     item(pets, id);
     check(record(pet) && integer(pet.level, 1, limits.petLevel)
       && integer(pet.xp, 0, pet.level === limits.petLevel ? 0 : limits.petXp - 1)
+      && (pet.clothes===undefined||clothes?.includes(pet.clothes))
       && integer(pet.stars, 1, limits.stars) && integer(pet.active, 0, pet.stars), error);
   }
   for (const [id, count] of Object.entries(profile.shards)) {
@@ -441,6 +452,8 @@ export function stats(profile: Profile) {
     if (!pet) continue;
     addAttributes(attributes, species.attributes, pet.active);
     if (species.id !== profile.pet) continue;
+    const clothes=petClothes.find(c=>c.id===pet.clothes);
+    if(clothes) addAttributes(attributes,clothes.stats);
     const total = petStats(species.id, pet);
     for (const key of Object.keys(total) as (keyof typeof total)[]) {
       attributes[key] += Math.floor(total[key] / 5);
@@ -494,6 +507,7 @@ export function fighter(profile: Profile, id: string): Fighter {
     id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
+    ...(profile.pets[pet]?.clothes ? {petClothes:profile.pets[pet]!.clothes} : {}),
   };
 }
 
@@ -543,7 +557,7 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction): void {
   check(record(action), '物品操作无效');
-  if (action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
+  if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {
     check(Object.keys(action).length===1 && profile.pack.xpPotions > 0, '未持有星露经验剂');

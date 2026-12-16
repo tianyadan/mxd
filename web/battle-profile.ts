@@ -1,3 +1,5 @@
+import { petArt } from './pet-art';
+import { petClothes, petSkills } from '../assets/scripts/online/pets';
 import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type EquippedCard } from '../assets/scripts/online/cards';
 import { orbIcon } from './orb-art';
 import { trainingIcon } from './training-art.mjs';
@@ -23,7 +25,7 @@ function gear(p: Player) {
   return [
     { label:'武器', icon:p.trial ? 'relic/'+p.trial : 'weapon/'+artKey(p), name:weapon?.name },
     { label:'副手', icon:'offhand/'+p.offhand, name:offhands.find(o => o.id === p.offhand)?.name },
-    { label:'宠物', icon:'pet/'+p.pet, name:pets.find(o => o.id === p.pet)?.name },
+    { label:'宠物', icon:petArt(p), name:pets.find(o => o.id === p.pet)?.name },
     { label:'飞饰', icon:'pack/'+flight?.id, name:flight?.name },
   ];
 }
@@ -47,7 +49,7 @@ function effectRows(p: Player) {
   if (p.guide) add('引路','skill/05','本轮显示投射落点');
   if (p.frost) add('寒霜','skill/03','下一击伤害降低 '+p.frost+'%');
   if (p.ward) add('叶脉护符','offhand/02',p.duelTempo?`抵挡下次直伤，最多生命上限的 ${duelRules.wardPercent}%`:'本轮减免 4 点直接伤害');
-  if (p.pet) add('出战伙伴','pet/'+p.pet,'宠物能量 '+p.petEnergy+' / 60');
+  if (p.pet) add('出战伙伴',petArt(p),'宠物能量 '+p.petEnergy+' / 60');
   const main = gear(p)[0]!;
   if (p.weaponLevel) add('武器强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);
   // Ratings already include alternate rolls and worn accessories. Show their
@@ -175,10 +177,14 @@ function detail(p: Player, index: number, round:number) {
   if (label === '修炼') return trainingDetail(p);
   if (label === '宠物') {
     const pet = pets.find(it=>it.id===p.pet);
-    return pet ? `<section class="bp-detail">${pic('pet/'+pet.id)}
-      <div><h2>${safe(pet.name)}　Lv.${p.display?.petLevel ?? 1}</h2>
-      <b>★ ${p.petStars ?? 0}　能量 ${p.petEnergy}/60</b>
-      <p>${safe(pet.description)}</p></div></section>` : '<p class="bp-empty">未携带宠物</p>';
+    if (!pet) return '<p class="bp-empty">未携带宠物</p>';
+    const level=p.display?.petLevel ?? 1;
+    const clothes=petClothes.find(c=>c.id===p.petClothes);
+    const skills=petSkills(pet.id,level,p.petStars??1).map(s=>
+      `<p>${s.name} · ${level>=s.level ? s.description : s.level+' 级解锁'}</p>`).join('');
+    return `<section class="bp-detail">${pic(petArt(p))}
+      <div><h2>${safe(pet.name)}　Lv.${level}　★${p.petStars ?? 1}</h2>
+      <b>能量 ${p.petEnergy}/60　${clothes?.name ?? ''}</b>${skills}</div></section>`;
   }
   if(label==='宝珠') {
     if((p.display?.level??0)<orbUnlock) return '<p class="bp-empty">角色 20 级开放宝珠</p>';

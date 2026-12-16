@@ -193,7 +193,7 @@ export function validatePack(b:Pack) {
   check(Object.keys(b.studies).length===studies.length && studies.every(s=>validCount(b.studies[s.id]) && b.studies[s.id]<=5));
   check(Object.keys(b.fragments).length===Object.keys(fragments).length &&
     Object.keys(fragments).every(key=>validCount(b.fragments[key as Fragment])));
-  check(Object.entries(b.eggs).every(([id,n])=>pets.some(p=>p.id===id) && validCount(n) && n>=1));
+  check(Object.entries(b.eggs).every(([id,n])=>pets.some(p=>p.id===id || p.id+'-4'===id) && validCount(n) && n>=1));
 }
 export function packBonus(pack:Pack, includeLegacyJewel:boolean): Attributes {
   const total:Attributes = { hp:0, attack:0, defense:0, damage:0, luck:0, agility:0 };
@@ -269,7 +269,7 @@ export function editPack(p:Profile, action:PackAction) {
         awardFragments(b,supply);
         return;
       }
-      throw Error('暂未开放宠物孵化');
+      throw Error('旧版道具入口未开放，请在宠物界面孵化');
     }
   }
 }

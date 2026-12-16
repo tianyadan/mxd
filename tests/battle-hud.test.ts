@@ -72,8 +72,15 @@ test('脚下血条按实际生命填充，自己、队友和首领分别使用�
     assert.deepEqual(Array.from(ctx.getImageData(85,19,1,1).data).slice(0,3),[53,23,9]);
   }
   view.arena=createArena('snow-observatory',1,[self,friend],2,'easy',true);
+  view.self=view.arena.players[0];
   view.healthBar(view.arena.players[1],75,10);
   assert.deepEqual(Array.from(ctx.getImageData(64,19,1,1).data).slice(0,3),colors[2]);
+  view.arena = createArena('snow-observatory',1,[self,friend,{...self,id:'ally'},{...friend,id:'rival'}],4,'easy',true);
+  view.self = view.arena.players[0];
+  for (const p of view.arena.players.slice(1)) {
+    view.healthBar(p,75,10);
+    assert.deepEqual(Array.from(ctx.getImageData(64,19,1,1).data).slice(0,3),colors[p.team===view.self.team?1:2]);
+  }
 });
 
 test('战斗与背包资料仅含公开属性、当前状态和已穿戴物品，无法触发编辑', () => {

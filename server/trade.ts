@@ -1,3 +1,4 @@
+import { dressPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
 import { editCards } from '../assets/scripts/online/cards';
 import { editSmith } from '../assets/scripts/online/smith';
@@ -224,7 +225,8 @@ function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:
 // Use bound materials first and keep crafted products from laundering a binding.
 function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachment[]) {
   if(action.type==='use') {
-    check(action.id==='gift' && p.pack.gift===1,'未持有礼盒或暂未开放孵化');
+    check(action.id==='gift','旧版孵化入口未开放，请在宠物界面孵化');
+    check(p.pack.gift===1,'未持有礼盒');
     p.pack.gift=0;
     for(const a of accessories) if(a.id!=='pendant'&&!p.pack.owned.includes(a.id))
       receive(p,items,{key:'accessory:'+a.id,count:1,bound:true},excess);
@@ -278,6 +280,15 @@ function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachme
 export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = [],now=Date.now()) {
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
+    case 'petCare': {
+      if(a.op!=='hatch') return dressPet(p,a);
+      check(fields(a,['type','op','id','bound']) && typeof a.bound==='boolean','请选择一枚宠物蛋');
+      const egg=eggInfo(a.id);
+      change(p,'egg:'+a.id,-1,a.bound);
+      const shards=hatch(p,egg);
+      if(shards) receive(p,catalogFor(store).data.items,shards,excess);
+      return;
+    }
     case 'orbs': return editOrbs(p,a,now);
     case 'cards': return settleSupplies(store,p,editCards(p,a,randomInt),excess);
     case 'smith': return settleSupplies(store,p,editSmith(p,a,randomInt),excess);

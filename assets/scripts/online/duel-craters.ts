@@ -9,7 +9,7 @@ interface Drop { id:string; from:number; to:number; bullet:number; fatal:boolean
 // Let the incoming direction bias the cavity. Glancing impacts chip a lip,
 // steep impacts dig farther into the floor. Direct hits transmit a shallower
 // shock to the footing, so an aimed excavation can beat pure damage.
-function cut(b:Bullet, victim:Player, offset:number, r:number):Crater|undefined {
+function cut(b:Bullet, victim:Player|undefined, offset:number, r:number):Crater|undefined {
   if(b.offMap) return;
   const end=b.path.at(-1)!, prev=b.path.at(-2)??end;
   const length=Math.hypot(end.x-prev.x,end.y-prev.y)||1;
@@ -17,7 +17,7 @@ function cut(b:Bullet, victim:Player, offset:number, r:number):Crater|undefined 
   if(b.terrainHit) {
     return {x:Math.round(end.x+dx*offset),y:Math.round(end.y+dy*offset),r};
   }
-  if(b.hit===victim.id && victim.y!==undefined) {
+  if(victim && victim.y!==undefined) {
     const depth=Math.round(r*(.20+.27*Math.max(0,dy)));
     return {x:Math.round((end.x+2*victim.x)/3),y:Math.round(victim.y-r+depth),r};
   }
@@ -29,12 +29,15 @@ function cut(b:Bullet, victim:Player, offset:number, r:number):Crater|undefined 
 export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const players=a.players.map(p=>({...p}));
   const shooter=players.find(p=>p.id===shot.playerId)!;
-  const rival=players.find(p=>p.id!==shot.playerId)!;
+  const byId=new Map(players.map(p=>[p.id,p]));
   const terrain={mapId:initial.mapId,holes:[...initial.holes]};
   const scene={...a,players,terrain};
   const traits=weaponTraits(shooter.weapon);
   const radius=32+traits.radius+Math.round(traits.extraRange/8)+(shot.skill==='ultimate'?9:0);
-  const feet:number[]=[], falls:Drop[]=[];
+  // Each branch sees the footing of every opponent at launch. An enemy
+  // who fell into the abyss on an earlier wave has no further hitbox.
+  const feet=new Map(a.targets.map(t=>[t.id,[] as number[]]));
+  const falls:Drop[]=[];
   const bullets=shot.bullets;
   for(let first=0;first<bullets.length;) {
     let last=first+1;
@@ -47,9 +50,9 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
         const route=trajectory(scene,b.angle,shot.power,shot.direction);
         bullets[i]={...route,angle:b.angle,delay:b.delay,damage:0};
       }
-      feet.push(rival.y!);
+      for(const t of scene.targets) feet.get(t.id)![i]=t.footY!;
       const branch=bullets[i]!;
-      const crater=cut(branch,rival,traits.radius,r);
+      const crater=cut(branch,byId.get(branch.hit),traits.radius,r);
       if(crater) { branch.crater=crater; cuts.push(i); }
     }
     // Branches in this wave share the launch snapshot, but their cuts
@@ -58,21 +61,26 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       terrain.holes.push(bullets[bullet]!.crater!);
       for(const p of players) {
         const from=p.y!;
-        if(from>=660) continue;
+        if(!p.hp || from>=660) continue;
         const support=standingY(terrain,p.x,from);
         if(support!==undefined && support<=from+.001) continue;
         const to=support??660;
         falls.push({id:p.id,from,to,bullet,fatal:support===undefined});
         p.y=to;
+        if(support===undefined) p.hp=0;
       }
     }
     if(cuts.length) {
-      if(falls.some(d=>d.fatal)) {
-        // A lethal breach ends the volley. Never launch from empty air.
+      scene.targets=scene.targets.filter(t=>byId.get(t.id)!.hp).map(t=>{
+        const y=byId.get(t.id)!.y!;
+        return {...t,footY:y,y:y-47};
+      });
+      if(!shooter.hp || !scene.targets.length) {
+        // A lost teammate does not interrupt a 2v2 shot. Never launch
+        // from empty air or keep firing after the whole other side fell.
         bullets.length=last;
         break;
       }
-      scene.targets=a.targets.map(t=>({...t,footY:rival.y,y:rival.y!-47}));
     }
     first=last;
   }

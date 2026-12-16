@@ -1,3 +1,5 @@
+import { petArt } from './pet-art';
+import { petMotion } from './pet-motion';
 import { trainingUnlock, trainingDrops } from '../assets/scripts/online/training';
 import { bossSupplyPools } from '../assets/scripts/online/market';
 import { goods } from './catalog';
@@ -157,7 +159,7 @@ export function town(state: Snapshot) {
       <div class="my-weapon" data-gilt="${gild.weapon}">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
       <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(p.look)}</button>
       <button class="plaza-pet" data-go="pet" aria-label="${p.pet?'查看宠物':'选择出战宠物'}">
-        ${p.pet?pic('pet/'+p.pet,'my-pet pet-'+p.pet):
+        ${p.pet?petMotion(p.pet,false,p.pets[p.pet]?.clothes):
           '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><ellipse cx="12" cy="27" rx="6" ry="8"/><ellipse cx="25" cy="15" rx="6" ry="9"/><ellipse cx="39" cy="15" rx="6" ry="9"/><ellipse cx="52" cy="27" rx="6" ry="8"/><path d="M15 46 Q32 10 49 46 Q54 63 32 54 Q10 63 15 46"/></g></svg><b>+</b>'}
       </button>
       <nav class="hero-menu" aria-label="角色功能" hidden>
@@ -296,7 +298,7 @@ export function team(s: Snapshot) {
             ? '已准备'
             : '整备中';
     return `<div class="space occupied"><strong>${safe(m.name)}</strong><small>${levelBadge(m.level)}${m.gender ? ' ' + genderIcon(m.gender) : ''}</small><span data-skin="${m.bubble ?? ''}" class="${m.ready ? 'ready' : ''}">${status}</span>
-      ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic('pet/' + m.pet, 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
+      ${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic(petArt(m), 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };
   return `<section class="map-view expedition">${back('askleave')}<b class="room-mode">${r.solo ? "邀请房" : "公开房"}　${r.seats.length} / 4</b>${banner('房间号　' + r.code)}
@@ -320,7 +322,7 @@ export function arrival(r: Room) {
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
-    <p>${r.duel?'1 对 1 · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · '+goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <p>${r.duel?(r.seats.length===4?'2 对 2':'1 对 1')+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · '+goal(d, stage)}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {

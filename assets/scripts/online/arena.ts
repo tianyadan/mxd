@@ -1,4 +1,5 @@
-import { arrivalMs, scheduleVolley, type SkyInterval } from './flight-clock';
+import { petTurn } from './pets';
+import { scheduleVolley, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
@@ -9,9 +10,9 @@ import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
 import { offhands, offhandHeal, offhandWard } from './progression-data';
-import { guardDamage } from './arena-enemies';
+import { canDefeat, guardDamage } from './arena-enemies';
 import { pveImpact } from './encounter';
-import { duelLimit, duelOver, duelTarget, duelTurn, duelStats, duelMultiplier, duelImpact } from './duel';
+import { duelLimit, duelOver, duelTargets, sameTeam, duelTurn, duelStats, duelMultiplier, duelImpact } from './duel';
 import type { Guard } from './meadow';
 import type { Look } from './look';
 import type { EquippedCard } from './cards';
@@ -41,6 +42,7 @@ export interface BattleEvent {
     | 'attack' | 'summon' | 'phase' | 'death' | 'fall' | 'move' | 'item' | 'skip';
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
+  petSkill?: string;
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
 // Public, equipped-only snapshot at entry. No account or inventory records.
@@ -51,6 +53,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  team?:0|1;
   gilded?: {weapon:boolean;body:boolean;hat:boolean};
   orbs?:EquippedOrb[];
   effect?: string;
@@ -59,9 +62,11 @@ export interface Fighter extends Ratings {
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
   hp: number; damage: number; form: number; weaponLevel?: number;
+  petClothes?: string;
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
+  petBoost?: number;
   y?:number; duelTempo?: number; frost?:number;
   orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
@@ -161,7 +166,13 @@ function startTurn(a: Arena, p: Player): void {
   p.stamina=p.maxStamina;
   if (p.turns++ > 0 && p.pet) p.petEnergy = Math.min(60, p.petEnergy + 10);
   p.hidden=p.turns<p.hideUntil;
-  if(a.duel) { duelTurn(a); return; }
+  if(a.duel) duelTurn(a);
+  for (const event of petTurn(a,p)) {
+    const {kind,target,text,before,after}=event;
+    emit(a,{kind,source:p.id,target:target.id,before,after,amount:after-before,text,petSkill:p.pet,
+      from:{x:p.x,y:(p.y??ground)-65},to:{x:target.x,y:(target.y??ground)-65}});
+  }
+  if(a.duel) return;
   p.guide = a.stage === 1 && dungeonFor(a.dungeonId).rule === 'first-seed';
   refresh(a);
 }
@@ -199,8 +210,14 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     windSeed: dungeon.level * 83 + stage * 17, critSeed: Math.floor(Math.random() * 4294967296),
   };
   if(duel) {
-    if(seats.length!==2) throw new Error('竞技场需要两名对手');
-    for(const p of seats) Object.assign(p,duelStats(p));
+    if (seats.length!==2 && seats.length!==4) throw new Error('竞技场仅支持 1v1 或 2v2');
+    const assigned=seats.some(p=>p.team!==undefined);
+    seats.forEach((p,i)=>{
+      if(!assigned) p.team=i%2===0?0:1;
+      if(p.team!==0 && p.team!==1) throw new Error('竞技场阵营无效');
+      Object.assign(p,duelStats(p));
+    });
+    if(seats.filter(p=>p.team===0).length!==seats.length/2) throw new Error('双方人数必须相等');
     a.duel={};
     const seed=mapSeed??Math.floor(Math.random()*4294967296);
     const map=pickDuelMap(seed), slots=duelSpawns(map,seed);
@@ -208,8 +225,13 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     a.width=map.width;
     a.windSeed=a.critSeed ^ 0x56c4179a;
     a.limit=duelLimit;
-    seats.forEach((player,i)=>{
-      Object.assign(player,slots[i]);
+    // Alternating spawn slots belong to the same side regardless of the
+    // order in which invitees, opposing players and bots joined the room.
+    const nextSlot:[number,number]=[0,1];
+    seats.forEach(player=>{
+      const side=player.team===seats[0]!.team ? 0 : 1;
+      Object.assign(player,slots[nextSlot[side]]);
+      nextSlot[side]+=2;
       player.facing=player.x<a.width/2?1:-1;
     });
     startTurn(a,seats[0]!);
@@ -226,8 +248,12 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
 // Take the high bit of the already committed wind seed on exact ties;
 // nextActor, reconnects and settlement all see the same order.
 function soonest(a:Arena, ready=(p:Player)=>p.readyAt):Player {
+  const actor=a.duel && a.players.length===4 && a.players.find(p=>p.id===a.active);
   return a.players.filter(p=>p.hp>0).reduce((x,y)=>{
     const delta=ready(x)-ready(y);
+    // At equal readiness give the opposing side a reply, then break
+    // teammate ties with the same committed seed as the 1v1 queue.
+    if(!delta && actor && !sameTeam(x,y)) return sameTeam(x,actor)?y:x;
     if(a.duel && !delta) return a.windSeed>>>31 ? y : x;
     return delta<=0 ? x : y;
   });
@@ -277,6 +303,16 @@ function advanceTurn(a: Arena): void {
 export function abandon(a: Arena, id: string): void {
   const index = a.players.findIndex(p => p.id === id);
   if (index < 0 || a.status !== 'playing') return;
+  if(a.duel) {
+    const quitter=a.players[index]!;
+    if(!quitter.hp) return;
+    quitter.hp=0;
+    quitter.hidden=false;
+    emit(a,{kind:'death',source:id,target:id,text:quitter.name+' 已离场'});
+    if(a.active===id) advanceTurn(a);
+    else if(!a.players.some(p=>p.hp && sameTeam(p,quitter))) duelOver(a);
+    return;
+  }
   a.players.splice(index, 1);
   if (!a.players.some(p => p.hp > 0)) finish(a, false, '没有可继续行动的队员');
   else if (id === a.active) advanceTurn(a);
@@ -373,61 +409,112 @@ function volley(a:Arena, aim:Aim, angles:number[], repeats:number) {
   return bullets;
 }
 
-// 按弹序记录落点，再按目标审核这一次行动的总伤害。只有一次转阶段、溢出保护和灼烧。
-function resolveHits(a: Arena, p:Player, shot: Shot, targets: Target[], unit: number, range: number, orb?:EquippedOrb,feet?:number[]): void {
-  const source = shot.playerId;
-  const contacts = new Map<Target, BattleEvent[]>();
-  for (const [bullet, projectile] of shot.bullets.entries()) {
-    if (projectile.offMap) continue;
-    const from = projectile.path[0]!;
-    const to = projectile.path[projectile.path.length - 1]!;
-    const direct = targets.find(t => t.id === projectile.hit);
-    if (direct && (direct.kind === 'ground' || direct.kind === 'mechanism' || direct.stance !== undefined)) {
-      if (bullet === 0) {
-        const before = a.progress;
-        hitMechanism(a, direct);
-        emit(a, { kind: 'mechanism', source, target: direct.id, from, to, bullet, text: a.message, before, after: a.progress });
-        if (a.status !== 'playing') return;
+interface ImpactSeries {
+  crit:boolean;
+  waves:Set<number>;
+  cumulative:number[];
+  adjusted:number;
+  branches:number[];
+  impacts:BattleEvent[];
+}
+
+function mechanism(t:Target) {
+  return t.kind==='ground' || t.kind==='mechanism' || t.stance!==undefined;
+}
+
+// Visit physical contacts in time order without changing branch indices in
+// the replay. Subsequent waves, and even a slower branch already airborne,
+// cannot stop on a monster defeated by an earlier direct or splash hit.
+// Damage, penetration and the critical roll use the same ledger at settlement.
+function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:EquippedOrb,feet?:Map<string,number[]>) {
+  const contacts=new Map<Target,ImpactSeries>();
+  const scene={...a};
+  const bullets=shot.bullets;
+  const pending=bullets.map((_,i)=>i);
+  const cut=orb?.kind==='breach' ? 1-orbTypes.breach.value(orb.level)/100 : 1;
+  while(pending.length) {
+    // delay still denotes the wave number until scheduleVolley runs.
+    // Break ties at the same millisecond precision as the replay clock.
+    pending.sort((i,j)=>bullets[i]!.delay-bullets[j]!.delay ||
+      Math.round(bullets[i]!.simMs!)-Math.round(bullets[j]!.simMs!) || i-j);
+    const i=pending.shift()!;
+    const b=bullets[i]!;
+    if(b.offMap || scene.targets.some(t=>t.id===b.hit && mechanism(t))) continue;
+    const to=b.path.at(-1)!;
+    const defeated=new Set<string>();
+    for(const t of scene.targets) {
+      const y=feet?.get(t.id)?.[i];
+      if(t.hp<=0 || mechanism(t) || (feet && y===undefined) ||
+        !volumes(feet ? {...t,footY:y} : t).some(v=>Math.hypot(v.x-to.x,v.y-to.y)<=range+v.radius)) continue;
+      let series=contacts.get(t);
+      if(!series) {
+        const chance=critRate(p,t);
+        const crit=a.critSeed/4294967296 < (a.duel ? Math.min(.30,chance) : chance);
+        series={crit,waves:new Set(),cumulative:[],adjusted:0,branches:[],impacts:[]};
+        contacts.set(t,series);
+      }
+      const {crit,waves,cumulative,branches}=series;
+      branches.push(i);
+      waves.add(b.delay);
+      const defense=cut===1?t:{...t,armor:(t.armor??0)*cut,defense:(t.defense??0)*cut};
+      const hit=a.duel ? unit*duelMultiplier(p,defense,waves.size-1,crit)
+        : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
+      const sum=(cumulative.at(-1)??0)+hit;
+      cumulative.push(sum);
+      series.adjusted=a.duel ? duelImpact(sum,t.maxHp,shot.skill,a.turn)
+        : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill);
+      if(!a.duel && Math.round(series.adjusted)>=t.hp && canDefeat(a,t)) defeated.add(t.id);
+    }
+    if(!defeated.size) continue;
+    scene.targets=scene.targets.filter(t=>!defeated.has(t.id));
+    for(const j of pending) {
+      const next=bullets[j]!;
+      if(!defeated.has(next.hit)) continue;
+      const route=trajectory(scene,next.angle,shot.power,shot.direction);
+      bullets[j]={...route,angle:next.angle,delay:next.delay,damage:0};
+    }
+  }
+  return contacts;
+}
+
+// Emit in branch order for the client, apply the single burst cap per target
+// in contact order, and only then commit deaths, phase changes and procs.
+function resolveHits(a:Arena,p:Player,shot:Shot,contacts:Map<Target,ImpactSeries>,orb?:EquippedOrb):void {
+  const source=shot.playerId;
+  const targets=a.targets.slice();
+  for(const [bullet,projectile] of shot.bullets.entries()) {
+    if(projectile.offMap) continue;
+    const from=projectile.path[0]!;
+    const to=projectile.path.at(-1)!;
+    const direct=targets.find(t=>t.id===projectile.hit);
+    if(direct && mechanism(direct)) {
+      if(bullet===0) {
+        const before=a.progress;
+        hitMechanism(a,direct);
+        emit(a,{kind:'mechanism',source,target:direct.id,from,to,bullet,text:a.message,before,after:a.progress});
+        if(a.status!=='playing') return;
       }
       continue;
     }
-    let hit = false;
-    for (const t of targets) {
-      if (t.hp <= 0 || t.stance !== undefined ||
-          !volumes(feet ? {...t,footY:feet[bullet]} : t).some(v => Math.hypot(v.x - to.x, v.y - to.y) <= range + v.radius)) continue;
-      const record = emit(a, { kind: 'hit', source, target: t.id, from, to, bullet });
-      if (!contacts.has(t)) contacts.set(t, []);
-      contacts.get(t)!.push(record);
-      hit = true;
+    let hit=false;
+    for(const [t,{branches,impacts}] of contacts) {
+      const index=branches.indexOf(bullet);
+      if(index<0) continue;
+      impacts[index]=emit(a,{kind:'hit',source,target:t.id,from,to,bullet});
+      hit=true;
     }
-    if (!hit) emit(a, { kind: 'miss', source, target: '', from, to, bullet });
+    if(!hit) emit(a,{kind:'miss',source,target:'',from,to,bullet});
   }
   let recovery=0;
-  for (const [t, impacts] of contacts) {
-    // Apply HP changes in contact order, without renumbering fork branches.
-    impacts.sort((x,y)=>arrivalMs(shot.bullets[x.bullet!]!)-arrivalMs(shot.bullets[y.bullet!]!));
-    let hp = t.hp;
-    // 一次行动共用一次随机数，各目标按自己的抗暴判断。护甲按整组结算。
+  for(const [t,{impacts,crit,cumulative,adjusted}] of contacts) {
+    const sum=cumulative.at(-1)!;
+    let hp=t.hp;
     const opponent=a.duel ? a.players.find(q=>q.id===t.id) : undefined;
-    const chance=critRate(p,t);
-    const crit=a.critSeed/4294967296 < (opponent ? Math.min(.30,chance) : chance);
-    const cut=orb?.kind==='breach' ? 1-orbTypes.breach.value(orb.level)/100 : 1;
-    const defense=cut===1?t:{...t,armor:(t.armor??0)*cut,defense:(t.defense??0)*cut};
-    const waves=new Set<number>();
-    let sum=0;
-    const cumulative=impacts.map(hit=>{
-      waves.add(shot.bullets[hit.bullet!]!.delay);
-      sum+=opponent ? unit*duelMultiplier(p,defense,waves.size-1,crit)
-        : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
-      return sum;
-    });
-    const adjusted=opponent ? duelImpact(sum,t.maxHp,shot.skill,a.turn)
-      : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill);
     const total=Math.round(adjusted);
     const ward=opponent?.ward ? offhandWard(opponent.maxHp,true) : 0;
     const guard=opponent && guardDamage(a,opponent,p.id,Math.max(0,total-(opponent.absorb??0)-ward));
     if(opponent) opponent.ward=false;
-    let remaining = guard ? Math.min(hp,guard.damage) : a.status === 'playing' ? strike(a, t, total) : 0;
+    let remaining = guard ? Math.min(hp,guard.damage) : a.status === 'playing' ? strike(a, t, total, false, source, impacts.at(-1)!.bullet) : 0;
     if(guard) t.hp-=remaining;
     shot.damage += remaining;
     if(remaining>0) {
@@ -511,7 +598,6 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   // Intrinsic fork splits the power over three paths. A central hit still
   // gets a bonus, with extra damage against a group or a large target.
   const ratio=shotRatio(p.weapon,skill,combo,p);
-  const end = primary.path[primary.path.length - 1]!;
   a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。
   const target = a.targets.find(t => t.id === primary.hit);
@@ -522,7 +608,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
   const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
   if(orb?.kind==='combo') bullets.push({...primary,delay:extra+1});
-  let unit=p.damage*ratio;
+  let unit=p.damage*ratio*(1+(p.petBoost??0)/100);
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
   if(a.duel && p.frost) {
@@ -532,29 +618,37 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
+  const contacts=traceContacts(a,p,shot,unit,range,orb,dig?.feet);
+  const first=bullets[0]!;
+  shot.path=first.path;
+  shot.hit=first.hit;
+  shot.offMap=first.offMap;
   const duration=scheduleVolley(bullets);
   a.lastShot = shot;
-  emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: end,
+  emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: shot.path.at(-1),
     duration, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
-  resolveHits(a, p, shot, a.targets.slice(), unit, range,orb,dig?.feet);
+  resolveHits(a,p,shot,contacts,orb);
   if(dig) {
     a.terrain=dig.terrain;
     let lastFall:BattleEvent|undefined;
+    const fatal:string[]=[];
     for(const drop of dig.falls) {
       const victim=a.players.find(q=>q.id===drop.id)!;
       if(!victim.hp) continue;
       const before=victim.hp;
       victim.y=drop.to;
-      if(drop.fatal) victim.hp=0;
+      if(drop.fatal) {
+        victim.hp=0;
+        fatal.push(victim.id);
+      }
       lastFall=emit(a,{kind:'fall',source:p.id,target:victim.id,bullet:drop.bullet,
         from:{x:victim.x,y:drop.from},to:{x:victim.x,y:drop.to},before,after:victim.hp,
         text:drop.fatal?victim.name+' 坠落出局':undefined});
     }
     // A final hold keeps the camera on the breach until the fall finishes.
     if(lastFall) {
-      const fatal=dig.falls.filter(f=>f.fatal);
       lastFall.duration=fatal.length?760:310;
-      for(const drop of fatal) emit(a,{kind:'death',source:p.id,target:drop.id});
+      for(const target of fatal) emit(a,{kind:'death',source:p.id,target});
     }
   }
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
@@ -624,7 +718,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
     }
     case 'shoot':
       if(a.duel) {
-        a.targets=[duelTarget(a)];
+        a.targets=duelTargets(a);
         try { shoot(a,p,action); } finally { a.targets=[]; }
       } else shoot(a,p,action);
       break;

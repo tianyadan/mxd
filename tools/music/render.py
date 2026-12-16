@@ -321,6 +321,10 @@ def meta(path, importer):
 def write(stage):
     title, samples = arrange(stage)
     path = OUTPUT / f'stage-{stage:02d}.mp3'
+    encode_loop(path, title, samples)
+
+
+def encode_loop(path, title, samples, bitrate='128k'):
     # Two-pass loudness matching with one static gain, no time stretching.
     stream = ['ffmpeg', '-hide_banner', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-']
     raw = samples.astype('<f4').tobytes()
@@ -329,7 +333,7 @@ def write(stage):
     levels = json.loads(re.search(rb'{[^{}]+}', meter.stderr).group())
     gain = min(-17 - float(levels['input_i']), -2.5 - float(levels['input_tp']))
     subprocess.run(stream+['-loglevel', 'error', '-af', f'volume={gain}dB', '-c:a', 'libmp3lame',
-                           '-b:a', '128k', '-write_xing', '1', '-metadata', 'title='+title, path],
+                           '-b:a', bitrate, '-write_xing', '1', '-metadata', 'title='+title, path],
                    input=raw, check=True)
     meta(path, 'audio-clip')
     print(path.name, title, len(samples)/RATE, 's', f'{float(levels["input_i"])+gain:.1f} LUFS',

@@ -1,3 +1,4 @@
+import { winterSky, holidayLights } from './duel-christmas';
 import type { Crater, DuelMap, Terrain } from '../assets/scripts/online/duel-shapes';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { effectScale, qualityScale } from './preferences';
@@ -9,6 +10,7 @@ const viewport = 1280;
 const depth = 720;
 
 function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
+  if(map.id==='21')return winterSky(c,bg,width,noise(1225));
   const [cap,mid,deep,accent] = map.colors;
   const night = ['04','06','07','11','14','15','18','19','20'].includes(map.id);
   const sky=c.createLinearGradient(0,0,0,depth);
@@ -45,15 +47,15 @@ function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
 }
 
 function motes(c:Ctx,map:DuelMap,camera:number,now:number) {
-  const flakes=map.material==='ice', bubble=map.material==='coral';
+  const flakes=map.material==='ice', bubble=map.material==='coral', holiday=map.id==='21';
   const t=now/1000;
-  const n=effectScale()*(flakes?98:45);
+  const n=effectScale()*(holiday?137:flakes?98:45);
   for(let i=0;i<n;i++) {
     const v=(map.width*i*.031+i*.625+ t*(.036+.01*(i%4)))%1;
     const x=camera*.31 + (i*359)%map.width + Math.sin(i+t*.9)*14;
     if(x<camera-8 || x>camera+1288) continue;
     const y=flakes?70+450*v:520-436*v, r=.9+(i%8)*.35;
-    c.globalAlpha=(.35+Math.cos(i+t*2.1)*.2)*Math.sin(v*Math.PI);
+    c.globalAlpha=((holiday?.68:.35)+Math.cos(i+t*2.1)*.2)*Math.sin(v*Math.PI);
     if(bubble) {
       c.beginPath(); c.arc(x,y,r*2,0,tau); c.strokeStyle='#cdffff';c.lineWidth=1.1;c.stroke();
     }
@@ -197,6 +199,7 @@ export class DuelRenderer {
     c.drawImage(this.sky.canvas,camera*.64,0,skyWidth,depth);
     if(!reduced)motes(c,map,camera,now);
     c.drawImage(this.land!.canvas,0,this.landY,map.width,this.landHeight);
+    if(!reduced && map.id==='21' && effectScale()>0)holidayLights(c,map,holes,now);
     if(this.bursts.length) {
       this.bursts=this.bursts.filter(({at})=>now-at<490);
       if(!reduced) for(const {at,hole} of this.bursts) shards(c,map,hole,(now-at)/490);

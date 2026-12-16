@@ -628,6 +628,9 @@
   margin-right:5px;background:#0ed6ff;border:1.5px solid white;border-radius:50%
 }
 .mb-duel-legend span+span::before {background:#ff4449}
+.mb-duel-legend .mb-ally::before {background:#66f583}
+.mb-map:not(.mb-pairs) .mb-ally {display:none}
+.mb-pairs .mb-duel-legend {font-size:14px}
 .mb-duel-map i {background:none;box-shadow:0 0 0 220px #000e2430,inset 0 0 0 1px #2c1a3838}
 .mb-duel-map~.mb-recap {top:144px}
 .mb .mb-map .mb-flight-layer {position:absolute;inset:0;pointer-events:none}

@@ -297,8 +297,14 @@ export function finish(a: Arena, won: boolean, message: string): void {
   a.targets = a.targets.filter(t => t.hp > 0);
 }
 
+// A shielded boss or one approaching a scripted phase gate survives
+// even a lethal burst and must keep its collision volume.
+export function canDefeat(a:Arena,t:Target):boolean {
+  return t.kind!=='boss' || (!bossGuarded(a) && !(a.phase===1 && bosses[dungeonFor(a.dungeonId).rule]));
+}
+
 // 普攻、连击总伤害及灼烧都经过同一阶段阈值，不让一次松手跳过反击轮。
-export function strike(a: Arena, t: Target, amount: number, fire = false, source = a.active): number {
+export function strike(a: Arena, t: Target, amount: number, fire = false, source = a.active, bullet?:number): number {
   const { rule } = dungeonFor(a.dungeonId);
   const hp = t.hp;
   const boss = t.kind === 'boss';
@@ -331,7 +337,7 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
   } else {
     a.message = t.name + ' −' + (hp - t.hp);
     if (!t.hp) {
-      emit(a, { kind: 'death', source, target: t.id, to: pos(t), text: t.name + '退场', duration: 240 });
+      emit(a, { kind: 'death', source, target: t.id, bullet, to: pos(t), text: t.name + '退场', duration: 240 });
       a.intents = a.intents.filter(i => i.source !== t.id);
       if (t.guard && ++a.progress===guardCount) finish(a,true,'草甸畅通 · 击退 '+guardCount+' 名芽灵');
       if (boss) finish(a, true, '击败' + t.name);

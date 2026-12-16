@@ -1,3 +1,4 @@
+import { pets } from '../assets/scripts/online/progression-data';
 import { FrameGate, qualityScale } from './preferences';
 
 const actions = ['待机', '奔跑', '撒娇', '睡觉', '进食'] as const;
@@ -9,9 +10,10 @@ const { sin, cos, abs, max, min } = Math;
 type Paint = string | CanvasGradient;
 type Context = CanvasRenderingContext2D;
 
-export function petMotion(id: string, eating=false): string {
-  const star = id === '02';
-  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${star ? '02' : '01'}" data-action="待机" role="img" aria-label="${star ? '星萤' : '苔团'}"></moss-pet>`;
+export function petMotion(id: string, eating=false, outfit=''): string {
+  const species = pets.find(p=>p.id===id) ?? pets[0]!;
+  const clothes = ['scarf','cape','bell'].includes(outfit) ? outfit : '';
+  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${species.id}" data-clothes="${clothes}" data-action="待机" role="img" aria-label="${species.name}"></moss-pet>`;
 }
 
 function ease(n: number) {
@@ -45,7 +47,7 @@ type Pose = ReturnType<typeof petPose>;
  * static layers, so removing the element also releases the artwork. */
 export class PetPainter {
   private parts = new Map<string, HTMLCanvasElement>();
-  constructor(private c: Context, private id: string) {}
+  constructor(private c: Context, private id: string, private clothes='') {}
 
   private at(x: number, y: number, angle: number, paint: () => void, sx = 1, sy = sx) {
     const c = this.c;
@@ -143,7 +145,14 @@ export class PetPainter {
         }
       });
     }
-    if (sleep > .5) {
+    if (this.id==='06') {
+      const lip = 1+play*.4+bite*.3;
+      this.at(0,4,.05*breath,()=>{
+        this.shape('M-11 0Q0 23 11 0Z','#d94f22','#93361e',1.8);
+        this.shape('M-13 0Q0 -15 13 0Q0 10 -13 0Z',this.linear(-7,6,'#ffe34f','#fa871a'),'#9d3016',2);
+        this.oval(-4,-3,3,1.4,'#fff');
+      },lip,lip);
+    } else if (sleep > .5) {
       this.oval(0, 8, 3.5 + breath, 2.5 + breath, '#8f3830', '#60261b', 1.6);
     } else if (eat > .45 && bite < .55) {
       this.line('M-10 6Q-5 13 0 7Q6 13 10 6', '#732c23', 2.8);
@@ -287,6 +296,7 @@ export class PetPainter {
           this.at(18 * s, -40 - 3 * s, tilt * s, () => this.sprout(), .94 * s, 1);
         }
       }, 1 - .21 * run, 1 - .29 * run - .14 * play);
+      this.costume(0,18,1.1);
       this.at(faceX, faceY, .055 * sway, () => {
         this.face(p);
         this.fruit(p);
@@ -417,6 +427,7 @@ export class PetPainter {
         this.line(`M12 57Q${s * f.x - 3} ${f.y + 8} ${s * f.x - 3} ${f.y - 13}`, '#ffe46c', 2.5);
       }, s, 1);
     }
+    this.costume(0,25,.72);
     this.at(12 * run, 0, 0, () => {
       this.face(p);
       this.fruit(p);
@@ -446,6 +457,215 @@ export class PetPainter {
         this.at(s * 12, -61, curl, () => this.antenna(), s, 1);
       }
     }, 1 - .05 * run - .054 * p.play, 1 - .15 * sleep - .068 * p.play);
+  }
+
+  // A collar is drawn in local chest coordinates to keep it attached while
+  // the pet leans, bounces or curls up. Forepaws and fruit pass in front.
+  private costume(x:number,y:number,size=1) {
+    if (!this.clothes) return;
+    this.at(x,y,0,()=>this.layer('garment',-102,-20,204,95,()=>{
+      const gold=this.linear(-5,57,'#fffbc0','#ffbd23','#ffa01b','#fff391');
+      if(this.clothes==='scarf') {
+        this.shape('M37 10Q66 28 92 15L90 42Q56 51 31 23Z',this.linear(12,46,'#f6947d','#e82332','#a91237'),'#921d20',2.8);
+        this.line('M78 20L76 42M83 18L81 41','#ffcf5c',2);
+        this.line('M90 22L98 21M90 29L98 28M90 36L98 35','#f05a2d',3);
+        this.shape('M-60 -4Q-2 9 56 -6Q72 1 61 18C61 42 -52 41 -59 22Q-74 4 -60 -4Z',
+          this.linear(-5,36,'#ffaf64','#ff5338','#de0b20','#851630'),'#7e1921',2.7);
+        this.line('M-57 1Q-15 13 31 3M-43 21Q-13 27 22 21','#ffa670',2.5);
+        this.shape('M23 7Q30 -8 47 -4Q62 2 56 19L68 44L44 58L32 27Q18 26 23 7Z',
+          this.linear(0,53,'#ff8160','#fb3536','#b20932'),'#841e25',2.6);
+        this.line('M42 49l20 -12M39 43l20 -12','#ffda56',2.3);
+        this.oval(38,10,11,11,gold,'#9f3e1c',2);
+        this.shine(38,10,9);
+      } else if(this.clothes==='cape') {
+        this.shape('M-60 -9Q0 15 60 -9L82 42Q33 59 0 25Q-26 56 -82 42Z',
+          this.radial(-24,7,90,'#7a89fa','#6349d1','#432887','#261466'),'#3b165e',2.8);
+        this.line('M-75 39Q-28 51 0 21Q32 51 75 39',gold,4);
+        this.shape('M-51 4Q-41 15 -22 14Q-39 31 -65 29Z M51 4Q41 15 22 14Q39 31 65 29Z','#baa8ff77');
+        this.line('M-60 -6Q0 20 60 -6','#4e2581',14);
+        this.line('M-60 -6Q0 20 60 -6',this.linear(-7,9,'#fff9c9','#ffbe40','#f48c0f'),9);
+        this.shape('M0 -5L16 13L0 33L-16 13Z',gold,'#784015',2);
+        this.shape('M0 0L11 13L0 27L-11 13Z',this.radial(-4,7,17,'#fcffff','#30edff','#1461cb','#5226ab'),'#a45932');
+        for(const s of sides) { this.shine(49*s,19,7,'#ffe887'); this.shine(34*s,29,3); }
+      } else if(this.clothes==='bell') {
+        this.shape('M-57 -7Q0 7 57 -7Q71 13 58 41L14 55L0 44L-14 55L-58 41Q-71 13 -57 -7Z',
+          this.radial(-32,-10,76,'#8ffde2','#11ac9c','#0f7c8c','#20446a'),'#254769',2.8);
+        this.line('M-55 35L-16 48L-4 38M4 38L16 48L55 35',gold,4);
+        this.shape('M-54 -10L0 2L54 -10L28 16L0 8L-28 16Z',this.linear(-9,15,'#fffffc','#ffe6af'),'#aa692c');
+        this.oval(0,21,16,16,this.radial(-6,13,24,'#fff','#ffdd45','#ff9a0a'),'#804311',2.4);
+        this.line('M-14 23Q0 26 14 23M0 29V35','#933c10',2.4);
+        this.oval(0,29,3.6,3.6,'#803111');
+        this.shine(-6,14,6);
+      }
+    }),size);
+  }
+
+  private leafEar() {
+    this.layer('leaf-ear',-16,-78,89,98,()=>{
+      this.shape('M-5 7C-22 -36 16 -51 58 -73Q59 -39 66 -27L57 -26L59 -12L51 -11C53 21 7 18 -5 7Z',
+        this.radial(28,-55,67,'#f1ff88','#87e147','#32ae53','#217e42'),'#225937',2.6);
+      this.shape('M-1 6Q35 -13 54 -59C59 -10 33 11 -1 6',this.linear(-57,6,'#bbff69','#6ce343','#198e55'));
+      this.line('M0 8Q36 -17 53 -55M29 -17L27 -36M41 -33L49 -33','#257940',2);
+      this.line('M-6 -8Q0 -43 52 -64M38 -8L48 -17','#dcff91',2);
+      this.oval(14,-28,8,4,'#f6ffea',undefined,0,-.73);
+      this.oval(6,-20,2.8,2.4,'#fff');
+    });
+  }
+
+  private bud(p:Pose) {
+    const bloom=this.radial(-4,-13,40,'#fff9d0','#ffacaf','#ff689b','#e34568');
+    this.at(1,-63,.18*p.sway-.47*p.run,()=>{
+      this.line('M0 0Q3 -22 -6 -32','#2a7033',9);
+      this.line('M0 0Q3 -22 -6 -32','#a8ed3c',5);
+      this.at(-7,-39,.12*p.breath,()=>{
+        for(let i=0;i<5;i++) this.at(0,0,tau*i/5,()=>{
+          this.oval(0,-11,10,15,bloom,'#a22c4c',1.9);
+          this.oval(-3,-20,2.6,3.5,'#ffe6c6');
+        });
+        this.oval(0,0,10,10,this.radial(-4,-5,15,'#fffeb2','#ffc334','#ff7300'),'#a65113');
+      });
+    });
+    for(const s of sides) this.at(45*s,-32,s*(.06*p.sway+.37*p.sleep)-.25*p.run,()=>this.leafEar(),s,1);
+    this.layer('bud',-111,-79,222,161,()=>{
+      this.shape('M0 -61C57 -80 89 -40 86 1L103 9L94 16L102 27L84 33C78 86 -72 86 -84 33L-102 27L-94 16L-103 9L-86 1C-89 -40 -57 -80 0 -61Z',
+        this.radial(-21,-50,126,'#feffce','#aef344','#52be39','#20845c'),'#1b6130',3);
+      this.shape('M0 -27Q44 -58 64 -12Q66 6 84 18L72 23L78 29C60 71 -60 71 -78 29L-72 23L-84 18Q-66 6 -64 -12Q-44 -58 0 -27Z',
+        this.linear(-39,59,'#fffffd','#fffec5','#ffca76'));
+      this.shape('M-40 -51Q-18 -59 0 -47Q24 -63 40 -51Q20 -53 0 -30Q-14 -49 -40 -51Z','#50ac37');
+      this.line('M-64 -33Q-48 -52 -29 -54M20 -56Q42 -58 52 -47','#fcffcf',3);
+      for (const s of sides) this.at(57*s,-33,s*.55,()=>this.oval(0,0,5,4,'#fff'));
+    });
+  }
+
+  private emberAnt(p:Pose) {
+    const ember=this.radial(-4,-7,22,'#fffce3','#ffde4d','#fd7920','#c52b28');
+    for(const s of sides) this.at(s*33,-49,s*(.21*p.sway+.6*p.sleep)-.39*p.run,()=>{
+      this.line('M0 0Q6 -45 44 -42','#331741',9);
+      this.line('M0 0Q6 -45 44 -42','#c489ea',4.7);
+      this.oval(42,-40,14,15,this.radial(39,-48,18,'#fffbc8','#ff9539','#ef443c'),'#6b2540',2.6);
+      this.shine(38,-47,5);
+    },s,1);
+    this.layer('ant',-97,-82,194,162,()=>{
+      this.oval(0,-3,91,69,this.radial(-28,-53,112,'#ffa3a9','#e64448','#992443','#562551'),'#511c40',3);
+      this.shape('M-67 -12C-68 -54 -22 -52 0 -27C29 -55 68 -47 67 -12L74 12C65 74 -65 74 -74 12Z',
+        this.radial(-15,-22,93,'#fffde3','#ffc897','#ef8471'),'#912443',2);
+      this.shape('M-54 -42Q0 -31 54 -42L40 -59L58 -56Q0 -92 -58 -56L-40 -59Z',
+        this.linear(-68,-25,'#b38be2','#6d4aab','#39244c'),'#341531',2);
+      this.shape('M0 -75L17 -50L0 -27L-17 -50Z',this.linear(-76,-27,'#fff594','#ffad35','#fff0ac'),'#73291d');
+      this.at(0,-50,0,()=>this.oval(0,0,10,13,ember,'#a73736',1.5));
+      this.shine(-4,-56,7);
+      this.line('M-81 -13Q-76 -35 -57 -43M61 -39Q75 -28 77 -16','#ffb58f',3);
+      for(const s of sides) this.at(84*s,9,0,()=>{
+        this.oval(0,0,10,17,this.linear(-15,12,'#c794f6','#584091','#321840'),'#491839');
+        this.line('M-2 -8L2 -8M-2 0H2M-2 8H2','#ffc251',2);
+      });
+    });
+  }
+
+  private tide(p:Pose) {
+    for (const s of sides) this.at(s*65,-14,.3*p.sleep+.15*p.sway,()=>{
+      this.shape('M0 31Q8 2 11 -5Q18 -32 52 -36Q58 -5 46 8L58 11Q46 30 0 31Z',
+        this.radial(44,-20,57,'#fff','#a4fbff','#8971f3','#6256e2'),'#31559f',2.4);
+      this.line('M12 15Q24 4 43 -20M17 21Q29 21 42 13','#fffcd6',2);
+      this.shine(38,-22,6);
+    },s,1);
+    this.layer('tide',-103,-120,206,205,()=>{
+      this.shape('M-92 23C-94 -30 -57 -68 -19 -69Q11 -71 15 -87Q12 -104 -12 -99Q43 -121 51 -61C78 -46 98 -7 92 23L97 40Q75 30 71 55L51 51Q37 75 20 62Q0 85 -20 62Q-37 75 -51 51L-71 55Q-75 30 -97 40Z',
+        this.radial(-20,-45,127,'#edffff','#52edfa','#4796fa','#5d4ecb','#6040a2'),'#373281',3);
+      this.shape('M0 -33Q65 -62 72 4Q79 53 0 58Q-78 54 -72 4Q-65 -62 0 -33Z',
+        this.linear(-26,52,'#feffff','#d1fbff','#7cd9ff'));
+      this.line('M-68 -24Q-62 -53 -18 -60Q20 -60 25 -82M34 -82L35 -75','#ecffff',3.4);
+      this.oval(-41,-55,11,5,'#fff',undefined,0,-.4);
+      this.oval(-56,-47,3,3,'#fff');
+      this.shape('M-19 -38L-14 -48L-5 -45L1 -55L8 -45L17 -48L19 -38L0 -27Z',this.linear(-55,-28,'#fdf4a6','#fd9e2b','#ffdb75'),'#a96113',2);
+      this.oval(0,-40,7,7,this.radial(-2,-44,8,'#fff','#f89ffb','#ce35c1'),'#af386b',1.2);
+      for(const s of sides) {
+        this.shine(75*s,4,6);
+        this.oval(s*70,-10,3,3,'#fff');
+      }
+    });
+    for(let i=0;i<4;i++) {
+      const x=(i%2?1:-1)*(75+12*sin(p.beat+i)),y=-67+17*sin(p.beat*2+i*2);
+      this.at(x,y,0,()=>{
+        this.oval(0,0,10,10,this.linear(-9,8,'#defdff','#40eafa8c','#168befab'),'#648cdb',1.5);
+        this.oval(-3,-4,3,3,'#fff');
+      },i<2?1:.55);
+    }
+  }
+
+  private chick(p:Pose) {
+    this.at(12,-64,-.18+.14*p.sway-.45*p.run,()=>{
+      this.shape('M-17 4C-51 -19 -28 -61 -12 -37Q-12 -55 1 -50Q12 -48 9 -25Q46 -37 32 -9Q26 2 -17 4Z',
+        this.radial(-6,-36,45,'#ffb279','#fc5237','#d11f3c'),'#96311b',3);
+      this.oval(0,-39,4,6,'#ffe2a0');
+    });
+    this.layer('chick',-102,-89,204,174,()=>{
+      this.shape('M-90 17Q-83 3 -90 -2L-81 -4Q-78 -56 -21 -64L-38 -76Q-10 -77 3 -65Q58 -70 80 -14L88 -15L84 -5L92 0L88 6Q105 66 0 71Q-99 72 -90 17Z',
+        this.radial(-31,-44,116,'#ffffcc','#ffe645','#ffbd1a','#f88417'),'#8c3f14',3);
+      this.shape('M-70 11C-74 -10 -54 -36 -26 -20C-10 -11 10 -11 26 -20C54 -36 74 -10 70 11Q82 53 0 63Q-82 53 -70 11Z',
+        this.linear(-20,60,'#fff79a','#fffce4','#ffdb88'));
+      this.line('M-65 -30Q-54 -48 -31 -53M30 -56Q49 -52 58 -40','#fffda6',4);
+      this.oval(-57,-35,6.5,3,'#fff',undefined,0,-.6);
+      this.shine(-48,-45,5);
+      for(const s of sides) {
+        this.oval(58*s,-15,3,4,'#fff6a4');
+        this.oval(64*s,-11,2.5,3,'#fff6a4');
+      }
+    });
+  }
+
+  private companion(p:Pose) {
+    const id=this.id, {sway,breath,run,sleep,lift,bite,play,cuddle,step,eat}=p;
+    const water=id==='05',ant=id==='04',chick=id==='06';
+    const x=160+8*sway*run+7*cuddle;
+    const y=175+3*breath-15*lift+26*sleep-12*abs(cuddle)+4*bite-(water?9+5*sway:0);
+    const fur=water?['#c3fcff','#30d6fb','#5066d9']:ant?['#cc9deb','#694296','#3a2669']:chick?['#ffffb2','#ffe132','#ff9a15']:['#edff7a','#7ad338','#2b9048'];
+    const edge=water?'#3e4eb4':ant?'#3c194b':chick?'#8d3318':'#255631';
+    this.at(x,y,-.045+.044*sway+.12*run+.11*cuddle-.15*sleep,()=>{
+      this.layer('tummy',-76,20,152,88,()=>{
+        this.oval(0,58,63,43,this.radial(-8,44,67,...fur),edge,2.6);
+        this.oval(0,66,46,28,this.linear(35,87,'#fff','#fff9bc','#ffc876'));
+        if(ant) this.line('M-55 74Q0 82 55 74','#5b3a7f',6);
+      });
+      if(ant) for(const s of sides) {
+        this.at(65*s,56,s*(.32+run*cos(step)),()=>{
+          this.oval(0,0,22,12,this.linear(-10,11,...fur),edge,2.5);
+          this.line('M-6 -6L8 -6','#c89ee1',2);
+        });
+      }
+      if(water) this.tide(p);
+      else if(ant) this.emberAnt(p);
+      else if(chick) this.chick(p);
+      else this.bud(p);
+      this.costume(0,35,.99);
+      this.at(16*run+3*sway,1+2*sleep+4*bite,.04*sway,()=>{
+        this.face(p);
+        this.fruit(p);
+      },1.13);
+      for (const s of sides) {
+        const a=cos(step)*run;
+        this.at(s*(83-19*play-40*eat-9*sleep)-18*a,36+7*breath+13*s*a-28*play+8*s*cuddle+19*sleep-6*bite,
+          s*(-.37+.16*sway-.71*play-.95*eat)-.54*a,()=>{
+          this.layer('hand',-34,-33,68,66,()=>{
+            this.shape(chick?'M-23 -1Q-21 -19 -4 -23Q-14 -12 6 -16Q28 -14 19 6L21 18L12 15Q8 24 0 14Q-11 22 -23 -1Z':'M-19 -6C-11 -24 23 -21 23 1Q21 22 -1 18Q-22 12 -19 -6Z',
+              this.radial(-9,-12,38,...fur),edge,2.6);
+            this.oval(-7,-10,5,2.6,'#fff');
+            this.line('M-10 2L-12 7M0 5L-1 10',edge+'84',2);
+          });
+        },s,1);
+      }
+    },1+.05*sleep,1-.15*sleep+.019*breath+.05*lift);
+    for(const s of sides) {
+      const stride=cos(step)*run*s;
+      this.at(x+s*(36+19*sleep-12*run)+35*stride,262-15*lift-20*max(0,s*sin(step))*run-10*abs(cuddle)-6*sleep-(water?13+4*sway:0),
+        s*.34-.7*stride,()=>{
+        this.layer('foot',-28,-28,56,56,()=>{
+          this.oval(0,0,22,19,this.radial(-4,-10,32,...(chick?['#ffda83','#ff801d','#e85019']:fur)),edge,2.7);
+          this.line('M-15 -9Q-8 -18 1 -15','#fff8bf',2);
+          this.oval(0,6,12,9,chick?'#ffe988':'#fff8c1aa');
+        });
+      },1.04);
+    }
   }
 
   private accents(p: Pose) {
@@ -496,7 +716,7 @@ export class PetPainter {
     }
   }
 
-  draw(ms: number) {
+  draw(ms: number, portrait=false) {
     const p = petPose(ms);
     const c = this.c;
     const scale = c.canvas.width / side;
@@ -504,13 +724,14 @@ export class PetPainter {
     c.setTransform(scale, 0, 0, scale, 0, 0);
     c.clearRect(0, 0, side, side);
     c.lineCap = c.lineJoin = 'round';
-    this.at(160, 285, 0, () => {
+    if(!portrait) this.at(160, 285, 0, () => {
       this.oval(0, 0, 118, 118, this.radial(0, 0, 118, '#83430b8a', '#9d510b45', '#c0751600'));
     }, 1 - .17 * p.lift, .14);
-    if (!p.play) this.accents(p);
+    if (!portrait && !p.play) this.accents(p);
     if (this.id === '02') this.star(p);
-    else this.moss(p);
-    if (p.play) this.accents(p);
+    else if (this.id==='01') this.moss(p);
+    else this.companion(p);
+    if (!portrait && p.play) this.accents(p);
     c.restore();
     return p.action;
   }
@@ -524,7 +745,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = side * qualityScale();
       this.replaceChildren(canvas);
-      const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!);
+      const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!, this.dataset.clothes);
       const gate = new FrameGate();
       const start = performance.now() - (this.dataset.eating==='true'?duration*4:0);
       const tick = (now: number) => {
@@ -534,7 +755,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
         const action = painter.draw(max(0, now - start));
         if (this.dataset.action !== action) this.dataset.action = action;
       };
-      tick(performance.now());
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) painter.draw(0);
+      else tick(performance.now());
     }
 
     disconnectedCallback() {

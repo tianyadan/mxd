@@ -45,17 +45,46 @@ export function duelImpact(total:number,maxHp:number,skill:ShotSkill,turn:number
   return knee+room*growth(total*factor-knee,room);
 }
 
-export function duelTarget(a:Arena):Target {
-  // Only use a collision volume while resolving a shot. Never render a second
-  // monster or expose a co-op aim hint on top of the opposing character.
-  const rival = a.players.find(p=>p.id!==a.active)!;
+// Old 1v1 snapshots predate team ids. Two unassigned opponents must
+// never become allies simply because both team fields are missing.
+type Member = Pick<Player,'id'|'team'>;
+export function sameTeam(x:Member,y:Member):boolean {
+  return x.id===y.id || (x.team!==undefined && x.team===y.team);
+}
+
+export function duelRivals(a:Arena,self=a.active):Player[] {
+  const actor=a.players.find(p=>p.id===self);
+  if(!actor) return [];
+  return a.players.filter(p=>p.hp>0 && !sameTeam(p,actor))
+    .sort((x,y)=>Number(x.hidden)-Number(y.hidden) || Math.abs(x.x-actor.x)-Math.abs(y.x-actor.x));
+}
+
+export function duelWon(a:Arena,id:string):boolean {
+  const me=a.players.find(p=>p.id===id);
+  const winner=a.players.find(p=>p.id===a.duel?.winner);
+  return !!me && !!winner && sameTeam(me,winner);
+}
+
+function opponentBody(rival:Player):Target {
+  // Only use collision volumes while resolving a shot. No duplicate monsters
+  // or co-op aim hints should appear over opposing characters.
   return {...rival, kind:'enemy', footY:rival.y, y:(rival.y??ground)-47, radius:36, lit:false, burn:0};
+}
+export function duelTargets(a:Arena):Target[] {
+  return duelRivals(a).map(opponentBody);
+}
+export function duelTarget(a:Arena):Target {
+  return opponentBody(duelRivals(a)[0]!);
 }
 
 export function duelAim(a:Arena) {
-  const t=duelTarget(a);
-  if(a.players.some(p=>p.id===t.id && p.hidden)) return null;
-  return aim({...a,targets:[t]},t.id);
+  // AI does not know where hidden opponents are, even as obstructions.
+  const targets=duelRivals(a).filter(p=>!p.hidden).map(opponentBody);
+  for(const t of targets) {
+    const solution=aim({...a,targets},t.id);
+    if(solution) return solution;
+  }
+  return null;
 }
 
 export function duelTurn(a:Arena) {
@@ -65,7 +94,8 @@ export function duelTurn(a:Arena) {
   a.wind=a.windSeed%25-12;
   a.events=a.events.filter(e=>e.turn>=a.turn-1);
   const pressure=duelPressure(a.turn);
-  a.objective=pressure ? '增伤 +'+pressure+'% · 治疗 −'+pressure+'%' : a.terrain ? '击倒对手或使其坠落' : '星雪竞技场 · 击败对手';
+  const goal=a.players.length===4 ? '击倒全部对手或使其坠落' : '击倒对手或使其坠落';
+  a.objective=pressure ? '增伤 +'+pressure+'% · 治疗 −'+pressure+'%' : a.terrain ? goal : '星雪竞技场 · 击败对手';
   a.hint='注意风向与行动延迟，回合上限时比较剩余生命比例';
 }
 
@@ -77,13 +107,20 @@ export function finishDuel(a:Arena,winner:string,reason:string) {
 }
 
 export function duelOver(a:Arena) {
-  const [x,y]=a.players as [Player,Player];
-  if(x.hp && y.hp && a.turn<a.limit) return false;
-  const diff=x.hp*y.maxHp-y.hp*x.maxHp;
+  const first=a.players[0]!;
+  const left=a.players.filter(p=>sameTeam(p,first));
+  const right=a.players.filter(p=>!sameTeam(p,first));
+  const x=left.find(p=>p.hp>0), y=right.find(p=>p.hp>0);
+  if(x && y && a.turn<a.limit) return false;
+  // Keep defeated and disconnected seats in the denominator. A forfeit
+  // cannot improve the party's score. Cross-multiply to keep ties exact.
+  const total=(side:Player[],key:'hp'|'maxHp')=>side.reduce((sum,p)=>sum+p[key],0);
+  const diff=total(left,'hp')*total(right,'maxHp')-total(right,'hp')*total(left,'maxHp');
   const fallen=a.events.filter(e=>e.turn===a.turn && e.kind==='fall' && e.after===0);
-  const reason=x.hp && y.hp ? '回合上限 · 按剩余生命比例结算' :
-    !x.hp && !y.hp ? (fallen.length===2 ? '双方同时坠落' : '双方同时倒下') :
-    (x.hp?y:x).name+(fallen.length?' 坠落出局':' 被击倒');
-  finishDuel(a,diff>0?x.id:diff<0?y.id:'',reason);
+  const reason=x && y ? '回合上限 · 按剩余生命比例结算' :
+    !x && !y ? (fallen.length>=2 ? '双方同时坠落' : '双方同时倒下') :
+    left.length>1 ? '一方全员出局' :
+    (x?right:left)[0]!.name+(fallen.length?' 坠落出局':' 被击倒');
+  finishDuel(a,diff>0?x!.id:diff<0?y!.id:'',reason);
   return true;
 }

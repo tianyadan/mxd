@@ -1,3 +1,6 @@
+import { drawPetCast } from './pet-cast';
+import { petArt } from './pet-art';
+import { sameTeam, duelWon } from '../assets/scripts/online/duel';
 import { arrivalMs, flightProgress } from '../assets/scripts/online/flight-clock';
 import { drawFlightGuide } from './flight-guide';
 import { DuelRenderer } from './duel-render';
@@ -17,7 +20,7 @@ import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-ma
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
-import { planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
+import { targetable, planeRoute, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
 import { duelRules, actionDelay, availableWalk, toolsCost, comboPrices } from '../assets/scripts/online/combat';
 import { isFinal, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
@@ -204,6 +207,7 @@ export class BattleView {
   private hold?: {owner: string | number; dx:number; next:number};
   private predictedWalk?: WalkBuffer;
   private scenePath = '';
+  private petCasts?: Map<string, { start:number; species:string }>;
   private effects = new Map<string, { start: number; end: number; cue: ArtCue }>();
 
   private flying=false;
@@ -257,9 +261,9 @@ export class BattleView {
 
   private pan(x: number | null, released = false) {
     if (!this.arena) return;
-    // Both drag surfaces resume turn tracking near home. 归位 follows your seat.
+    // Competitive play keeps a manual view until 归位 or the next local turn.
     const home = followX(this.arena, this.active.x);
-    this.manual = x == null || (released && nearHome(this.arena.width,x,home)) ? undefined : x;
+    this.manual = x == null || (released && !this.arena.duel && nearHome(this.arena.width,x,home)) ? undefined : x;
     this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
   }
 
@@ -333,13 +337,14 @@ export class BattleView {
     if (first) {
       this.region = Math.max(0, dungeons.findIndex(d => d.id === arena.dungeonId));
       this.art = dungeons[this.region]!.art;
-      gameAudio.stage(arena.duel?0:Number(this.art));
+      gameAudio.battle(arena);
       this.move = this.playback = this.replay = this.bubble = undefined;
       this.floats = [];
 
       this.assistAim = prefs.assist ?? arena.difficulty === 'easy';
       this.speech.clear();
       this.effects.clear();
+      this.petCasts = undefined;
       this.noteUntil = 0;
       this.watch = '';
     }
@@ -369,6 +374,10 @@ export class BattleView {
     }
     this.playback = undefined;
     this.present(first);
+    // First-turn passives are already applied in the opening snapshot.
+    if (first && arena.turn===1) {
+      for (const event of arena.events) if (event.petSkill) this.petPulse(event,now);
+    }
     if (first && chargingId === selfId && this.mine) this.commit({ type: 'cancel' });
   }
 
@@ -386,17 +395,21 @@ export class BattleView {
     }
     if (next) {
       this.move = this.predictedWalk = this.hold = undefined;
-      this.manual = undefined;
-      if (this.watch === this.self.id) this.watch = '';
+      const dragging = !first && arena.duel && this.gesture?.role === 'field';
+      if (!dragging && (first || !arena.duel || arena.active === this.selfId)) {
+        this.manual = undefined;
+        if (this.watch === this.self.id) this.watch = '';
+      }
       if (!first && before.origin !== arena.origin) {
         this.replay = undefined;
         this.floats.length = 0;
         this.bubble = undefined;
         this.effects.clear();
+        this.petCasts = undefined;
       }
       this.soundedSeconds.clear();
       this.flying=false;
-      this.gesture = undefined;
+      if (!dragging) this.gesture = undefined;
       this.currentPower = 0;
       this.combo = clearCombo();
       this.cardOpen = false;
@@ -477,15 +490,15 @@ export class BattleView {
       }
       if ((p.effect??p.weapon)==='11') this.image('vfx/torch-embers');
       if (p.offhand) this.image('offhand/'+p.offhand);
-      if (p.pet) this.image('pet/' + p.pet);
+      if (p.pet) this.image(petArt(p));
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
       button.querySelector('small')!.innerHTML = levelBadge(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
-      const privateRival=!!a.duel && p.id.startsWith('bot:');
-      button.classList.toggle('rival',!!a.duel && p.id!==this.selfId);
-      button.disabled=privateRival;
-      button.setAttribute('aria-label',p.name+(privateRival?' · 资料已隐藏':' 的资料'));
+      const privateBot=!!a.duel && p.id.startsWith('bot:');
+      button.classList.toggle('rival',!!a.duel && !sameTeam(p,this.self));
+      button.disabled=privateBot;
+      button.setAttribute('aria-label',p.name+(privateBot?' · 资料已隐藏':' 的资料'));
       button.setAttribute('aria-expanded','false');
       button.classList.toggle('self',p.id===this.selfId);
       button.onclick = () => {
@@ -511,7 +524,8 @@ export class BattleView {
   }
 
   private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number) {
-    this.gesture = undefined;
+    const dragging = previous.duel && this.gesture?.role === 'field';
+    if (!dragging) this.gesture = undefined;
     this.flying=false;
     this.cardOpen = false;
     this.currentPower = 0;
@@ -519,7 +533,7 @@ export class BattleView {
     this.self = this.arena.players.find(p => p.id === this.selfId)!;
     this.active = this.arena.players.find(p => p.id === previous.active) ?? this.self;
     this.move = this.predictedWalk = this.hold = undefined;
-    this.manual = undefined;
+    if (!dragging && (!previous.duel || previous.active === this.selfId)) this.manual = undefined;
     this.bubble = undefined;
     const shot = this.latest.lastShot;
     this.replay=undefined;
@@ -639,12 +653,21 @@ export class BattleView {
       this.floats = [];
       this.bubble = undefined;
       this.effects.clear();
+      this.petCasts = undefined;
     } else this.waitingUntil = 0;
     this.playback = undefined;
     this.present();
   }
 
+  private petPulse(e:BattleEvent,now:number) {
+    if (!e.petSkill) return;
+    // Multiple skills resolving together share one pulse at each recipient.
+    this.petCasts ??= new Map();
+    this.petCasts.set(e.target,{start:now,species:e.petSkill});
+  }
+
   private effect(e: BattleEvent, now: number) {
+    this.petPulse(e,now);
     const p = this.arena.players.find(p => p.id === e.target);
     const t = this.arena.targets.find(t => t.id === e.target);
     if (t && e.kind === 'move' && e.to) {
@@ -1010,7 +1033,7 @@ export class BattleView {
       case 'KeyV': this.changeCombo('boost', (this.combo.boost + 10) % 60); break;
       case 'Backspace': this.changeCombo('clear'); break;
       case 'KeyT': {
-        const viable = this.arena.targets.filter(t => t.kind !== 'plate');
+        const viable = this.arena.targets.filter(targetable);
         const index = viable.findIndex(t => t.id === this.target);
         const pick = viable[(index + 1) % viable.length];
         if (pick) this.choose(pick.id);
@@ -1051,7 +1074,9 @@ export class BattleView {
       this.cardOpen = false;
       this.el('.mb-boost').hidden = true;
     }
-    if (e.target === this.board) {
+    const field = e.target === this.board || (this.arena.duel &&
+      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-boost, .mb-conditions, .mb-settings, .bp-backdrop'));
+    if (field) {
       // A press on an enemy can still be the start of a pan. Wait for release
       // before picking a target or aiming at an empty point.
       e.preventDefault();
@@ -1120,14 +1145,20 @@ export class BattleView {
 
   private field(g: FieldGesture, e: PointerEvent, released: boolean) {
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    // Decide once, in CSS pixels, so a small wobble never switches modes.
-    if (!g.drag && Math.hypot(dx,dy) >= (e.pointerType === 'touch' ? 8 : 5)) {
-      g.drag = Math.abs(dx) >= Math.abs(dy) ? 'pan' : 'aim';
+    // In the arena a diagonal start must not lock an entire swipe into aim.
+    // A vertical swipe still aims on release. The dial updates continuously.
+    const slop = e.pointerType === 'touch' ? 8 : 5;
+    if (!g.drag && Math.hypot(dx,dy) >= slop) {
+      if (this.arena.duel) {
+        if (Math.abs(dx) >= slop) g.drag = 'pan';
+        else if (released) g.drag = 'aim';
+      } else g.drag = Math.abs(dx) >= Math.abs(dy) ? 'pan' : 'aim';
     }
     if (g.drag === 'pan') {
       const width = this.board.getBoundingClientRect().width;
       if (!width) return;
-      g.camera = clamp(g.camera - dx * screenWidth / width, 0, this.arena.width - screenWidth);
+      const span = this.arena.duel ? Math.max(screenWidth, (this.arena.width - screenWidth) * 1.35) : screenWidth;
+      g.camera = clamp(g.camera - dx * span / width, 0, this.arena.width - screenWidth);
       g.x = e.clientX;
       this.pan(g.camera, released);
       return;
@@ -1135,7 +1166,7 @@ export class BattleView {
     if (!g.canAim || !this.mine || (!released && !g.drag)) return;
     const p = this.position(e);
     if (!g.drag && !this.flying) {
-      const near = this.arena.targets.map(t => ({ t, dist: Math.hypot(t.x - p.x, t.y - p.y) }))
+      const near = this.arena.targets.filter(targetable).map(t => ({ t, dist: Math.hypot(t.x - p.x, t.y - p.y) }))
         .filter(({ t, dist }) => dist <= Math.max(52, t.radius + 12)
           || Math.abs(t.x - p.x) < 55 && Math.abs(p.y - (t.kind==='boss' || t.kind==='enemy' ? ground+28 : this.tagY(t))) < 20)
         .sort((a, b) => a.dist - b.dist)[0];
@@ -1667,7 +1698,8 @@ export class BattleView {
     const frozen = this.charging ? this.room?.remainingMs : hold?.frozen;
     const remaining = frozen ?? (this.deadline - (hold?.started ?? now));
     const seconds = Math.max(0, Math.ceil(remaining / 1000));
-    const visible = !this.waitingUntil && this.arena.status === 'playing' && seconds > 0;
+    const visible = !this.waitingUntil && this.arena.status === 'playing' && seconds > 0 &&
+      (!this.arena.duel || this.active.id === this.selfId);
     this.write('.mb-clock', visible ? String(seconds) : '');
     const skip = this.el('.mb-skip');
     const skipHidden = !visible || !this.ready || !!this.charging || !!this.predictedWalk;
@@ -1719,7 +1751,7 @@ export class BattleView {
     if (this.replay) this.drawShot(this.replay, now);
     const special = this.playback?.actions.find(e=>e.action.kind==='ultimate' && now>=e.start && now<e.end);
     if (special && actor) {
-      if (this.cinematic.hidden) gameAudio.chime(144,820,.56);
+      if (this.cinematic.hidden) gameAudio.ultimate();
       this.cinematic.hidden=false;
       paintUltimate(this.cinematic,actor,(now-special.start)/(special.end-special.start),key=>this.image(key),this.reduced);
     } else if (!this.cinematic.hidden) this.cinematic.hidden=true;
@@ -1905,7 +1937,7 @@ export class BattleView {
   private healthBar(unit: Player | Target, x: number, y: number) {
     const c = this.ctx;
     const enemy = 'kind' in unit;
-    const color = enemy || (this.arena.duel && unit.id!==this.selfId) ? '#ff3926' : unit.id === this.selfId ? '#52ed46' : '#29a5ff';
+    const color = enemy || (this.arena.duel && !sameTeam(unit,this.self)) ? '#ff3926' : unit.id === this.selfId ? '#52ed46' : '#29a5ff';
     const width = enemy && unit.kind === 'boss' ? 94 : 68;
     const left = x-width/2, top = y+5;
     c.save();
@@ -2046,7 +2078,7 @@ export class BattleView {
   }
 
   private drawPlayer(p: Player, actor: boolean, now: number) {
-    const rival=!!this.arena.duel && p.id!==this.selfId;
+    const rival=!!this.arena.duel && !sameTeam(p,this.self);
     if(rival && p.hidden) return;
     if(this.arena.terrain && (p.y??0)>610) return;
     const crawling = this.move?.id === p.id ? this.move : undefined;
@@ -2126,6 +2158,12 @@ export class BattleView {
       c.globalAlpha*=1-fall*fall;
     }
     const charge = actor && (this.gesture?.role === 'charge' || !!this.charging);
+    const pulse=this.petCasts?.get(p.id);
+    if (pulse) {
+      const elapsed=(now-pulse.start)/950;
+      if (elapsed>=1) this.petCasts!.delete(p.id);
+      else if (elapsed>=0) drawPetCast(c,pulse.species,x,y,elapsed,this.reduced);
+    }
     if (p.shield || p.ward || p.barrier || p.rooted || p.protection) {
       this.oval(x + playerLayout(x, dir, this.arena.width).center, y - 35, 68, 46, '#38affc54', '#bdffff', 3);
     }
@@ -2144,7 +2182,7 @@ export class BattleView {
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
       fire: wave && !this.reduced ? clamp(1 - wave.elapsed / 260) : 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
-      victory: this.arena.status === 'won' && (!this.arena.duel || this.arena.duel.winner===p.id) ? 1 : 0,
+      victory: this.arena.status === 'won' && (!this.arena.duel || duelWon(this.arena,p.id)) ? 1 : 0,
     }, now, this.reduced, this.arena.width);
     c.restore();
     if(breach || this.arena.terrain && y>520) return;
@@ -2227,7 +2265,7 @@ export class BattleView {
   private positionTools(a: Arena) {
     const near=a.terrain ? a.players.some(p=>{
       const x=p.x-this.camera;
-      return p.hp && (!p.hidden || p===this.self) && x>1100 && x<1330;
+      return p.hp && (!p.hidden || sameTeam(p,this.self)) && x>1100 && x<1330;
     }) : this.self.x-this.camera>1060;
     this.root.classList.toggle('mb-near-right',near);
   }

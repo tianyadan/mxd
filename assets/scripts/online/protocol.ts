@@ -4,7 +4,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-13+market-3+quests-2+duel-3';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-13+market-3+quests-2+duel-4';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const victoryMs = 3000;
@@ -44,6 +44,8 @@ export interface Seat {
   weapon: string;
   form: number;
   pet: string;
+  petClothes?: string;
+  team?: 0 | 1;
   level: number;
   skills: Tactic[];
   ready: boolean;
@@ -73,7 +75,7 @@ export interface CardBoard {
   introMs: number;
 }
 export interface Room extends Selection {
-  duel?: { waitedMs:number; mapId?:string };
+  duel?: { waitedMs:number; mapId?:string; searching?:boolean };
   board?: CardBoard;
   chargeMs?: number;
   code: string;
@@ -113,10 +115,13 @@ export interface Snapshot {
 export type Input = ArenaAction | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
   | { type: 'match' }
+  | { type: 'duelCreate' }
+  | { type: 'duelCancel' }
+  | { type: 'duelBot'; enabled: boolean }
   | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)
   | ({ type: 'map'; boss?: ExpeditionCurrency } & Selection)
   | { type: 'revive'; currency: ExpeditionCurrency; token: string }
-  | { type: 'join'; code: string; password: string }
+  | { type: 'join'; code: string; password: string; duel?: boolean; inviter?: string }
   | { type: 'password'; password: string }
   | { type: 'kick' | 'transfer'; id: string }
   | { type: 'signal'; index: number }

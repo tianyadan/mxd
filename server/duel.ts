@@ -1,6 +1,6 @@
 import { act, angleRange, ground, trajectory, type Aim, type Arena, type Player } from '../assets/scripts/online/arena';
 import { traits } from '../assets/scripts/online/combat';
-import { duelAim } from '../assets/scripts/online/duel';
+import { duelAim, duelRivals, duelWon, sameTeam } from '../assets/scripts/online/duel';
 
 // If the opponent is screened by a solid, open a passage. Probe a small
 // fixed set of legal arcs against the current terrain, without the opponent's
@@ -31,7 +31,7 @@ function breach(a:Arena, actor:Player, rival:Player):Aim|undefined {
 // Misses change the actual trajectory. Hidden opponents do not enter the solver.
 export function botTurn(a:Arena, random=Math.random) {
   const actor=a.players.find(p=>p.id===a.active)!;
-  const rival=a.players.find(p=>p.id!==a.active)!;
+  const rival=duelRivals(a)[0]!;
   const solution=rival.hidden ? null : duelAim(a);
   const obstacle=solution ? undefined : breach(a,actor,rival);
   const [low,high]=angleRange(actor.weapon);
@@ -46,24 +46,24 @@ export function botTurn(a:Arena, random=Math.random) {
 // Conceal movement and the origin of shots from an invisible rival. The owner
 // keeps their full replay. Never mutate the authoritative room while redacting.
 export function duelView(a:Arena,self:string):Arena {
-  const bot=a.players.find(p=>p.id.startsWith('bot:'));
-  if(bot) {
-    // Send the visible combat state, never the private attribute sheet.
-    const publicBot={...bot};
-    for(const key of ['display','orbs','attack','agility','luck','defense',...traits] as const) delete publicBot[key];
-    a={...a,players:a.players.map(p=>p===bot?publicBot:p)};
-  }
-  if(a.duel?.winner && a.duel.winner!==self) return {...a,status:'lost'};
-  const hidden=a.players.find(p=>p.id!==self && p.hidden);
-  if(!hidden || a.status!=='playing') return a;
-  return {...a,
-    players:a.players.map(p=>p===hidden?{...p,x:a.width/2,y:undefined,moved:0,lastAim:null}:p),
-    lastShot:a.lastShot?.playerId===hidden.id?null:a.lastShot,
+  const viewer=a.players.find(p=>p.id===self)!;
+  const hidden=new Set(a.players.filter(p=>p.hidden && !sameTeam(viewer,p) && a.status==='playing').map(p=>p.id));
+  const players=a.players.map(p=>{
+    const snapshot={...p};
+    if(p.id.startsWith('bot:')) {
+      // Every bot, including an invited teammate, keeps its build private.
+      for(const key of ['display','orbs','attack','agility','luck','defense',...traits] as const) delete snapshot[key];
+    }
+    return hidden.has(p.id) ? {...snapshot,x:a.width/2,y:undefined,moved:0,lastAim:null} : snapshot;
+  });
+  const status=a.duel?.winner && !duelWon(a,self) ? 'lost' : a.status;
+  if(!hidden.size) return {...a,status,players};
+  return {...a,status,players,
+    lastShot:a.lastShot && hidden.has(a.lastShot.playerId)?null:a.lastShot,
     events:a.events.map(e=>{
-      // The two points of a fall are both the victim's feet. An invisible
-      // attacker must not suppress the viewer's own landing animation.
-      if(e.kind==='fall' && e.target===self) return e;
-      return e.source===hidden.id || e.target===hidden.id ?
+      // A visible victim's fall is independent of its invisible attacker.
+      if(e.kind==='fall' && !hidden.has(e.target)) return e;
+      return hidden.has(e.source) || hidden.has(e.target) ?
         {...e,from:undefined,to:undefined,flight:undefined}:e;
     }),
   };

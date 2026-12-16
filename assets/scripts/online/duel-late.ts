@@ -226,6 +226,43 @@ function eclipse():DuelMap {
     colors:['#ffdc6c','#d64826','#481333','#f9922b'],spawns:pair(width,145,385,154),solids};
 }
 
+function christmas():DuelMap {
+  const width=15*128, x=width/2;
+  // The star, tiers of branches and gift boxes have independent silhouettes.
+  // Gaps between the islands stay open even where the sky shows a village.
+  const star=Array.from({length:10},(_,i):XY=>{
+    const r=i%2?14:31, angle=i*Math.PI/5;
+    return [x+Math.round(r*Math.sin(angle)),176-Math.round(r*Math.cos(angle))];
+  });
+  return {
+    id:'21',name:'星铃圣诞夜',width,sky:'stage/05-2',material:'ice',
+    colors:['#ecffff','#86b8fb','#182051','#ffe38d'],spawns:pair(width,166,385,166),
+    solids:[
+      ...shores(width,
+        island([[0,385],[401,385],[492,415],[551,415]],
+          [[537,471],[482,494],[397,499],[357,483],[241,482],[218,496],[52,487],[0,461]],'gingerbread'),
+        // A crook that bends over a real, open hollow.
+        polygon([[463,409],[463,344],[467,331],[478,322],[491,319],[505,323],[514,334],[517,349],
+          [501,352],[497,340],[490,337],[484,339],[481,345],[481,411]],'cane'),
+        island([[601,369],[712,369]],[[712,447],[706,453],[607,453],[601,447]],'parcel'),
+      ),
+      island([[x-188,426],[x+188,426]],[[x+170,471],[x+96,502],[x+50,496],[x,512],
+        [x-50,496],[x-96,502],[x-170,471]],'sled'),
+      block(x-23,342,46,86,'pineTrunk'),
+      ...[0,1,2].map(i=>{
+        const y=303-57*i, w=128-34*i, h=96-10*i;
+        return polygon([[x,y],[x+w*.48,y+h*.47],[x+w,y+h*.88],[x+w*.83,y+h*.94],
+          [x+w*.72,y+h*.89],[x+w*.56,y+h],[x+w*.29,y+h*.95],[x,y+h*1.04],
+          [x-w*.29,y+h*.95],[x-w*.56,y+h],[x-w*.72,y+h*.89],[x-w*.83,y+h*.94],
+          [x-w,y+h*.88],[x-w*.48,y+h*.47]],'evergreen');
+      }),
+      polygon(star,'treeStar'),
+      block(x-163,375,67,52,'berry'),block(x+96,375,67,52,'berry'),
+      block(x-111,392,48,35,'mint'),block(x+63,392,48,35,'mint'),
+    ],
+  };
+}
+
 export const lateMaps:DuelMap[]=[
-  harbor(),shell(),bamboo(),palace(),frost(),carnival(),railway(),electric(),library(),eclipse(),
+  harbor(),shell(),bamboo(),palace(),frost(),carnival(),railway(),electric(),library(),eclipse(),christmas(),
 ];

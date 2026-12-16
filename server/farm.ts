@@ -276,7 +276,7 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
     }
     return {owner,name:host.name,now,revision:f.revision,xp:f.xp,plots:f.plots.map(x=>visible(x,id)),
       buddy:host.pet||Object.keys(host.pets)[0]||'',message,draw,
-      home:visiting?undefined:{gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
+      home:visiting?undefined:{eggDraws:f.eggDraws??0,gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
         active:p.pet,seeds:f.seeds,stock:f.stock,fertilizer:f.fertilizer,log:f.log,
         pets:p.pets,friends:friends(store,id,now)}};
   });

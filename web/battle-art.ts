@@ -1,3 +1,4 @@
+import { petArt } from './pet-art';
 import { classicFury } from './classic-fury';
 import { branchFrame } from './flight-fx';
 import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
@@ -499,7 +500,7 @@ export class BattleArt {
 
   pet(p: Player, x: number, y: number, dir: Direction, size: number, cue: ArtCue, now: number, reduced: boolean) {
     if (!p.pet) return;
-    const c = this.c, leaf = p.pet === '01', art = 'pet/' + p.pet;
+    const c = this.c, leaf = p.pet === '01', art = petArt(p);
     const alive = p.hp > 0;
     const casting = alive && cue.kind === 'cast', moving = alive && cue.kind === 'move';
     const root = alive && p.rooted > 0;

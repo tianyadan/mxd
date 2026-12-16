@@ -29,7 +29,7 @@ const items: Item[] = [
   ...offhands.map(({id,name})=>({key:'offhand/'+id,name,art:'offhand/'+id,group:'副手',stack:false})),
   ...weapons.map(({id,name})=>({key:'weapon/'+id,name,art:'weapon/'+id+'-01',group:'武器',stack:false})),
   ...outfits.map(({id,name})=>({key:'outfit/'+id,name,art:'hero/'+id,group:'时装',stack:false})),
-  ...pets.map(({id,name})=>({key:'egg/'+id,name:name+'蛋',art:'pack/egg'+id,group:'宠物蛋',stack:false})),
+  ...pets.map(({id,name})=>({key:'egg/'+id,name:name+'蛋',art:'market/egg'+id,group:'宠物蛋',stack:false})),
 ];
 export function marketKey(code:string) {
   if(code==='jewel') return 'orb';
@@ -49,7 +49,7 @@ const maps = dungeons.map(({id,name,rare})=>({id,name,
 const exclusive = new Set(weapons.filter(w=>w.dropOnly).map(w=>'weapon/'+w.id));
 const ordinaryItems = items.filter(item=>!exclusive.has(item.key)&&!item.key.startsWith('egg/'));
 
-// Keep operator weights and historical revisions intact while pet acquisition is closed.
+// Eggs come from diamond gacha. Preserve historical dungeon weights and revisions.
 function available(entries:Drop[]) {
   return entries.map(row=>row.key.startsWith('egg/')?{...row,key:'potion/2'}:row);
 }

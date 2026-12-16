@@ -26,7 +26,7 @@ import {
 import { pickBot, botFighter } from './bots';
 import { pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
-import { botWaitMs, duelMap, finishDuel } from '../assets/scripts/online/duel';
+import { botWaitMs, duelMap } from '../assets/scripts/online/duel';
 import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onVictory, questRevision, seedQuests } from './quests';
@@ -39,7 +39,10 @@ import { fits, receive, tradeAction } from './trade';
 import { seedPools, deal, face, grantCard, marketKey, type Deck } from './loot';
 import { Store, AuthError, recordHash as digest } from './store';
 
+type Team = 0 | 1;
+type DuelBot = NonNullable<ReturnType<typeof pickBot>> & { team: Team };
 interface Member {
+  team?: Team;
   id: string;
   name: string;
   ready: boolean;
@@ -47,7 +50,7 @@ interface Member {
   skills: Tactic[];
 }
 interface RecordRoom extends Selection {
-  duel?: { seed?:number; since:number; bot?:ReturnType<typeof pickBot> };
+  duel?: { seed?:number; since:number; searching:boolean; bots:DuelBot[] };
   version: string;
   code: string;
   revision: number;
@@ -142,10 +145,20 @@ export class Camp {
         // Newly started stages use the latest tuning and equipped cards.
         const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace(/\+combat-1[12]\+/, '+combat-13+')
           .replace(/\+pack-[45]\+/, '+pack-6+');
-        const pve = compatible?.replace(/\+duel-[12]$/, '');
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-3')) {
+        const pve = compatible?.replace(/\+duel-[123]$/, '');
+        if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===compatible.replace(/\+duel-3$/, '+duel-4')) {
+          // A v3 duel was always 1v1. Keep the original combatants, terrain
+          // and outcome, even if the first player has already left a result.
+          const old=r.duel as {bot?:DuelBot};
+          const first=r.seats[0]?.id;
+          r.duel.bots=old.bot ? [{...old.bot,team:1}] : [];
+          delete old.bot;
+          r.duel.searching=false;
+          for(const group of [r.seats, r.arena?.players??[]])
+            for(const member of group) member.team=member.id===first ? 0 : 1;
           r.version=CONTENT_VERSION;
         }
+        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-4')) r.version=CONTENT_VERSION;
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
           this.db
@@ -155,11 +168,12 @@ export class Camp {
           continue;
         }
         for (const s of r.seats) this.seen.set(s.id, this.clock());
-        if (r.duel && (r.phase==='lobby' || r.phase==='loading')) {
-          this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
-          continue;
-        }
-        if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
+        if (r.duel && r.phase==='loading') {
+          r.token=randomUUID();
+          r.deadline=this.clock()+30000;
+          for(const s of r.seats) s.loaded=false;
+        } else if (r.duel && r.phase==='lobby') this.stopSearch(r,'服务已重启，请重新开始匹配');
+        else if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
         if (r.phase === 'battle') {
           r.deadline = 0;
           r.opensAt = 0;
@@ -249,16 +263,102 @@ export class Camp {
     r.charge = 0;
     r.cancelled = false;
     r.opensAt = this.clock() + playback;
-    const bot=r.duel?.bot;
-    r.deadline = r.opensAt + (bot && r.arena?.active===bot.id ? 1450 : turnMs);
+    const bot=r.duel?.bots.some(b=>r.arena?.active===b.id);
+    r.deadline = r.opensAt + (bot ? 1450 : turnMs);
   }
   private loading(r: RecordRoom) {
-    if(r.duel) r.duel.seed=randomInt(0x100000000);
+    if(r.duel) {
+      r.duel.seed=randomInt(0x100000000);
+      r.duel.searching=false;
+      r.match=randomUUID();
+      r.notice='匹配成功';
+    }
     for (const s of r.seats) s.loaded = false;
     r.phase = 'loading';
     r.charge = 0;
     r.token = randomUUID();
     r.deadline = Math.max(r.opensAt, this.clock()) + 30_000;
+  }
+  // Only humans appear in the seats table. A bot reservation belongs to
+  // exactly one unfinished party and never creates a user account.
+  private busyBots(rooms=this.rooms()) {
+    return new Set(rooms.flatMap(r=>r.phase==='result' ? [] : r.duel?.bots.map(b=>b.id)??[]));
+  }
+  private stopSearch(r: RecordRoom, notice:string) {
+    const duel=r.duel!;
+    duel.searching=false;
+    r.partySize=2*(r.seats.length+duel.bots.length);
+    r.deadline=0;
+    r.notice=notice;
+  }
+  private readyParty(r:RecordRoom) {
+    return r.seats.every(s=>this.online(s.id) && !until(this.store,s.id,'pvp'))
+      && r.duel!.bots.every(b=>this.db.prepare('SELECT 1 FROM pvp_bots WHERE id=? AND enabled=1').get(b.id));
+  }
+  private search(r: RecordRoom) {
+    if(!this.readyParty(r)) fail('请确认队员在线、可参赛且机器人仍可用');
+    const duel=r.duel!;
+    duel.searching=true;
+    duel.since=this.clock();
+    r.deadline=duel.since+botWaitMs;
+    r.notice='正在寻找对手';
+    const waiting=this.rooms()
+      .filter(other=>other.code!==r.code && other.phase==='lobby' && other.duel?.searching
+        && other.partySize===r.partySize && this.readyParty(other))
+      .sort((a,b)=>a.duel!.since-b.duel!.since)[0];
+    if(!waiting) return this.persist(r);
+    // Move the whole party in one transaction. Deleting its previous
+    // membership first frees the unique seat key for each human.
+    this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
+    for(const s of r.seats) waiting.seats.push({...s,team:1});
+    for(const bot of duel.bots) waiting.duel!.bots.push({...bot,team:1});
+    this.loading(waiting);
+    this.persist(waiting);
+  }
+  private fillOpponents(r: RecordRoom, busy:Set<string>) {
+    const duel=r.duel!;
+    if(!duel.searching) return;
+    if(!this.readyParty(r)) return this.stopSearch(r,'队伍状态已改变，请重新匹配');
+    const reserved=new Set(busy);
+    const opponents:DuelBot[]=[];
+    for(let i=0;i<r.partySize/2;i++) {
+      const bot=pickBot(this.store,reserved);
+      if(!bot) {
+        // Never reserve a partial team: another human party may join.
+        r.deadline=this.clock()+2000;
+        r.notice='等待人数相同的对手';
+        return;
+      }
+      reserved.add(bot.id);
+      opponents.push({...bot,team:1});
+    }
+    for(const bot of opponents) busy.add(bot.id);
+    duel.bots.push(...opponents);
+    this.loading(r);
+  }
+  private duelLobby(r:RecordRoom,id:string,e:Envelope) {
+    const duel=r.duel!, c=e.command;
+    if(r.phase!=='lobby') fail('匹配或对战中，请先退出竞技场');
+    if(r.owner!==id) fail('仅房主可管理竞技房间',403);
+    if(e.revision!==r.revision) fail('房间已更新，请重新确认');
+    if(c.type==='duelCancel' && duel.searching) {
+      this.stopSearch(r,'已取消匹配');
+    } else if(duel.searching) {
+      fail('请先取消匹配');
+    } else if(c.type==='match') {
+      return this.search(r);
+    } else if(c.type==='duelBot') {
+      if(typeof c.enabled!=='boolean') fail('机器人选项无效',400);
+      if(c.enabled) {
+        if(r.seats.length+duel.bots.length>=2) fail('己方队伍已满');
+        const bot=pickBot(this.store,this.busyBots());
+        if(!bot) return fail('暂无空闲机器人，请稍后再试');
+        duel.bots.push({...bot,team:0});
+      } else duel.bots=[];
+      this.stopSearch(r,c.enabled?'机器人已加入队伍':'机器人已离队');
+    } else if(c.type==='kick' && c.id!==id) this.remove(r,c.id);
+    else fail('当前竞技房间不可执行此操作');
+    this.persist(r);
   }
   private begin(r: RecordRoom) {
     if (r.seats.some(s=>until(this.store,s.id,'pve'))) fail('队伍中有成员被限制参加 PVE',403);
@@ -277,11 +377,23 @@ export class Camp {
       if (!r.duel && !eligible(p,r)) fail('队员尚未解锁该副本');
       const previous=r.carry?.[s.id];
       const current=fighter(p,s.id);
+      if(r.duel) current.team=s.team;
       const spent=previous?.spent[p.offhand]??0;
       return {...current,...previous?.cooldowns,uses:Math.max(0,(current.uses??0)-spent),skills:s.skills};
     });
-    if(r.duel?.bot) players.push(botFighter(r.duel.bot,players[0]!));
-    if(r.duel && randomInt(2)) players.reverse();
+    if(r.duel) {
+      const teams=[players.filter(p=>p.team===0), players.filter(p=>p.team===1)] as const;
+      for (const bot of r.duel.bots) {
+        // Scale against a human, never against another bot's rolled stats.
+        const enemies=players.filter(p=>p.team!==bot.team);
+        const reference=enemies[teams[bot.team].length] ?? enemies[0] ?? players[0]!;
+        teams[bot.team].push({...botFighter(bot,reference),team:bot.team});
+      }
+      if(teams[0].length!==teams[1].length || teams[0].length*2!==r.partySize) fail('双方人数不一致，请重新匹配');
+      const first=randomInt(2);
+      players.length=0;
+      for(let i=0;i<teams[0].length;i++) players.push(teams[first]![i]!,teams[1-first]![i]!);
+    }
     r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
     r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel,r.duel?.seed);
     r.arena.roundOffset = r.priorRounds;
@@ -485,16 +597,19 @@ export class Camp {
     if (!r.seats.length) return;
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
     r.notice = seat.name + ' 离开了房间';
-    if(r.duel) {
-      if(r.phase==='loading') {
-        r.duel={since:this.clock()};
-        this.reset(r,'对手已离开，正在重新匹配');
-        r.deadline=this.clock()+botWaitMs;
-      } else if(r.phase==='battle') {
-        const a=r.arena!, end=r.opensAt;
-        finishDuel(a,r.owner,seat.name+' 离开了对战');
-        this.check(r,a.turn,a.seq);
-        r.opensAt=Math.max(r.opensAt,end);
+    if(r.duel && r.phase==='lobby') {
+      // A change of team size always cancels the queued request.
+      this.stopSearch(r,r.notice);
+      return;
+    }
+    if(r.duel && r.phase==='loading') {
+      // Never put a former opponent into a teammate slot. If a replacement
+      // cannot be assigned, abort loading instead of starting an uneven game.
+      const bot=pickBot(this.store,this.busyBots());
+      if(!bot) r.seats=[];
+      else {
+        r.duel.bots.push({...bot,team:seat.team!});
+        if(r.seats.every(s=>s.loaded)) this.launch(r);
       }
       return;
     }
@@ -504,7 +619,7 @@ export class Camp {
       const wait = Math.max(0, r.opensAt - this.clock());
       abandon(r.arena!, id);
       this.check(r, turn, seq);
-      if (wait && turn !== r.arena!.turn) {
+      if (wait && (turn !== r.arena!.turn || (r.duel && r.arena!.status!=='playing'))) {
         r.opensAt += wait;
         if (r.deadline) r.deadline += wait;
       }
@@ -541,29 +656,23 @@ export class Camp {
     let changed = false;
     const now = this.clock();
     const rooms=this.rooms();
-    const busy=new Set(rooms.flatMap(r=>r.duel?.bot && r.phase!=='result'?[r.duel.bot.id]:[]));
+    const busy=this.busyBots(rooms);
     for (const r of rooms) {
       const expired = r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
       if (!expired.length && (!r.deadline || now < r.deadline)) continue;
       this.store.transaction(() => {
-        for (const s of expired) this.remove(r, s.id);
+        for (const s of expired) {
+          if(!r.seats.length) break;
+          this.remove(r, s.id);
+        }
         if (r.seats.length && r.deadline && now >= r.deadline) {
           if(r.duel && r.phase==='lobby') {
-            if(until(this.store,r.owner,'pvp')) r.seats=[];
-            else {
-              const bot=this.online(r.owner) && pickBot(this.store,busy);
-              if(bot) {
-                r.duel.bot=bot;
-                busy.add(bot.id);
-                r.match=randomUUID();
-                this.loading(r);
-              } else r.deadline=now+2000;
-            }
+            this.fillOpponents(r,busy);
           } else if(r.duel && (r.phase==='loading' || r.phase==='result')) {
             r.seats=[];
           } else if (r.phase === 'battle') {
             const a = r.arena!, { turn, seq } = a;
-            if(r.duel?.bot?.id===a.active) botTurn(a);
+            if(r.duel?.bots.some(bot=>bot.id===a.active)) botTurn(a);
             else act(a, a.active, { type: 'skip' });
             this.check(r, turn, seq);
           } else if (r.phase === 'result' && r.deck) this.finishCards(r);
@@ -598,10 +707,12 @@ export class Camp {
     const c = e.command;
     const current = this.mine(id);
     if ((current?.code ?? '') !== e.room) fail('房间已经改变');
-    const duel=c.type==='match' || !!current?.duel;
-    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave')
-      fail('匹配或对战中，请先退出竞技场');
+    if(c.type==='join' && (typeof c.code!=='string' || !/^\d{5}$/.test(c.code))) fail('请输入五位房间号');
+    const destination=c.type==='join' ? this.find(c.code) : undefined;
+    const duel=c.type==='match' || c.type==='duelCreate' || !!current?.duel || !!destination?.duel;
     if(duel && c.type!=='leave' && until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
+    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave')
+      return this.duelLobby(current,id,e);
     if (c.type === 'edit') {
       if (current && current.phase !== 'lobby') fail('战局中不能变更装备');
       const p = this.store.profile(id),
@@ -621,62 +732,56 @@ export class Camp {
     }
     if(c.type==='signal' && until(this.store,id,'mute')) fail('禁言期间不能发送消息',403);
     if(!duel && c.type!=='leave' && until(this.store,id,'pve')) fail('当前账号暂时无法参加 PVE',403);
-    if (c.type === 'match' || c.type === 'create' || c.type === 'join') {
+    if (c.type === 'match' || c.type === 'duelCreate' || c.type === 'create' || c.type === 'join') {
       if (current) fail('请先离开原房间');
       const p = this.store.profile(id);
       const seat = makeSeat(id, p.name);
-      if(c.type==='match') {
-        const queue=this.rooms().filter(r=>r.duel && r.phase==='lobby' && this.online(r.owner)
-          && !until(this.store,r.owner,'pvp')).sort((a,b)=>a.duel!.since-b.duel!.since);
-        const other=queue[0];
-        if(other) {
-          other.seats.push(seat);
-          other.match=randomUUID();
-          this.loading(other);
-          this.persist(other);
-          return;
-        }
-      }
-      if (c.type === 'create' || c.type==='match') {
+      if (c.type !== 'join') {
+        const pvp=c.type!=='create';
+        if(pvp) seat.team=0;
         if (c.type==='create' && typeof c.solo !== 'boolean') fail('房间类型无效', 400);
         let code: string;
         do {
           code = String(randomInt(10000, 100000));
         } while (this.find(code));
         const r: RecordRoom = {
-          ...(c.type==='match' ? {dungeon:duelMap,stage:1 as const,practice:false,duel:{since:this.clock()}} : selection(c)),
+          ...(pvp ? {dungeon:duelMap,stage:1 as const,practice:false,
+            duel:{since:this.clock(),searching:false,bots:[]}} : selection(c)),
           version: CONTENT_VERSION,
           code,
           revision: 0,
           owner: id,
           seats: [seat],
-          solo: c.type==='match' || c.solo,
-          secret: c.type==='match' ? '' : password(c.password),
+          solo: pvp || c.solo,
+          secret: pvp ? '' : password(c.password),
           phase: 'lobby',
           match: '',
           token: '',
           charge: 0,
           opensAt: 0,
           deadline: 0,
-          partySize: 1,
+          partySize: pvp ? 2 : 1,
           initialHp: 0,
           priorRounds: 0,
           notice: '房间已创建',
         };
-        if(c.type==='match') {
-          r.deadline=this.clock()+botWaitMs;
-          r.partySize=2;
-          r.notice='正在寻找对手';
-          this.persist(r);
-          return;
-        }
+        if(c.type==='match') return this.search(r);
+        if(c.type==='duelCreate') return this.persist(r);
         if (!eligible(p, r)) fail('需要 '+requiredLevel(dungeonFor(r.dungeon),r.difficulty)+' 级，正式挑战还需通过前置副本与上一难度');
         if(c.boss!==undefined) this.chooseBoss(r,c.boss,e.nonce);
         this.persist(r);
       } else {
-        if (typeof c.code !== 'string' || !/^\d{5}$/.test(c.code)) fail('请输入五位房间号');
-        const r = this.find(c.code);
-        if (!r || r.duel || r.phase !== 'lobby') return fail('房间不存在或已开战');
+        const r = destination;
+        if (!r || r.phase !== 'lobby' || r.duel?.searching) return fail('房间不存在、正在匹配或已开战');
+        if (c.duel!==undefined && c.duel!==!!r.duel) fail('房间类型已改变');
+        if (c.inviter!==undefined && (!r.duel || !r.seats.some(s=>s.id===c.inviter))) fail('竞技邀请已过期');
+        if (r.duel) {
+          if(r.seats.length+r.duel.bots.length>=2) fail('己方队伍已满');
+          seat.team=0;
+          r.seats.push(seat);
+          this.stopSearch(r,seat.name+' 加入了队伍');
+          return this.persist(r);
+        }
         if (r.seats.length >= 4) fail('房间已满');
         if (r.secret) {
           const check = password(c.password, r.secret.split('.')[0]);
@@ -794,7 +899,11 @@ export class Camp {
         match: r.match,
         token: r.token,
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
-        duel: r.duel && {mapId:r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id,waitedMs:Math.max(0,now-r.duel.since)},
+        duel: r.duel && {
+          mapId:r.arena?.terrain?.mapId ?? (r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id),
+          searching:r.duel.searching,
+          waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
+        },
         notice: r.notice,
         partySize: r.partySize,
         paused: false,
@@ -824,11 +933,12 @@ export class Camp {
             form: weaponForm(p.weapons[p.weapon]!),
             level: p.level,
             pet: p.pet,
+            petClothes: p.pets[p.pet]?.clothes,
           };
         }),
       };
-      const bot=r.duel?.bot;
-      if(bot) room.seats.push({...makeSeat(bot.id,bot.name),ready:true,loaded:true,online:true,
+      for(const bot of r.duel?.bots??[]) room.seats.push({
+        ...makeSeat(bot.id,bot.name),team:bot.team,ready:true,loaded:true,online:true,
         eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,form:0,pet:'',
         outfit:bot.outfit,look:presetLook(bot.outfit)});
       if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {

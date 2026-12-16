@@ -1,7 +1,6 @@
-import { duelRules } from '../assets/scripts/online/combat';
 import { fighter } from '../assets/scripts/online/progression';
-import { botWaitMs, duelLimit, duelStats } from '../assets/scripts/online/duel';
-import { turnMs, type Snapshot } from '../assets/scripts/online/protocol';
+import { botWaitMs, duelStats, duelWon, sameTeam } from '../assets/scripts/online/duel';
+import { type Snapshot } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
 import { pic, safe } from './views';
 import { request } from './transport';
@@ -33,7 +32,7 @@ export function festival(showArena:boolean) {
         ${showArena?pic('ui/star'):pic('market/gift')}
       </header>
       ${showArena?`<div class="star-details"><h3>星雪竞技场</h3>
-        <p>带上当前装备，来一场 1 对 1 对决。<br>优先匹配在线玩家，等待 ${botWaitMs/1000} 秒后可由机器人补位。</p>
+        <p>单人直接匹配，或邀请好友一起参加 2 对 2。<br>优先匹配在线玩家，等待 ${botWaitMs/1000} 秒后可由机器人补位。</p>
         <button data-go="pvp" class="star-cta">前往竞技场</button></div>`:
       `<form id="redeem" class="star-details" autocomplete="off">
         <h3>礼包兑换码</h3>
@@ -68,36 +67,70 @@ export async function redeem(form:HTMLFormElement,refresh:()=>void) {
   }
 }
 
+function duelButton(action:string, label:string, style='') {
+  return `<button type="button" data-go="${action}" class="star-cta ${style}">${label}</button>`;
+}
+
 export function versus(s:Snapshot) {
-  const r=s.room, arena=r?.arena, winner=arena?.duel?.winner;
-  const queuing=r?.phase==='lobby';
-  const verdict=winner===undefined?'':!winner?'平局':winner===s.self?'胜利':'惜败';
+  const r=s.room, arena=r?.arena;
+  const result=r?.phase==='result' && !!arena;
+  const queuing=r?.phase==='lobby' && !!r.duel?.searching;
+  const host=r?.owner===s.self;
+  const editable=!result && !queuing && (!r || host);
+  const verdict=!result?'':!arena.duel?.winner?'平局':duelWon(arena,s.self)?'胜利':'惜败';
   const me=arena?.players.find(p=>p.id===s.self);
-  const rival=arena?.players.find(p=>p.id!==s.self);
-  function side(player:typeof me,own:boolean) {
-    if(!player && !own) return '<div class="star-rival"><i>?</i><strong>等待对手</strong></div>';
-    const look=player?.look??s.profile.look;
-    const level=r?.seats.find(p=>p.id===player?.id)?.level??s.profile.level;
-    const name=player?.name??s.profile.name;
-    return `<div class="star-rival">${avatarHtml(look,'stand','',player && player.id===winner?'victory':'idle')}
-      <strong>Lv.${level}　${safe(name)}</strong>
-      ${player?`<small>生命　${player.hp} / ${player.maxHp}</small>`:''}</div>`;
-  }
-  const badge=verdict||'星雪竞技场';
-  const action=verdict||queuing?'leave':'match';
   const preview=arena?undefined:duelStats(fighter(s.profile,s.self));
-  const stats=preview?`场内生命 ${preview.hp}　体力 ${preview.stamina}　基础伤害 ${preview.damage}`:'';
-  const rules=`随机地图 · 每次行动 ${turnMs/1000} 秒，移动和道具共用体力。击倒对手或让其坠落即可获胜。<br>第 ${duelRules.pressureStart} 回合起增伤减疗，${duelLimit} 回合后比较剩余生命比例。`;
-  const waiting=`优先匹配玩家，${botWaitMs/1000} 秒后可由空闲机器人补位。<br>匹配期间可以随时取消。`;
+  const roster=arena?.players ?? r?.seats ?? [{...s.profile,id:s.self}];
+  type Member = typeof roster[number];
+  const ours = (p:Member) => !me || !arena || sameTeam(me,arena.players.find(o=>o.id===p.id)!);
+  const allies=roster.filter(ours).sort((a,b)=>Number(b.id===s.self)-Number(a.id===s.self));
+  const others=roster.filter(p=>!ours(p));
+  const count=allies.length;
+  const mode=count===2?'2 对 2':'1 对 1';
+  function member(p:Member) {
+    const info=r?.seats.find(seat=>seat.id===p.id);
+    const player=arena?.players.find(o=>o.id===p.id);
+    const winner=arena && duelWon(arena,p.id);
+    const remove=editable && r && p.id!==s.self;
+    const status=result ? '生命 '+player!.hp+' / '+player!.maxHp : p.id===s.self ? '我' :
+      info?.online===false ? '离线' : p.id===r?.owner ? '房主' : '队友';
+    const level=info?.level??player?.display?.level??(!r?s.profile.level:undefined);
+    return `<div class="vs-seat">
+      ${avatarHtml(info?.look??player?.look??s.profile.look,'stand','',winner?'victory':'idle')}
+      <strong>${level?'Lv.'+level+'　':''}${safe(p.name)}</strong>
+      <small>${status}</small>
+      ${remove?`<button class="vs-remove" data-go="${p.id.startsWith('bot:')?'duel-bot:off':'duel-kick:'+safe(p.id)}" aria-label="移出队友">×</button>`:''}
+    </div>`;
+  }
+  const invite=`<div class="vs-seat vs-vacant">
+    <button data-go="duel-invite"><i>＋</i>邀请好友</button>
+    <button data-go="duel-bot:on">添加机器人</button>
+  </div>`;
+  const empty=(label:string)=>`<div class="vs-seat vs-empty"><i>?</i><strong>${label}</strong></div>`;
+  const side=(own:boolean, team:Member[])=>`<div class="vs-side ${own?'ice':'ruby'}">
+    <div class="vs-ribbon">${own?'我方':'对方'}</div>
+    ${team.map(member).join('')}
+    ${team.length===0?empty(queuing?'匹配中…':'等待匹配'):''}
+    ${team.length===2?'':own && editable ? invite : !result && (!own && (count===2||editable)) ?
+      empty(count===2?(queuing?'匹配中…':'等待匹配'):'双人对战') : ''}
+  </div>`;
+  const status=result?safe(arena.message):queuing?'正在匹配　<time>00:00</time>':
+    r&&!host?'已加入队伍，等待房主匹配':`场内生命 ${preview!.hp}　体力 ${preview!.stamina}　基础伤害 ${preview!.damage}`;
+  const hint=result?'自由对战不消耗副本道具。':queuing?
+    (r?.notice==='等待人数相同的对手'?'暂时没有足够的机器人，继续等待同人数的队伍。':
+      `优先匹配同人数队伍，${botWaitMs/1000} 秒后可由机器人补位。`):
+    count===2?'双方各两人，击倒所有对手或使其坠落即可获胜。':
+    '单人匹配 1 对 1，邀请好友或添加机器人后匹配 2 对 2。';
+  const action=result?duelButton('leave','返回大厅'):queuing?
+    (host?duelButton('duel-cancel','取消匹配','vs-blue'):duelButton('askleave','退出队伍','vs-blue')):
+    r?(host?duelButton('match','开始匹配'):duelButton('askleave','退出队伍','vs-blue')):
+    duelButton('duel-join','加入房间','vs-blue')+duelButton('duel-create','创建房间','vs-teal')+duelButton('match','直接匹配');
   return `<section class="star-versus ${r?'full':''}" aria-label="星雪竞技场" role="dialog">
-    <small>${verdict?'战斗结算　·　第 '+arena!.turn+' 回合':'实时对战　·　1 对 1'}</small>
-    <h1>${badge}</h1>
-    <div class="star-duel">${side(me,true)}<em>VS</em>${side(rival,false)}</div>
-    <footer>
-      <b>${verdict?safe(arena!.message):queuing?'正在匹配 · <time>00:00</time>':stats}</b>
-      <p>${verdict?'本场为自由对战，不消耗副本道具。':queuing?waiting:rules}</p>
-      <button class="star-cta" data-go="${action}">${verdict?'返回大厅':queuing?'取消匹配':'开始匹配'}</button>
-    </footer>
-    ${r?'':`<button type="button" class="duel-atlas-open" data-go="duel-atlas">${mapIcon}地图图鉴</button>`+closeButton}
+    <small>${result?'战斗结算　·　第 '+arena.turn+' 回合':r?'房间号　'+safe(r.code):'实时对战'}　·　${mode}</small>
+    <h1>${verdict||'星雪竞技场'}</h1>
+    <div class="star-duel">${side(true,allies)}<em>VS</em>${side(false,others)}</div>
+    <footer><b>${status}</b><p>${hint}</p><div>${action}</div></footer>
+    ${!queuing&&!result?`<button type="button" class="duel-atlas-open" data-go="duel-atlas">${mapIcon}地图图鉴</button>`:''}
+    ${r?`<button type="button" class="star-close" data-go="${result?'leave':'askleave'}" aria-label="离开竞技场">${pic('ui/close')}</button>`:closeButton}
   </section>`;
 }

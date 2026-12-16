@@ -1,3 +1,4 @@
+import { invitationCode } from './duel-invite';
 import { giftable, type Attachment, type CatalogData, type Goods, type Letter, type StockRow } from '../assets/scripts/online/market';
 import { pets, weapons } from '../assets/scripts/online/progression';
 import { qualityColors } from '../assets/scripts/online/progression-data';
@@ -75,7 +76,8 @@ export class SocialView {
   private failed = '';
   private cache = new WeakMap<HTMLElement, string>();
 
-  constructor(private host: HTMLElement, private toast: (message: string) => void, private refresh: () => void) {
+  constructor(private host: HTMLElement, private toast: (message: string) => void, private refresh: () => void,
+    private joinDuel:(code:string,inviter:string)=>void) {
     host.classList.add('sc-social');
     host.innerHTML = `<aside class="sc-dock"></aside>
       <div class="sc-shade sc-main" hidden><section role="dialog" aria-modal="true" aria-labelledby="sc-title" class="sc-window">
@@ -400,6 +402,8 @@ export class SocialView {
 
   private message(m: ChatMessage, brief = false) {
     const speaker = m.from ? playerLink(m.from, m.name) : '';
+    const code = !this.snapshot.room && invitationCode(m,this.snapshot.self);
+    if(code) return `<span class="sc-message sc-duel">${speaker} 邀你组队 ${button('duel-accept','加入 '+code,'gold',String(m.id))}</span>`;
     const item = m.item;
     if (item) {
       const link = `<button class="sc-prize" data-sc="loot" data-id="${m.id}">【${safe(item.name)}】×${item.count}</button>`;
@@ -414,6 +418,11 @@ export class SocialView {
       ${pic('market/chat')}${badge(this.unreadChat.size)}</button>`;
     if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : icon);
     const latest = d?.chat.filter(m => m.channel === 'system' || m.channel === 'world').slice(-2) ?? [];
+    const invite = d?.chat.slice().reverse().find(m=>this.unreadChat.has(m.from) && invitationCode(m,this.snapshot.self));
+    if (invite) {
+      if(latest.length===2) latest.shift();
+      latest.push(invite);
+    }
     this.fill('.sc-dock', `<div class="sc-brief" data-sc="chat">${latest.map(m =>
       `<div class="sc-line ${m.channel}"><span>${m.item ? '播报' : channels[m.channel]}</span>${this.message(m, true)}</div>`).join('') ||
       '<div class="sc-line"><span>世界</span>来和营地里的伙伴打个招呼吧</div>'}</div>
@@ -690,6 +699,14 @@ export class SocialView {
     const { sc, id = '' } = el.dataset;
     const d = this.data;
     switch (sc) {
+      case 'duel-accept': {
+        const message=d?.chat.find(m=>String(m.id)===id);
+        const code=message && invitationCode(message,this.snapshot.self);
+        if(!message || !code || this.snapshot.room) return;
+        this.unreadChat.delete(message.from);
+        this.close();
+        return this.joinDuel(code,message.from);
+      }
       case 'close': return this.close();
       case 'dismiss': return this.dismiss();
       case 'confirm': {

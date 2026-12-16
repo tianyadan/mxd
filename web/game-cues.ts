@@ -109,6 +109,140 @@ export class GameCues {
     this.bell(.084,1046.5,.087);
   }
 
+  // One activation sting per 1.55 s finisher intro, before any weapon wave.
+  ultimate() {
+    this.note(0,152,48,.37,.31);
+    this.wind(0,3300,150,.35,.32);
+    this.wind(.05,320,5500,.77,.38,.28,-.18,1.6);
+    this.note(.065,105,840,.76,.15,.33,.16,'triangle');
+    for(const [i,hz] of [220,330,440,659,880].entries()) {
+      this.note(.16+i*.089,hz*.87,hz,.34,.093,.042,i%2?.29:-.29,'triangle');
+    }
+    this.note(.62,186,51,.72,.29);
+    this.wind(.62,5900,340,.64,.25);
+    this.bell(.63,1320,.1,.18);
+    this.bell(.69,1760,.08,-.18);
+  }
+
+  // A short brass-like pickup into a sustained major chord. Let the sparkles
+  // decay before the victory screen gives way to the cards.
+  victory() {
+    this.wind(0,1100,7000,.25,.18,.1);
+    for(const [i,f] of [392,523.25,659.26,784].entries()) {
+      const t=.045+i*.116;
+      this.note(t,f,f,.26,.17,.018,.14,'triangle');
+      this.note(t,.5*f,.5*f,.276,.112,.01,-.2);
+    }
+    this.wind(.52,6600,3200,.87,.23);
+    this.note(.52,147,65,.8,.32);
+    for(const [i,f] of [261.63,392,523.25,659.26,1046.5].entries()) {
+      this.note(.52,f*.996,f,1.53,.135,.08,(i-2)*.17,'triangle');
+    }
+    for(const [i,f] of [1046.5,1318.5,1568,2093,2637,2093].entries()) {
+      this.bell(.6+i*.122,f,.078,i%2?.43:-.43);
+    }
+  }
+
+  // Location cues run on the effects bus, independent of music volume.
+  // They leave pauses for footsteps, shots and the turn clock.
+  field(mapId:string) {
+    const chimes=(tones:number[],step:number,amp=.053)=>{
+      tones.forEach((f,i)=>this.bell(i*step,f,amp,i%2?.44:-.44));
+    };
+    const air=(low:number,high:number,gain=.072)=>{
+      this.wind(0,low,high,.98,gain,.38,-.39);
+      this.wind(.66,high,low,.96,gain*.85,.29,.39);
+    };
+    switch (mapId) {
+      case '01': // suspended chains
+        air(245,1230);
+        for(const i of [0,.077,.184,.297]) {
+          this.wind(.2+i,3600,1290,.089,.13,.003);
+          this.note(.205+i,940+i*800,940+i*800,.15,.039);
+        }
+        break;
+      case '02': // sails sweeping the wheat
+        for(const t of [0,.5,1]) this.wind(t,340,1640,.53,.096,.19,(t-.5)*.86);
+        this.note(.71,1450,2390,.156,.036,.016,.4);
+        this.note(.922,2010,1470,.18,.03,.021,.46);
+        break;
+      case '03': // departing tram
+        this.wind(.12,4150,1330,.94,.088,.13);
+        this.note(0,450,460,.8,.053,.093,-.42,'triangle');
+        this.note(.061,559,574,.68,.042,.084,-.36);
+        break;
+      case '04': air(2280,540,.142); chimes([1568,1976],.531,.026); break;
+      case '05': chimes([523,1046,1046,523],.184,.048); break;
+      case '06':
+        for(let i=0;i<5;i++) this.note(i*.23,i%2?911:664,440,.073,.094,.003,i%2?.32:-.32,'triangle');
+        break;
+      case '07':
+        for(const [i,hz] of [260,390,521].entries()) this.note(i*.21,hz,hz*2,.49,.038,.117,(i-1)*.5);
+        break;
+      case '08':
+        air(1350,2920,.048);
+        for(const t of [0,.13,.6,.72]) this.note(t,2340,1420,.11,.033,.025,t-.37);
+        break;
+      case '09':
+        for(const [i,hz] of [411,633,527,708,633].entries()) this.note(i*.106,hz,hz*2.3,.135,.049,.023,i%2?-.43:.36);
+        break;
+      case '10':
+        air(5440,2140,.074);
+        this.wind(.2,330,970,.79,.116,.31,.2,2.2);
+        break;
+      case '11':
+        air(390,1875,.111);
+        this.note(.18,644,1210,.28,.054,.111,-.2);
+        this.note(.42,1210,551,.46,.048,.08,-.31);
+        break;
+      case '12':
+        air(509,169,.097);
+        this.note(0,776,793,.86,.043,.061,-.38);
+        this.note(.54,769,794,.93,.024,.107,.39);
+        break;
+      case '13':
+        for(const [i,hz] of [588,882,588].entries()) {
+          this.note(i*.241,hz,hz*.92,.139,.076,.005,(i-1)*.45,'triangle');
+          this.wind(i*.241,1950,1370,.084,.094,.004);
+        }
+        break;
+      case '14':
+        for(const hz of [293.66,294.7,440,738]) this.note(0,hz,hz,1.93,.048,.025,.12);
+        this.bell(0,587,.043);
+        break;
+      case '15': chimes([1976,1568,1175,1479],.122,.041); this.wind(0,4300,1440,.346,.097); break;
+      case '16': chimes([587,880,988,1175,880],.092); break;
+      case '17':
+        for(const t of [0,.127,.4,.527,.8,.927]) {
+          this.wind(t,2050,360,.122,.125);
+          this.note(t,202,159,.095,.092,.004,t-.47);
+        }
+        this.wind(.6,1910,670,.734,.112,.15);
+        break;
+      case '18':
+        this.wind(0,7190,240,.16,.137);
+        this.wind(.142,630,96,.971,.27,.016);
+        this.note(.169,113,39,.822,.139);
+        break;
+      case '19':
+        for(const t of [0,.182,.333]) this.wind(t,2190,7310,.231,.088,.065,.3-t);
+        chimes([659,987,1319],.23,.034);
+        break;
+      case '20':
+        for(const t of [0,.092,.184]) this.note(t,318,52,.91,.063,.18,-.41+t*5,'triangle');
+        air(1340,247);
+        break;
+      case '21': // sleigh bells over the snow
+        for(const t of [0,.227,.34,.45,.68,.91,1.02]) {
+          for(const hz of [2286,2921,3664,4119,5019]) {
+            this.note(t,hz,hz*.999,.228,.019,.005,t-.53);
+          }
+          this.wind(t,6600,3600,.064,.071,.006,t-.53);
+        }
+        break;
+    }
+  }
+
   // Keep the same oscillators for both halves of the power sweep. Starting
   // samples on each change in power would click and drift at lower frame rates.
   charge(power:number|null) {

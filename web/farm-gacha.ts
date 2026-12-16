@@ -13,10 +13,11 @@ type Home=NonNullable<FarmBoard['home']>;
 const wallets={coins:'农场币',diamonds:'钻石'};
 const icon=(id:GachaCurrency)=>pic(id==='coins'?'farm/token':'market/diamonds');
 const format=(v:number)=>v.toLocaleString('en-US');
-const rewardName=(r:GachaPrize)=>safe(goods(r.key)!.name)+' × '+r.count;
+const rewardName=(r:GachaPrize)=>safe(goods(r.key)!.name.replace('四星宠物蛋',' 4★').replace('一星宠物蛋',' 1★'))+' × '+r.count;
+const rare=(r:GachaPrize)=>r.key.startsWith('egg:') && r.key.endsWith('-4');
 function prize(r:GachaPrize,info:string,index:number) {
   const item=goods(r.key)!;
-  return `<div class="fm-prize" style="--delay:${index*50}ms">
+  return `<div class="fm-prize" ${rare(r)?'data-rare="true"':''} style="--delay:${index*50}ms">
     ${pic(item.art)}<b>${rewardName(r)}</b>${info}
   </div>`;
 }
@@ -28,6 +29,7 @@ function controls(h:Home,state:GachaState) {
     ${pic('market/diamonds')}<h3>确认使用钻石</h3>
     <p>花费 <strong>${format(pool.price*confirm)}</strong> 钻石，扭蛋 ${confirm} 次</p>
     <p>${h.diamonds<pool.price*confirm?'钻石不足':'扣款后剩余 '+format(h.diamonds-pool.price*confirm)+' 钻石'}</p>
+    <p>${(h.eggDraws??0)+confirm>=10?'本次必得一枚随机四星宠物蛋':'再扭 '+(10-(h.eggDraws??0))+' 次必得四星宠物蛋'}</p>
     <div class="fm-draw-actions"><button class="fm-cta jade" data-farm="dismiss">取消</button>
     <button class="fm-cta" data-farm="confirm" ${h.diamonds<pool.price*confirm?'disabled':''}>确认扭蛋</button></div></section>`;
   const tabs=(['coins','diamonds'] as const).map(id=>`<button data-farm="currency:${id}" aria-pressed="${id===currency}">
@@ -42,9 +44,9 @@ function controls(h:Home,state:GachaState) {
     aria-label="扭${n===1?'一':'十'}次，花费 ${pool.price*n} ${wallet}" ${h[currency]<pool.price*n?'disabled':''}>
     扭${n===1?'一':'十'}次<span>${cost(n)}</span></button>`);
   return `<div class="fm-pools">${tabs.join('')}</div>
-    <h3>本池奖励</h3>
+    <h3>${currency==='diamonds'?'普通抽取概率':'本池奖励'}</h3>
     <div class="fm-prizes ${slots.length>2?'many':''}">${slots.join('')}</div>
-    <p>${h[currency]<pool.price?wallet+'不足 · ':''}${currency==='coins'?'自家每收获 1 份作物可得 1 枚农场币':'每次独立抽取，奖励为绑定物品'}</p>
+    <p>${h[currency]<pool.price?wallet+'不足 · ':''}${currency==='coins'?'自家每收获 1 份作物可得 1 枚农场币':'第 10 抽改为随机四星宠物蛋，六种伙伴等概率'}</p>
     <div class="fm-draw-actions">${buttons.join('')}</div>`;
 }
 
@@ -53,10 +55,10 @@ function results(draw:GachaDraw) {
   draw.rewards.forEach(({key,count})=>totals.set(key,(totals.get(key)??0)+count));
   const summary=Array.from(totals,([key,count])=>rewardName({key,count})).join('　');
   return `<section class="fm-result" role="status">
-    <h3>恭喜获得</h3>
+    <h3>${draw.rewards.some(rare)?'获得四星宠物蛋！':'恭喜获得'}</h3>
     <div class="fm-prizes ${draw.rewards.length>1?'ten':'one'}">${draw.rewards.map((r,i)=>prize(r,'',i)).join('')}</div>
-    ${draw.rewards.length>1?'<strong>'+summary+'</strong>':''}
-    <p>${draw.mailed?'背包空间不足，溢出奖励已寄往邮箱':'绑定奖励已放入背包'}</p>
+    ${draw.rewards.length>1&&totals.size<=3?'<strong>'+summary+'</strong>':''}
+    <p>${draw.mailed?'背包空间不足，溢出奖励已寄往邮箱':'绑定奖励已放入背包'+(draw.rewards.some(r=>r.key.startsWith('egg:'))?'，前往「宠物 → 孵化」使用':'')}</p>
     <button class="fm-cta" data-farm="collect">收下</button></section>`;
 }
 
@@ -66,8 +68,11 @@ export function gachaView(h:Home,state:GachaState) {
       <button class="fm-cta jade" data-farm="skip">跳过动画</button>`:result?results(result):controls(h,state);
   return `<div class="fm-shade"><section class="fm-window fm-gacha" role="dialog" aria-modal="true" aria-label="丰收扭蛋机">
     <header><h2>丰收扭蛋机</h2>${spinning?'':`<button class="fm-close" aria-label="关闭" data-farm="dismiss">${pic('ui/close')}</button>`}</header>
-    <div class="fm-lottery">
+    <div class="fm-lottery ${state.currency==='diamonds'?'fm-diamond-draw':''}">
       <div class="fm-booth"><div class="fm-base"></div>
+        ${state.currency==='diamonds'&&!spinning?`<div class="fm-pity">
+          ${pic('market/egg05-4')}<span><b>再扭 ${10-(h.eggDraws??0)} 次必得四星蛋</b>
+          <i style="--done:${(h.eggDraws??0)*10}%"></i></span></div>`:''}
         <div class="fm-device">${pic('farm/machine')}${spinning?'<i></i>':''}</div></div>
       <div class="fm-offer">${result?'<i class="fm-rays" aria-hidden="true"></i>':''}${panel}</div>
       ${spinning?'<canvas width="1440" height="720" aria-hidden="true"></canvas>':''}
@@ -132,7 +137,7 @@ export function animateDraw(root:HTMLElement,draw:GachaDraw,done:()=>void) {
       const glow=ctx.createRadialGradient(px,py,0,px,py,2.5*r);
       glow.addColorStop(0,'white');glow.addColorStop(.36,'#ffe260d9');glow.addColorStop(1,'#ffb71800');
       ctx.fillStyle=glow;ctx.fillRect(px-r*2.5,py-r*2.5,5*r,5*r);
-      capsule(ctx,px,py,r,Math.PI*2*flight,colors[i%6]!,open);
+      capsule(ctx,px,py,r,Math.PI*2*flight,rare(draw.rewards[i]!)?'#ffb722':colors[i%6]!,open);
       if(open) {
         ctx.fillStyle='white';
         for(let j=0;j<12;j++) {

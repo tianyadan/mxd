@@ -274,13 +274,24 @@ test('两池独立计价，单抽和十连返回每一抽的奖励，统一入�
       const before=view().home!;
       const after=act({type:'draw',currency,count,configVersion:version});
       const cost=count*pool.price;
-      assert.deepEqual(after.draw,{currency,cost,rewards:Array(count).fill({key,count:n}),mailed:false});
+      const rewards=Array(count).fill({key,count:n});
+      if(currency==='diamonds' && count===10) {
+        // One preceding single pull means the ninth draw in this batch is guaranteed.
+        const egg=after.draw!.rewards[8]!;
+        assert.match(egg.key,/^egg:0[1-6]-4$/);
+        assert.equal(egg.count,1);
+        assert.equal(boundCount(store.profile(a),egg.key),1);
+        rewards[8]=egg;
+      }
+      assert.deepEqual(after.draw,{currency,cost,rewards,mailed:false});
       assert.equal(after.home!.gold,before.gold);
       assert.equal(after.home!.coins,before.coins-(currency==='coins'?cost:0));
       assert.equal(after.home!.diamonds,before.diamonds-(currency==='diamonds'?cost:0));
     }
-    assert.equal(owned(store.profile(a),key),11*n);
-    assert.equal(boundCount(store.profile(a),key),11*n);
+    const count=(currency==='coins'?11:10)*n;
+    assert.equal(owned(store.profile(a),key),count);
+    assert.equal(boundCount(store.profile(a),key),count);
+    assert.equal(view().home!.eggDraws,currency==='coins'?0:1);
   }
   assert.equal(store.profile(a).diamonds,0);
   assert.throws(()=>act({...single,configVersion:version,currency:'diamonds'}),/钻石不足/);
@@ -345,7 +356,11 @@ test('满包奖励合并寄存，账本写入失败回滚货币、发奖、邮�
   assert.deepEqual(farmRequest(store,a,order,start).draw,result.draw);
   const letters=mail();
   assert.equal(letters.length,1);
-  assert.deepEqual(JSON.parse(String(letters[0]!.attachments)),[{key:'material:stones',count:20,bound:true}]);
+  const egg=result.draw!.rewards[9]!;
+  assert.match(egg.key,/^egg:0[1-6]-4$/);
+  assert.deepEqual(JSON.parse(String(letters[0]!.attachments)),[
+    {key:'material:stones',count:18,bound:true},{key:egg.key,count:1,bound:true},
+  ]);
 });
 
 test('管理员授权读写扭蛋配置，在线玩家须重新确认新价格并按更新后的奖池结算',async t=>{
@@ -386,4 +401,43 @@ test('管理员授权读写扭蛋配置，在线玩家须重新确认新价格�
   assert.deepEqual(result.home.gacha,config);
   assert.equal(result.home.coins,8);
   assert.deepEqual(result.draw.rewards,[{key:'material:sand',count:3}]);
+});
+
+test('钻石单抽累计保底，改池、普通四星、切换农场币、余额不足和重放均不吞次数',async t=>{
+  const {a,store,view,act}=await game(t);
+  const p=store.profile(a);
+  p.diamonds=9;
+  store.save(a,p);
+  const defaults=gachaConfig(store);
+  assert.deepEqual(defaults.diamonds.rewards.filter(r=>r.key.startsWith('egg:')),
+    ['01','02','03','04','05','06'].map(id=>({key:'egg:'+id,weight:5,count:1})));
+  assert.equal(defaults.diamonds.rewards.reduce((n,r)=>n+r.weight,0),100);
+  const reward={key:'egg:03-4',count:1,weight:1} as const;
+  const eggs={price:1,rewards:[reward]};
+  assert.throws(()=>saveGacha(store,{...fixedPools,coins:eggs}),/农场币池/);
+  assert.throws(()=>saveGacha(store,{...fixedPools,diamonds:{...eggs,rewards:[{...reward,key:'egg:03-5'}]}}),/钻石池/);
+  const first=saveGacha(store,{...fixedPools,diamonds:eggs});
+  for(let i=1;i<10;i++) {
+    const out=act({...single,currency:'diamonds',configVersion:first.version});
+    assert.equal(out.home!.eggDraws,i);
+    assert.equal(out.draw!.rewards[0]!.key,'egg:03-4');
+  }
+  assert.equal(boundCount(store.profile(a),reward.key),9);
+  const {version}=saveGacha(store,{...fixedPools,version:first.version});
+  assert.equal(act({...single,configVersion:version}).home!.eggDraws,9);
+  const action={...single,currency:'diamonds',configVersion:version} as const;
+  assert.throws(()=>act(action),/钻石不足/);
+  assert.equal(view().home!.eggDraws,9);
+  const q=store.profile(a);
+  q.diamonds=8;
+  store.save(a,q);
+  const command={nonce:nonce(),revision:view().revision,action};
+  const board=farmRequest(store,a,command);
+  const egg=board.draw!.rewards[0]!;
+  assert.match(egg.key,/^egg:0[1-6]-4$/);
+  assert.equal(board.home!.eggDraws,0);
+  assert.deepEqual(farmRequest(store,a,command).draw,board.draw);
+  assert.equal(view().home!.eggDraws,0);
+  assert.equal(store.profile(a).diamonds,0);
+  assert.equal(Object.values(store.profile(a).pack.eggs).reduce((x,y)=>x+y,0),10);
 });

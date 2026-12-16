@@ -1,3 +1,5 @@
+import { dungeonFor, isFinal, isMeadow, type Stage } from '../assets/scripts/online/arena-data';
+import { duelMaps } from '../assets/scripts/online/duel-maps';
 import { GameCues } from './game-cues';
 import { changes, prefs } from './preferences';
 
@@ -21,8 +23,16 @@ function mixer(ctx:AudioContext) {
   return {ctx,fx,alerts,music,duck,cues:new GameCues(ctx,fx,alerts)};
 }
 
-export function dungeonMusic(index:number) {
-  return Number.isInteger(index) && index>=1 && index<=5 ? '/audio/stage-0'+index+'.mp3' : '';
+export const townMusic='/audio/town.mp3';
+type Scene={dungeonId:string;stage:Stage;duel?:unknown;terrain?:{mapId:string}};
+
+export function battleMusic(a:Scene) {
+  if(a.duel) {
+    const id=a.terrain?.mapId;
+    return duelMaps.some(map=>map.id===id) ? '/audio/duel-'+id+'.mp3' : '';
+  }
+  if(isMeadow(a)) return '/audio/meadow.mp3';
+  return '/audio/'+(isFinal(a)?'boss-':'stage-')+dungeonFor(a.dungeonId).art+'.mp3';
 }
 
 const menuButtons='.mb-gear,.mb-overlay,.mb-quest,.mb-conditions,.mb-dropdown,.bp-backdrop,.mb-team,.mb-recap,.mb-skip,.mb-location,.mb-offscreen,.mb-lock,.mb-clear';
@@ -31,6 +41,8 @@ class GameAudio {
   private active=true;
   private engine?:ReturnType<typeof mixer>;
   private trackUrl='';
+  private fieldId='';
+  private fieldTimer?:number;
   private loading?:AbortController;
   private track?:{source:AudioBufferSourceNode;fade:GainNode};
 
@@ -87,12 +99,36 @@ class GameAudio {
     if(document.hidden) return;
     this.active=true;
     const ctx=this.engine?.ctx;
+    this.playField();
     if(ctx && ctx.state!=='running' && ctx.state!=='closed') void ctx.resume().catch(()=>{});
   };
 
-  stage(index:number) {
-    const url=dungeonMusic(index);
+  town(visible:boolean) {
+    if(visible) this.scene(townMusic);
+    else if(this.trackUrl===townMusic) this.scene('');
+  }
+
+  battle(a:Scene) {
+    const url=battleMusic(a);
+    this.scene(url,url && a.duel ? a.terrain?.mapId : undefined);
+  }
+
+  // Keep a single sparse ambient cue per arena, even when the music is muted.
+  private playField() {
+    if(!this.active || !this.engine || !this.fieldId || this.fieldTimer!==undefined) return;
+    this.fx?.field(this.fieldId);
+    this.fieldTimer=window.setTimeout(()=>{
+      this.fieldTimer=undefined;
+      this.playField();
+    },18000+(Number(this.fieldId)%5)*1300);
+  }
+
+  private scene(url:string,fieldId='') {
     if(this.trackUrl===url) return;
+    clearTimeout(this.fieldTimer);
+    this.fieldTimer=undefined;
+    this.fieldId=fieldId;
+    this.playField();
     this.trackUrl=url;
     this.loading?.abort();
     this.loading=undefined;
@@ -130,21 +166,23 @@ class GameAudio {
 
   leaveBattle() {
     this.engine?.cues.stop();
-    this.stage(0);
+    this.scene('');
   }
 
-  private duck() {
+  private duck(hold=.41) {
     const e=this.engine;
     if(!e || !this.track || !this.active || !prefs.volume) return;
     const gain=e.duck.gain, t=e.ctx.currentTime;
     gain.cancelScheduledValues(t);
     gain.setTargetAtTime(.43,t,.025);
-    gain.setTargetAtTime(1,t+.41,.15);
+    gain.setTargetAtTime(1,t+hold,.15);
   }
 
   private get fx() {return this.active && prefs.volume ? this.engine?.cues : undefined}
   ui() { this.fx?.ui(); }
   item() { this.fx?.item(); }
+  ultimate() { this.duck(.98); this.fx?.ultimate(); }
+  victory() { this.duck(1.68); this.fx?.victory(); }
   angle(degrees:number) { this.fx?.angle(degrees); }
   charge(power:number|null) { this.fx?.charge(power); }
   launch(weapon:string,ultimate=false) {

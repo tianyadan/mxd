@@ -1,3 +1,6 @@
+import { petArt } from './pet-art';
+import { duelWon } from '../assets/scripts/online/duel';
+import { inviteFriends, invitationPanel } from './duel-invite';
 import { openDuelAtlas } from './duel-atlas';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { gameAudio } from './game-audio';
@@ -242,6 +245,7 @@ function setupLogin(name=rememberedName) {
   update();
 }
 function reset(name?:string) {
+  gameAudio.town(false);
   stopTown?.();
   stopTown = undefined;
   unsubscribe?.();
@@ -329,6 +333,7 @@ function show(markup: string) {
     void showDrops();
   }
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
+  gameAudio.town(!!scene);
   if (scene && session) {
     const stopLife=animateTown(scene);
     const stopPlaza=bindPlaza(scene.parentElement!,session.profile);
@@ -351,7 +356,7 @@ function stageResources(r:Room) {
     ...(key==='02' && boss ? ['boss/02-night'] : []),
   ];
   for(const m of r.seats) {
-    if(m.pet)paths.push('pet/'+m.pet);
+    if(m.pet)paths.push(petArt(m));
     if(m.weapon==='11')paths.push('vfx/torch-embers');
     paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
   }
@@ -387,7 +392,9 @@ function render() {
   renderScene();
   if(!session) return;
   const r=session.room;
-  social??=new SocialView(socialHost,toast,refresh);
+  social??=new SocialView(socialHost,toast,refresh,(code,inviter)=>{
+    void send({type:'join',code,password:'',duel:true,inviter}).catch(failure);
+  });
   social.update(session,listings,picking || r?.duel?'other':!r?'town':r.phase==='battle'?'battle':r.phase==='lobby'?'room':'other');
 }
 function renderScene() {
@@ -431,6 +438,7 @@ function renderScene() {
     // resume the server's remaining interval without replaying the celebration.
     const live = battle && !view.querySelector('.triumph');
     if (live) {
+      gameAudio.victory();
       view.insertAdjacentHTML('beforeend',result(r,r.owner===s.self));
       view.querySelector<HTMLElement>('.triumph')!.style.backgroundImage='none';
     } else if (!battle) show(result(r,r.owner===s.self));
@@ -441,6 +449,7 @@ function renderScene() {
   if (battle) {
     releaseParty();
     battle.destroy();
+    if (r?.phase==='result' && r.arena?.duel && duelWon(r.arena,s.self)) gameAudio.victory();
     battle = undefined;
     view.innerHTML = '';
     lastView = '';
@@ -483,6 +492,7 @@ function receive(next: Snapshot) {
       phaseTimer = 0;
     }
   }
+  if (next.room?.duel && (next.room.duel.searching || next.room.seats.length > 1) && dialog.querySelector('.vs-friends')) dismiss();
   if (before?.owner === session?.self && next.room && next.room.owner !== next.self) picking = false;
   if (disconnected) {
     disconnected = false;
@@ -802,21 +812,36 @@ async function choose(key: string) {
       dialog.hidden=false;
       return;
     case 'duel-atlas':
-      if(!r) openDuelAtlas(dialog);
+      if(!r || r.duel && r.phase==='lobby') { openDuelAtlas(dialog); dialog.hidden=false; }
       return;
     case 'pvp':
+      if (r) return dismiss();
       if(s.pvpUntil && s.pvpUntil>Date.now()) return toast('竞技场限制至 '+new Date(s.pvpUntil).toLocaleString('zh-CN'));
       dialog.innerHTML=versus(s);
       dialog.hidden=false;
       return;
-    case 'match': {
-      const submit=dialog.querySelector<HTMLButtonElement>('[data-go="match"]');
-      if(!submit || submit.disabled) return;
-      submit.disabled=true;
-      try { await send({type:'match'}); }
-      finally { submit.disabled=false; }
+    case 'duel-join':
+      return popup('加入竞技房间',
+        `<input name="code" inputmode="numeric" autocomplete="off" required pattern="[0-9]{5}" maxlength="5" placeholder="五位竞技房间号">${submit('加入队伍')}`,'duel-join');
+    case 'duel-kick':
+      return popup('移出队友',`<p>确认将 ${safe(r?.seats.find(m=>m.id===arg)?.name??'队友')} 移出房间？</p>`+
+        button('dismiss','取消','cream')+button('kick:'+safe(arg),'确认移出','red'));
+    case 'duel-cancel': return send({type:'duelCancel'});
+    case 'duel-create': return send({type:'duelCreate'});
+    case 'duel-invite':
+    case 'duel-bot': {
+      if (!r) await send({type:'duelCreate'});
+      const room=session?.room;
+      if (!room?.duel || room.phase!=='lobby' || room.duel.searching) return;
+      if (cmd==='duel-bot') return send({type:'duelBot',enabled:arg==='on'});
+      if (room.seats.length>1) return toast('队伍已满');
+      popup('邀请好友',invitationPanel(room.code));
+      const list=dialog.querySelector<HTMLElement>('.vs-friends')!;
+      try { await inviteFriends(list,room.code,toast); }
+      catch(err) { list.textContent=errorText(err); }
       return;
     }
+    case 'match': return send({type:'match'});
     case 'adventure':
       return pick();
     case 'back':
@@ -936,7 +961,7 @@ async function choose(key: string) {
       return dismiss();
     case 'askleave':
       if(r?.duel) return popup('离开竞技场',
-        `<p>${r.phase==='battle'?'离开将视为认输，确认退出本场对战？':'确认取消本场匹配？'}</p>${button('dismiss','继续游戏','teal')}${button('leave','确认离开','red')}`);
+        `<p>${r.phase==='battle'?'离开将视为认输，确认退出本场对战？':r.duel.searching?'离开将取消匹配并退出队伍。':'确认离开竞技房间？'}</p>${button('dismiss','继续游戏','teal')}${button('leave','确认离开','red')}`);
       return popup(
         '离开房间',
         `<p>${r!.phase === 'lobby' ? '确认离开当前队伍？' : '中途退出将放弃本局奖励。'}</p>${button('dismiss', '继续游戏', 'teal')}${button('leave', '确认离开', 'red')}`,
@@ -988,6 +1013,9 @@ host.addEventListener('submit', (e) => {
   const password = String(values.get('pass') ?? '');
   let command: Command;
   switch (target.id) {
+    case 'duel-join':
+      command = { type:'join',code:String(values.get('code')),password:'',duel:true };
+      break;
     case 'join':
       command = { type: 'join', code: String(values.get('code')), password };
       break;

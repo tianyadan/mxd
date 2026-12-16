@@ -1,3 +1,4 @@
+import { duelRivals, sameTeam } from '../assets/scripts/online/duel';
 import { isMeadow, isFinal } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
 import type { Arena, Point } from '../assets/scripts/online/arena';
@@ -104,13 +105,13 @@ export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,
     c.fillRect(miniX(a.width,i*distanceUnit),59-h,1,h);
   }
   const me=a.players.find(p=>p.id===self)!;
-  const enemy=a.players.find(p=>p.id!==self);
+  const enemy=duelRivals(a,self)[0];
   for(const p of a.players) {
-    if(!p.hp || p!==me && p.hidden) continue;
+    if(!p.hp || !sameTeam(p,me) && p.hidden) continue;
     const x=p.x*sx,y=(p.y??510)*sy-6;
     c.beginPath();
     c.arc(x,y,3.8,0,Math.PI*2);
-    c.fillStyle=p===me?'#0ed6ff':'#ff4449';
+    c.fillStyle=p===me?'#0ed6ff':sameTeam(p,me)?'#66f583':'#ff4449';
     c.lineWidth=3;c.strokeStyle='#071529';c.stroke();
     c.fill();
     c.lineWidth=1.5;c.strokeStyle='white';c.stroke();
@@ -160,7 +161,7 @@ export class BattleMap {
     this.panel=host.querySelector('.mb-map')!;
     const legend=document.createElement('span');
     legend.className='mb-duel-legend';
-    legend.innerHTML='<span>自己</span><span>敌方 <b></b></span>';
+    legend.innerHTML='<span>自己</span><span class="mb-ally">友</span><span>敌方 <b></b></span>';
     this.range=legend.querySelector('b')!;
     this.panel.append(legend);
     const opts = {signal};
@@ -273,8 +274,9 @@ export class BattleMap {
     }
     // Panning only moves the viewfinder. Redraw markers on snapshots and
     // movement events applied to the replay scene between snapshots.
+    const me = a.players.find(p=>p.id===self);
     const key = terrain ? [terrain.mapId,terrain.holes.length,self,...a.players.map(p=>
-      p.id!==self && p.hidden?'hidden':[p.x,p.y,p.hp].join(','))].join('|') :
+      (!me || !sameTeam(p,me)) && p.hidden?'hidden':[p.x,p.y,p.hp].join(','))].join('|') :
       [a.stage,a.turn,a.seq,bg.naturalWidth,target].join('|');
     const view = this.mini.nextElementSibling as HTMLElement;
     if (x !== this.areaX) {
@@ -283,6 +285,7 @@ export class BattleMap {
     }
     if (key === this.previous && this.previousArena === a) return;
     this.previousArena = a;
+    this.panel.classList.toggle('mb-pairs',!!terrain && a.players.length===4);
     this.previous = key;
     view.style.width = 100*frameRatio(a.width)+'%';
     const c = this.mini.getContext('2d')!;
@@ -309,9 +312,10 @@ export class BattleMap {
     for(let i=1;i<a.width/distanceUnit;i++) c.fillRect(miniX(a.width,i*distanceUnit),46,1,i%5 ? 4 : 8);
     for(const t of [...a.targets,...a.players]) {
       const friend = !('kind' in t);
-      const rival = a.duel && friend && t.id!==self;
+      const rival = a.duel && friend && me && !sameTeam(t,me);
       if(rival && t.hidden) continue;
       const enemy = !friend && (t.kind === 'boss' || t.kind === 'enemy');
+      if (enemy && t.maxHp > 0 && !t.hp) continue;
       c.save();
       c.translate(miniX(a.width,t.x), friend || enemy ? 39 : 27);
       c.fillStyle = rival ? '#ff4146' : friend ? t.hp ? '#0ec5ff':'#87889b' : enemy ? '#ed3742' : t.lit ? '#ffcf00':'#ff9435';

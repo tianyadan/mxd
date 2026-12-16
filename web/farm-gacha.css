@@ -73,3 +73,18 @@
 .fm-result p {margin:9px 0 16px}
 @keyframes fm-win {from {transform:translateY(16px) scale(.48);opacity:0}}
 @media(prefers-reduced-motion:reduce){.fm-result .fm-prize,.fm-device i,.fm-rays {animation:none}}
+.fm-pity {position:absolute;bottom:12px;left:32px;right:32px;display:flex;gap:12px;align-items:center;
+  padding:5px 16px 5px 10px;background:linear-gradient(#ae571b,#6d2813);border:3px solid #ffc85e;
+  border-radius:16px;box-shadow:0 2px #77310f;z-index:1;color:#fff9c8;text-shadow:0 2px #733019}
+.fm-pity img {width:65px;height:65px}
+.fm-pity span {flex:1;font-size:20px}
+.fm-pity i {display:block;height:15px;border-radius:13px;margin-top:8px;border:1px solid #ffe278;
+  background:linear-gradient(to right,#ffde49 var(--done),#421b1d var(--done))}
+.fm-pity + .fm-device {transform:scale(.84);margin-top:-73px}
+.fm-diamond-draw .fm-prizes.many {grid-template-columns:repeat(4,minmax(0,1fr));height:213px}
+.fm-diamond-draw .many .fm-prize {display:flex;flex-direction:column;height:102px;gap:0;padding:2px 0}
+.fm-diamond-draw .many .fm-prize img {height:45px}
+.fm-diamond-draw .many small {line-height:19px;padding:1px 9px}
+.fm-diamond-draw .fm-offer p {margin:11px 0}
+.fm-diamond-draw .fm-prize[data-rare] {background:radial-gradient(ellipse,#fffbe2 12%,#ffcd4f 69%,#ee7e0b);border-color:#ea7e18}
+.fm-diamond-draw .fm-result strong {font-size:16px;text-align:center}

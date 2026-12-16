@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { Barn, FarmAction, GachaConfig, GachaDraw, GachaPool, GachaPrize } from '../assets/scripts/online/farm';
 import type { Attachment } from '../assets/scripts/online/market';
+import { pets } from '../assets/scripts/online/progression-data';
 import type { Profile } from '../assets/scripts/online/progression';
 import { amount, catalogFor, check, fields } from './catalog';
 import { storeOverflow } from './overflow';
@@ -17,18 +18,20 @@ export function gachaConfig(store:Store):GachaConfig {
       {key:'material:stones',count:1,weight:20},
     ]},
     diamonds:{price:5,rewards:[
-      {key:'material:sand',count:5,weight:65},
-      {key:'material:stones',count:2,weight:35},
+      {key:'material:sand',count:5,weight:45},
+      {key:'material:stones',count:2,weight:25},
+      ...pets.map(p=>({key:`egg:${p.id}` as const,count:1,weight:5})),
     ]},
   };
 }
 
-function validatePool(pool:GachaPool) {
+function validatePool(pool:GachaPool,diamonds=false) {
   check(fields(pool,['price','rewards']) && amount(pool.price,1_000_000),'单抽价格须为 1 至 1000000 的整数');
   check(Array.isArray(pool.rewards) && amount(pool.rewards.length,20),'每个奖池需配置 1 至 20 项奖励');
   for(const row of pool.rewards) {
-    check(fields(row,['key','count','weight']) && (row.key==='material:sand'||row.key==='material:stones'),
-      '仅支持强化石和进阶石');
+    check(fields(row,['key','count','weight']) && (row.key==='material:sand'||row.key==='material:stones'||
+      diamonds && pets.some(p=>row.key==='egg:'+p.id || row.key==='egg:'+p.id+'-4')),
+      diamonds?'钻石池仅支持强化石、进阶石和宠物蛋':'农场币池仅支持强化石和进阶石');
     check(amount(row.count,999) && amount(row.weight,1_000_000),'奖励数量须为 1 至 999，权重须为 1 至 1000000，且均为整数');
   }
 }
@@ -39,7 +42,7 @@ export function saveGacha(store:Store,input:GachaConfig):GachaConfig {
       '奖池配置已更新，请刷新后重试');
     const {coins,diamonds}=input;
     validatePool(coins);
-    validatePool(diamonds);
+    validatePool(diamonds,true);
     const version=input.version+1;
     store.db.prepare('INSERT INTO farm_gacha(version,body,created) VALUES(?,?,?)')
       .run(version,JSON.stringify({coins,diamonds}),Date.now());
@@ -65,8 +68,15 @@ export function drawGacha(store:Store,id:string,p:Profile,f:Barn,config:GachaCon
   const draws:GachaPrize[]=[];
   const totals=new Map<GachaPrize['key'],number>();
   for(let i=0;i<a.count;i++) {
+    // A ten-pull covers exactly one milestone even when it starts mid-cycle.
+    // Keep progress in the player's farm, independent of rolls and pool versions.
+    const diamond=a.currency==='diamonds';
+    if(diamond) f.eggDraws=((f.eggDraws??0)+1)%10;
+    const guaranteed=diamond && f.eggDraws===0;
     let roll=randomInt(total);
-    const {key,count}=rewards.find(r=>(roll-=r.weight)<0)!;
+    const {key,count}:GachaPrize=guaranteed ?
+      {key:`egg:${pets[randomInt(pets.length)]!.id}-4`,count:1} :
+      rewards.find(r=>(roll-=r.weight)<0)!;
     draws.push({key,count});
     totals.set(key,(totals.get(key)??0)+count);
   }

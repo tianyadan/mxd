@@ -17,10 +17,10 @@ function match(seed:number,weapon='16') {
   return a;
 }
 
-test('20 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、上有趴姿净空',()=>{
-  assert.equal(duelMaps.length,20);
-  assert.equal(new Set(duelMaps.map(map=>map.name)).size,20);
-  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,20);
+test('21 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、上有趴姿净空',()=>{
+  assert.equal(duelMaps.length,21);
+  assert.equal(new Set(duelMaps.map(map=>map.name)).size,21);
+  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,21);
   assert.deepEqual(new Set(duelMaps.map(map=>map.width/distanceUnit)),
     new Set(Array.from({length:11},(_,i)=>i+10)));
   for(const [index,map] of duelMaps.entries()) {
@@ -32,6 +32,19 @@ test('20 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、
       for(const dx of [-35,0,35]) assert.equal(standingY(terrain,x+dx,y-95),y,map.name);
     }
   }
+});
+
+test('圣诞夜树顶、礼盒、拐杖糖可破坏，雪村背景不提供支撑',()=>{
+  const {id,width}=getDuelMap('21'), x=width/2;
+  const plain={mapId:id,holes:[]};
+  assert.equal(standingY(plain,x,0),145);
+  assert.equal(standingY(plain,656,0),369);
+  assert.equal(standingY(plain,491,0),319);
+  assert.equal(standingY(plain,574,0),undefined);
+  const crater=(x:number,y:number)=>({...plain,holes:[{x,y,r:55}]});
+  assert.ok(standingY(crater(x,176),x,0)!>225);
+  assert.equal(standingY(crater(656,411),656,0),undefined);
+  assert.ok(standingY(crater(491,342),491,0)!>395);
 });
 
 test('随机换边和调整座位不会拆散队伍，1v1 使用每侧一席，余下两席各留给一名队友',()=>{

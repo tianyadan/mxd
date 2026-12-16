@@ -143,9 +143,13 @@ export function defaultCatalog():CatalogData {
   for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,o.quality,'装备',o.price,'gold',30);
   for(const p of pets) {
     const q=p.id==='01'?'精良':'史诗';
-    add('egg:'+p.id,p.name+'宠物蛋','market/egg'+p.id,'暂未开放孵化。',q,
-      '宠物蛋',p.price,'gold',50,{stack:true,listed:false,shop:false});
-    add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'伙伴纪念碎片，暂未开放使用。','优秀','道具',0,'gold',3,{stack:true,shop:true});
+    for(const suffix of ['','-4']) {
+      const id=p.id+suffix;
+      add('egg:'+id,p.name+(suffix?'四星':'一星')+'宠物蛋','market/egg'+id,
+        '在背包或宠物页孵化。同种保留较高星级和当前成长，较低星每星转成 5 枚绑定碎片。',suffix?'卓越':q,
+        '宠物蛋',p.price,'gold',0,{stack:true,listed:false,shop:false});
+    }
+    add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'可在宠物页给'+p.name+'升星。','优秀','道具',0,'gold',3,{stack:true,shop:true});
   }
   for(const [key,name] of Object.entries(fragments)) add('fragment:'+key,name,'pack/shard','用于合成和培养。','优秀',
     '道具',0,'gold',2,{stack:true,shop:true});

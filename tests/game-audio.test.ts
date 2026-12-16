@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { dungeonMusic } from '../web/game-audio';
+import { battleMusic, townMusic } from '../web/game-audio';
+import { dungeons, stageOrder } from '../assets/scripts/online/arena-data';
+import { duelMaps } from '../assets/scripts/online/duel-maps';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { GameCues } from '../web/game-cues';
 import { parseSettings } from '../web/preferences';
@@ -82,15 +84,47 @@ test('高频拖动角度盘合并提示，音乐静音和音效独立保存',()=
   assert.equal(parseSettings('{"music":101}').music,parseSettings(null).music);
 });
 
-test('前五个副本加载各自的音乐，竞技场及后续关卡不沿用上个副本的配乐',async()=>{
-  const tracks=new Set<string>();
-  for(let i=1;i<=5;i++) {
-    const track=await readFile(new URL('../assets/resources'+dungeonMusic(i),import.meta.url));
-    // Skip title tags when comparing the actual encoded tracks.
-    const digest=createHash('sha256').update(track.subarray(8192)).digest('hex');
-    assert.ok(!tracks.has(digest));
-    tracks.add(digest);
+test('每个小关、首领、竞技地图与春节大厅都有独立配乐，首领不沿用小关',async()=>{
+  const tracks=[townMusic];
+  for(const d of dungeons) {
+    for(const stage of stageOrder(d)) {
+      const url=battleMusic({dungeonId:d.id,stage});
+      assert.equal(url.startsWith('/audio/boss-'),stage===d.stages.length,d.id);
+      tracks.push(url);
+    }
   }
-  assert.equal(dungeonMusic(0),'');
-  assert.equal(dungeonMusic(6),'');
+  const duel={dungeonId:'first-seed',stage:1,duel:{}} as const;
+  for(const map of duelMaps) {
+    const url=battleMusic({...duel,terrain:{mapId:map.id}});
+    assert.equal(url,'/audio/duel-'+map.id+'.mp3');
+    tracks.push(url);
+  }
+  assert.equal(battleMusic(duel),'');
+  assert.equal(new Set(tracks).size,tracks.length);
+  const audio=new Set<string>();
+  for(const url of tracks) {
+    const bytes=await readFile(new URL('../assets/resources'+url,import.meta.url));
+    assert.ok(bytes.length>65536,url);
+    // Skip titles and metadata to compare the actual encoded music.
+    const digest=createHash('sha256').update(bytes.subarray(8192)).digest('hex');
+    assert.ok(!audio.has(digest),url);
+    audio.add(digest);
+  }
+});
+
+test('各竞技地图环境声、必杀开场和胜利终曲独立，短音符按期收尾',()=>{
+  const signatures=new Set<string>();
+  for(const id of [...duelMaps.map(m=>m.id),'ultimate','victory']) {
+    const {cues,events,starts,stops}=recorder();
+    if(id==='victory') cues.victory();
+    else if(id==='ultimate') cues.ultimate();
+    else cues.field(id);
+    assert.ok(starts.length>1,id);
+    assert.equal(starts.length,stops.length);
+    const limit=id==='ultimate'?1.55:3;
+    stops.forEach((end,i)=>assert.ok(end>starts[i]! && end<limit,id));
+    const signature=JSON.stringify(events);
+    assert.ok(!signatures.has(signature),id);
+    signatures.add(signature);
+  }
 });

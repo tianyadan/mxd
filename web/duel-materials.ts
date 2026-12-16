@@ -1,3 +1,4 @@
+import { christmasArt } from './duel-christmas';
 import type { DuelMap, Solid, XY } from '../assets/scripts/online/duel-shapes';
 import { earlyArt } from './duel-early-art';
 import { lateArt } from './duel-late-art';
@@ -325,7 +326,7 @@ function platform(c:Ctx,map:DuelMap,solid:Solid,index:number) {
   contour(c,points); c.closePath(); c.clip();
   c.fillStyle=grad(c,top,bottom,cap,mid,deep);
   c.fillRect(left,top,right-left,bottom-top);
-  if(rim) {
+  if(rim && map.id!=='21') {
     const f={c,map,left,right,top,bottom,surface,rng};
     switch(map.material) {
       case 'timber': case 'brass': case 'stone': panels(f);break;
@@ -339,7 +340,8 @@ function platform(c:Ctx,map:DuelMap,solid:Solid,index:number) {
     trim(f,points.slice(0,rim));
   }
   c.save();
-  (Number(map.id)<=10?earlyArt:lateArt)(c,map,solid,index);
+  if(map.id==='21') christmasArt(c,solid,left,top,right-left,bottom-top,surface);
+  else (Number(map.id)<=10?earlyArt:lateArt)(c,map,solid,index);
   c.restore();
   contour(c,points);c.closePath();
   c.lineWidth=6;c.strokeStyle='#33143641';c.stroke();

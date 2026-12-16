@@ -39,7 +39,7 @@ export const exchanges = [
 ];
 export type GachaCurrency = 'coins'|'diamonds';
 export interface GachaPrize {
-  key:'material:sand'|'material:stones';
+  key:'material:sand'|'material:stones'|`egg:${string}`;
   count:number;
 }
 export interface GachaPool {
@@ -80,6 +80,7 @@ export interface Plot {
   plant?:Plant & {picked:number;mine:boolean};
 }
 export interface Barn {
+  eggDraws?:number; // Paid diamond draws since the last guaranteed four-star egg.
   seeds:number[]; stock:number[]; fertilizer:number; coins:number;
   log:{at:number;text:string}[];
 }

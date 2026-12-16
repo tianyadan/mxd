@@ -7,7 +7,7 @@ export const limits = {
 
 export const extensions = {
   vip: { name: 'VIP', enabled: false, description: '特权系统暂未开放' },
-  pvp: { name: 'PVP', enabled: true, description: '星雪竞技场 · 1 对 1 实时对战' },
+  pvp: { name: 'PVP', enabled: true, description: '星雪竞技场 · 1 对 1 / 2 对 2 实时对战' },
 } as const;
 
 // 新币种在这里登记，并提升存档版本以便旧档补齐余额。商品价格与图鉴费使用同一币种。
@@ -147,6 +147,18 @@ export const pets: Pet[] = [
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },
+  { id:'03',name:'绿芽',description:'治疗型 · 为全队恢复生命',
+    currency:'gold',price:300,activation:0,bonus:'每星生命 +5',attributes:{hp:5},
+    base:{attack:3,defense:5,agility:3,luck:3,hp:25},growth:{attack:1,defense:1,agility:2,luck:1,hp:7} },
+  { id:'04',name:'蚂蚁',description:'守护型 · 护甲与团队屏障',
+    currency:'gold',price:300,activation:0,bonus:'每星防御 +1、敏捷 +1',attributes:{defense:1,agility:1},
+    base:{attack:4,defense:8,agility:1,luck:1,hp:20},growth:{attack:1,defense:3,agility:1,luck:1,hp:4} },
+  { id:'05',name:'波谷',description:'支援型 · 团队鼓舞与净化',
+    currency:'gold',price:300,activation:0,bonus:'每星敏捷 +2、幸运 +1',attributes:{agility:2,luck:1},
+    base:{attack:3,defense:3,agility:6,luck:4,hp:18},growth:{attack:1,defense:1,agility:3,luck:1,hp:5} },
+  { id:'06',name:'小鸡',description:'强攻型 · 爆发与追击',
+    currency:'gold',price:300,activation:0,bonus:'每星攻击 +1、生命 +2',attributes:{attack:1,hp:2},
+    base:{attack:8,defense:2,agility:3,luck:3,hp:14},growth:{attack:3,defense:1,agility:1,luck:1,hp:4} },
 ];
 
 export const outfits: Item[] = [

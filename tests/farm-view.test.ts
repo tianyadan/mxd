@@ -42,7 +42,13 @@ test('奖池按配置展示数量和概率，十连显示总价，余额不足�
   assert.doesNotMatch(coins,/data-farm="draw:1"[^>]*disabled/);
   h.diamonds=90;
   h.gacha.diamonds.price=7;
+  h.eggDraws=8;
+  const diamonds=gachaView(h,{currency:'diamonds'});
+  assert.match(diamonds,/再扭 2 次必得四星蛋/);
+  assert.match(diamonds,/egg03.webp/);
+  assert.doesNotMatch(coins,/必得四星蛋/);
   const confirm=gachaView(h,{currency:'diamonds',confirm:10});
+  assert.match(confirm,/本次必得一枚随机四星宠物蛋/);
   assert.match(confirm,/花费 <strong>70<\/strong> 钻石/);
   assert.match(confirm,/扣款后剩余 20 钻石/);
   assert.match(confirm,/data-farm="confirm"/);
@@ -53,4 +59,10 @@ test('奖池按配置展示数量和概率，十连显示总价，余额不足�
   assert.match(result,/进阶石 × 30/);
   assert.match(result,/邮箱/);
   assert.doesNotMatch(result,/data-farm="draw:/);
+  const egg=gachaView(h,{currency:'diamonds',result:{
+    currency:'diamonds',cost:7,mailed:false,rewards:[{key:'egg:03-4',count:1}],
+  }});
+  assert.match(egg,/data-rare="true"/);
+  assert.match(egg,/egg03-4.webp/);
+  assert.match(egg,/宠物 → 孵化/);
 });

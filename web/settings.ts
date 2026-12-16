@@ -11,7 +11,7 @@ const check = (key: keyof Preferences, name: string) =>
   `<button class="ms-check" data-setting="${key}"><i></i>${name}</button>`;
 const slider = (key: 'volume'|'alerts'|'music', name: string) =>
   `<label class="ms-row"><span>${name}</span><input aria-label="${name}" type="range" min="0" max="100" data-volume="${key}"><b></b></label>`;
-const soundSettings = () => `${slider('volume','游戏音效')}${slider('music','副本音乐')}${slider('alerts','提醒音量')}`;
+const soundSettings = () => `${slider('volume','游戏音效')}${slider('music','场景音乐')}${slider('alerts','提醒音量')}`;
 function preferences() {
   return `${options('quality','画面品质',[['low','流畅'],['medium','标准'],['high','高清']])}
     ${options('fps','帧率上限',[['30','低帧率 30'],['60','高帧率 60']])}

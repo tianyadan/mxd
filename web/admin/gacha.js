@@ -49,19 +49,19 @@ export function createGacha(data, save) {
   }
 
   function render() {
-    $('#overview').textContent = '同一物品可分多档，每档概率按本池权重计算。单抽获得一份奖励，十连独立抽取十次。';
-    const items = data.items.filter(item => materials.includes(item.key));
-    const choices = items.map(item => [item.key, item.name]);
+    $('#overview').textContent = '普通抽取按本池权重计算。钻石池可添加宠物蛋。每累计 10 次钻石抽取，第 10 次固定获得随机四星宠物蛋 1 枚，六种等概率。修改配置不会重置进度。';
     list.replaceChildren();
     for (const [key, name, icon] of pools) {
       const panel = clone('#gacha-template'), pool = draft[key], rows = pool.rewards;
+      const items = data.items.filter(item => materials.includes(item.key) || key === 'diamonds' && item.kind === 'egg');
+      const choices = items.map(item => [item.key, item.name]);
       panel.id = key;
       $('img', panel).src = '/game-art/' + icon + '.webp';
       $('h2', panel).textContent = name + '奖池';
       $('table', panel).setAttribute('aria-label', name + '奖励');
       bindNumber($('.gacha-price input', panel), pool, 'price');
       $('.gacha-add', panel).onclick = () => {
-        const itemKey = materials.find(id => !rows.some(row => row.key === id)) || materials[0];
+        const itemKey = items.find(item => !rows.some(row => row.key === item.key))?.key || materials[0];
         let count = 1;
         while (rows.some(row => row.key === itemKey && row.count === count)) count++;
         rows.push({ key: itemKey, count, weight: 1 });

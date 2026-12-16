@@ -99,6 +99,12 @@ export function volumes(t: Target): { id: string; x: number; y: number; radius: 
   return [t];
 }
 
+// Mechanisms and sentinels use no HP. A defeated combatant, however,
+// must not block a later shot even if it remains in the replay snapshot.
+export function targetable(t:Target) {
+  return t.kind!=='plate' && (t.hp>0 || t.kind==='ground' || t.kind==='mechanism' || t.stance!==undefined);
+}
+
 // The hand position and hit volumes are independent of the costume and VFX.
 export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1): Flight {
   const player = a.players.find(p => p.id === a.active);
@@ -117,7 +123,7 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
     const contact=surface.sweep(body,start,radius);
     if(contact<=1) return {path:[body,{x:body.x+26*direction*contact,y:body.y}],hit:'',terrainHit:true,simMs:0};
   }
-  const circles = a.targets.filter(t => t.kind !== 'plate' && t.kind !== 'ground').flatMap(volumes);
+  const circles = a.targets.filter(t => t.kind!=='ground' && targetable(t)).flatMap(volumes);
   // The lower world boundary determines the time horizon, including arcs
   // far above the viewport. One extra step covers a sample exactly on it.
   const drop = (surface ? abyss : floor) - start.y;
@@ -165,7 +171,7 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
 export function aim(a: Arena, targetId = a.recommended): Aim | null {
   const player = a.players.find(p => p.id === a.active);
   const target = a.targets.find(t => t.id === targetId);
-  if (!target || !player || target.kind === 'plate' || a.status !== 'playing') return null;
+  if (!target || !player || !targetable(target) || a.status !== 'playing') return null;
   const direction = target.x < player.x ? -1 : 1;
   const [min, max] = angleRange(player.weapon);
   const acceleration = windAcceleration(a.wind);
