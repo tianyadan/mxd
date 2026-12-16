@@ -557,6 +557,15 @@
 .bp-detail h2 {font-size:30px; margin-bottom:14px}
 .bp-detail p {margin:16px 0}
 .bp-window nav+.bp-empty {height:450px}
+.bp-window .bp-training {display:grid;align-content:center;gap:30px;margin:26px;height:445px}
+.bp-training ul {display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:0 20px}
+.bp-training li {
+  display:grid;justify-items:center;gap:9px;padding:17px 0;border-radius:12px;
+  background:linear-gradient(#fffbeb,#f8dfb6);border:2px solid #fff9ed;box-shadow:0 2px 3px #9a5c2850;
+}
+.bp-training .tr-gem {width:104px;height:104px;filter:drop-shadow(0 3px 4px #bf681265)}
+.bp-training span {font-size:24px;color:#ba5214}
+.bp-training p {font-size:18px;color:#946135}
 
 @media (prefers-reduced-motion:no-preference) {
   .mb:not(.mb-simple) .mb-conditions.auto {animation:mb-collapse 3s ease-in both}

@@ -14,6 +14,7 @@ import type { QuestBoard } from '../assets/scripts/online/quests';
 import { FarmView } from './farm';
 import { QuestView } from './quests';
 import { SocialView } from './social';
+import { trainingStatus, trainingUnlock } from '../assets/scripts/online/training';
 import { orbUnlock } from '../assets/scripts/online/orbs';
 import { dailyVouchers, type CatalogData } from '../assets/scripts/online/market';
 import { listings, installCatalog } from './catalog';
@@ -623,6 +624,11 @@ function pick(id?: string) {
   picking = true;
   render();
 }
+const serverNow=()=>session?.serverTime===undefined?Date.now():session.serverTime+(performance.now()-receivedAt);
+function trainingLabel(p:Snapshot['profile']) {
+  if(p.level<trainingUnlock) return trainingUnlock+'级开放';
+  return '余'+trainingStatus(p,'attack',serverNow()).available+'次';
+}
 function openInventory(tab: Tab, study: Study | '' = '') {
   closeBag();
   notice.hidden=true;
@@ -645,7 +651,7 @@ function openInventory(tab: Tab, study: Study | '' = '') {
       if(place==='quests') return openQuests();
       closeBag();
       if(!session?.room) pick();
-    },
+    },serverNow,
   );
   inventory.update(session!.profile);
   void reveal('整理冒险背包',panel);
@@ -867,7 +873,7 @@ async function choose(key: string) {
       return send({ type: cmd });
     case 'room-tools':
       return popup('远征功能',`<div class="room-tools">
-        ${studies.map(t=>`<button data-go="study:${t.id}">${pic('pack/'+t.art)}${t.name} ${t.id==='jewel'?(s.profile.level<orbUnlock?orbUnlock+'级开放':(s.profile.orbs?.slots.filter(Boolean).length??0)+'颗'):'Lv.'+s.profile.pack.studies[t.id]}</button>`).join('')}
+        ${studies.map(t=>`<button data-go="study:${t.id}">${pic(t.id==='train'?'market/training-potion':'pack/'+t.art)}${t.name} ${t.id==='train'?trainingLabel(s.profile):t.id==='jewel'?(s.profile.level<orbUnlock?orbUnlock+'级开放':(s.profile.orbs?.slots.filter(Boolean).length??0)+'颗'):'Lv.'+s.profile.pack.studies[t.id]}</button>`).join('')}
         <button data-go="tasks">${pic('ui/star')}副本任务</button>
         <button data-go="invite">${pic('dock/team')}邀请好友</button>
         <button data-go="skills">${tile('fly')}携带技能</button>

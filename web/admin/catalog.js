@@ -2,7 +2,8 @@ import { $, $$, el, button, group, art, clone, options, matches, segments, table
 
 export const kinds = {
   weapon: '武器', offhand: '副手', accessory: '饰品', outfit: '时装套装', piece: '时装部件',
-  genderCard: '功能卡', orb: '宝珠', legacy: '旧版药剂', egg: '宠物蛋', potion: '药剂', material: '材料', fragment: '碎片', shard: '宠物碎片', currency: '货币',
+  genderCard: '功能卡', orb: '宝珠', legacy: '旧版药剂', egg: '宠物蛋', potion: '药剂', trainingPotion: '修炼药水',
+  material: '材料', fragment: '碎片', shard: '宠物碎片', currency: '货币',
 };
 const currencies = { gold: '金币', pollen: '点券', diamonds: '钻石' };
 const qualities = ['普通', '优秀', '精良', '史诗', '卓越', '传说'].map(name => [name, name]);

@@ -88,7 +88,7 @@ test('宠物不能直接购买，旧碎片和蛋不能合成或孵化，也不�
   assert.deepEqual(p.pets,{});
 });
 
-test('通关不直接送碎片，宝珠独立于四类星辉培养，封顶时不扣料', () => {
+test('通关不直接送碎片，宝珠、修炼独立于三类星辉培养，封顶时不扣料', () => {
   const p = newProfile('云帆');
   const fragments={...p.pack.fragments};
   grantVictory(p,'first-seed',5,2);
@@ -96,12 +96,12 @@ test('通关不直接送碎片，宝珠独立于四类星辉培养，封顶时�
   grantVictory(p,'first-seed',4,3);
   assert.deepEqual(p.pack.fragments,fragments);
   const before = stats(p);
-  p.pack.fragments.spirit=60;
+  p.pack.fragments.spirit=45;
   for (const study of studies) {
     const action = {type:'study',id:study.id} as const;
-    if (study.id==='jewel') {reject(p,action);continue;}
+    if (study.id==='jewel'||study.id==='train') {reject(p,action);continue;}
     for (let i=0;i<5;i++) editProfile(p,action);
-    assert.equal(stats(p)[study.attribute],before[study.attribute]+study.value*5*(study.attribute==="agility"?150:1));
+    assert.equal(stats(p)[study.attribute],before[study.attribute]+study.value*5);
     reject(p,action);
   }
   assert.equal(p.pack.fragments.spirit,0);

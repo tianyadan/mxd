@@ -8,7 +8,8 @@ import { addOrnament } from '../assets/scripts/online/pack';
 import { BattleView } from '../web/battle';
 import { hpFraction, lossConditions, windLabel } from '../web/battle-hud';
 import { frameRatio, nearHome } from '../web/battle-map';
-import { profileMarkup } from '../web/battle-profile';
+import { profileMarkup, profileTabs } from '../web/battle-profile';
+import { firstTraining, trainingBonus, trainingNames, trainingStats } from '../assets/scripts/online/training';
 
 const self = fighter(newProfile('小星'), 'self');
 const friend = fighter(newProfile('小雨'), 'friend');
@@ -91,7 +92,34 @@ test('战斗与背包资料仅含公开属性、当前状态和已穿戴物品�
   assert.match(profileMarkup(p), /甲&lt;&amp;乙/);
   assert.match(profileMarkup(p,0), /流金火凤/);
   assert.match(profileMarkup(p,1), /赤焰宝珠.*Lv.2/s);
-  for (let tab=-1;tab<5;tab++) {
+  for (let tab=-1;tab<profileTabs.length;tab++) {
     assert.doesNotMatch(profileMarkup(p,tab), /data-go|<input|<form|绯红戒指|卸下|穿戴|undefined/);
   }
+});
+
+test('战斗资料只展示五项修炼等级与加成，旧版步法单列，机器人资料保持隐藏', () => {
+  const tab = profileTabs.indexOf('修炼');
+  const profile = newProfile('小雨');
+  profile.pack.studies.train = 2;
+  profile.level = 24;
+  const snapshot = () => createArena('first-seed',1,[fighter(profile,'seat')]).players[0]!;
+  assert.match(profileMarkup(snapshot(),tab), /25 级开放修炼.*疾风步法 Lv.2.*敏捷 \+300/);
+  profile.level = 25;
+  assert.match(profileMarkup(snapshot(),tab), /攻击 0级/);
+  const levels = { attack:3, defense:6, hp:4, luck:7, agility:5 };
+  profile.training = firstTraining();
+  for (const stat of trainingStats) profile.training.tracks[stat].level = levels[stat];
+  const p = snapshot();
+  profile.training.tracks.attack.level++;
+  assert.deepEqual(p.display?.training,levels);
+  const markup = profileMarkup(p,tab);
+  for (const stat of trainingStats) {
+    const level = levels[stat];
+    assert.ok(markup.includes(trainingNames[stat]+' '+level+'级'));
+    assert.ok(markup.includes('<span>+'+trainingBonus(stat,level)+'</span>'));
+  }
+  assert.match(markup,/疾风步法 Lv.2.*敏捷 \+300/);
+  assert.doesNotMatch(markup,/药水|一键修炼|<form|<input|data-go|undefined/);
+  assert.equal(profileMarkup(p,tab),markup);
+  assert.equal(profileMarkup({...p,id:'bot:1'},tab),'<p class="bp-empty">资料已隐藏</p>');
 });

@@ -31,6 +31,7 @@ import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onVictory, questRevision, seedQuests } from './quests';
 import type { Attachment } from '../assets/scripts/online/market';
+import { trainingDrops, trainingUnlock } from '../assets/scripts/online/training';
 import { latestOverflow, storeOverflow } from './overflow';
 import { deliverDaily } from './post';
 import { announce } from './relations';
@@ -139,7 +140,8 @@ export class Camp {
         // Existing actions have already settled. Restart resumes at a turn
         // boundary, so combat-11 saves can use the new flight clock from the
         // next shot. Pre-terrain duels still require a new match.
-        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace('+combat-11+', '+combat-12+');
+        const compatible = r.version?.replace(/^grove-[67]\+/, 'grove-8+').replace('+combat-11+', '+combat-12+')
+          .replace('+pack-4+', '+pack-5+');
         const pve = compatible?.replace(/\+duel-[12]$/, '');
         if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-3')) {
           r.version=CONTENT_VERSION;
@@ -351,7 +353,14 @@ export class Camp {
           if(tasks.orbCount) reward+=' 宝珠 ×'+tasks.orbCount;
           if(tasks.gold) reward+=' 金币 +'+tasks.gold;
         }
-        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks }, before, p);
+        const trainingPotions=p.level>=trainingUnlock ? trainingDrops[r.difficulty??'easy'] : 0;
+        if(trainingPotions) {
+          const excess:Attachment[]=[];
+          receive(p,catalogFor(this.store).data.items,{key:'trainingPotion',count:trainingPotions,bound:true},excess);
+          storeOverflow(this.store,s.id,excess);
+          reward+=' · 修炼药水 ×'+trainingPotions+(excess.length?'（已寄存）':'');
+        }
+        this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks, trainingPotions }, before, p);
       }
       if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
       this.db
@@ -842,6 +851,6 @@ export class Camp {
           });
       }
     }
-    return { version: CONTENT_VERSION, questRevision:questRevision(this.store),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
+    return { version: CONTENT_VERSION, serverTime:this.clock(), questRevision:questRevision(this.store),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), room, rooms };
   }
 }

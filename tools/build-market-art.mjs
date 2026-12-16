@@ -1,6 +1,7 @@
 // Draw on a 200-unit grid. The broad outline and the inner reflected light
 // are separate so the silhouette stays legible on both paper and dark HUDs.
-import { createCanvas, Path2D } from '@napi-rs/canvas';
+import { potionIcon } from '../web/training-art.mts';
+import { createCanvas, Path2D, loadImage } from '@napi-rs/canvas';
 import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -735,6 +736,14 @@ export async function buildMarketArt(out) {
   const dir = path.join(out, 'market');
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
   await mkdir(dir, { recursive:true });
+  // Keep the same bottle in the bag, shop, mailbox and training panel.
+  const potion=await loadImage(Buffer.from(potionIcon()));
+  const bottle=createCanvas(potion.width,potion.height);
+  bottle.getContext('2d').drawImage(potion,0,0);
+  const file=path.join(dir,'training-potion.webp');
+  const temp=file+'.'+process.pid+'.tmp';
+  await writeFile(temp,await bottle.encode('webp',94));
+  await rename(temp,file);
   // Reuse a single supersampled master for the whole set.
   const art = createCanvas(800,800);
   const brush = art.getContext('2d');

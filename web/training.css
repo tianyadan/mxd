@@ -1,0 +1,110 @@
+/* The five points follow the circle's 40% radius. Labels and hit targets
+   stay upright, independent of the scale of the 1280 × 720 stage. */
+.tr-left {position:relative;min-height:0;color:#895027}
+.tr-wheel {
+  position:absolute;left:63px;top:2px;width:358px;height:358px;
+  background:radial-gradient(circle,#fff1d6 10%,#ffdeb7 52%,#ffd3a049 68%,transparent 71%);
+}
+.tr-circle {position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+.tr-point {position:absolute;margin:-36px 0 0 -58px;width:116px}
+.inventory .tr-stat {
+  display:flex;flex-direction:column;align-items:center;gap:0;width:116px;
+  font-size:17px;color:#8a4816;line-height:25px;
+}
+.tr-stat .tr-gem {width:73px;height:73px;filter:drop-shadow(0 3px 1px #9f492558)}
+.tr-stat b {
+  margin-top:-4px;padding:0 9px;border-radius:14px;background:#fff1cfec;
+  border:1px solid #d9984f80;position:relative;box-shadow:0 2px 2px #8e400d24;
+}
+.tr-stat[aria-pressed=true] b {color:#81360a;border-color:#fdaf03;background:#fff486;box-shadow:0 0 9px 2px #ffc52e}
+.tr-stat[aria-pressed=true] .tr-gem {filter:drop-shadow(0 0 3px #ffd719) drop-shadow(0 0 9px #ffad01);transform:scale(1.09)}
+.tr-stat[aria-pressed=true]::before {
+  content:"";position:absolute;width:82px;height:79px;top:-3px;background:#fff973;
+  clip-path:polygon(24% 4%,76% 4%,100% 50%,76% 96%,24% 96%,0 50%);
+}
+.inventory .tr-vial,.tr-lock {
+  position:absolute;inset:0;margin:auto;width:91px;height:91px;border-radius:15px;
+  display:grid;place-items:center;background:linear-gradient(#e9bd84,#ffefcb);
+  border:3px solid #fff7cd;box-shadow:0 0 0 2px #d79843,0 3px 4px #ae612746,inset 0 2px 8px #99551880;
+}
+.tr-vial .tr-potion {width:79px;height:79px;margin-top:-9px}
+.tr-vial.empty .tr-potion {opacity:.48}
+.tr-vial b,.tr-lock b {
+  position:absolute;bottom:-12px;line-height:26px;min-width:65px;padding:0 9px;
+  font-size:17px;white-space:nowrap;border-radius:14px;color:#fff2bf;background:#86401a;
+  text-shadow:0 1px #461e09;border:2px solid #ffebac;
+}
+.tr-lock img {width:58px;height:58px;margin-top:-5px}
+.inventory .tr-help,.inventory .tr-buy {
+  position:absolute;display:grid;place-items:center;
+  border:2px solid #e3a84d;background:linear-gradient(120deg,#fffcdc,#ffe28b 54%,#ffc34f);
+  color:#a6530d;text-shadow:0 2px #fffcf3;border-radius:50%;box-shadow:inset 0 2px #fff9d4,0 3px 1px #a5683045;
+}
+.inventory .tr-help {top:8px;left:5px;width:43px;height:43px;font-size:27px}
+.inventory .tr-buy {top:2px;right:4px;width:76px;height:76px;line-height:1;font-size:18px;padding-bottom:6px}
+.tr-buy .tr-potion {height:49px;width:49px}
+.tr-controls {position:absolute;bottom:116px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:16px;height:48px}
+.inventory .tr-controls button {max-width:166px;font-size:21px}
+.inventory .tr-controls .inv-orange {
+  background:linear-gradient(#ffab50,#ff6c20 56%,#ed5711);
+  border-color:#cd5814;text-shadow:0 2px 2px #a14312;
+}
+.tr-detail {
+  position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:16px;
+  background:linear-gradient(95deg,#ffe5c3,#fff3db 40%,#ffe9bd);
+  box-shadow:inset 0 0 0 2px #e5bb80,inset 0 0 0 4px #fff7dc,0 2px 1px #90501833;
+  height:104px;padding:9px 14px;border-radius:13px;font-size:17px;line-height:26px;
+}
+.tr-detail>.tr-gem {width:70px;height:70px}
+.tr-detail>div {flex:1}
+.tr-detail b {color:#ac510c}
+.tr-warning {color:#ad3e18;white-space:nowrap;font-size:16px}
+.tr-progress,.tr-price,.tr-adjust,.tr-supply,.tr-preview,.tr-packs,.tr-help-stat {display:flex;align-items:center;gap:12px}
+.tr-progress {margin-bottom:5px}
+.tr-progress strong {font-size:20px;min-width:89px}
+.tr-meter {
+  position:relative;flex:1;border-radius:13px;overflow:hidden;height:24px;background:#b38a5d;
+  border:2px solid #af7747;box-shadow:0 1px #fff,inset 0 3px 5px #65381280;
+}
+.tr-meter i {display:block;height:100%;background:linear-gradient(#ffc958,#ff8a16 48%,#ee5b10);box-shadow:inset 0 2px #fff598}
+.tr-meter b {position:absolute;inset:0;text-align:center;font:900 15px/20px system-ui;color:white;text-shadow:0 1px 2px #542006,1px 0 #79400b,-1px 0 #79400b}
+.tr-supply {
+  padding:5px 9px 6px 6px;gap:8px;background:linear-gradient(115deg,#ffe3a8,#fff5dc 60%,#ffe1a2);
+  box-shadow:inset 0 0 0 1px #e3bb80,0 1px #fff;
+  border-radius:9px;color:#844010;flex:none;height:76px;
+}
+.tr-supply .tr-potion {width:59px;height:59px}
+.tr-supply div {flex:1}
+.tr-supply strong {color:#c33709;font-size:22px}
+.inventory .tr-supply small {display:block;white-space:nowrap;font-size:15px;color:#996635}
+.inventory .tr-supply .inv-action {flex:none;width:123px;font-size:18px;text-shadow:0 2px 2px #a94905}
+.inventory .tr-supply + .inv-contents .inv-square[aria-label*="修炼药水"] {
+  background:radial-gradient(#fff,#ffedbb);box-shadow:inset 0 0 0 2px #edab3c,0 1px 1px #d88c3375;
+}
+.tr-notes {text-align:left;font-size:18px;color:#804217}
+.inventory .tr-notes p+p {border-top:1px dashed #dea855;margin-top:7px;padding-top:7px}
+.tr-help-stat {justify-content:space-around;font-size:16px;gap:3px}
+.tr-help-stat .tr-gem {width:53px;height:53px;display:block;margin:0 auto 4px}
+.tr-packs {justify-content:space-evenly}
+.inventory .tr-pack {display:grid;justify-items:center;gap:12px;width:148px;color:#97511d;font-size:19px;padding:4px}
+.tr-pack span {display:grid;place-items:center;position:relative;width:94px;height:94px;border-radius:10px;border:2px solid #cda673;box-shadow:inset 0 3px 5px #96632846;background:#f2dfbe}
+.tr-pack[aria-pressed=true] span {background:#fff3af;border-color:#ffb111;box-shadow:0 0 11px 4px #ffba1d,inset 0 2px 6px #fed766}
+.tr-pack .tr-potion {width:80px;height:80px}
+.tr-pack b {position:absolute;bottom:0;right:2px;font-size:20px;color:#a91e05;paint-order:stroke;-webkit-text-stroke:4px #fffef4}
+.tr-price {justify-content:space-around;border-radius:9px;background:#f7dbad;padding:12px 0;color:#855223;font-size:19px}
+.tr-preview {justify-content:center;gap:41px;color:#844010}
+.tr-preview div {display:grid;justify-items:center;gap:2px;font-size:19px}
+.tr-preview svg {width:68px;height:68px}
+.tr-preview span {font-size:39px;color:#dc8a26}
+.tr-preview strong {font-size:24px;color:#b44e14}
+.tr-preview div:last-child strong {color:#28874a}
+.inv-training .tr-meter {flex:none;margin:0 36px}
+.tr-adjust {justify-content:center;gap:9px}
+.tr-adjust b {min-width:74px}
+.inventory .tr-adjust .inv-sub {height:44px;min-width:46px}
+@media (prefers-reduced-motion:no-preference) {
+  .tr-vial:not(.empty) .tr-potion {animation:tr-bob 3s ease-in-out infinite}
+  .tr-stat[aria-pressed=true] .tr-gem {animation:tr-select .28s ease-out}
+  @keyframes tr-bob {50% {transform:translateY(-4px) rotate(4deg)}}
+  @keyframes tr-select {from {transform:scale(.92)} 65% {transform:scale(1.18)}}
+}

@@ -1,3 +1,5 @@
+import { TrainingView, type TrainingDialog } from './training-view';
+import { trainingDay, trainingNames, trainingUnlock, trainingXp, trainingDaily } from '../assets/scripts/online/training';
 import { OrbView, type OrbDialog } from './orb-view';
 import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../assets/scripts/online/orbs';
 import { formName, mainArt, steps } from './weapon-forms';
@@ -57,6 +59,7 @@ const requirement = (gender?: Gender) => `<span class="inv-requirement">性别�
 const shortCount = new Intl.NumberFormat('zh-CN', {notation:'compact', maximumFractionDigits:1});
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
+  | { kind:'training'; view:TrainingDialog }
   | { kind:'orbs'; view:OrbDialog }
   | { kind:'exchange'; row:StockRow; quantity:number }
   | { kind:'organize'; mixed:StockRow[] }
@@ -111,6 +114,8 @@ export class Inventory {
   private readonly root = document.createElement('section');
   private player!: Profile;
   private bag: BagPage = 'gear';
+  private trainingView=new TrainingView();
+  private midnight?:number;
   private orbView=new OrbView();
   private section: Study | '' = '';
   private details: '' | 'stats' | 'medals' = '';
@@ -147,8 +152,10 @@ export class Inventory {
     host: HTMLElement, private tab: Tab, private submit: (action: ProfileAction) => Promise<void>,
     private close: () => void, initialSection: Study | '' = '', private openShop:()=>void=close,
     private visit?:(place:'quests'|'adventure')=>void,
+    private now:()=>number=Date.now,
   ) {
     this.section = initialSection;
+    if(initialSection==='train') this.bag='items';
     this.root.className = 'inventory';
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
@@ -172,7 +179,7 @@ export class Inventory {
     if (!this.player) {
       for (const kind of keys(names)) this.selected[kind] = profile[kind] || catalog[kind][0]!.id;
     } else if (!this.pending && (this.selection || this.popup?.kind === 'order' || this.popup?.kind === 'organize' ||
-      this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
+      this.popup?.kind === 'training' || this.popup?.kind === 'exchange' || this.popup?.kind === 'orbs' || this.popup?.kind === 'gender-card' || this.popup?.kind === 'gear' || this.popup?.kind === 'pack')) {
       // Reserve indices and prices are only valid for the profile that produced them.
       this.popup = null;
       this.notify('背包已更新，请重新确认');
@@ -185,6 +192,7 @@ export class Inventory {
 
   destroy(): void {
     this.disposed = true;
+    window.clearTimeout(this.midnight);
     window.clearTimeout(this.timer);
     document.removeEventListener('keydown', this.onKey, true);
     this.root.removeEventListener('click', this.onClick);
@@ -285,6 +293,7 @@ export class Inventory {
 
   private async perform(action: ProfileAction): Promise<void> {
     if (this.pending) return;
+    const before=this.player;
     this.pending = true;
     this.popup = null;
     this.flash = '';
@@ -296,11 +305,17 @@ export class Inventory {
       if (action.type === 'sellMany') this.selection = null;
       if (action.type === 'organize') this.pageIndex = 0;
       if (action.type === 'chooseGender' || action.type === 'saveLook' || (action.type === 'equip' && action.kind === 'outfit')) this.resetDraft();
+      const delivered=(this.player.trade.trainingPotions??0)-(before.trade.trainingPotions??0);
+      const purchased=action.type==='checkout' && action.lines.find(line=>line.key==='trainingPotion');
+      const trainingMessage=action.type!=='training' ? '' : action.op==='daily'
+        ? '修炼药水 ×'+trainingDaily+(delivered?' 已领取':' 已寄至邮箱')
+        : trainingNames[action.stat]+'修炼 +'+action.count*trainingXp+' 经验　'+this.player.training!.tracks[action.stat].level+'级';
       this.notify({
+        training:trainingMessage,
         sellMany: '已批量出售，金币已入账',
         organize: action.type === 'organize' && action.bind ? '整理完成，已绑定并合并选定道具' : '整理完成，同类同状态道具已合并',
         orbs:action.type==='orbs'?this.orbNotice(action):'',
-        orb:action.type==='orb'?'已提炼珠尘 +'+action.count*rubyEssence:'',checkout:'购买成功',sell:'已出售，金币已入账',selectCopy:'已切换装备',potion:'已使用经验药水',
+        orb:action.type==='orb'?'已提炼珠尘 +'+action.count*rubyEssence:'',checkout:purchased&&!delivered?'购买成功，药水已寄至邮箱':'购买成功',sell:'已出售，金币已入账',selectCopy:'已切换装备',potion:'已使用经验药水',
         drinkXp: '已使用星露经验剂 · 角色经验已增加',
         wear: action.type==='wear' && !action.id ? '已卸下' : '已穿戴',
         swapGear:'已换装', duplicate:'异纹装备已收入背包', temper:'饰品强化成功', bubble: '泡泡已更新', study:'培养成功',
@@ -322,6 +337,15 @@ export class Inventory {
 
   private render(): void {
     this.clicks = [];
+    window.clearTimeout(this.midnight);
+    if(this.tab==='bag' && this.player.level>=trainingUnlock) {
+      const now=this.now();
+      const next=(trainingDay(now)+1)*86400000-8*3600000;
+      this.midnight=window.setTimeout(()=>{
+        if(this.popup?.kind==='training') this.popup=null;
+        if(!this.disposed) this.render();
+      },next-now+50);
+    }
     const pages = {
       bag: () => this.bagPage(), outfit: () => this.wardrobe(), forge: () => this.forgePage(),
       pet: () => this.petPage(), shop: () => '', vip: () => this.vipPage(),
@@ -515,11 +539,15 @@ export class Inventory {
     const tabs = [{ id: '', name: '个人资料' }, ...studies] as const;
     const orbHint=this.player.level<orbUnlock?'<small class="ob-lvl">20级</small>':
       (this.player.orbs?.day??0)<orbDay(Date.now())?'<i class="ob-dot"></i>':'';
+    const trainHint=this.player.level<trainingUnlock?'<small class="ob-lvl">25级</small>':
+      this.player.training?.day===trainingDay(this.now()) && this.player.training.claimed?'':'<i class="ob-dot"></i>';
     return `<div class="pack-head"><strong>背包</strong>
       ${this.section || this.details ? '' : this.bagTools()}
       <div class="inv-purse">${wallet}</div>${this.closeButton()}</div>
-      <div class="pack-nav" ${this.selection ? 'inert' : ''}>${tabs.map(t => this.button(t.name+(t.id==='jewel'?orbHint:''), () => {
-        this.flash = ''; this.section = t.id; this.details = ''; this.render();
+      <div class="pack-nav" ${this.selection ? 'inert' : ''}>${tabs.map(t => this.button(t.name+(t.id==='jewel'?orbHint:t.id==='train'?trainHint:''), () => {
+        this.flash = ''; this.section = t.id; this.details = '';
+        if(t.id==='train') { this.bag='items'; this.pageIndex=0; }
+        this.render();
       }, 'inv-nav', t.name, false, this.section === t.id)).join('')}</div>`;
   }
 
@@ -685,7 +713,9 @@ export class Inventory {
       if (item.gender && item.gender !== this.genderFilter) return false;
       const piece = pieceFor(row);
       return this.filter === 'all' || (piece && fashionGroups[piece.part] === this.filter);
-    }).sort((a, b) => Number(this.worn(b)) - Number(this.worn(a))).slice(start, start + pageSize);
+    }).sort((a,b)=>this.section==='train'
+      ? Number(b.key==='trainingPotion')-Number(a.key==='trainingPotion')
+      : Number(this.worn(b))-Number(this.worn(a))).slice(start,start+pageSize);
   }
 
   private bagTools(): string {
@@ -754,7 +784,7 @@ export class Inventory {
       this.genderFilter = g;
       this.switchBag('style');
     },'pack-gender ' + g, starterSets[g].label + '款', false, this.genderFilter === g)).join('');
-    const link = this.bag === 'materials' ? '合成' : '商城';
+    const link = this.section==='train' ? '买药水' : this.bag === 'materials' ? '合成' : '商城';
     const usage = (this.bag === 'materials' ? '道具 ' : '已用 ') + this.categoryRows().length + ' / ' + pageSize * pages;
     const empty = this.pageIndex ? '本页为空' : style ? '暂无此类时装' : '暂无物品';
     return `<div class="inv-contents"${!page.length ? ` data-empty="${empty}" aria-label="${empty}"` : ''}>
@@ -764,7 +794,8 @@ export class Inventory {
         <b>${this.pageIndex+1} / ${pages}</b>
         ${this.button('▶',() => flip(1),'inv-turn','下一页',this.pageIndex+1 === pages)}
         ${style ? gender : this.selection ? '<span>已选 ' + this.selection.size + ' 格</span>' : this.action(link,() => {
-          if (this.bag === 'materials') this.openCraft('pendant');
+          if (this.section==='train') this.trainingUI().open({page:'buy',count:1});
+          else if (this.bag === 'materials') this.openCraft('pendant');
           else this.go('shop');
         },'cream')}</div>`;
   }
@@ -837,6 +868,11 @@ export class Inventory {
         if (quantity() > 9999) { this.notify('每次最多使用 9999 瓶，请减少数量'); this.render(); return; }
         void this.perform({type:'potion', id:+id, count:quantity(), bound:row.bound});
       }, 'teal', cap);
+    } else if (item.kind==='trainingPotion') {
+      const locked=this.player.level<trainingUnlock;
+      use=this.action(locked?'25 级开放':'前往修炼',()=>{
+        this.bag='items';this.section='train';this.pageIndex=0;this.popup=null;this.render();
+      },'teal',locked);
     } else if (item.kind==='genderCard') {
       use=this.action(this.player.gender?'使用变性卡':'请先选择性别',()=>{
         this.popup={kind:'gender-card',target:this.player.gender==='female'?'male':'female',bound:row.bound};
@@ -861,7 +897,7 @@ export class Inventory {
     } else if (item.kind === 'fragment') {
       const recipe = recipes.find(r => r.ingredient === id);
       use = recipe ? this.action('前往合成', () => this.openCraft(recipe.id), 'teal') : this.action('前往培养', () => {
-        this.section = 'train'; this.popup = null; this.render();
+        this.section = 'card'; this.popup = null; this.render();
       }, 'teal');
     } else if (item.kind === 'shard') {
       use = this.action('宠物图鉴', () => { this.selected.pet = id; this.go('pet'); }, 'teal');
@@ -881,7 +917,7 @@ export class Inventory {
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
-    const controls = item.stack && item.kind!=='genderCard' ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
+    const controls = item.stack && item.kind!=='genderCard' && item.kind!=='trainingPotion' ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
       <input type="number" inputmode="numeric" aria-label="数量" min="1" max="${max}" value="${quantity()}">
       ${this.button('＋', () => set(quantity()+1), 'inv-sub','增加')}${this.button('全部', () => set(max), 'inv-sub')}
       ${value ? `<span>经验 +<b data-mult="${value}">${value*quantity()}</b></span>` : ''}</div>` : '';
@@ -921,6 +957,14 @@ export class Inventory {
     return this.ornamentDetail(id);
   }
 
+  private trainingUI() {
+    return {
+      button:this.button.bind(this),now:this.now(),
+      send:(action:ProfileAction)=>this.perform(action),
+      open:(view?:TrainingDialog)=>{this.popup=view?{kind:'training',view}:null;this.flash='';this.render();},
+    };
+  }
+
   private orbUI() {
     return {
       button:this.button.bind(this), visit:this.visit,
@@ -952,7 +996,7 @@ export class Inventory {
     return `<div class="inv-title">${s.title}</div>
       <div class="pack-study">${packArt(s.art)}${stars(lv)}<strong>${s.name} Lv.${lv}</strong></div>
       <div class="inv-info">当前加成　${stat} +${lv*value}　${lv<5?'→　'+stat+' +'+need*value:'已满级'}<br>
-        星辉碎片可从副本翻卡获得，五类培养共用。</div>
+        星辉碎片可从副本翻卡获得，卡牌、圣核和刻印共用。</div>
       <div class="inv-actions">${this.action(lv<5?'提升 · 星辉碎片 '+b.fragments.spirit+' / '+need:'已满级',
         ()=>this.order('提升'+s.name,s.title+'　'+stat+' +'+value,{type:'study',id:s.id},
           [['星辉碎片',b.fragments.spirit,need]]),'orange',lv>=5||b.fragments.spirit<need)}</div>`;
@@ -960,14 +1004,17 @@ export class Inventory {
 
   private bagPage(): string {
     if(this.section==='jewel') return this.orbView.pageHtml(this.player,this.orbUI());
-    const right = this.section ? this.studyPage() : this.details === 'medals' ? this.medals() :
+    const training=this.section==='train';
+    const right = training ? '' : this.section ? this.studyPage() : this.details === 'medals' ? this.medals() :
       this.details === 'stats' ? this.attributes() +
         `<div class="inv-actions">${this.action('纪念章', () => { this.details = 'medals'; this.render(); }, 'teal')}</div>` : '';
     if (right) return this.hero() + '<div class="inv-panel">'+right+'</div>';
     const tabs = keys(categories).map(k=>this.button(
       `${packArt(categories[k].icon)}<span>${categories[k].label}</span>`,()=>this.switchBag(k),
       'pack-category' + (k==='items' && this.player.pack.gift ? ' pack-unopened' : ''),categories[k].label,false,this.bag===k)).join('');
-    return `${this.hero()}<div class="pack-right"><div class="inv-panel">${this.bagGrid()}</div>
+    const ui=this.trainingUI();
+    return `${training?this.trainingView.wheel(this.player,ui):this.hero()}<div class="pack-right"><div class="inv-panel">
+      ${training?this.trainingView.supply(this.player,ui):''}${this.bagGrid()}</div>
       <div class="pack-categories">${tabs}</div></div>`;
   }
 
@@ -1512,6 +1559,7 @@ export class Inventory {
         <p>选择后可在衣橱搭配对应性别的时装。</p>
         <div class="inv-actions">${cards.join('')}</div>`;
     }
+    else if(view.kind==='training') body=this.trainingView.dialog(this.player,view.view,this.trainingUI());
     else if(view.kind==='orbs') body=this.orbView.dialog(this.player,view.view,this.orbUI());
     else if(view.kind==='gender-card') {
       const {target,bound}=view;

@@ -1,4 +1,5 @@
 import { editOrbs, firstBoard, orbUnlock, rubyEssence } from '../assets/scripts/online/orbs';
+import { editTraining } from '../assets/scripts/online/training';
 import type { Store } from './store';
 import { maxSaleRows, bagLimits, bagSize, boundCount, doses, owned, quote, stock, type Attachment, type Goods, type LineItem,
   type Money } from '../assets/scripts/online/market';
@@ -31,6 +32,7 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'shard': p.shards[id]=next; break;
     case 'egg': if(next) p.pack.eggs[id]=next; else delete p.pack.eggs[id]; break;
     case 'genderCard': p.trade.genderCards=next; break;
+    case 'trainingPotion': p.trade.trainingPotions=next; break;
     case 'orb': p.trade.jewels=next; break;
     case 'legacy': p.pack.xpPotions=next; break;
     case 'potion': p.trade.potions[+id-1]=next; break;
@@ -246,6 +248,15 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
     case 'orbs': return editOrbs(p,a,now);
+    case 'training': {
+      const key='trainingPotion';
+      const delta=editTraining(p,a,now);
+      if(delta>0) return receive(p,catalogFor(store).data.items,{key,count:delta,bound:true},excess);
+      const useBound=Math.min(boundCount(p,key),-delta);
+      change(p,key,-useBound,true);
+      change(p,key,delta+useBound,false);
+      return;
+    }
     case 'checkout':
       return checkout(store,p,a.lines,a.revision,excess);
     case 'organize': {

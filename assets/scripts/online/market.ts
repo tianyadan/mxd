@@ -1,4 +1,5 @@
 import { rubyEssence,orbUnlock } from './orbs';
+import { trainingUnlock, trainingXp } from './training';
 import { designs, fashion } from './fashion';
 import { pieces, genderForPart, genderForSet, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
@@ -27,9 +28,10 @@ export interface TradeState {
   potions:number[];
   jewels:number;
   genderCards?:number; // Omitted in pre-card inventories.
+  trainingPotions?:number;
   reserve:Attachment[];
 }
-export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,reserve:[]});
+export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,trainingPotions:0,reserve:[]});
 export type LineItem = {key:string;count:number};
 export type MarketAction =
   | {type:'organize';bind:boolean}
@@ -76,6 +78,9 @@ export function defaultCatalog():CatalogData {
   add('legacy','星露经验剂','pack/xp','旧版药剂，每瓶增加本级升级门槛的 20%。','史诗','道具',0,'gold',50,{stack:true});
   add('material:sand','强化石','market/sand',currencies.sand.description,'卓越','道具',60,'gold',6,{stack:true});
   add('material:stones','进阶石','market/stones',currencies.stones.description,'史诗','道具',20,'pollen',15,{stack:true});
+  add('trainingPotion','修炼药水','market/training-potion',
+    `角色 ${trainingUnlock} 级后可在背包的修炼页使用，每瓶为所选属性增加 ${trainingXp} 点修炼经验。`,
+    '普通','道具',50,'pollen',0,{stack:true});
   for(const w of weapons) add('weapon:'+w.id,w.name,'weapon/'+w.id+'-01',w.description,w.quality,
     '装备',w.price,'gold',w.dropOnly?1000:Math.floor(w.price/5),{listed:w.price>0 && w.quality!=='传说' && !w.dropOnly,weapon:{damage:w.damage,base:[...w.base],effect:w.id}});
   for(const o of offhands) add('offhand:'+o.id,o.name,'offhand/'+o.id,o.description,o.quality,'装备',o.price,'gold',30);
@@ -107,6 +112,7 @@ export function owned(p:Profile,key:string):number {
     case 'shard': return p.shards[id]??0;
     case 'egg': return p.pack.eggs[id]??0;
     case 'genderCard': return p.trade.genderCards??0;
+    case 'trainingPotion': return p.trade.trainingPotions??0;
     case 'orb': return p.trade.jewels;
     case 'legacy': return p.pack.xpPotions;
     case 'potion': return p.trade.potions[+id-1]??0;

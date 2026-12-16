@@ -1,8 +1,10 @@
 import { orbIcon } from './orb-art';
+import { trainingIcon } from './training-art.mjs';
+import { trainingNames, trainingStats, trainingUnlock, trainingBonus } from '../assets/scripts/online/training';
 import { orbTypes, orbUnlock } from '../assets/scripts/online/orbs';
 import { xpBar,levelBadge } from './level';
 import type { Player } from '../assets/scripts/online/arena';
-import { duelRules, traitNames, type Trait } from '../assets/scripts/online/combat';
+import { agilityScale, duelRules, traitNames, type Trait } from '../assets/scripts/online/combat';
 import { presetLook } from '../assets/scripts/online/look';
 import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/pack';
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
@@ -11,7 +13,7 @@ import { avatarHtml } from './avatar';
 import { artKey } from './projectile';
 import { pic, safe, prizeIcon } from './views';
 
-export const profileTabs = ['个人资料', '宝珠', '宠物', '刻印', '圣核'] as const;
+export const profileTabs = ['个人资料', '宝珠', '修炼', '宠物', '刻印', '圣核'] as const;
 type Entry = { name: string; icon: string; detail: string };
 
 function gear(p: Player) {
@@ -117,8 +119,29 @@ function info(p: Player) {
   </div>`;
 }
 
+// The HUD compares markup on every sync. Reuse the same SVG gradient IDs
+// so an unchanged training sheet keeps keyboard focus.
+const trainingSigns = trainingStats.map(trainingIcon);
+function trainingDetail(p: Player) {
+  const legacy = p.display?.studies.train ?? 0;
+  const extra = legacy ? '　·　疾风步法 Lv.'+legacy+'　敏捷 +'+legacy*agilityScale : '';
+  if ((p.display?.level ?? 0) < trainingUnlock) {
+    return `<p class="bp-empty">角色 ${trainingUnlock} 级开放修炼${extra}</p>`;
+  }
+  const rows = trainingStats.map((stat,i) => {
+    const level = p.display?.training?.[stat] ?? 0;
+    return `<li>${trainingSigns[i]}<b>${trainingNames[stat]} ${level}级</b>
+      <span>+${trainingBonus(stat,level)}</span></li>`;
+  }).join('');
+  return `<section class="bp-training">
+    <h3>${safe(p.name)}的修炼加成</h3><ul>${rows}</ul>
+    <p>${p.duelTempo ? '竞技场按角色总属性换算' : '修炼加成已计入角色属性'}${extra}</p>
+  </section>`;
+}
+
 function detail(p: Player, index: number, round:number) {
   const label = profileTabs[index];
+  if (label === '修炼') return trainingDetail(p);
   if (label === '宠物') {
     const pet = pets.find(it=>it.id===p.pet);
     return pet ? `<section class="bp-detail">${pic('pet/'+pet.id)}
