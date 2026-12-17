@@ -11,6 +11,7 @@ import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 import { stance, type Stance } from './expressions';
 import { drawStage } from './star-stage';
 import { drawOveralls, farmStep } from './avatar-overalls';
+import { medicModelKey, paintMedicModel, usesMedicModel } from './medic-model';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -68,6 +69,7 @@ function load(key: string) {
 
 type Layers = ReturnType<typeof artwork>;
 function keysFor(parts:Layers, look:Look, pose:Pose) {
+  if(usesMedicModel(look)) return new Set([medicModelKey]);
   const fit = fitting(look,pose);
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
   const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
@@ -223,7 +225,12 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 
 // Build the shop thumbnails with the same coordinates used by live previews.
 export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
-  source?: { rig:StarterRig; image:ImageLookup }) {
+  source?: { rig?:StarterRig; image:ImageLookup }) {
+  if(usesMedicModel(o)) {
+    const model=source ? source.image(medicModelKey) : textures.get(medicModelKey);
+    if(model) paintMedicModel(c,model,opts);
+    return;
+  }
   const pose = opts.pose ?? 'stand';
   const fullHat = !!designs[o.hat] && !o.hideHat;
   const [w,h] = windows[pose];
@@ -455,6 +462,11 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
     }
   }
   const layers = parts[pose];
+  if(usesMedicModel(look)) {
+    if(!textures.has(medicModelKey)) return false;
+    paintAvatar(c,look,layers,opts);
+    return true;
+  }
   const fit=fitting(look,pose);
   if (fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
   if (!fit?.head && !textures.has(layers.base)) return false;
@@ -495,7 +507,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const uniform = this.dataset.uniform as Gender | undefined;
       const layers = artwork(look,pose);
       const fit = fitting(look,pose);
-      if (fit) {
+      if (usesMedicModel(look)) this.dataset.rig=medicModelKey;
+      else if (fit) {
         this.dataset.rig=fit.suit;
         if (fit.head && !fit.blouse && !fit.skirt && !fit.footwear && !fit.portrait) this.dataset.starter = fit.suit;
       }

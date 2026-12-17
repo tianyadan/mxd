@@ -10,6 +10,7 @@ import {
 import { editProfile, fighter, newProfile, outfits, stats, upgradeProfile } from '../assets/scripts/online/progression';
 import { artwork, pieceIcon, pieceTexture, windows } from '../web/avatar-art';
 import { paintAvatar } from '../web/avatar';
+import { usesMedicModel } from '../web/medic-model';
 
 const slots = ['hat','top','bottom','shoes'] as const;
 const starter = ownedPieces(['01']);
@@ -147,6 +148,7 @@ test('新旧上下装和鞋子在三种姿态及六种肤色下使用有效图�
     const fresh={...presetLook(id),skin};
     const outfits=[fresh, {...fresh,shoes:legacy}, {...fresh,top:legacy}, {...fresh,bottom:legacy}];
     for(const look of outfits) for(const pose of ['stand','prone','face'] as const) {
+      if(usesMedicModel(look)) continue; // Dedicated renderer covered by medic-model.test.ts.
       const a=artwork(look,pose);
       const [width,height]=windows[pose];
       const layers=new Set(Object.values(a).filter(Boolean));

@@ -11,6 +11,7 @@ const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
 const { artwork }=require('../../web/avatar-art.ts',import.meta.url);
 const { paintAvatar }=require('../../web/avatar.ts',import.meta.url);
+const { medicModelKey, usesMedicModel }=require('../../web/medic-model.ts',import.meta.url);
 const { StarterRig }=require('../../web/starter-2d.ts',import.meta.url);
 const root=fileURLToPath(new URL('../../art-source/wardrobe/',import.meta.url));
 const levels=['01','02','03','04','05','06'];
@@ -176,11 +177,12 @@ export async function buildWardrobe(out) {
   await heads(file);
   await buildSalon(file,dyeTable);
   await copy('00',file(textile('00')));
+  await copy(medicModelKey,file(medicModelKey));
   for(const {id} of outfits) {
     await copy(id,file(textile(id)));
     await icons(id,await loadImage(file(textile(id))),file);
   }
-  const rigs={}, shared=new Map();
+  const rigs={}, shared=new Map([[medicModelKey,await loadImage(file(medicModelKey))]]);
   for(const gender of ['male','female']) {
     const key='starter-2d-'+gender;
     const json=file(key).replace(/\.webp$/,'.json');
@@ -192,7 +194,7 @@ export async function buildWardrobe(out) {
   async function thumbnail(look,names) {
     const layers=artwork(look,'stand'), fit=fitting(look,'stand');
     const imgs=new Map(shared);
-    for(const key of new Set([layers.coat,layers.hat,...additionalTextures(fit,'stand')])) {
+    for(const key of new Set(usesMedicModel(look)?[]:[layers.coat,layers.hat,...additionalTextures(fit,'stand')])) {
       if(key) imgs.set(key,await loadImage(file(key)));
     }
     const c=canvas(320,437);
