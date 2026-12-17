@@ -39,6 +39,13 @@ const joints={
   head:[202,295],leftLeg:[191,371],rightLeg:[211,369],
   leftArm:[179,311],rightArm:[228,313],coat:[179,308],charm:[223,362],torso:[203,367],
 } as const;
+const proneHeadParts:Partial<Record<Part,Part>>={
+  hairBack:'proneHairBack',head:'proneHead',brows:'proneBrows',
+  eyesOpen:'proneEyesOpen',eyesClosed:'proneEyesClosed',
+  mouth:'proneMouth',mouthSmile:'proneMouthSmile',
+  hairFront:'proneHairFront',fringeAlt:'proneHairFront',
+  glasses:'proneGlasses',hat:'proneHat',
+};
 
 // Cosmetics switch textures rather than rerendering the whole portrait.
 // The dedicated pivots are still used for the standing, face and combat views.
@@ -64,9 +71,9 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
   }
   if(p==='prone') {
     // Pose-specific art pins the elbows and belly to a common ground plane.
-    // Only the independently dressed head pivots at the prone neck.
+    // The face looks towards the viewer, independently of the direction of aim.
     c.translate(-299,-378);
-    const posed=(part:'proneLegs'|'proneTorso'|'proneCoat'|'proneForearms')=>{
+    const posed=(part:Part)=>{
       const [u,v,w,h,x,y,dw,dh]=layout[part] as [number,number,number,number,number,number,number,number];
       c.drawImage(image,u,v,w,h,x,y,dw,dh);
     };
@@ -74,9 +81,10 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
     posed('proneTorso');
     if(opts.medicParts?.coat!==false) posed('proneCoat');
     posed('proneForearms');
-    c.translate(364,263);c.scale(.94,.94);c.translate(-joints.head[0],-joints.head[1]);
-    const tilt=.02-.035*unit(opts.aim)-.018*charge+.025*fire;
-    for(const part of order) if(headParts.has(part))draw(part,joints.head,tilt);
+    for(const part of order) {
+      const front=proneHeadParts[part];
+      if(front) posed(front);
+    }
     c.restore();return;
   }
   c.translate(-215,-467);

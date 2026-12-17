@@ -36,3 +36,32 @@ test('星港医师趴姿使用另画的腿、躯干、前臂和外套，而非�
   assert.deepEqual(mirrored.observed,a.observed);
   assert.notDeepEqual(mirrored.image,a.image);
 });
+
+test('趴姿独立使用朝前的头部，且不随瞄准、蓄力或发射侧倾',async()=>{
+  const layout=rawLayout as Record<string,number[]>;
+  for(const part of ['proneHead','proneEyesOpen','proneHairFront']) assert.ok(layout[part],`缺少正向头部图层 ${part}`);
+  const atlas=await loadImage('art-source/wardrobe/medic-modular.webp');
+  const look=presetLook('08');
+  function render(opts:Partial<Parameters<typeof paintAvatar>[3]>={}){
+    const ctx=createCanvas(598,378).getContext('2d');
+    const draw=ctx.drawImage.bind(ctx), seen=new Set<string>();
+    const parts=new Map(Object.entries(layout).map(([key,box])=>[box.slice(0,4).join(','),key]));
+    ctx.drawImage=((im:Parameters<typeof draw>[0],...args:number[])=>{
+      const part=parts.get(args.slice(0,4).join(','));
+      if(part)seen.add(part);
+      return Reflect.apply(draw,null,[im,...args]);
+    }) as typeof ctx.drawImage;
+    paintAvatar(ctx as unknown as CanvasRenderingContext2D,look,artwork(look,'prone'),
+      {x:299,y:378,height:378,pose:'prone',...opts},()=>assert.fail('回退到旧部件'),
+      {image:()=>atlas as unknown as HTMLImageElement});
+    return {seen,pixels:ctx.getImageData(0,0,598,378).data};
+  }
+  const normal=render(),aimed=render({aim:1,charge:1,fire:1}),blink=render({action:'blink'});
+  assert.ok(normal.seen.has('proneHead')&&normal.seen.has('proneEyesOpen'));
+  assert.ok(!normal.seen.has('head')&&!normal.seen.has('eyesOpen'));
+  assert.deepEqual(aimed.pixels,normal.pixels);
+  assert.ok(blink.seen.has('proneEyesClosed')&&!blink.seen.has('proneEyesOpen'));
+  const glassesOff=render({medicParts:{glasses:false}});
+  assert.ok(!glassesOff.seen.has('proneGlasses'));
+  assert.notDeepEqual(glassesOff.pixels,normal.pixels);
+});
