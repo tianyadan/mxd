@@ -11,7 +11,7 @@ import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 import { stance, type Stance } from './expressions';
 import { drawStage } from './star-stage';
 import { drawOveralls, farmStep } from './avatar-overalls';
-import { medicModelKey, paintMedicModel, usesMedicModel } from './medic-model';
+import { medicModelKey, paintMedicModel, usesMedicModel, type MedicParts } from './medic-model';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
 export interface AvatarOptions {
@@ -31,6 +31,7 @@ export interface AvatarOptions {
   guard?: number;
   victory?: number;
   aim?: number;
+  medicParts?: MedicParts;
 }
 
 const textures = new Map<string, HTMLImageElement>();
@@ -228,7 +229,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   source?: { rig?:StarterRig; image:ImageLookup }) {
   if(usesMedicModel(o)) {
     const model=source ? source.image(medicModelKey) : textures.get(medicModelKey);
-    if(model) paintMedicModel(c,model,opts);
+    if(model) paintMedicModel(c,model,{...opts,medicParts:{...opts.medicParts,hat:!o.hideHat&&opts.medicParts?.hat!==false}});
     return;
   }
   const pose = opts.pose ?? 'stand';
