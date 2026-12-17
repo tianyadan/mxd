@@ -348,6 +348,24 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     drawProneBody(c,o,a,low,sprite);
     drawProneArm(c,o,low,false);
   }
+  const medicFrames=(ctx:Ctx)=>{
+    if(o.hat!=='08' || !a.hat || a.glasses) return;
+    ctx.save();
+    ctx.translate(15,14);
+    ctx.strokeStyle='#26324b';
+    ctx.lineWidth=3.4;
+    ctx.lineJoin='round';
+    ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(-74,-1);ctx.lineTo(-69,18);ctx.quadraticCurveTo(-67,23,-59,23);
+    ctx.lineTo(-30,23);ctx.quadraticCurveTo(-24,23,-23,18);
+    ctx.lineTo(-19,-1);ctx.moveTo(-19,5);ctx.quadraticCurveTo(-10,-3,0,3);
+    ctx.moveTo(0,-3);ctx.lineTo(3,17);ctx.quadraticCurveTo(4,22,11,22);
+    ctx.lineTo(51,22);ctx.quadraticCurveTo(62,21,65,12);ctx.lineTo(70,-8);
+    ctx.lineTo(85,-16);
+    ctx.stroke();
+    ctx.restore();
+  };
   const faceAccessories=(ctx:Ctx)=>{
     if (a.mark) sprite(ctx,a.mark,81,-49,25,24);
     if (a.glasses) sprite(ctx,a.glasses,-113,-117,213,88);
@@ -379,6 +397,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       ctx.rotate(-.25);
       if (a.mark) sprite(ctx,a.mark,50,18,22,22);
       if (a.glasses) sprite(ctx,a.glasses,-90,-36,180,75);
+      medicFrames(ctx);
       ctx.restore();
       if (a.hat) {
         ctx.rotate(fit?.portrait ? -.11 : -.2);
@@ -400,6 +419,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       sprite(c,portrait,-131,-118,262,245);
       if (a.mark) sprite(c,a.mark,62,77,25,24);
       if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
+      else { c.save(); c.translate(-25,38); c.rotate(-.18); medicFrames(c); c.restore(); }
     }
     c.restore();
     const fw = [338,286,283,297,275,280,286][+o.frontHair] ?? 319;

@@ -9,7 +9,7 @@ export const starShelf = [starIds.prince, starIds.singer] as const;
 export const isStarSet = (id:string) => starShelf.some(set=>set===id);
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
-  { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
+  { id:'08', name:'星港医师', gender:'male', quality:'精良', price:120, description:'银发下是一顶蓝徽白帽，深蓝短衫挂着药瓶和听诊器。' },
   { id:'09', name:'苍竹听雨', gender:'male', quality:'精良', price:120, description:'青篾斗笠斜插新竹，碧色长衫束一条白绸。' },
   { id:'10', name:'铜轮钟匠', gender:'male', quality:'史诗', price:160, description:'黄铜齿轮嵌进礼帽，怀表链横过可可色马甲。' },
   { id:'11', name:'霜原狼骑', gender:'male', quality:'史诗', price:160, description:'雪狼风帽配绒边短袄，银霜闪在冰蓝靴尖。' },
@@ -88,7 +88,7 @@ export const designs: Record<string, Design> = {
     dyes:['#e5e3ed','#918e9e','#282431','#fff9ef','#e7b538'],
   },
   '07': { hair:['01','01','05'], names:['金锚船帽','水手领衫','海蓝短裤','航海短靴'], dyes:['#97c3ff','#275ca5','#18244d','#fff6df','#eb4d47'] },
-  '08': { hair:['01','01','04'], names:['枫火狐面','朱枫短衫','墨绳束裤','火铃足履'], dyes:['#ffb249','#e44825','#681930','#fff3ce','#342331'] },
+  '08': { hair:['01','01','04'], names:['蓝徽医师帽','星港诊疗服','银白长裤','靛蓝短靴'], dyes:['#9ab4e1','#243353','#161b35','#f1edf7','#44bfd7'] },
   '09': { hair:['01','01','06'], names:['听雨斗笠','青竹交领','烟青长裤','行竹青靴'], dyes:['#a1f8ca','#229276','#124451','#ffedb4','#62f7da'] },
   '10': { hair:['01','01','01'], names:['黄铜礼帽','钟匠马甲','表链长裤','铜扣皮靴'], dyes:['#c08a52','#7b4035','#361e2c','#ffdd99','#61ebf0'] },
   '11': { hair:['01','01','04'], names:['霜狼风帽','雪原绒袄','雪狼束裤','霜原革靴'], dyes:['#c3e9ff','#3f85be','#25366a','#fffdf7','#5cfbfb'] },

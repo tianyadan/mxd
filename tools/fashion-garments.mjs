@@ -21,20 +21,21 @@ export function garment(id,part,b) {
     wash,silk,halo,gold,silver,cloth,surface:p,line,oval,dot,place,mirror,
     clip,spark,pearl,gem,jewel,star,bloom,leaf,feather,bow,bell,chain } = b;
   const is = (...ids)=>ids.includes(+id);
-  const formal=is(7,10,14), robe=is(8,9,16,21), puff=is(12,13,18,19,20,22,23,24,25,26);
+  const formal=is(7,8,10,14), robe=is(9,16,21), puff=is(12,13,18,19,20,22,23,24,25,26);
   const skirt = +id>=17&&!is(23);
-  const darkPants=is(8,10,14,15);
+  const darkPants=is(10,14,15);
   const contrast=is(7,10,13,16,17,18,19,21,22,23,25,26) ? trim : cream;
   const satin=(left,right)=>silk(left,right,dark,main,light,main,dark);
   const ivory=(top,bottom)=>wash(top,bottom,'#fff',cream,'#d4b8b7');
   // The same design is embroidered on sleeves, cuffs, skirt panels and shoes.
   function crest(x,y,r) {
-    if (is(18,19,21,23,25)) bloom(x,y,r,is(23)?stone:is(21)?trim:main,is(23)?12:6,is(23)?honey:sun);
+    if (is(8)) { line(`M${x-r*.72} ${y}h${r*1.44}M${x} ${y-r*.72}v${r*1.44}`,stone,r*.4); }
+    else if (is(18,19,21,23,25)) bloom(x,y,r,is(23)?stone:is(21)?trim:main,is(23)?12:6,is(23)?honey:sun);
     else if (is(7,14,15,26)) star(x,y,r,sun);
     else if (is(9,17)) {
       leaf(x-r*.1,y+r*.6,r*1.64,.54,is(9)?light:trim,dark);
       pearl(x-r*.32,y+r*.38,r*.31);
-    } else if (is(8,12)) bell(x,y,r*.83);
+    } else if (is(12)) bell(x,y,r*.83);
     else if (is(11,13,16,20,24)) jewel(x,y,r*.78,stone);
     else if (is(22)) {
       place(x,y,r/10,0,()=>{
@@ -198,8 +199,8 @@ export function garment(id,part,b) {
         p(`M5 ${hem-10}Q28 ${hem-1} 46 ${hem-10}L43 ${hem+7}H7Z`,
           silk(4,46,dark,main,light,main,dark),dark,1.7);
         line(`M8 ${hem+3}H42`,gold(hem,hem+4),3);
-        if(is(8,9,15,16)) {
-          const tip=is(16) ? 217 : is(8) ? 174 : 196;
+        if(is(9,15,16)) {
+          const tip=is(16) ? 217 : 196;
           p(`M10 93H41L79 ${tip-31}L45 ${tip}L16 137Z`,silk(8,77,dark,main,light,main,dark),dark,2.3);
           line(`M22 123L47 ${tip-8}L73 ${tip-32}`,sun,3);
           if (is(15)) feather(32,119,69,2.56,main,dark);
@@ -276,7 +277,7 @@ export function garment(id,part,b) {
   if (part==='stand-shoes') {
     c.translate(100,0);
     mirror(()=>{
-      const toe = is(8,9,12,13,16), winter = is(11,22), rain = is(17);
+      const toe = is(9,12,13,16), winter = is(11,22), rain = is(17);
       const dance = skirt && !winter && !rain;
       if (dance) {
         p('M8 222Q24 219 40 222Q44 244 43 258L48 271L13 276Z',ivory(219,275),dark,1.7);
@@ -299,7 +300,7 @@ export function garment(id,part,b) {
         line('M10 239L19 235L43 242M11 283Q48 296 65 271',sun,3.2);
         line('M14 243L38 259M12 251L32 263',contrast,2.5);
         crest(33,266,10);
-        if(is(8,12,13)) bell(65,259,7);
+        if(is(12,13)) bell(65,259,7);
         else pearl(63,263,5);
       } else {
         p('M7 222Q23 217 41 222L40 257Q58 263 59 281Q62 296 27 295Q5 295 4 284L8 255Z',
@@ -323,7 +324,7 @@ export function garment(id,part,b) {
   // The straight far leg lies on the ground. The near knee is bent, with its
   // toe lifted upwards. These share an ankle pivot when the player crawls.
   if (part==='low-shoes') {
-    const sock = is(8,10,11,14,15,16,22) ? wash(27,115,light,main,dark) : ivory(32,111);
+    const sock = is(10,11,14,15,16,22) ? wash(27,115,light,main,dark) : ivory(32,111);
     const dance = skirt && !is(17,22);
     function boot(x,y,angle) {
       place(x,y,1,angle,()=>{

@@ -175,3 +175,21 @@ test('新旧上下装和鞋子在三种姿态及六种肤色下使用有效图�
     }
   }
 });
+
+test('星港医师接替旧时装槽位，保留已购和已保存搭配', () => {
+  const id='08';
+  const p=newProfile('星港旅人','male');
+  p.pollen=240;
+  editProfile(p,{type:'buy',kind:'outfit',id});
+  const look=presetLook(id);
+  editProfile(p,{type:'saveLook',slot:2,look});
+  const saved=upgradeProfile(structuredClone(p));
+  assert.equal(saved.pollen,120);
+  assert.equal(saved.outfit,id);
+  assert.deepEqual(saved.looks[2],look);
+  assert.equal(setPrice(saved.wardrobe,id),0);
+  const catalog=defaultCatalog().items;
+  assert.equal(catalog.find(item=>item.key==='outfit:'+id)?.name,'星港医师');
+  assert.ok(!catalog.some(item=>item.name.includes('枫火小狐')));
+  assert.deepEqual(pieces.filter(p=>p.id===id).map(p=>p.part),slots);
+});

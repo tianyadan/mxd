@@ -68,7 +68,7 @@ export function additionalTextures(fit:Fitting,pose:Pose):string[] {
 const millinery:Record<string,[number,number,number,number]>={
   '01':[5,-316,251,143], '02':[-8,-350,334,181], '03':[0,-309,270,198],
   '04':[13,-290,165,121], '05':[0,-293,330,228], '06':[1,-323,226,148],
-  '07':[-5,-313,269,142], '08':[94,-272,121,123], '09':[-8,-336,356,187],
+  '07':[-5,-313,269,142], '08':[46,-307,161,158], '09':[-8,-336,356,187],
   '10':[11,-352,212,171], '11':[0,-319,326,213], '12':[0,-327,295,156],
   '13':[4,-338,267,196], '14':[-6,-358,209,190], '15':[0,-304,302,191],
   '16':[0,-353,274,198], '17':[0,-319,364,386], '18':[0,-321,257,158],
@@ -167,7 +167,8 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
   const head=portrait && images(portrait);
   const style=portrait.split('-')[1]!;
   const prone=pose==='prone';
-  const shortShoes=!prone && (isSummerSet(footwear) || isStarSet(footwear));
+  const longPants=skirt===starIds.prince || skirt==='08';
+  const shortShoes=!prone && (isSummerSet(footwear) || isStarSet(footwear) || footwear==='08' && longPants);
   return (ctx,slot,attachment)=>{
     const draw=(img:CanvasImageSource,area:Area,x:number,y:number,w:number,h:number)=>{
       const [u,v,a,b]=regions[area];
@@ -205,12 +206,13 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
     } else if (upper && slot==='top') {
       const w=girl?148:114;
       draw(upper,'top',-w/2,girl?-58:-82,w,girl?60:84);
-    } else if (!prone && lower && skirt===starIds.prince && slot==='bottom') {
+    } else if (!prone && lower && longPants && slot==='bottom') {
       // Split the long trousers at the knee so the cuffs follow each boot.
       ctx.drawImage(lower,4,164,310,111,-57,-1,114,50);
-    } else if (!prone && lower && skirt===starIds.prince && (slot==='legL'||slot==='legR')) {
+    } else if (!prone && lower && longPants && (slot==='legL'||slot==='legR')) {
       const right=slot==='legR';
-      ctx.drawImage(lower,right?170:32,269,119,95,right?-14:-24,-1,41,74);
+      if(skirt==='08') ctx.drawImage(lower,right?164:52,267,right?108:112,97,right?-15:-26,-2,42,78);
+      else ctx.drawImage(lower,right?170:32,269,119,95,right?-14:-24,-1,41,74);
     } else if (lower && slot==='bottom') {
       const w=girl?148:114;
       draw(lower,'bottom',-w/2,-1,w,girl?97:74);
@@ -228,7 +230,9 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
     } else if (boot && (slot==='bootL'||slot==='bootR')) {
       const right=slot==='bootR';
       if (!right) ctx.scale(-1,1);
-      if (shortShoes) {
+      if (shortShoes && footwear==='08') {
+        draw(boot,'boot',right?-16:-12,59,48,62);
+      } else if (shortShoes) {
         ctx.translate(girl?6:8,0);
         if(skirt!==starIds.prince) drawShin(ctx,o.skin);
         const tall=footwear===summerIds.kitty;

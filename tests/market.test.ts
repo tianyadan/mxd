@@ -518,3 +518,20 @@ test('变性卡只收钻石，逐套换下不兼容的部件，保留时装并�
   assert.equal(store.remembered(first),undefined);
   assert.equal(store.remembered(second),undefined);
 });
+
+test('旧套装的商城覆盖和未领取邮件仍能沿用到星港医师', async t=>{
+  const {store,user,give,post,profile}=await game(t);
+  const id=await user('星港旅人');
+  store.db.prepare('INSERT INTO market_edits(code,patch,created) VALUES(?,?,?)')
+    .run('outfit:08',JSON.stringify({name:'枫火小狐'}),Date.now());
+  assert.equal(catalogFor(store).keyed.get('outfit:08')?.name,'星港医师');
+  give([{key:'outfit:08',count:1,bound:true}],id);
+  const old=profile(id);
+  assert.ok(!old.outfits.includes('08'));
+  post({type:'claimAll'},id);
+  const p=profile(id);
+  assert.equal(p.pollen,old.pollen);
+  assert.ok(p.outfits.includes('08'));
+  assert.ok(p.wardrobe.includes('hat:08'));
+  assert.throws(()=>post({type:'claimAll'},id));
+});
