@@ -48,7 +48,7 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
   const wave=opts.action==='wave'?Math.sin(Math.PI*Math.min(1,(t%1600)/1000)):0;
   const expression=opts.action==='blink'?'blink':opts.action==='victory'?'smile':'neutral';
   const order=medicDrawList({expression,...opts.medicParts});
-  const scale=Math.min(opts.height/(p==='face'?325:455),(opts.width??Infinity)/(p==='prone'?512:315));
+  const scale=Math.min(opts.height/(p==='face'?325:p==='prone'?378:455),(opts.width??Infinity)/(p==='prone'?598:315));
   const draw=(part:Part,pivot:readonly [number,number],rot=0,bob=0)=>{
     const [u,v,w,h,x,y]=layout[part] as [number,number,number,number,number,number];
     const [px,py]=pivot;
@@ -62,13 +62,28 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
     for(const part of order) if(headParts.has(part))draw(part,joints.head);
     c.restore();return;
   }
-  const prone=p==='prone';
-  if(prone){c.translate(-26,-99);c.rotate(1.22+.05*charge);c.translate(-203,-367);}
-  else c.translate(-215,-467);
+  if(p==='prone') {
+    // Pose-specific art pins the elbows and belly to a common ground plane.
+    // Only the independently dressed head pivots at the prone neck.
+    c.translate(-299,-378);
+    const posed=(part:'proneLegs'|'proneTorso'|'proneCoat'|'proneForearms')=>{
+      const [u,v,w,h,x,y,dw,dh]=layout[part] as [number,number,number,number,number,number,number,number];
+      c.drawImage(image,u,v,w,h,x,y,dw,dh);
+    };
+    posed('proneLegs');
+    posed('proneTorso');
+    if(opts.medicParts?.coat!==false) posed('proneCoat');
+    posed('proneForearms');
+    c.translate(364,263);c.scale(.94,.94);c.translate(-joints.head[0],-joints.head[1]);
+    const tilt=.02-.035*unit(opts.aim)-.018*charge+.025*fire;
+    for(const part of order) if(headParts.has(part))draw(part,joints.head,tilt);
+    c.restore();return;
+  }
+  c.translate(-215,-467);
   for(const part of order){
-    if(headParts.has(part))draw(part,joints.head,prone?-1.02-.06*unit(opts.aim):-.025*charge+.03*fire+.015*step);
-    else if(leftLeg.has(part))draw(part,joints.leftLeg,prone?.08:.085*step);
-    else if(rightLeg.has(part))draw(part,joints.rightLeg,prone?.20:-.085*step);
+    if(headParts.has(part))draw(part,joints.head,-.025*charge+.03*fire+.015*step);
+    else if(leftLeg.has(part))draw(part,joints.leftLeg,.085*step);
+    else if(rightLeg.has(part))draw(part,joints.rightLeg,-.085*step);
     else if(part==='sleeveL'||part==='handL')draw(part,joints.leftArm,-.11*charge+.10*wave);
     else if(part==='sleeveR'||part==='handR')draw(part,joints.rightArm,-.13*charge-.34*wave);
     else if(part==='coat')draw(part,joints.coat,-.04*step-.028*wave);
