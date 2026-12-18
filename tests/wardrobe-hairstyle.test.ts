@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { newProfile, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
+import { type Look, presetLook } from '../assets/scripts/online/look';
+import { goods, listings } from '../web/catalog';
+import { EquipmentDialog } from '../web/inventory';
+
+const front='frontHair:33', rear='backHair:33';
+function harness(player = newProfile('试穿', 'male')) {
+  const orders: {action: ProfileAction; charges: [string,number,number][]}[] = [];
+  const dialog: {
+    part: string; draft: Look; clicks: (()=>void)[];
+    wardrobe(): string; selectPart(part: string): void;
+  } = Object.assign(Object.create(EquipmentDialog.prototype), {
+    player, draft: { ...player.look }, part: 'frontHair', expression: 'idle', clicks: [],
+    locks: new Set(), history: [], slot: 0, selected: {}, pending: false,
+    render() {},
+    order(_title: string, _description: string, action: ProfileAction, charges: [string,number,number][]) {
+      orders.push({ action, charges });
+    },
+  });
+  const click = (html: string, body: RegExp) => {
+    const buttons = [...html.matchAll(/<button\b[^>]*data-inv="(\d+)"[^>]*>[\s\S]*?<\/button>/g)];
+    const found = buttons.find(match => body.test(match[0]));
+    assert.ok(found, String(body));
+    dialog.clicks[Number(found[1])]!();
+  };
+  return { dialog, player, orders, click };
+}
+
+test('星轨王子在衣橱发型是一个入口，试穿同时切换两层，不改脸型和染色', () => {
+  const { dialog, player, click } = harness();
+  const saved = structuredClone(player);
+  const browser = dialog.wardrobe();
+  assert.doesNotMatch(browser, /浅金斜刘海/);
+  click(browser, />发型<\/button>/);
+  const page = dialog.wardrobe();
+  assert.match(page, /data-part="hair"/);
+  assert.equal((page.match(/aria-label="试穿星轨王子发型"/g)??[]).length, 1);
+  assert.doesNotMatch(page, /浅金斜刘海|星芒短碎发/);
+  click(page, /aria-label="试穿星轨王子发型"/);
+  assert.deepEqual(dialog.draft, { ...saved.look, frontHair:'33', backHair:'33' });
+  assert.deepEqual(player, saved);
+  dialog.selectPart('backHair');
+  assert.doesNotMatch(dialog.wardrobe(), /星芒短碎发/);
+});
+
+test('发型用一笔结算，只补买缺失的发片；已拥有的旧物品不动', () => {
+  for (const owned of [[], [front], [rear], [front, rear]]) {
+    const p = newProfile('试穿', 'male');
+    p.wardrobe.push(...owned);
+    const { dialog, orders, click } = harness(p);
+    dialog.selectPart('hair');
+    const html = dialog.wardrobe();
+    const missing = [front, rear].filter(key => !owned.includes(key));
+    if (!missing.length) {
+      assert.doesNotMatch(html, /购买发型|补齐发型/);
+      continue;
+    }
+    click(html, /(?:购买|补齐)发型/);
+    assert.equal(orders.length, 1);
+    assert.deepEqual(orders[0]!.action, {
+      type:'checkout', revision:listings.revision, lines:missing.map(key => ({key:'piece:'+key,count:1})),
+    });
+    assert.equal(orders[0]!.charges[0]![2], missing.reduce((sum,key)=>sum+goods('piece:'+key)!.price,0));
+    assert.ok(owned.every(key => p.wardrobe.includes(key)));
+  }
+});
+
+test('旧混搭进衣橱不自动改发型，女角色不显示王子试穿卡', () => {
+  const p: Profile = newProfile('旧搭配', 'male');
+  p.look = { ...p.look, frontHair:presetLook('33').frontHair };
+  const {dialog} = harness(p);
+  dialog.selectPart('hair');
+  dialog.wardrobe();
+  assert.deepEqual(dialog.draft, p.look);
+  const other = harness(newProfile('试穿', 'female')).dialog;
+  other.selectPart('hair');
+  assert.doesNotMatch(other.wardrobe(), /试穿星轨王子发型/);
+});

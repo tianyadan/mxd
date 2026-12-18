@@ -29,7 +29,7 @@ import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
-import { isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
+import { isStarSet, isSummerSet, starIds } from '../assets/scripts/online/fashion';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 import { PetView } from './pet-view';
@@ -50,6 +50,14 @@ const fashion = {
   faceType:'脸型', back:'背饰',
 };
 type Filter = keyof typeof fashion;
+const wardrobeParts = { set:'套装', hair:'发型', ...lookLabels };
+type WardrobePart = keyof typeof wardrobeParts;
+const hairSlots = ['frontHair', 'backHair'] as const;
+const princeHairId = starIds.prince;
+const princeHairKeys = hairSlots.map(slot => slot + ':' + princeHairId);
+const isPrinceHairPiece = (piece: Piece) => princeHairKeys.includes(piece.key);
+const wearsPrinceHair = (look: Look) => hairSlots.every(slot => look[slot] === princeHairId);
+const withPrinceHair = (look: Look): Look => ({ ...look, frontHair: princeHairId, backHair: princeHairId });
 const fashionGroups:Partial<Record<LookPart,Filter>> = {
   hat:'hat', glasses:'glasses', frontHair:'hair', backHair:'hair', face:'face', faceType:'faceType',
   top:'clothes', bottom:'clothes', dress:'clothes', coat:'clothes', shoes:'clothes', back:'back',
@@ -147,7 +155,7 @@ export class EquipmentDialog {
   private slot: LookSlot = 0;
   private history: Array<{ look: Look; slot: LookSlot }> = [];
   private locks = new Set<LookPart>();
-  private part: LookPart | 'set' = 'set';
+  private part: WardrobePart = 'set';
   private expression: 'idle' | 'blink' | 'charge' | 'hurt' = 'idle';
   private popup: Popup | null = null;
   private pending = false;
@@ -474,7 +482,8 @@ export class EquipmentDialog {
       const category = product ? bagKind(product) : action.type === 'craft' && action.id === 'sand' ? 'items' : 'gear';
       const owned = this.rows.filter(row => bagKind(row.key) === category).length;
       const needed = product.startsWith('outfit:') ? pieces.filter(piece => piece.id === product.slice(7) &&
-        piece.price && !this.player.wardrobe.includes(piece.key)).length : 1;
+        piece.price && !this.player.wardrobe.includes(piece.key)).length :
+        action.type==='checkout' && action.lines.every(line=>line.key.startsWith('piece:')) ? action.lines.length : 1;
       if (owned + needed > bagLimits[category]) {
         description += '<br><span class="inv-short">背包放不下的物品会寄至邮箱。</span>';
       }
@@ -988,8 +997,12 @@ export class EquipmentDialog {
       const reserve = row.slot !== undefined;
       use = this.action(!this.player.gender ? '请先选择性别' : mismatch ? '性别不符' : reserve ? '备用时装' : '前往试穿', () => {
         if (!piece) return this.trySet(id);
-        this.selectPart(piece.part);
         this.current = 'outfit';
+        if (isPrinceHairPiece(piece)) {
+          this.selectPart('hair');
+          return this.tryLook(withPrinceHair(this.player.look));
+        }
+        this.selectPart(piece.part);
         this.tryLook(changePart(this.player.look, piece.part, piece.id));
       }, 'teal', mismatch || reserve || !this.player.gender);
       if (!row.bound && !mismatch && !reserve) extra = '<br>试穿不绑定，保存并穿戴后将永久绑定。';
@@ -1306,8 +1319,13 @@ export class EquipmentDialog {
     }).join('');
     const save = () => {
       if (missing.length) {
-        this.part = missing[0]!.part;
-        return this.buyPart(missing[0]!);
+        const first=missing[0]!;
+        if (wearsPrinceHair(this.draft) && isPrinceHairPiece(first)) {
+          this.selectPart('hair');
+          return this.buyPrinceHair();
+        }
+        this.selectPart(first.part);
+        return this.buyPart(first);
       }
       const unbound = this.rows.filter(row => {
         if (row.bound || row.slot !== undefined || !row.key.startsWith('piece:')) return false;
@@ -1371,7 +1389,7 @@ export class EquipmentDialog {
       </div>`;
   }
 
-  private selectPart(part: LookPart | 'set'): void {
+  private selectPart(part: WardrobePart): void {
     this.part = part;
   }
 
@@ -1380,19 +1398,69 @@ export class EquipmentDialog {
     return p.gender ?? genderForPart('dress', p.look.dress) ?? genderForPart('top', p.look.top) ?? 'female';
   }
 
+  private princeHairOffer() {
+    const p=this.player;
+    const lines=princeHairKeys.filter(key=>!p.wardrobe.includes(key)).map(key=>({key:'piece:'+key,count:1}));
+    const totals=new Map<Currency,number>();
+    let available=true;
+    for (const line of lines) {
+      const item=goods(line.key);
+      if (!item?.listed || !item.shop) { available=false; continue; }
+      totals.set(item.currency,(totals.get(item.currency)??0)+quote(p,item));
+    }
+    const charges=[...totals].map(([currency,cost]):[string,number,number]=>[currencies[currency].name,p[currency],cost]);
+    const price=[...totals].map(([currency,cost])=>this.icon(currency)+cost).join(' + ');
+    return {lines,available,charges,price};
+  }
+
+  private buyPrinceHair(): void {
+    const offer=this.princeHairOffer();
+    if (this.wearer()!=='male' || !offer.available || !offer.lines.length) return;
+    this.order('确认解锁发型','星轨王子发型 · 只购买缺少的发片', {
+      type:'checkout',revision:listings.revision,lines:offer.lines,
+    },offer.charges);
+  }
+
   private wardrobe(): string {
     const p = this.player, draft = this.draft;
     const part = this.part, wearer = this.wearer(), starter = starterLook(wearer);
-    const controls = this.strip({ set:'套装', ...lookLabels }, part, key => this.selectPart(key));
+    const controls = this.strip(wardrobeParts, part, key => this.selectPart(key));
     const tile = (label: string, look: Look, selected: boolean, worn: boolean, price: number, select: () => void, key?: string) => {
       const item = key ? goods(key) : undefined;
       const state = worn ? '已穿戴' : price ? item?.listed ? this.icon(item.currency) + quote(p, item) : '未上架' : '已拥有';
-      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : pieceIcon(part, look)}</span>
+      return this.button(`<span class="inv-piece-art">${part === 'set' || part === 'hair' ? avatarHtml(look) : pieceIcon(part, look)}</span>
         <span>${escapeText(label)}<small class="${worn ? 'inv-green' : ''}">${state}</small></span>`,
         select, 'inv-outfit', '试穿' + label, false, selected, item);
     };
     let cards: string, line: string, footer: string;
-    if (part === 'set') {
+    if (part === 'hair') {
+      cards = '<p class="inv-none">暂无适合的发型</p>';
+      line = '发型';
+      footer = '';
+      if (wearer === 'male') {
+        const offer=this.princeHairOffer(), absent=offer.lines.length;
+        const worn=wearsPrinceHair(p.look);
+        const selected=wearsPrinceHair(draft);
+        const look=withPrinceHair(draft);
+        const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
+        const portrait=avatarHtml({...look,hideHat:!!look.hat,glasses:''},'face');
+        cards=this.button(`<span class="inv-piece-art">${portrait}</span><span>星轨王子发型
+          <small class="${worn?'inv-green':''}">${state}</small></span>`,
+          ()=>this.tryLook(look),'inv-outfit','试穿星轨王子发型',false,selected,goods('outfit:'+princeHairId));
+        line='<b>星轨王子发型</b><small>前后发一起试穿，保留脸型和发色。</small>';
+        const locked=hairSlots.every(slot=>this.locks.has(slot));
+        footer=this.button(locked?'取消锁定':'锁定发型',()=>{
+          for (const slot of hairSlots) {
+            if (locked) this.locks.delete(slot);
+            else this.locks.add(slot);
+          }
+          this.render();
+        },'inv-sub','',false,locked);
+        if (absent && offer.available) footer+=this.action((absent===hairSlots.length?'购买':'补齐')+'发型 '+offer.price,
+          ()=>this.buyPrinceHair(),'teal');
+        else footer+=tag(absent?'暂未上架':'已拥有');
+      }
+    } else if (part === 'set') {
       const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
       const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer)
         .sort((a,b)=>priority(b.id)-priority(a.id));
@@ -1411,7 +1479,7 @@ export class EquipmentDialog {
           ? this.action('查看搭配', () => this.trySet(selected.id), 'teal') : this.buyButton('outfit', selected.id));
     } else {
       const choices = pieces.filter(piece => {
-        if (piece.part !== part) return false;
+        if (piece.part !== part || isPrinceHairPiece(piece)) return false;
         const gender = genderForPart(part, piece.id);
         if (!gender) return true;
         if (gender !== wearer) return false;
