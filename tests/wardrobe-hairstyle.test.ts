@@ -116,3 +116,52 @@ test('发型展示底模使用轻柔肤色渐变，无描边或五官', () => {
   assert.equal((svg.match(/<path /g) ?? []).length, 1);
   assert.doesNotMatch(svg, /stroke=|<(?:ellipse|circle|image)\b/);
 });
+
+test('虹音公主只有一个发型入口，保留原色和其他装扮', () => {
+  const { dialog, player, click } = harness(newProfile('试穿', 'female'));
+  const original = presetLook('34');
+  const saved = structuredClone(player);
+  click(dialog.wardrobe(), />发型<\/button>/);
+  const html = dialog.wardrobe();
+  assert.equal((html.match(/aria-label="试穿虹音公主发型"/g) ?? []).length, 1);
+  const card = html.match(/<button\b[^>]*aria-label="试穿虹音公主发型"[^>]*>([\s\S]*?)<\/button>/)?.[1];
+  assert.ok(card);
+  const rear = pieceTexture('backHair', original);
+  const front = pieceTexture('frontHair', original);
+  assert.ok(card.indexOf(rear) >= 0 && card.indexOf(rear) < card.indexOf('data-hair-mannequin'));
+  assert.ok(card.indexOf(front) > card.indexOf('data-hair-mannequin'));
+  assert.doesNotMatch(card, /moss-avatar|portraits-|hats-/);
+  click(html, /aria-label="试穿虹音公主发型"/);
+  assert.deepEqual(dialog.draft, { ...saved.look, frontHair:original.frontHair, backHair:original.backHair, hairColor:original.hairColor });
+  assert.deepEqual(player,saved);
+  for (const part of ['frontHair','backHair']) {
+    dialog.selectPart(part);
+    assert.doesNotMatch(dialog.wardrobe(), /(?:rear|bangs)-34-/);
+  }
+  const prince = harness().dialog;
+  prince.selectPart('hair');
+  assert.doesNotMatch(prince.wardrobe(), /试穿虹音公主发型/);
+});
+
+test('虹音公主发型结算只补齐未购发片，不动原持有记录', () => {
+  const keys = ['frontHair:34','backHair:34'];
+  for (const owned of [[], [keys[0]!], [keys[1]!], keys]) {
+    const p = newProfile('试穿', 'female');
+    p.wardrobe.push(...owned);
+    const {dialog, click, orders} = harness(p);
+    dialog.selectPart('hair');
+    const html = dialog.wardrobe(), missing = keys.filter(key => !owned.includes(key));
+    if (!missing.length) {
+      assert.doesNotMatch(html,/购买发型|补齐发型/);
+      continue;
+    }
+    click(html,/(?:购买|补齐)发型/);
+    assert.equal(orders.length,1);
+    assert.deepEqual(orders[0]!.action,{
+      type:'checkout',revision:listings.revision,
+      lines:missing.map(key=>({key:'piece:'+key,count:1})),
+    });
+    assert.equal(orders[0]!.charges[0]![2],missing.reduce((sum,key)=>sum+goods('piece:'+key)!.price,0));
+    assert.ok(owned.every(key=>p.wardrobe.includes(key)));
+  }
+});

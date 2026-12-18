@@ -53,14 +53,18 @@ type Filter = keyof typeof fashion;
 const wardrobeParts = { set:'套装', hair:'发型', ...lookLabels };
 type WardrobePart = keyof typeof wardrobeParts;
 const hairSlots = ['frontHair', 'backHair'] as const;
-const princeHairId = starIds.prince;
-const princeHairPreset = presetLook(princeHairId);
-const princeHairKeys = hairSlots.map(slot => slot + ':' + princeHairId);
-const isPrinceHairPiece = (piece: Piece) => princeHairKeys.includes(piece.key);
-const wearsPrinceHair = (look: Look) => hairSlots.every(slot => look[slot] === princeHairId);
-const withPrinceHair = (look: Look): Look => ({
-  ...look, frontHair: princeHairPreset.frontHair, backHair: princeHairPreset.backHair,
-  hairColor: princeHairPreset.hairColor,
+const pairedHair = {
+  male: { id: starIds.prince, name: '星轨王子发型', preset: presetLook(starIds.prince) },
+  female: { id: starIds.singer, name: '虹音公主发型', preset: presetLook(starIds.singer) },
+} as const;
+type PairedHair = (typeof pairedHair)[Gender];
+const pairedHairKeys = (hair: PairedHair) => hairSlots.map(slot => slot + ':' + hair.preset[slot]);
+const pairedHairFor = (piece: Piece) =>
+  Object.values(pairedHair).find(hair => pairedHairKeys(hair).includes(piece.key));
+const wearsPairedHair = (look: Look, hair: PairedHair) =>
+  hairSlots.every(slot => look[slot] === hair.preset[slot]);
+const withPairedHair = (look: Look, { preset }: PairedHair): Look => ({
+  ...look, frontHair: preset.frontHair, backHair: preset.backHair, hairColor: preset.hairColor,
 });
 const fashionGroups:Partial<Record<LookPart,Filter>> = {
   hat:'hat', glasses:'glasses', frontHair:'hair', backHair:'hair', face:'face', faceType:'faceType',
@@ -686,7 +690,7 @@ export class EquipmentDialog {
       this.filter = key; this.switchBag('style');
     });
     const wear = (key: Filter, part: LookPart) => filter(key,
-      key === 'hair' && wearsPrinceHair(p.look) ? hairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
+      key === 'hair' && wearsPairedHair(p.look, pairedHair[this.wearer()]) ? hairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
     const set = p.outfits.find(id => wearsPreset(p.look,id));
     const left = style ? wear('hat','hat') + wear('hair','frontHair') + wear('clothes',p.look.dress ? 'dress' : 'top') +
       tile('套装', set ? avatarHtml(p.look) : '', () => { this.selectPart('set'); this.go('outfit'); }) :
@@ -1003,9 +1007,10 @@ export class EquipmentDialog {
       use = this.action(!this.player.gender ? '请先选择性别' : mismatch ? '性别不符' : reserve ? '备用时装' : '前往试穿', () => {
         if (!piece) return this.trySet(id);
         this.current = 'outfit';
-        if (isPrinceHairPiece(piece)) {
+        const hair = pairedHairFor(piece);
+        if (hair) {
           this.selectPart('hair');
-          return this.tryLook(withPrinceHair(this.player.look));
+          return this.tryLook(withPairedHair(this.player.look, hair));
         }
         this.selectPart(piece.part);
         this.tryLook(changePart(this.player.look, piece.part, piece.id));
@@ -1325,9 +1330,10 @@ export class EquipmentDialog {
     const save = () => {
       if (missing.length) {
         const first=missing[0]!;
-        if (wearsPrinceHair(this.draft) && isPrinceHairPiece(first)) {
+        const hair = pairedHairFor(first);
+        if (hair && wearsPairedHair(this.draft, hair)) {
           this.selectPart('hair');
-          return this.buyPrinceHair();
+          return this.buyPairedHair(hair);
         }
         this.selectPart(first.part);
         return this.buyPart(first);
@@ -1403,9 +1409,9 @@ export class EquipmentDialog {
     return p.gender ?? genderForPart('dress', p.look.dress) ?? genderForPart('top', p.look.top) ?? 'female';
   }
 
-  private princeHairOffer() {
+  private pairedHairOffer(hair: PairedHair) {
     const p=this.player;
-    const lines=princeHairKeys.filter(key=>!p.wardrobe.includes(key)).map(key=>({key:'piece:'+key,count:1}));
+    const lines=pairedHairKeys(hair).filter(key=>!p.wardrobe.includes(key)).map(key=>({key:'piece:'+key,count:1}));
     const totals=new Map<Currency,number>();
     let available=true;
     for (const line of lines) {
@@ -1418,10 +1424,11 @@ export class EquipmentDialog {
     return {lines,available,charges,price};
   }
 
-  private buyPrinceHair(): void {
-    const offer=this.princeHairOffer();
-    if (this.wearer()!=='male' || !offer.available || !offer.lines.length) return;
-    this.order('确认解锁发型','星轨王子发型 · 只购买缺少的发片', {
+  private buyPairedHair(hair: PairedHair): void {
+    if (pairedHair[this.wearer()] !== hair) return;
+    const offer=this.pairedHairOffer(hair);
+    if (!offer.available || !offer.lines.length) return;
+    this.order('确认解锁发型', hair.name + ' · 只购买缺少的发片', {
       type:'checkout',revision:listings.revision,lines:offer.lines,
     },offer.charges);
   }
@@ -1433,37 +1440,32 @@ export class EquipmentDialog {
     const tile = (label: string, look: Look, selected: boolean, worn: boolean, price: number, select: () => void, key?: string) => {
       const item = key ? goods(key) : undefined;
       const state = worn ? '已穿戴' : price ? item?.listed ? this.icon(item.currency) + quote(p, item) : '未上架' : '已拥有';
-      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : part === 'hair' ? hairIcon(princeHairPreset) : pieceIcon(part, look)}</span>
+      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : part === 'hair' ? hairIcon(look) : pieceIcon(part, look)}</span>
         <span>${escapeText(label)}<small class="${worn ? 'inv-green' : ''}">${state}</small></span>`,
         select, 'inv-outfit', '试穿' + label, false, selected, item);
     };
     let cards: string, line: string, footer: string;
     if (part === 'hair') {
-      cards = '<p class="inv-none">暂无适合的发型</p>';
-      line = '发型';
-      footer = '';
-      if (wearer === 'male') {
-        const offer=this.princeHairOffer(), absent=offer.lines.length;
-        const worn=wearsPrinceHair(p.look);
-        const selected=wearsPrinceHair(draft);
-        const look=withPrinceHair(draft);
-        const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
-        cards=this.button(`<span class="inv-piece-art">${hairIcon(princeHairPreset)}</span><span>星轨王子发型
-          <small class="${worn?'inv-green':''}">${state}</small></span>`,
-          ()=>this.tryLook(look),'inv-outfit','试穿星轨王子发型',false,selected,goods('outfit:'+princeHairId));
-        line='<b>星轨王子发型</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>';
-        const locked=hairSlots.every(slot=>this.locks.has(slot));
-        footer=this.button(locked?'取消锁定':'锁定发型',()=>{
-          for (const slot of hairSlots) {
-            if (locked) this.locks.delete(slot);
-            else this.locks.add(slot);
-          }
-          this.render();
-        },'inv-sub','',false,locked);
-        if (absent && offer.available) footer+=this.action((absent===hairSlots.length?'购买':'补齐')+'发型 '+offer.price,
-          ()=>this.buyPrinceHair(),'teal');
-        else footer+=tag(absent?'暂未上架':'已拥有');
-      }
+      const hair=pairedHair[wearer], offer=this.pairedHairOffer(hair), absent=offer.lines.length;
+      const worn=wearsPairedHair(p.look,hair);
+      const selected=wearsPairedHair(draft,hair);
+      const look=withPairedHair(draft,hair);
+      const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
+      cards=this.button(`<span class="inv-piece-art">${hairIcon(hair.preset)}</span><span>${hair.name}
+        <small class="${worn?'inv-green':''}">${state}</small></span>`,
+        ()=>this.tryLook(look),'inv-outfit','试穿'+hair.name,false,selected,goods('outfit:'+hair.id));
+      line=`<b>${hair.name}</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>`;
+      const locked=hairSlots.every(slot=>this.locks.has(slot));
+      footer=this.button(locked?'取消锁定':'锁定发型',()=>{
+        for (const slot of hairSlots) {
+          if (locked) this.locks.delete(slot);
+          else this.locks.add(slot);
+        }
+        this.render();
+      },'inv-sub','',false,locked);
+      if (absent && offer.available) footer+=this.action((absent===hairSlots.length?'购买':'补齐')+'发型 '+offer.price,
+        ()=>this.buyPairedHair(hair),'teal');
+      else footer+=tag(absent?'暂未上架':'已拥有');
     } else if (part === 'set') {
       const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
       const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer)
@@ -1483,7 +1485,7 @@ export class EquipmentDialog {
           ? this.action('查看搭配', () => this.trySet(selected.id), 'teal') : this.buyButton('outfit', selected.id));
     } else {
       const choices = pieces.filter(piece => {
-        if (piece.part !== part || isPrinceHairPiece(piece)) return false;
+        if (piece.part !== part || pairedHairFor(piece)) return false;
         const gender = genderForPart(part, piece.id);
         if (!gender) return true;
         if (gender !== wearer) return false;
