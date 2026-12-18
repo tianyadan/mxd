@@ -150,7 +150,7 @@ export class EquipmentDialog {
   private locks = new Set<LookPart>();
   private part: LookPart | 'set' = 'set';
   private pose: 'stand' | 'face' | 'prone' = 'stand';
-  private expression: 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' = 'idle';
+  private expression: 'idle' | 'blink' | 'charge' | 'hurt' = 'idle';
   private popup: Popup | null = null;
   private pending = false;
   private disposed = false;
@@ -1299,11 +1299,8 @@ export class EquipmentDialog {
     const missing = missingPieces(this.draft, p.wardrobe);
     const wearing = sameLook(this.draft, p.look);
     const poses = this.strip({ stand: stageCostume(this.draft)?'舞台':'站姿', prone: '战斗趴姿', face: '头像' }, this.pose, pose => { this.pose = pose; });
-    const common = { idle:'待机', blink:'眨眼', charge:'蓄力', hurt:'受击' };
-    if (this.pose !== 'stand' && this.expression === 'wave') this.expression = 'idle';
-    const expressions = this.pose === 'stand'
-      ? this.strip({ ...common, wave:'挥手' }, this.expression, value => { this.expression = value; })
-      : this.strip(common, this.expression === 'wave' ? 'idle' : this.expression, value => { this.expression = value; });
+    const expressions = this.strip({ idle:'待机', blink:'眨眼', charge:'蓄力', hurt:'受击' },
+      this.expression, value => { this.expression = value; });
     const slots = ([0, 1, 2] as const).map(slot => {
       const saved = p.looks[slot];
       const label = '方案 ' + (slot + 1) + (p.activeLook === slot ? ' · 当前' : saved ? '' : ' · 空');
