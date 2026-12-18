@@ -89,7 +89,7 @@ test('旧混搭进衣橱不自动改发型，女角色不显示王子试穿卡',
 });
 
 test('分件发型使用同一片浅肤色无五官底模，保留原发色和图层', () => {
-  const lightBase = /<path data-hair-mannequin=""[^>]*fill="#f9d7bd"[^>]*\/>/;
+  const lightBase = /<image data-hair-mannequin=""[^>]*href="data:image\/svg\+xml,[^"]+"[^>]*\/>/;
   const prince = presetLook('33');
   const starter = newProfile('试穿', 'male').look;
   const match = pieceIcon('frontHair', prince).match(lightBase)?.[0];
@@ -107,8 +107,12 @@ test('分件发型使用同一片浅肤色无五官底模，保留原发色和�
   assert.doesNotMatch(pieceIcon('faceType', prince), lightBase);
 });
 
-test('缩略图共用脸底的右脸沿参考线收窄，下颌过渡圆润', () => {
+test('发型展示底模使用轻柔肤色渐变，无描边或五官', () => {
   const icon = pieceIcon('frontHair', presetLook('33'));
-  assert.match(icon, /L105 -132 C105 -111 106 -90 105 -71 C103 -45 94 -31 80 -22/);
-  assert.match(icon, /C61 -10 38 -3 18 -4 C-16 -4 -41 -15 -63 -29/);
+  const encoded = icon.match(/data:image\/svg\+xml,([^"]+)/)?.[1];
+  assert.ok(encoded);
+  const svg = decodeURIComponent(encoded);
+  assert.match(svg, /<linearGradient[\s\S]*#e8bdab[\s\S]*#fff0df/);
+  assert.equal((svg.match(/<path /g) ?? []).length, 1);
+  assert.doesNotMatch(svg, /stroke=|<(?:ellipse|circle|image)\b/);
 });

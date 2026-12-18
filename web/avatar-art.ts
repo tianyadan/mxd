@@ -49,7 +49,17 @@ function hairIconBox(part: HairPart, id: string): HairBox {
 
 // Same neutral display head for every hair thumbnail, regardless of wearer or dye.
 const hairMannequinBox: HairBox = [-108,-267,243,281];
-const hairMannequin = '<path data-hair-mannequin="" fill="#f9d7bd" stroke="#d7a68b" stroke-width="3" d="M-106 -181 C-106 -235 -66 -263 8 -264 C76 -265 117 -235 107 -174 L105 -132 C105 -111 106 -90 105 -71 C103 -45 94 -31 80 -22 C61 -10 38 -3 18 -4 C-16 -4 -41 -15 -63 -29 C-86 -42 -97 -56 -99 -76 L-103 -110Z"/>';
+const [headX, headY, headW, headH] = hairMannequinBox;
+const hairMannequinArt = `<svg xmlns="http://www.w3.org/2000/svg" width="${headW}" height="${headH}" viewBox="${headX} ${headY} ${headW} ${headH}">
+  <defs><linearGradient id="skin" x1="0" x2="0" y1="0" y2="1">
+    <stop offset="0.42" stop-color="#e8bdab"/><stop offset="0.69" stop-color="#f8dfc9"/>
+    <stop offset="1" stop-color="#fff0df"/>
+  </linearGradient></defs>
+  <path fill="url(#skin)" d="M-107 -178 C-109 -228 -61 -262 7 -263 C76 -263 120 -232 118 -178 L113 -131 C114 -106 112 -82 103 -61 C91 -36 72 -24 45 -16 C18 -8 -13 -10 -42 -22 C-72 -34 -94 -54 -101 -81 C-106 -101 -108 -119 -107 -178Z"/>
+</svg>`;
+// Embedded as its own image so the gradient ID never collides between thumbnails.
+const hairMannequin = `<image data-hair-mannequin="" href="data:image/svg+xml,${encodeURIComponent(hairMannequinArt)}"
+  x="${headX}" y="${headY}" width="${headW}" height="${headH}"/>`;
 
 export function hairIcon(look: Look, parts: readonly HairPart[] = ['frontHair','backHair']): string {
   const rear = parts.includes('backHair') ? hairIconBox('backHair', look.backHair) : undefined;
