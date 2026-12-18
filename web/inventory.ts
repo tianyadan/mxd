@@ -29,7 +29,7 @@ import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
-import { isStarSet, isSummerSet, starIds } from '../assets/scripts/online/fashion';
+import { daisyId, fashion as fashionSets, isStarSet, isSummerSet, sorbetId, starIds, summerIds } from '../assets/scripts/online/fashion';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 import { PetView } from './pet-view';
@@ -53,14 +53,18 @@ type Filter = keyof typeof fashion;
 const wardrobeParts = { set:'套装', hair:'发型', ...lookLabels };
 type WardrobePart = keyof typeof wardrobeParts;
 const hairSlots = ['frontHair', 'backHair'] as const;
-const pairedHair = {
-  male: { id: starIds.prince, name: '星轨王子发型', preset: presetLook(starIds.prince) },
-  female: { id: starIds.singer, name: '虹音公主发型', preset: presetLook(starIds.singer) },
-} as const;
-type PairedHair = (typeof pairedHair)[Gender];
+const pairedHairIds = [
+  starIds.prince, starIds.singer, summerIds.berry, summerIds.spring,
+  daisyId, sorbetId, summerIds.dragon, summerIds.kitty,
+] as const;
+const pairedHairs = pairedHairIds.map(id => {
+  const set = fashionSets.find(set => set.id === id)!;
+  return { id, name: set.name + '发型', wearer: set.gender, preset: presetLook(id) };
+});
+type PairedHair = (typeof pairedHairs)[number];
 const pairedHairKeys = (hair: PairedHair) => hairSlots.map(slot => slot + ':' + hair.preset[slot]);
 const pairedHairFor = (piece: Piece) =>
-  Object.values(pairedHair).find(hair => pairedHairKeys(hair).includes(piece.key));
+  pairedHairs.find(hair => pairedHairKeys(hair).includes(piece.key));
 const wearsPairedHair = (look: Look, hair: PairedHair) =>
   hairSlots.every(slot => look[slot] === hair.preset[slot]);
 const withPairedHair = (look: Look, { preset }: PairedHair): Look => ({
@@ -690,7 +694,7 @@ export class EquipmentDialog {
       this.filter = key; this.switchBag('style');
     });
     const wear = (key: Filter, part: LookPart) => filter(key,
-      key === 'hair' && wearsPairedHair(p.look, pairedHair[this.wearer()]) ? hairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
+      key === 'hair' && pairedHairs.some(hair => wearsPairedHair(p.look,hair)) ? hairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
     const set = p.outfits.find(id => wearsPreset(p.look,id));
     const left = style ? wear('hat','hat') + wear('hair','frontHair') + wear('clothes',p.look.dress ? 'dress' : 'top') +
       tile('套装', set ? avatarHtml(p.look) : '', () => { this.selectPart('set'); this.go('outfit'); }) :
@@ -1425,7 +1429,7 @@ export class EquipmentDialog {
   }
 
   private buyPairedHair(hair: PairedHair): void {
-    if (pairedHair[this.wearer()] !== hair) return;
+    if (hair.wearer !== this.wearer()) return;
     const offer=this.pairedHairOffer(hair);
     if (!offer.available || !offer.lines.length) return;
     this.order('确认解锁发型', hair.name + ' · 只购买缺少的发片', {
@@ -1446,14 +1450,20 @@ export class EquipmentDialog {
     };
     let cards: string, line: string, footer: string;
     if (part === 'hair') {
-      const hair=pairedHair[wearer], offer=this.pairedHairOffer(hair), absent=offer.lines.length;
-      const worn=wearsPairedHair(p.look,hair);
-      const selected=wearsPairedHair(draft,hair);
-      const look=withPairedHair(draft,hair);
-      const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
-      cards=this.button(`<span class="inv-piece-art">${hairIcon(hair.preset)}</span><span>${hair.name}
-        <small class="${worn?'inv-green':''}">${state}</small></span>`,
-        ()=>this.tryLook(look),'inv-outfit','试穿'+hair.name,false,selected,goods('outfit:'+hair.id));
+      const choices=pairedHairs.filter(hair=>hair.wearer===wearer)
+        .map(hair=>({hair,offer:this.pairedHairOffer(hair)}));
+      // The draft is the source of truth, including after undo or switching saved looks.
+      const active=choices.find(({hair})=>wearsPairedHair(draft,hair));
+      const {hair,offer}=active??choices[0]!;
+      const absent=offer.lines.length;
+      cards=choices.map(({hair:choice,offer:entry})=>{
+        const worn=wearsPairedHair(p.look,choice);
+        const state=worn?'已穿戴':!entry.lines.length?'已拥有':entry.available?entry.price:'未上架';
+        return this.button(`<span class="inv-piece-art">${hairIcon(choice.preset)}</span><span>${choice.name}
+          <small class="${worn?'inv-green':''}">${state}</small></span>`,
+          ()=>this.tryLook(withPairedHair(draft,choice)),'inv-outfit','试穿'+choice.name,false,
+          active?.hair===choice,goods('outfit:'+choice.id));
+      }).join('');
       line=`<b>${hair.name}</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>`;
       const locked=hairSlots.every(slot=>this.locks.has(slot));
       footer=this.button(locked?'取消锁定':'锁定发型',()=>{

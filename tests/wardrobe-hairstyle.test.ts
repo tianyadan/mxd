@@ -165,3 +165,55 @@ test('虹音公主发型结算只补齐未购发片，不动原持有记录', ()
     assert.ok(owned.every(key=>p.wardrobe.includes(key)));
   }
 });
+
+const dedicatedHair = [
+  ['29','蓝莓之夏','male'], ['30','春日假期','male'],
+  ['27','雏菊学园','female'], ['28','菠萝晴空','female'],
+  ['31','夏日龙约','female'], ['32','喵酱','female'],
+] as const;
+
+test('六款专属发型在对应性别下各有一张卡，只替换前后发和原版发色', () => {
+  for (const [id,name,gender] of dedicatedHair) {
+    const label = '试穿' + name + '发型';
+    const {dialog,player,click}=harness(newProfile(name,gender));
+    const before = structuredClone(player);
+    const original=presetLook(id);
+    dialog.selectPart('hair');
+    const html=dialog.wardrobe();
+    const card=html.match(new RegExp('<button\\b[^>]*aria-label="'+label+'"[^>]*>([\\s\\S]*?)<\\/button>'))?.[1];
+    assert.ok(card, label);
+    assert.equal(html.split('aria-label="'+label+'"').length - 1, 1);
+    const rear=pieceTexture('backHair',original), front=pieceTexture('frontHair',original);
+    assert.match(card,new RegExp(rear+'[\\s\\S]*data-hair-mannequin[\\s\\S]*'+front));
+    assert.doesNotMatch(card,/moss-avatar|portraits-|hats-/);
+    click(html,new RegExp('aria-label="'+label+'"'));
+    assert.deepEqual(dialog.draft,{...before.look,frontHair:id,backHair:id,hairColor:original.hairColor},name);
+    assert.deepEqual(player,before,name);
+    for (const part of ['frontHair','backHair']) {
+      dialog.selectPart(part);
+      assert.doesNotMatch(dialog.wardrobe(),new RegExp('(?:rear|bangs)-'+id+'-'));
+    }
+    const other=harness(newProfile(name,gender==='male'?'female':'male')).dialog;
+    other.selectPart('hair');
+    assert.ok(!other.wardrobe().includes('aria-label="'+label+'"'));
+  }
+});
+
+test('切换菠萝晴空到雏菊学园后，详情和结算都跟随所选发型', () => {
+  const profile=newProfile('试穿','female');
+  profile.wardrobe.push('backHair:28');
+  const {dialog,orders,click}=harness(profile);
+  dialog.selectPart('hair');
+  click(dialog.wardrobe(),/aria-label="试穿菠萝晴空发型"/);
+  const pineapple=dialog.wardrobe();
+  assert.match(pineapple,/<b>菠萝晴空发型<\/b>/);
+  click(pineapple,/补齐发型/);
+  click(dialog.wardrobe(),/aria-label="试穿雏菊学园发型"/);
+  const daisy=dialog.wardrobe();
+  assert.match(daisy,/<b>雏菊学园发型<\/b>/);
+  click(daisy,/购买发型/);
+  assert.deepEqual(orders.map(order=>order.action),[
+    {type:'checkout',revision:listings.revision,lines:[{key:'piece:frontHair:28',count:1}]},
+    {type:'checkout',revision:listings.revision,lines:[{key:'piece:frontHair:27',count:1},{key:'piece:backHair:27',count:1}]},
+  ]);
+});
