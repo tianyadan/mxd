@@ -146,10 +146,14 @@ function portrait(ctx,source,singer) {
 export async function buildDuet(file) {
   const load=async key=>loadImage(await readFile(new URL('../../art-source/wardrobe/'+key+'.webp',import.meta.url)));
   const source=await load('duet'), hair=await load('duet-hair');
+  const princeFringe=await load('prince-fringe');
   const heads={};
   for (const [id,profile] of Object.entries(profiles)) {
     const ctx=canvas(572,610);
-    ctx.drawImage(hair,...profile.bangs,2,2,320,280);
+    // The Prince's standalone fringe keeps the original crop size and pivot;
+    // the stage illustration, shared rear hair and Singer remain unchanged.
+    if (id===starIds.prince) ctx.drawImage(princeFringe,2,2,320,280);
+    else ctx.drawImage(hair,...profile.bangs,2,2,320,280);
     ctx.drawImage(hair,...profile.rear,2,288,340,320);
     portrait(ctx,source,id===starIds.singer);
     heads[id]=ctx.canvas;
