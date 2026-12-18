@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { presetLook, type LookPart } from '../assets/scripts/online/look';
-import { newProfile } from '../assets/scripts/online/progression';
+import { presetLook, type Look, type LookPart } from '../assets/scripts/online/look';
+import { newProfile, type ProfileAction } from '../assets/scripts/online/progression';
 import { Guide, guideEntries } from '../web/guide';
 import { EquipmentDialog } from '../web/inventory';
 
@@ -12,27 +12,37 @@ type Mirror = {
   selectPart(part: LookPart | 'set'): void;
 };
 
-test('背包衣橱只显示站姿，切换部位也不改为头像或趴姿', () => {
+test('背包衣橱只播放站姿待机，保留方案，不显示表情或姿势切换按钮', () => {
   const player = newProfile('星轨', 'male');
   const dialog: Mirror = Object.assign(Object.create(EquipmentDialog.prototype), {
-    player, draft: presetLook('33'), pose: 'stand', expression: 'idle',
-    part: 'set', history: [], clicks: [], slot: 0, render() {},
+    player, draft: presetLook('33'), part: 'set', history: [], clicks: [], slot: 0, render() {},
   });
   for (const part of ['set', 'faceType', 'skin', 'face', 'glasses', 'top'] as const) {
     dialog.selectPart(part);
     assert.equal(dialog.part, part);
     dialog.clicks = [];
     const html = dialog.mirror();
-    assert.doesNotMatch(html, />(?:站姿|舞台|战斗趴姿|头像|挥手)<|data-action="wave"/);
-    assert.match(html, /class="inv-hero"[^>]*data-pose="stand"/);
-    assert.equal((html.match(/class="inv-strip"/g) ?? []).length, 2, '只保留表情和方案两栏');
-    for (const [action, label] of [['idle','待机'],['blink','眨眼'],['charge','蓄力'],['hurt','受击']]) {
-      const button = html.match(new RegExp('<button[^>]*data-inv="(\\d+)"[^>]*>' + label + '</button>'));
-      assert.ok(button, label);
-      dialog.clicks[Number(button[1])]!();
-      assert.match(dialog.mirror(), new RegExp('data-pose="stand" data-action="' + action + '"'));
-    }
+    assert.doesNotMatch(html, />(?:站姿|舞台|战斗趴姿|头像|挥手|待机|眨眼|蓄力|受击)</);
+    assert.match(html, /class="inv-hero"[^>]*data-pose="stand"[^>]*data-action="idle"/);
+    assert.equal((html.match(/class="inv-strip"/g) ?? []).length, 1, '只保留方案一栏');
+    for (const slot of [1, 2, 3]) assert.match(html, new RegExp('>方案 ' + slot + ' · '));
   }
+});
+
+test('衣橱的保存按钮仍提交所选穿搭方案', () => {
+  const player = newProfile('星轨', 'male');
+  const actions: ProfileAction[] = [];
+  const draft: Look = { ...player.look };
+  const dialog: Mirror = Object.assign(Object.create(EquipmentDialog.prototype), {
+    player, draft, part: 'set', history: [], clicks: [], rows: [], slot: 1,
+    wear(action: ProfileAction) { actions.push(action); },
+  });
+  const html = dialog.mirror();
+  const button = html.match(/<button[^>]*data-inv="(\d+)"[^>]*>保存<\/button>/);
+  assert.ok(button, '显示保存，不显示保存并穿戴');
+  assert.doesNotMatch(button[0], /\bdisabled\b/);
+  dialog.clicks[Number(button[1])]!();
+  assert.deepEqual(actions, [{ type: 'saveLook', slot: 1, look: draft }]);
 });
 
 test('图鉴仍支持舞台、挥手、战斗趴姿和头像', () => {

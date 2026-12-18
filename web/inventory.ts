@@ -168,7 +168,6 @@ export class EquipmentDialog {
   private history: Array<{ look: Look; slot: LookSlot }> = [];
   private locks = new Set<LookPart>();
   private part: WardrobePart = 'set';
-  private expression: 'idle' | 'blink' | 'charge' | 'hurt' = 'idle';
   private popup: Popup | null = null;
   private pending = false;
   private disposed = false;
@@ -1019,7 +1018,7 @@ export class EquipmentDialog {
         this.selectPart(piece.part);
         this.tryLook(changePart(this.player.look, piece.part, piece.id));
       }, 'teal', mismatch || reserve || !this.player.gender);
-      if (!row.bound && !mismatch && !reserve) extra = '<br>试穿不绑定，保存并穿戴后将永久绑定。';
+      if (!row.bound && !mismatch && !reserve) extra = '<br>试穿不绑定，点击「保存」后会穿戴并永久绑定。';
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
@@ -1323,8 +1322,6 @@ export class EquipmentDialog {
     const p = this.player;
     const missing = missingPieces(this.draft, p.wardrobe);
     const wearing = sameLook(this.draft, p.look);
-    const expressions = this.strip({ idle:'待机', blink:'眨眼', charge:'蓄力', hurt:'受击' },
-      this.expression, value => { this.expression = value; });
     const slots = ([0, 1, 2] as const).map(slot => {
       const saved = p.looks[slot];
       const label = '方案 ' + (slot + 1) + (p.activeLook === slot ? ' · 当前' : saved ? '' : ' · 空');
@@ -1353,11 +1350,10 @@ export class EquipmentDialog {
     return `<div class="inv-lead inv-fitting">
       <div class="inv-stage">
         ${this.halo()}
-        ${avatarHtml(this.draft, 'stand', 'inv-hero', this.expression)}
+        ${avatarHtml(this.draft, 'stand', 'inv-hero', 'idle')}
         ${this.button(genderIcon(this.wearer()) + ' 新手装', () => this.tryLook(starterLook(this.wearer())), 'inv-starter')}
         ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
       </div>
-      ${expressions}
       <div class="inv-strip">${slots}</div>
       <div class="inv-actions">
         ${this.action('撤销', () => {
@@ -1368,7 +1364,7 @@ export class EquipmentDialog {
         }, 'cream', !this.history.length)}
         ${this.action('还原', () => { this.resetDraft(); this.render(); }, 'cream', wearing && this.slot === p.activeLook)}
         ${!p.gender ? this.action('选择性别', () => { this.popup = {kind:'gender'}; this.render(); }) :
-          this.action(missing.length ? '未购 ' + missing.length + ' 件' : '保存并穿戴', save, missing.length ? 'orange' : 'teal',
+          this.action(missing.length ? '未购 ' + missing.length + ' 件' : '保存', save, missing.length ? 'orange' : 'teal',
           !canWearLook(this.draft, p.gender) || (wearing && this.slot === p.activeLook))}
       </div></div>`;
   }
