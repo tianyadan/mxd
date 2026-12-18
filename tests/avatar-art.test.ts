@@ -43,8 +43,16 @@ test('连衣裙遮盖上下装，切换下装恢复上衣，趴姿独立使用�
   }
   for (const { part, id, key } of pieces) {
     const icon = pieceIcon(part, changePart(dress, part, id));
-    assert.match(icon, /<img .*src="\/game-art\/.+\.webp"/, key);
-    assert.doesNotMatch(icon, /NaN|undefined|<svg/, key);
+    assert.doesNotMatch(icon, /NaN|undefined/, key);
+    if (part === 'frontHair' || part === 'backHair') {
+      assert.match(icon, /<svg\b/, key);
+      assert.match(icon, /<image data-hair-mannequin="" href="data:image\/svg\+xml,/, key);
+      const layer = part === 'frontHair' ? 'bangs' : 'rear';
+      assert.ok(icon.includes(`href="/game-art/doll/${layer}-${id}-`), key);
+    } else {
+      assert.match(icon, /<img .*src="\/game-art\/.+\.webp"/, key);
+      assert.doesNotMatch(icon, /<svg/, key);
+    }
   }
 });
 
