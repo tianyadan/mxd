@@ -54,10 +54,14 @@ const wardrobeParts = { set:'套装', hair:'发型', ...lookLabels };
 type WardrobePart = keyof typeof wardrobeParts;
 const hairSlots = ['frontHair', 'backHair'] as const;
 const princeHairId = starIds.prince;
+const princeHairPreset = presetLook(princeHairId);
 const princeHairKeys = hairSlots.map(slot => slot + ':' + princeHairId);
 const isPrinceHairPiece = (piece: Piece) => princeHairKeys.includes(piece.key);
 const wearsPrinceHair = (look: Look) => hairSlots.every(slot => look[slot] === princeHairId);
-const withPrinceHair = (look: Look): Look => ({ ...look, frontHair: princeHairId, backHair: princeHairId });
+const withPrinceHair = (look: Look): Look => ({
+  ...look, frontHair: princeHairPreset.frontHair, backHair: princeHairPreset.backHair,
+  hairColor: princeHairPreset.hairColor,
+});
 const fashionGroups:Partial<Record<LookPart,Filter>> = {
   hat:'hat', glasses:'glasses', frontHair:'hair', backHair:'hair', face:'face', faceType:'faceType',
   top:'clothes', bottom:'clothes', dress:'clothes', coat:'clothes', shoes:'clothes', back:'back',
@@ -1443,11 +1447,11 @@ export class EquipmentDialog {
         const selected=wearsPrinceHair(draft);
         const look=withPrinceHair(draft);
         const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
-        const portrait=avatarHtml({...look,hideHat:!!look.hat,glasses:''},'face');
+        const portrait=avatarHtml({...princeHairPreset,hideHat:!!princeHairPreset.hat},'face');
         cards=this.button(`<span class="inv-piece-art">${portrait}</span><span>星轨王子发型
           <small class="${worn?'inv-green':''}">${state}</small></span>`,
           ()=>this.tryLook(look),'inv-outfit','试穿星轨王子发型',false,selected,goods('outfit:'+princeHairId));
-        line='<b>星轨王子发型</b><small>前后发一起试穿，保留脸型和发色。</small>';
+        line='<b>星轨王子发型</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>';
         const locked=hairSlots.every(slot=>this.locks.has(slot));
         footer=this.button(locked?'取消锁定':'锁定发型',()=>{
           for (const slot of hairSlots) {

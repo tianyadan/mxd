@@ -4,6 +4,7 @@ import { newProfile, type Profile, type ProfileAction } from '../assets/scripts/
 import { type Look, presetLook } from '../assets/scripts/online/look';
 import { goods, listings } from '../web/catalog';
 import { EquipmentDialog } from '../web/inventory';
+import { pieceTexture } from '../web/avatar-art';
 
 const front='frontHair:33', rear='backHair:33';
 function harness(player = newProfile('试穿', 'male')) {
@@ -28,7 +29,7 @@ function harness(player = newProfile('试穿', 'male')) {
   return { dialog, player, orders, click };
 }
 
-test('星轨王子在衣橱发型是一个入口，试穿同时切换两层，不改脸型和染色', () => {
+test('星轨王子在衣橱发型是一个入口，试穿同时换两层还原原色，不改脸型或衣服', () => {
   const { dialog, player, click } = harness();
   const saved = structuredClone(player);
   const browser = dialog.wardrobe();
@@ -38,8 +39,13 @@ test('星轨王子在衣橱发型是一个入口，试穿同时切换两层，�
   assert.match(page, /data-part="hair"/);
   assert.equal((page.match(/aria-label="试穿星轨王子发型"/g)??[]).length, 1);
   assert.doesNotMatch(page, /浅金斜刘海|星芒短碎发/);
+  const original=presetLook('33');
+  assert.match(page, /data-look="33\.33\.03\.33\./);
   click(page, /aria-label="试穿星轨王子发型"/);
-  assert.deepEqual(dialog.draft, { ...saved.look, frontHair:'33', backHair:'33' });
+  assert.deepEqual(dialog.draft, { ...saved.look, frontHair:'33', backHair:'33', hairColor:original.hairColor });
+  for (const slot of ['frontHair','backHair'] as const) {
+    assert.equal(pieceTexture(slot,dialog.draft),pieceTexture(slot,original));
+  }
   assert.deepEqual(player, saved);
   dialog.selectPart('backHair');
   assert.doesNotMatch(dialog.wardrobe(), /星芒短碎发/);
