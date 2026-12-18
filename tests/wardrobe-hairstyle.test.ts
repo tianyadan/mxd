@@ -4,7 +4,7 @@ import { newProfile, type Profile, type ProfileAction } from '../assets/scripts/
 import { type Look, presetLook } from '../assets/scripts/online/look';
 import { goods, listings } from '../web/catalog';
 import { EquipmentDialog } from '../web/inventory';
-import { pieceTexture } from '../web/avatar-art';
+import { pieceIcon, pieceTexture } from '../web/avatar-art';
 
 const front='frontHair:33', rear='backHair:33';
 function harness(player = newProfile('试穿', 'male')) {
@@ -42,7 +42,7 @@ test('星轨王子在衣橱发型是一个入口，试穿同时换两层还原�
   const original=presetLook('33');
   const card = page.match(/<button\b[^>]*aria-label="试穿星轨王子发型"[^>]*>([\s\S]*?)<\/button>/)?.[1];
   assert.ok(card);
-  assert.match(card, /rear-33-03\.webp[\s\S]*bangs-33-03\.webp/);
+  assert.match(card, /rear-33-03\.webp[\s\S]*data-hair-mannequin[\s\S]*bangs-33-03\.webp/);
   assert.doesNotMatch(card, /moss-avatar|portraits-|hats-/);
   click(page, /aria-label="试穿星轨王子发型"/);
   assert.deepEqual(dialog.draft, { ...saved.look, frontHair:'33', backHair:'33', hairColor:original.hairColor });
@@ -86,4 +86,23 @@ test('旧混搭进衣橱不自动改发型，女角色不显示王子试穿卡',
   const other = harness(newProfile('试穿', 'female')).dialog;
   other.selectPart('hair');
   assert.doesNotMatch(other.wardrobe(), /试穿星轨王子发型/);
+});
+
+test('分件发型使用同一片浅肤色无五官底模，保留原发色和图层', () => {
+  const lightBase = /<path data-hair-mannequin=""[^>]*fill="#f9d7bd"[^>]*\/>/;
+  const prince = presetLook('33');
+  const starter = newProfile('试穿', 'male').look;
+  const match = pieceIcon('frontHair', prince).match(lightBase)?.[0];
+  assert.ok(match);
+  for (const style of ['00','01','02','03','04','05','06','27','28','29','30','31','32','33','34']) {
+    const look = { ...starter, frontHair:style, backHair:style, hairColor:'03' };
+    const frontOnly = pieceIcon('frontHair', look);
+    const rearOnly = pieceIcon('backHair', look);
+    assert.equal(frontOnly.match(lightBase)?.[0], match);
+    assert.equal(rearOnly.match(lightBase)?.[0], match);
+    assert.ok(frontOnly.indexOf(match) < frontOnly.indexOf(pieceTexture('frontHair', look) + '.webp'));
+    assert.ok(rearOnly.indexOf(pieceTexture('backHair', look) + '.webp') < rearOnly.indexOf(match));
+    assert.doesNotMatch(frontOnly + rearOnly, /portraits-|hats-|moss-avatar/);
+  }
+  assert.doesNotMatch(pieceIcon('faceType', prince), lightBase);
 });

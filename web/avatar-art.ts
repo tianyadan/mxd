@@ -1,5 +1,6 @@
-import { designs } from '../assets/scripts/online/fashion';
+import { daisyId, designs, sorbetId } from '../assets/scripts/online/fashion';
 import { type Look, type LookPart } from '../assets/scripts/online/look';
+import { layeredHair } from './salon';
 
 export type Pose = 'stand' | 'face' | 'prone';
 export const windows: Record<Pose, [number, number]> = {
@@ -27,7 +28,45 @@ export function pieceTexture(part: LookPart, o: Look): string {
   }
 }
 
+
+type HairPart = 'frontHair' | 'backHair';
+type HairBox = [x: number, y: number, w: number, h: number];
+
+function hairIconBox(part: HairPart, id: string): HairBox {
+  const layered = layeredHair[id];
+  if (layered) return part === 'frontHair' ? layered.fringe : layered.rear;
+  if (part === 'frontHair') {
+    const w = [338,286,283,297,275,280,286][Number(id)] ?? 319;
+    if (id === sorbetId) return [-176,-287,361,327];
+    if (id === daisyId) return [-w / 2,-292,w,318];
+    return [-w / 2,-275,w,id === '00' ? 295 : 226];
+  }
+  const w = [326,324,296,331,430,324,348][Number(id)] ?? 205;
+  if (id === sorbetId) return [-149,-274,322,374];
+  if (id === daisyId) return [8,-332,w,337];
+  return [-w / 2,-274,w,['02','04','06'].includes(id) ? 439 : 283];
+}
+
+// Same neutral display head for every hair thumbnail, regardless of wearer or dye.
+const hairMannequinBox: HairBox = [-108,-267,243,281];
+const hairMannequin = '<path data-hair-mannequin="" fill="#f9d7bd" stroke="#d7a68b" stroke-width="3" d="M-106 -181 C-106 -235 -66 -263 8 -264 C79 -265 132 -235 132 -178 L128 -112 C124 -57 106 -26 69 -9 C41 4 10 9 -27 -5 C-77 -24 -100 -58 -105 -113Z"/>';
+
+export function hairIcon(look: Look, parts: readonly HairPart[] = ['frontHair','backHair']): string {
+  const rear = parts.includes('backHair') ? hairIconBox('backHair', look.backHair) : undefined;
+  const front = parts.includes('frontHair') ? hairIconBox('frontHair', look.frontHair) : undefined;
+  const bounds = [hairMannequinBox, ...(rear ? [rear] : []), ...(front ? [front] : [])];
+  const x = Math.min(...bounds.map(box => box[0])) - 5;
+  const y = Math.min(...bounds.map(box => box[1])) - 5;
+  const w = Math.max(...bounds.map(box => box[0] + box[2])) + 5 - x;
+  const h = Math.max(...bounds.map(box => box[1] + box[3])) + 5 - y;
+  const layer = (part: HairPart, box?: HairBox) => box
+    ? `<image href="${textureURL(pieceTexture(part, look))}" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" preserveAspectRatio="none"/>`
+    : '';
+  return `<span class="doll-piece"><svg aria-hidden="true" width="100%" height="100%" viewBox="${x} ${y} ${w} ${h}">${layer('backHair', rear)}${hairMannequin}${layer('frontHair', front)}</svg></span>`;
+}
+
 export function pieceIcon(part: LookPart, look: Look): string {
+  if (part === 'frontHair' || part === 'backHair') return hairIcon(look, [part]);
   const img = (key: string, cls = '') =>
     `<img class="${cls}" draggable="false" alt="" src="${textureURL(key)}">`;
   if ((part==='top' || part==='bottom' || part==='shoes') && (look[part]==='00' || look[part]==='01')) {

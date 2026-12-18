@@ -30,8 +30,7 @@ import {
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { isStarSet, isSummerSet, starIds } from '../assets/scripts/online/fashion';
-import { pieceIcon, pieceTexture, textureURL } from './avatar-art';
-import { layeredHair } from './salon';
+import { hairIcon, pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
 import { PetView } from './pet-view';
 import { levelBadge, xpBar } from './level';
@@ -59,19 +58,6 @@ const princeHairPreset = presetLook(princeHairId);
 const princeHairKeys = hairSlots.map(slot => slot + ':' + princeHairId);
 const isPrinceHairPiece = (piece: Piece) => princeHairKeys.includes(piece.key);
 const wearsPrinceHair = (look: Look) => hairSlots.every(slot => look[slot] === princeHairId);
-// Render the same two aligned textures as the avatar, without any face, hat or skin.
-function princeHairIcon(look: Look): string {
-  const { rear, fringe } = layeredHair[princeHairId]!;
-  const layer = (part: typeof hairSlots[number], [x, y, w, h]: typeof rear) =>
-    `<image href="${textureURL(pieceTexture(part, look))}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`;
-  const x = Math.min(rear[0], fringe[0]);
-  const y = Math.min(rear[1], fringe[1]);
-  const w = Math.max(rear[0] + rear[2], fringe[0] + fringe[2]) - x;
-  const h = Math.max(rear[1] + rear[3], fringe[1] + fringe[3]) - y;
-  return `<span class="doll-piece"><svg aria-hidden="true" width="100%" height="100%"
-    viewBox="${x} ${y} ${w} ${h}">${layer('backHair', rear)}${layer('frontHair', fringe)}</svg></span>`;
-}
-
 const withPrinceHair = (look: Look): Look => ({
   ...look, frontHair: princeHairPreset.frontHair, backHair: princeHairPreset.backHair,
   hairColor: princeHairPreset.hairColor,
@@ -700,7 +686,7 @@ export class EquipmentDialog {
       this.filter = key; this.switchBag('style');
     });
     const wear = (key: Filter, part: LookPart) => filter(key,
-      key === 'hair' && wearsPrinceHair(p.look) ? princeHairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
+      key === 'hair' && wearsPrinceHair(p.look) ? hairIcon(p.look) : p.look[part] ? pieceIcon(part,p.look) : '');
     const set = p.outfits.find(id => wearsPreset(p.look,id));
     const left = style ? wear('hat','hat') + wear('hair','frontHair') + wear('clothes',p.look.dress ? 'dress' : 'top') +
       tile('套装', set ? avatarHtml(p.look) : '', () => { this.selectPart('set'); this.go('outfit'); }) :
@@ -1447,7 +1433,7 @@ export class EquipmentDialog {
     const tile = (label: string, look: Look, selected: boolean, worn: boolean, price: number, select: () => void, key?: string) => {
       const item = key ? goods(key) : undefined;
       const state = worn ? '已穿戴' : price ? item?.listed ? this.icon(item.currency) + quote(p, item) : '未上架' : '已拥有';
-      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : part === 'hair' ? princeHairIcon(princeHairPreset) : pieceIcon(part, look)}</span>
+      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : part === 'hair' ? hairIcon(princeHairPreset) : pieceIcon(part, look)}</span>
         <span>${escapeText(label)}<small class="${worn ? 'inv-green' : ''}">${state}</small></span>`,
         select, 'inv-outfit', '试穿' + label, false, selected, item);
     };
@@ -1462,7 +1448,7 @@ export class EquipmentDialog {
         const selected=wearsPrinceHair(draft);
         const look=withPrinceHair(draft);
         const state=worn?'已穿戴':!absent?'已拥有':offer.available?offer.price:'未上架';
-        cards=this.button(`<span class="inv-piece-art">${princeHairIcon(princeHairPreset)}</span><span>星轨王子发型
+        cards=this.button(`<span class="inv-piece-art">${hairIcon(princeHairPreset)}</span><span>星轨王子发型
           <small class="${worn?'inv-green':''}">${state}</small></span>`,
           ()=>this.tryLook(look),'inv-outfit','试穿星轨王子发型',false,selected,goods('outfit:'+princeHairId));
         line='<b>星轨王子发型</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>';
