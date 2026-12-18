@@ -37,7 +37,7 @@ test('星港医师趴姿使用另画的腿、躯干、前臂和外套，而非�
   assert.notDeepEqual(mirrored.image,a.image);
 });
 
-test('趴姿独立使用朝前的头部，且不随瞄准、蓄力或发射侧倾',async()=>{
+test('趴姿独立使用朝前的头部，且不随瞄准侧倾',async()=>{
   const layout=rawLayout as Record<string,number[]>;
   for(const part of ['proneHead','proneEyesOpen','proneHairFront']) assert.ok(layout[part],`缺少正向头部图层 ${part}`);
   const atlas=await loadImage('art-source/wardrobe/medic-modular.webp');
@@ -56,7 +56,7 @@ test('趴姿独立使用朝前的头部，且不随瞄准、蓄力或发射侧�
       {image:()=>atlas as unknown as HTMLImageElement});
     return {seen,pixels:ctx.getImageData(0,0,598,378).data};
   }
-  const normal=render(),aimed=render({aim:1,charge:1,fire:1}),blink=render({action:'blink'});
+  const normal=render(),aimed=render({aim:1}),blink=render({action:'blink'});
   assert.ok(normal.seen.has('proneHead')&&normal.seen.has('proneEyesOpen'));
   assert.ok(!normal.seen.has('head')&&!normal.seen.has('eyesOpen'));
   assert.deepEqual(aimed.pixels,normal.pixels);
@@ -88,4 +88,45 @@ test('趴姿右视时近眼宽、远眼窄，翻向后透视也跟着翻转',asy
   assert.ok(near>=13&&far>=8,`两眼均需可见：${near}/${far}`);
   assert.ok(far/near<.88,`右向的远眼应更窄：${near}/${far}`);
   assert.ok(Math.abs(near-mirroredNear)<=2&&Math.abs(far-mirroredFar)<=2,`翻转后近远眼应交换：${mirroredFar}/${mirroredNear}`);
+});
+
+test('星港医师战斗爬行、蓄力、出手及收势使用独立分件，不再复用同一帧',async()=>{
+  const look=presetLook('08');
+  const atlas=await loadImage('art-source/wardrobe/medic-modular.webp');
+  const layout=rawLayout as Record<string,number[]>;
+  const shapes=new Map(Object.entries(layout).map(([k,p])=>[p.slice(0,4).join(','),k]));
+  function frame(motion:Partial<Parameters<typeof paintAvatar>[3]>={}){
+    const ctx=createCanvas(598,378).getContext('2d');
+    const draw=ctx.drawImage.bind(ctx), parts=new Map<string,number[]>();
+    ctx.drawImage=((im:Parameters<typeof draw>[0],...args:number[])=>{
+      const part=shapes.get(args.slice(0,4).join(','));
+      if(part){ const m=ctx.getTransform();parts.set(part,[m.a,m.b,m.c,m.d,m.e,m.f]); }
+      return Reflect.apply(draw,null,[im,...args]);
+    }) as typeof ctx.drawImage;
+    paintAvatar(ctx as unknown as CanvasRenderingContext2D,look,artwork(look,'prone'),
+      {x:299,y:378,height:378,pose:'prone',...motion},()=>assert.fail('回退到旧部件'),
+      {image:()=>atlas as unknown as HTMLImageElement});
+    assert.ok(ctx.getTransform().isIdentity);
+    return {parts,pixels:ctx.getImageData(0,0,598,378).data};
+  }
+  const idle=frame(),stepA=frame({walk:.12}),stepB=frame({walk:.37}),charge=frame({charge:1,aim:.54});
+  const release=frame({fire:.77,aim:.54}),recoil=frame({fire:.38,aim:.54}),end=frame({fire:0,aim:.54});
+  for(const active of [stepA,stepB,charge,release,recoil]){
+    assert.notDeepEqual(active.pixels,idle.pixels);
+    assert.equal(active.parts.get('proneEyesOpen')?.[1],0,'保持头部朝向，不要又跟着瞄准歪头');
+  }
+  assert.notDeepEqual(stepA.pixels,stepB.pixels);
+  assert.notDeepEqual(charge.pixels,release.pixels);
+  assert.notDeepEqual(recoil.pixels,release.pixels);
+  assert.deepEqual(end.pixels,idle.pixels);
+  for(const k of ['proneNearArm','proneFarArm','proneNearLeg','proneFarLeg']) {
+    assert.ok(stepA.parts.has(k),k+' 必须是独立战斗分件');
+    assert.notDeepEqual(stepA.parts.get(k),stepB.parts.get(k));
+  }
+  assert.ok(release.parts.has('proneReleaseArm'),'出手帧必须使用单独手势');
+  const left=frame({fire:.77,aim:.54,right:false});
+  assert.equal(left.parts.get('proneReleaseArm')?.[0],-(release.parts.get('proneReleaseArm')?.[0]??0));
+  const noCoat=frame({walk:.12,medicParts:{coat:false}});
+  assert.ok(!noCoat.parts.has('proneCoat'));
+  assert.equal(noCoat.parts.size,stepA.parts.size-1);
 });

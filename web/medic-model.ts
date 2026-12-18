@@ -1,6 +1,7 @@
 import type { Look } from '../assets/scripts/online/look';
 import type { AvatarOptions, AvatarExpression } from './avatar';
 import layout from './medic-layout.json';
+import { medicProneMotion } from './medic-prone-motion';
 
 export const medicModelKey='medic-modular';
 export function usesMedicModel(o:Look) {
@@ -78,13 +79,36 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
       const [u,v,w,h,x,y,dw,dh]=layout[part] as [number,number,number,number,number,number,number,number];
       c.drawImage(image,u,v,w,h,x,y,dw,dh);
     };
-    posed('proneLegs');
-    posed('proneTorso');
-    if(opts.medicParts?.coat!==false) posed('proneCoat');
-    posed('proneForearms');
+    const motion=medicProneMotion(opts);
+    const rotatePart=(part:Part,x:number,y:number,j:{x:number;y:number;angle:number},reach=1)=>{
+      c.save();
+      c.translate(x+j.x,y+j.y);
+      c.rotate(j.angle);
+      if(reach!==1)c.scale(reach,1);
+      c.translate(-x,-y);
+      posed(part);
+      c.restore();
+    };
+    if(motion){
+      // The legs share a hip but push off on opposite beats. The far arm
+      // braces the chest while the near arm reaches and releases.
+      rotatePart('proneFarLeg',145,306,motion.farLeg);
+      rotatePart('proneNearLeg',148,307,motion.nearLeg);
+      rotatePart('proneHip',223,317,motion.hip);
+      rotatePart('proneFarArm',385,317,motion.farArm);
+      rotatePart('proneTorso',320,322,motion.torso);
+      if(opts.medicParts?.coat!==false) rotatePart('proneCoat',272,324,motion.coat);
+      rotatePart(motion.release?'proneReleaseArm':'proneNearArm',337,328,motion.nearArm,motion.release?1.14:1);
+    }else{
+      posed('proneLegs');
+      posed('proneTorso');
+      if(opts.medicParts?.coat!==false) posed('proneCoat');
+      posed('proneForearms');
+    }
     // Sample the overlapping face cutouts without filtering their transparent
     // seams. Otherwise low-alpha edges leave dark borders across the cheeks.
     c.save();
+    if(motion) c.translate(motion.head.x,motion.head.y);
     c.imageSmoothingEnabled=false;
     for(const part of order) {
       const front=proneHeadParts[part];
