@@ -1,40 +1,49 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { presetLook } from '../assets/scripts/online/look';
+import { presetLook, type LookPart } from '../assets/scripts/online/look';
 import { newProfile } from '../assets/scripts/online/progression';
 import { Guide, guideEntries } from '../web/guide';
 import { EquipmentDialog } from '../web/inventory';
 
 type Mirror = {
-  pose: 'stand' | 'prone' | 'face';
+  part: LookPart | 'set';
   clicks: Array<() => void>;
   mirror(): string;
+  selectPart(part: LookPart | 'set'): void;
 };
 
-test('背包衣橱三种姿势保留四个表情，移除挥手入口', () => {
+test('背包衣橱只显示站姿，切换部位也不改为头像或趴姿', () => {
   const player = newProfile('星轨', 'male');
   const dialog: Mirror = Object.assign(Object.create(EquipmentDialog.prototype), {
     player, draft: presetLook('33'), pose: 'stand', expression: 'idle',
-    history: [], clicks: [], slot: 0, render() {},
+    part: 'set', history: [], clicks: [], slot: 0, render() {},
   });
-  for (const pose of ['stand', 'prone', 'face'] as const) {
-    dialog.pose = pose;
+  for (const part of ['set', 'faceType', 'skin', 'face', 'glasses', 'top'] as const) {
+    dialog.selectPart(part);
+    assert.equal(dialog.part, part);
     dialog.clicks = [];
     const html = dialog.mirror();
-    assert.doesNotMatch(html, />挥手<|data-action="wave"/);
+    assert.doesNotMatch(html, />(?:站姿|舞台|战斗趴姿|头像|挥手)<|data-action="wave"/);
+    assert.match(html, /class="inv-hero"[^>]*data-pose="stand"/);
+    assert.equal((html.match(/class="inv-strip"/g) ?? []).length, 2, '只保留表情和方案两栏');
     for (const [action, label] of [['idle','待机'],['blink','眨眼'],['charge','蓄力'],['hurt','受击']]) {
       const button = html.match(new RegExp('<button[^>]*data-inv="(\\d+)"[^>]*>' + label + '</button>'));
       assert.ok(button, label);
       dialog.clicks[Number(button[1])]!();
-      assert.match(dialog.mirror(), new RegExp('data-pose="' + pose + '" data-action="' + action + '"'));
+      assert.match(dialog.mirror(), new RegExp('data-pose="stand" data-action="' + action + '"'));
     }
   }
 });
 
-test('图鉴仍能切换至星轨王子挥手预览', () => {
+test('图鉴仍支持舞台、挥手、战斗趴姿和头像', () => {
   const prince = guideEntries(newProfile('星轨', 'male'), 'outfit').find(entry => entry.id === '33')!;
   const guide = Object.create(Guide.prototype) as { preview(entry: typeof prince, step: number): string };
-  const html = guide.preview(prince, 1);
-  assert.match(html, /data-mode="1" aria-pressed="true">挥手<\/button>/);
-  assert.match(html, /data-pose="stand" data-action="wave"/);
+  for (const [step, label, pose, action] of [
+    [0, '舞台', 'stand', 'idle'], [1, '挥手', 'stand', 'wave'],
+    [2, '趴姿', 'prone', 'idle'], [3, '头像', 'face', 'idle'],
+  ] as const) {
+    const html = guide.preview(prince, step);
+    assert.match(html, new RegExp('data-mode="' + step + '" aria-pressed="true">' + label + '</button>'));
+    assert.match(html, new RegExp('data-pose="' + pose + '" data-action="' + action + '"'));
+  }
 });

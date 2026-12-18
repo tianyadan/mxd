@@ -29,7 +29,6 @@ import {
   applyPreset, baseParts, starterLook, starterSets, changePart, lookLabels, lookParts, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
   genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
-import { stageCostume } from './star-stage';
 import { isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { pieceIcon } from './avatar-art';
 import { avatarHtml } from './avatar';
@@ -149,7 +148,6 @@ export class EquipmentDialog {
   private history: Array<{ look: Look; slot: LookSlot }> = [];
   private locks = new Set<LookPart>();
   private part: LookPart | 'set' = 'set';
-  private pose: 'stand' | 'face' | 'prone' = 'stand';
   private expression: 'idle' | 'blink' | 'charge' | 'hurt' = 'idle';
   private popup: Popup | null = null;
   private pending = false;
@@ -1298,7 +1296,6 @@ export class EquipmentDialog {
     const p = this.player;
     const missing = missingPieces(this.draft, p.wardrobe);
     const wearing = sameLook(this.draft, p.look);
-    const poses = this.strip({ stand: stageCostume(this.draft)?'舞台':'站姿', prone: '战斗趴姿', face: '头像' }, this.pose, pose => { this.pose = pose; });
     const expressions = this.strip({ idle:'待机', blink:'眨眼', charge:'蓄力', hurt:'受击' },
       this.expression, value => { this.expression = value; });
     const slots = ([0, 1, 2] as const).map(slot => {
@@ -1321,11 +1318,10 @@ export class EquipmentDialog {
         unbound.map(row => escapeText(this.rowName(row))).join('、'), !!unbound.length);
     };
     return `<div class="inv-lead inv-fitting">
-      ${poses}
       <div class="inv-stage">
         ${this.halo()}
-        ${avatarHtml(this.draft, this.pose, 'inv-hero', this.expression)}
-        ${this.button(genderIcon(this.wearer()) + ' 新手装', () => { this.pose = 'stand'; this.tryLook(starterLook(this.wearer())); }, 'inv-starter')}
+        ${avatarHtml(this.draft, 'stand', 'inv-hero', this.expression)}
+        ${this.button(genderIcon(this.wearer()) + ' 新手装', () => this.tryLook(starterLook(this.wearer())), 'inv-starter')}
         ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
       </div>
       ${expressions}
@@ -1377,11 +1373,6 @@ export class EquipmentDialog {
 
   private selectPart(part: LookPart | 'set'): void {
     this.part = part;
-    if (['faceType', 'skin', 'face', 'glasses'].includes(part)) {
-      this.pose = 'face';
-    } else if (part === 'set' || (this.pose === 'face' && ['top','bottom','dress','coat','shoes','back'].includes(part))) {
-      this.pose = 'stand';
-    }
   }
 
   private wearer(): Gender {
