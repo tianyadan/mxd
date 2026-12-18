@@ -71,7 +71,8 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
   }
   if(p==='prone') {
     // Pose-specific art pins the elbows and belly to a common ground plane.
-    // The face looks towards the viewer, independently of the direction of aim.
+    // The head uses a three-quarter view towards the character’s forward side,
+    // independent of the aim angle. The outer transform mirrors both together.
     c.translate(-299,-378);
     const posed=(part:Part)=>{
       const [u,v,w,h,x,y,dw,dh]=layout[part] as [number,number,number,number,number,number,number,number];
@@ -81,10 +82,15 @@ export function paintMedicModel(c:CanvasRenderingContext2D,image:CanvasImageSour
     posed('proneTorso');
     if(opts.medicParts?.coat!==false) posed('proneCoat');
     posed('proneForearms');
+    // Sample the overlapping face cutouts without filtering their transparent
+    // seams. Otherwise low-alpha edges leave dark borders across the cheeks.
+    c.save();
+    c.imageSmoothingEnabled=false;
     for(const part of order) {
       const front=proneHeadParts[part];
       if(front) posed(front);
     }
+    c.restore();
     c.restore();return;
   }
   c.translate(-215,-467);

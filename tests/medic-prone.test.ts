@@ -65,3 +65,27 @@ test('趴姿独立使用朝前的头部，且不随瞄准、蓄力或发射侧�
   assert.ok(!glassesOff.seen.has('proneGlasses'));
   assert.notDeepEqual(glassesOff.pixels,normal.pixels);
 });
+
+test('趴姿右视时近眼宽、远眼窄，翻向后透视也跟着翻转',async()=>{
+  const atlas=await loadImage('art-source/wardrobe/medic-modular.webp');
+  const look=presetLook('08');
+  const [,,,,ex,ey,ew,eh]=rawLayout.proneEyesOpen as [number,number,number,number,number,number,number,number];
+  function eyes(right:boolean){
+    const ctx=createCanvas(598,378).getContext('2d');
+    paintAvatar(ctx as unknown as CanvasRenderingContext2D,look,artwork(look,'prone'),
+      {x:299,y:378,height:378,pose:'prone',right,medicParts:{glasses:false,hat:false}},()=>assert.fail('回退到旧部件'),
+      {image:()=>atlas as unknown as HTMLImageElement});
+    const left=Math.floor(right?ex:598-ex-ew),top=Math.floor(ey);
+    const region=ctx.getImageData(left,top,Math.ceil(ew)+2,Math.ceil(eh)+2);
+    const spans=[new Set<number>(),new Set<number>()] as const;
+    for(let y=0;y<region.height;y++)for(let x=0;x<region.width;x++){
+      const i=(y*region.width+x)*4,[r=0,g=0,b=0,a=0]=region.data.subarray(i,i+4);
+      if(a>200&&g>36&&g>r*1.19&&g>b*1.07)spans[x<region.width/2?0:1].add(x);
+    }
+    return [spans[0].size,spans[1].size] as const;
+  }
+  const [near,far]=eyes(true),[mirroredFar,mirroredNear]=eyes(false);
+  assert.ok(near>=13&&far>=8,`两眼均需可见：${near}/${far}`);
+  assert.ok(far/near<.88,`右向的远眼应更窄：${near}/${far}`);
+  assert.ok(Math.abs(near-mirroredNear)<=2&&Math.abs(far-mirroredFar)<=2,`翻转后近远眼应交换：${mirroredFar}/${mirroredNear}`);
+});
