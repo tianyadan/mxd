@@ -49,7 +49,7 @@ function hairIconBox(part: HairPart, id: string): HairBox {
 
 // Same neutral display head for every hair thumbnail, regardless of wearer or dye.
 const hairMannequinBox: HairBox = [-108,-267,243,281];
-const hairMannequin = '<path data-hair-mannequin="" fill="#f9d7bd" stroke="#d7a68b" stroke-width="3" d="M-106 -181 C-106 -235 -66 -263 8 -264 C79 -265 132 -235 132 -178 L128 -112 C124 -57 106 -26 69 -9 C41 4 10 9 -27 -5 C-77 -24 -100 -58 -105 -113Z"/>';
+const hairMannequin = '<path data-hair-mannequin="" fill="#f9d7bd" stroke="#d7a68b" stroke-width="3" d="M-106 -181 C-106 -235 -66 -263 8 -264 C76 -265 117 -235 107 -174 L105 -132 C105 -111 106 -90 105 -71 C103 -45 94 -31 80 -22 C61 -10 38 -3 18 -4 C-16 -4 -41 -15 -63 -29 C-86 -42 -97 -56 -99 -76 L-103 -110Z"/>';
 
 export function hairIcon(look: Look, parts: readonly HairPart[] = ['frontHair','backHair']): string {
   const rear = parts.includes('backHair') ? hairIconBox('backHair', look.backHair) : undefined;

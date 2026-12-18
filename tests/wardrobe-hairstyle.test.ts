@@ -106,3 +106,9 @@ test('分件发型使用同一片浅肤色无五官底模，保留原发色和�
   }
   assert.doesNotMatch(pieceIcon('faceType', prince), lightBase);
 });
+
+test('缩略图共用脸底的右脸沿参考线收窄，下颌过渡圆润', () => {
+  const icon = pieceIcon('frontHair', presetLook('33'));
+  assert.match(icon, /L105 -132 C105 -111 106 -90 105 -71 C103 -45 94 -31 80 -22/);
+  assert.match(icon, /C61 -10 38 -3 18 -4 C-16 -4 -41 -15 -63 -29/);
+});
