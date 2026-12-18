@@ -40,7 +40,10 @@ test('星轨王子在衣橱发型是一个入口，试穿同时换两层还原�
   assert.equal((page.match(/aria-label="试穿星轨王子发型"/g)??[]).length, 1);
   assert.doesNotMatch(page, /浅金斜刘海|星芒短碎发/);
   const original=presetLook('33');
-  assert.match(page, /data-look="33\.33\.03\.33\./);
+  const card = page.match(/<button\b[^>]*aria-label="试穿星轨王子发型"[^>]*>([\s\S]*?)<\/button>/)?.[1];
+  assert.ok(card);
+  assert.match(card, /rear-33-03\.webp[\s\S]*bangs-33-03\.webp/);
+  assert.doesNotMatch(card, /moss-avatar|portraits-|hats-/);
   click(page, /aria-label="试穿星轨王子发型"/);
   assert.deepEqual(dialog.draft, { ...saved.look, frontHair:'33', backHair:'33', hairColor:original.hairColor });
   for (const slot of ['frontHair','backHair'] as const) {
