@@ -5,9 +5,11 @@ import { manage } from '../server/post';
 import { Camp } from '../server/camp';
 import { Store } from '../server/store';
 import { saveBot } from '../server/bots';
+import { duelRewardPool, savePool } from '../server/loot';
 import { CONTENT_VERSION, type Command, type Input } from '../assets/scripts/online/protocol';
 import { chargeStepMs } from '../assets/scripts/online/arena';
 import { duelAim } from '../assets/scripts/online/duel';
+import { totalXp, xpNeeded } from '../assets/scripts/online/experience';
 
 async function pair(t:TestContext) {
   let time=100000;
@@ -468,4 +470,85 @@ test('连发重连续播，过了出手点的调角只影响后续未出手波�
   assert.deepEqual(after.lastShot!.bullets.map(b=>b.angle),[44,44,60]);
   assert.deepEqual(after.lastShot!.bullets[0]!.path,launched.path);
   assert.equal(after.players.find(p=>p.id===actor)!.lastAim!.angle,60);
+});
+
+async function finishedDuel(t:TestContext, configure?:(store:Store)=>void) {
+  const h=await pair(t);
+  configure?.(h.store);
+  h.match(h.alice); h.match(h.bob); h.load(h.alice);
+  const loaded=h.load(h.bob);
+  const state=h.store.db.prepare('SELECT body FROM rooms WHERE code=?').get(loaded.code)!;
+  const saved=JSON.parse(String(state.body));
+  saved.arena.limit=1;
+  saved.arena.players.find((p:{id:string})=>p.id===h.bob).hp=1;
+  h.store.db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(saved),loaded.code);
+  const before=[h.state(h.alice).profile,h.state(h.bob).profile];
+  h.play(loaded.arena!.active,{type:'skip'});
+  return {...h,before};
+}
+
+test('真人 1v1 正常完赛一次性结算，先展示结果，再共享五秒九宫格',async t=>{
+  const {alice,bob,before,state,room,send,advance,restart,store}=await finishedDuel(t);
+  const a=room(alice), b=room(bob);
+  assert.equal(a.phase,'result');
+  assert.equal(a.arena!.duel!.winner,alice);
+  assert.equal(a.duelSettlement!.pickMs-a.duelSettlement!.introMs,5000);
+  assert.ok(a.duelSettlement!.introMs>0);
+  for(const [id,i] of [[alice,0],[bob,1]] as const) {
+    const r=room(id), p=state(id).profile;
+    assert.deepEqual(r.board!.cards,Array(9).fill(null));
+    const baseXp=Math.round(xpNeeded(before[i]!.level)*(i===0?25:15)/100);
+    assert.equal(r.duelSettlement!.xp,baseXp);
+    assert.equal(p.xp+totalXp(p.level)-before[i]!.xp-totalXp(before[i]!.level),baseXp);
+    assert.equal(r.duelSettlement!.gold,2000);
+    assert.equal(p.gold,before[i]!.gold+2000);
+  }
+  assert.throws(()=>send(alice,{type:'flip',token:a.token,index:0}),/尚未开始/);
+  advance(a.duelSettlement!.introMs);
+  assert.equal(room(alice).duelSettlement!.pickMs,5000);
+  const picked=send(alice,{type:'flip',token:a.token,index:0})!;
+  assert.equal(picked.board!.cards[0]!.owner,alice);
+  assert.deepEqual(room(bob).board!.cards,picked.board!.cards);
+  assert.throws(()=>send(bob,{type:'flip',token:b.token,index:0}),/未翻开/);
+  assert.throws(()=>send(alice,{type:'flip',token:a.token,index:1}),/次数/);
+  restart();
+  const second=send(bob,{type:'flip',token:b.token,index:1})!;
+  assert.equal(second.board!.revealed,true);
+  assert.equal(second.duelSettlement!.pickMs,0);
+  assert.deepEqual(second.board!.cards.map(c=>c?.owner??null),[alice,bob,...Array(7).fill(null)]);
+  assert.deepEqual(room(alice).board!.cards,second.board!.cards);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'duel:%'").get()?.n,2);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'flip:%'").get()?.n,2);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM results").get()?.n,0);
+});
+
+test('不翻牌也能领到：断线重启和离开结算不丢失已赚到的奖励',async t=>{
+  const {alice,bob,room,restart,tick,store,send}=await finishedDuel(t);
+  const wait=room(bob).duelSettlement!.pickMs;
+  send(alice,{type:'leave'});
+  restart();
+  tick(wait);
+  const r=room(bob);
+  assert.equal(r.board!.revealed,true);
+  assert.deepEqual(r.board!.cards.flatMap(c=>c?.owner?[c.owner]:[]).sort(),[alice,bob].sort());
+  tick(60_000);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'flip:%'").get()?.n,2);
+});
+
+test('后台调高的经验比例和金币实际发放，更新后不会改写已经开始的结算',async t=>{
+  const pool={dungeon:duelRewardPool,stage:1,revision:1,entries:[{key:'sand',count:5,weight:1}],
+    baseRewards:{winXpPercent:40,lossXpPercent:35,gold:2600}};
+  const {alice,bob,before,room,store,tick}=await finishedDuel(t,store=>savePool(store,pool));
+  const snapshot=room(alice).duelSettlement!;
+  assert.equal(snapshot.gold,2600);
+  assert.equal(snapshot.xp,Math.round(xpNeeded(before[0]!.level)*0.4));
+  assert.equal(room(bob).duelSettlement!.xp,Math.round(xpNeeded(before[1]!.level)*0.35));
+  savePool(store,{...pool,revision:2,entries:[{key:'gold',count:30,weight:1}],
+    baseRewards:{winXpPercent:1,lossXpPercent:1,gold:1}});
+  assert.deepEqual(room(alice).duelSettlement,snapshot);
+  tick(snapshot.pickMs);
+  const picked=room(alice).board!.cards.filter(card=>card!==null);
+  assert.equal(picked.length,2);
+  assert.ok(picked.every(card=>card.count===5));
+  assert.equal(room(alice).duelSettlement!.gold,2600);
 });

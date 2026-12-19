@@ -54,7 +54,7 @@ import { bindPlaza } from './plaza';
 import { EquipmentDialog, type EquipmentTarget } from './inventory';
 import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
-import { renderCards } from './settlement';
+import { duelVerdictMarkup, lockDuelPick, renderCards, renderDuelCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
 const levelEffects=new LevelEffects(host);
 const coach=new Coach(host);
@@ -462,6 +462,30 @@ function renderScene() {
     return;
   }
   const elapsed = performance.now()-receivedAt;
+  const duelSettlement = r?.phase==='result' && r.duelSettlement;
+  if (duelSettlement && r.arena) {
+    const left = duelSettlement.introMs-elapsed;
+    if (left>0) {
+      const markup = duelVerdictMarkup(r,s.self,!battle);
+      if (battle) {
+        if (!view.querySelector('.duel-verdict')) {
+          if (duelWon(r.arena,s.self)) gameAudio.victory();
+          view.insertAdjacentHTML('beforeend',markup);
+        }
+      } else show(markup);
+      phaseTimer=window.setTimeout(()=>{phaseTimer=0;render();},Math.ceil(left));
+      return;
+    }
+    if (battle) {
+      releaseParty();
+      battle.destroy();
+      battle=undefined;
+      view.innerHTML='';
+    }
+    lastView='';
+    renderDuelCards(view,r,s.self,Math.max(0,duelSettlement.pickMs-elapsed));
+    return;
+  }
   const intro = (r?.board?.introMs ?? 0)-elapsed;
   if (r?.phase==='result' && r.arena?.status==='won' && intro>0) {
     // A live battle gets the full animation after its final frame. On reconnect
@@ -772,7 +796,17 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
 async function choose(key: string) {
   const [cmd, arg = ''] = key.split(':');
   if (cmd === 'flip' && session?.room?.board) {
-    return send({type:'flip',token:session.room.token,index:Number(arg)});
+    const room=session.room, index=Number(arg);
+    if (!room.duelSettlement) return send({type:'flip',token:room.token,index});
+    const unlock=lockDuelPick(view,index);
+    if (!unlock) return;
+    try {
+      await send({type:'flip',token:room.token,index});
+    } finally {
+      unlock();
+      render();
+    }
+    return;
   }
   if (cmd === 'fullscreen') {
     if (document.fullscreenElement) await document.exitFullscreen();

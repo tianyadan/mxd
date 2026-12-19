@@ -22,10 +22,10 @@ import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-ma
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
-import { targetable, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
-import { duelRules, actionDelay, addComboCard, availableWalk, toolsCost, comboPicks, comboPrices, comboTotal, type ComboCard } from '../assets/scripts/online/combat';
+import { targetable, wallTop, walls, screenWidth } from '../assets/scripts/online/arena-aim';
+import { duelRules, addComboCard, availableWalk, toolsCost, comboPicks, comboPrices, comboTotal, type ComboCard } from '../assets/scripts/online/combat';
 import { twilightSeal } from './twilight-fx';
-import { bossStage, encounterArt, routeDifficulty, dungeonFor, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
+import { bossStage, encounterArt, routeDifficulty, dungeonFor, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
 import type { Aim, Arena, ArenaAction, BattleEvent, Combo, Direction, Flight, Player, Point, Shot, Target } from '../assets/scripts/online/arena';
 
 import { dialAngle, drawAimFan, drawDial } from './aim-guide';
@@ -49,7 +49,6 @@ type Bubble = {
   normal?: BubbleSize; compact?: BubbleSize; nextWarning?: NpcCue;
 };
 const clearCombo = (): Combo => ({ extra: 0, fork: false, boost: 0 });
-const difficultyTitles = { easy: '简单', normal: '普通', hard: '困难' };
 const cards = [
   ['plus1', '1', '追加 +1', comboPrices.extra[1]!], ['plus2', '2', '追加 +2', comboPrices.extra[2]!],
   ['fork', '3', '三叉', comboPrices.fork], ['boost', '4', '自动增伤', 0],
@@ -92,9 +91,7 @@ const markup = `
   <canvas hidden class="mb-cinematic" width="1280" height="720" aria-label="必杀演出"></canvas>
   <canvas class="mb-scene" width="1280" height="720" aria-label="战场，左右拖动查看全图，点击敌人或机关瞄准"></canvas>
   <div class="mb-map"><b class="mb-title"></b><div><canvas width="412" height="120" aria-label="拖动查看全图"></canvas><i></i></div></div>
-  <button class="mb-location" aria-label="回到角色" title="回到角色"></button>
   <button class="mb-offscreen" hidden></button>
-  <div class="mb-distance" aria-label="一屏十距">${Array.from({length:10},(_,i)=>'<i>'+(i+1)+'</i>').join('')}</div>
   <button class="mb-gear" aria-label="战斗菜单" title="战斗菜单 (Esc)"></button>
   ${hudMarkup}
   ${powerTableMarkup}
@@ -107,7 +104,7 @@ const markup = `
       ${cards.map(([key, hotkey, caption, cost]) => `<button data-combo="${key}" aria-label="${caption}" aria-keyshortcuts="${hotkey}">
         <b>${tile(key)}</b><em>${hotkey}</em><small>${cost || ''}</small></button>`).join('')}
     </div>
-    <div class="mb-load"><span></span><button class="mb-clear" title="清空组合 (Backspace)">清空</button></div>
+    <button class="mb-clear" title="清空组合 (Backspace)" hidden>清空</button>
     <button class="mb-item" hidden><img alt=""><span></span></button>
     <div class="mb-slots"></div>
     <button class="mb-fly" title="调整角度后蓄力发射，落地后移动"></button>
@@ -271,7 +268,7 @@ export class BattleView {
 
   private pan(x: number | null, released = false) {
     if (!this.arena) return;
-    // Competitive play keeps a manual view until 归位 or the next local turn.
+    // Competitive play keeps a manual view until panning is cancelled or the next local turn.
     const home = followX(this.arena, this.active.x);
     this.manual = x == null || (released && !this.arena.duel && nearHome(this.arena.width,x,home)) ? undefined : x;
     this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
@@ -577,7 +574,7 @@ export class BattleView {
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (bossStage(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (bossStage(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title', field?field.name+' · '+field.width/distanceUnit+'距':difficultyTitles[a.difficulty] + ' · ' + d.stages[a.stage - 1]!);
+    this.write('.mb-title', field?.name ?? d.stages[a.stage - 1]!);
     for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(bossStage(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     const opponents = this.el('.mb-opponents');
@@ -1095,8 +1092,7 @@ export class BattleView {
 
   private key(e: KeyboardEvent) {
     if(e.code==='Enter'&&!e.shiftKey) return;
-    // Space activates the focused reference toggle rather than charging a shot.
-    if(e.code==='Space' && e.target instanceof HTMLElement && e.target.closest('.mb-power-table summary')) return;
+    // Space belongs to combat even after opening the chart; Enter still toggles the summary.
     if (!this.arena || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !keys.includes(e.code)) return;
     if (document.querySelector('#dialog:not([hidden]), #panel:not([hidden])')) return;
     if (e.code !== 'Escape' && e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
@@ -1536,15 +1532,7 @@ export class BattleView {
     const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina :
       this.predictedWalk?.projected.stamina ?? this.self.stamina;
     const special=skill==='ultimate';
-    const name=finisher(this.active.weapon);
-    const count = fired?.bullets.length ?? (1 + comboTotal(c.extra)) * (c.fork || (special&&name.fork) ? 3 : 1);
-    const ratio=shotRatio(this.active.weapon,special?'ultimate':'basic',c,this.active);
-    const info = [(a.duel?'基础 ':'')+count+' 枚 × '+Number((ratio*100).toFixed(1))+'%', '体力 '+stamina+' → '+(stamina-cost),
-      actionDelay(this.active,c)+' D'];
-    this.write('.mb-load span', info.join(' · '));
-    this.el('.mb-load').hidden = !cost && !special;
-    this.el('.mb-clear').hidden = !this.mine || !!this.gesture;
-    this.el('.mb-load').classList.toggle('low', cost > stamina);
+    this.el('.mb-clear').hidden = (!cost && !special) || !this.mine || !!this.gesture;
     const canAdd = this.mine && this.gesture?.role !== 'charge';
     for (const [key, hotkey, caption, price] of cards) {
       const button = this.el<HTMLButtonElement>('[data-combo="'+key+'"]');
@@ -2462,7 +2450,7 @@ export class BattleView {
       this.camera = camera;
       this.positionTools(a);
     }
-    this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.manual !== undefined,this.selfId);
+    this.map.paint(a,this.region,camera,this.image(this.scenePath),this.target,this.selfId);
     this.map.flights(a,live);
     const dest = a.targets.find(t => t.id === (this.target || a.recommended));
     const button = this.el('.mb-offscreen');
@@ -2471,8 +2459,7 @@ export class BattleView {
     if (!button.hidden && dest) {
       this.locator = dest.id;
       button.classList.toggle('left',!!left);
-      const distance = (Math.abs(dest.x-focus.x)/distanceUnit).toFixed(1);
-      this.write('.mb-offscreen',(left?'◀ ':'')+dest.name+' '+distance+'距'+(left?'':' ▶'));
+      this.write('.mb-offscreen',(left?'◀ ':'')+dest.name+(left?'':' ▶'));
     }
     return live;
   }

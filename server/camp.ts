@@ -29,7 +29,8 @@ import {
 import { pickBot, botFighter } from './bots';
 import { pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
-import { botWaitMs, duelMap } from '../assets/scripts/online/duel';
+import { botWaitMs, duelMap, duelWon } from '../assets/scripts/online/duel';
+import { awardXp, xpNeeded } from '../assets/scripts/online/experience';
 import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
@@ -39,7 +40,7 @@ import { latestOverflow, storeOverflow } from './overflow';
 import { deliverDaily } from './post';
 import { announce } from './relations';
 import { fits, receive, tradeAction } from './trade';
-import { seedPools, deal, face, grantCard, marketKey, type Deck } from './loot';
+import { seedPools, deal, duelBaseRewards, duelRewardPool, face, grantCard, marketKey, type Deck } from './loot';
 import { Store, AuthError, recordHash as digest } from './store';
 
 type Team = 0 | 1;
@@ -68,6 +69,7 @@ interface RecordRoom extends Selection {
   frozen?: number;
   cancelled?: boolean;
   deck?: Deck;
+  duelAwards?: Array<Pick<Member,'id'|'name'> & {xp:number;gold:number}>;
   smallLoot?: Record<string,string>;
   chargingPlane?: boolean;
   lastMatch?: string;
@@ -454,6 +456,8 @@ export class Camp {
       r.deadline=r.opensAt+60000;
       r.charge=0;
       r.token=randomUUID();
+      if (!r.duel.lesson && r.partySize===2 && !r.duel.bots.length && r.seats.length===2 && a.duel?.winner)
+        this.openDuelSettlement(r);
       return;
     }
     if (a.status === 'won' && !isFinal(a) && a.round >= a.limit) {
@@ -518,10 +522,41 @@ export class Camp {
         .run(s.id, r.match, r.dungeon, won ? 1 : 0, stars, rounds, reward, this.clock(), r.difficulty ?? 'easy');
     }
   }
+  private openDuelSettlement(r: RecordRoom) {
+    const base=duelBaseRewards(this.store);
+    const deck=r.deck=deal(this.store,duelRewardPool,1,r.opensAt+victoryMs);
+    r.deadline=deck.opens+deck.seconds*1000;
+    r.duelAwards=r.seats.map(({id,name})=>{
+      const won=duelWon(r.arena!,id);
+      const player=this.store.profile(id), before=wallet(player);
+      const percent=won?base.winXpPercent:base.lossXpPercent;
+      const xp=awardXp(player,Math.round(xpNeeded(player.level)*percent/100));
+      player.gold+=base.gold;
+      this.audit(id,`duel:${r.match}`,{kind:'duel-settlement',won,revision:deck.revision,xp,gold:base.gold},before,player);
+      return {id,name,xp,gold:base.gold};
+    });
+  }
+
+  private closeDuelCards(r:RecordRoom) {
+    const deck=r.deck!;
+    deck.revealed=true;
+    r.deadline=Math.max(this.clock(),deck.opens)+60_000;
+  }
+
+  private finishDuelCards(r:RecordRoom) {
+    const deck=r.deck!;
+    if(deck.revealed) return;
+    const free=deck.cards.flatMap((card,index)=>card.owner?[]:[index]);
+    for(const seat of r.duelAwards!) {
+      if(this.picksLeft(deck,seat.id)>0) this.grant(r,seat,free.splice(randomInt(free.length),1)[0]!);
+    }
+    this.closeDuelCards(r);
+  }
+
   private picksLeft(deck: Deck, id: string) {
     return deck.picks - deck.cards.filter(card => card.owner===id).length;
   }
-  private grant(r: RecordRoom, seat: Member, index: number) {
+  private grant(r: RecordRoom, seat: Pick<Member,'id'|'name'>, index: number) {
     const deck = r.deck!, card = deck.cards[index]!;
     card.owner = seat.id;
     card.ownerName = seat.name;
@@ -539,7 +574,8 @@ export class Camp {
     }
     const stage = r.arena!.stage;
     this.audit(seat.id, `flip:${r.match}:${stage}:${index}`,
-      {dungeon:r.dungeon,stage,revision:deck.revision,index,...card},before,p);
+      {dungeon:r.duelAwards?duelRewardPool:r.dungeon,stage,revision:deck.revision,index,...card},before,p);
+    if(r.duelAwards) return;
     const reward = face(card,this.store);
     if(!card.converted) announce(this.store,seat.id,key,card.count,dungeonFor(r.dungeon).name,reward.name,reward.art);
     const line = reward.name+(card.converted?'（折为强化石 ×'+card.converted+'）':' ×'+reward.count);
@@ -675,6 +711,8 @@ export class Camp {
     if (!seat) return fail('该席位已离开');
     // A departure must not discard an already accepted release.
     if(r.pendingVolley) this.advanceVolley(r,this.clock(),true);
+    // The final seat cannot delete an already earned, not-yet-picked reward.
+    if(r.phase==='result' && r.duelAwards && r.seats.length===1) this.finishDuelCards(r);
     r.seats = r.seats.filter((s) => s.id !== id);
     if (!r.seats.length) return;
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
@@ -751,7 +789,8 @@ export class Camp {
           if(r.duel && r.phase==='lobby') {
             this.fillOpponents(r,busy);
           } else if(r.duel && (r.phase==='loading' || r.phase==='result')) {
-            r.seats=[];
+            if(r.phase==='result' && r.duelAwards && !r.deck!.revealed) this.finishDuelCards(r);
+            else r.seats=[];
           } else if (r.phase === 'battle' && r.pendingVolley) {
             this.advanceVolley(r,now);
           } else if (r.phase === 'battle') {
@@ -795,7 +834,7 @@ export class Camp {
     const destination=c.type==='join' ? this.find(c.code) : undefined;
     const duel=c.type==='match' || c.type==='duelCreate' || !!current?.duel || !!destination?.duel;
     if(duel && c.type!=='leave' && until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
-    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave')
+    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave' && !(c.type==='flip' && current.duelAwards))
       return this.duelLobby(current,id,e);
     if (c.type === 'edit') {
       if (current && current.phase !== 'lobby') fail('战局中不能变更装备');
@@ -897,8 +936,12 @@ export class Camp {
           now<deck.opens || now>=r.deadline) return fail('翻卡尚未开始或已结束');
       if (!Number.isInteger(c.index) || !deck.cards[c.index] || deck.cards[c.index]!.owner) fail('请选择未翻开的卡片');
       if (this.picksLeft(deck,id)<=0) fail('翻卡次数已用完');
+      if(r.duelAwards && !r.duelAwards.some(s=>s.id===id)) fail('当前席位没有竞技翻卡奖励');
       this.grant(r,me,c.index);
-      if (r.seats.every(s=>!this.picksLeft(deck,s.id))) this.reveal(r);
+      if ((r.duelAwards??r.seats).every(s=>!this.picksLeft(deck,s.id))) {
+        if(r.duelAwards) this.closeDuelCards(r);
+        else this.reveal(r);
+      }
     }
     else if (c.type === 'pause') fail('限时战斗不能暂停');
     else if (c.type === 'loaded') {
@@ -979,7 +1022,7 @@ export class Camp {
           this.persist(r);
         });
       }
-      const now = this.clock();
+      const now = this.clock(), duelAward=r.duelAwards?.find(entry=>entry.id===id);
       room = {
         ...checkpoint(r),
         code: r.code,
@@ -1007,10 +1050,15 @@ export class Camp {
         chargingSkill: r.charge ? r.chargingSkill : undefined,
         chargeMs: r.charge ? now-r.charge : undefined,
         remainingMs: r.charge ? r.frozen! : Math.max(0, r.deadline - Math.max(now, r.opensAt)),
+        duelSettlement: duelAward && r.deck && {
+          xp:duelAward.xp,gold:duelAward.gold,
+          introMs:Math.max(0,r.deck.opens-now),
+          pickMs:r.deck.revealed?0:Math.max(0,r.deadline-now),
+        },
         board: r.deck && {
           introMs: Math.max(0,r.deck.opens-now),
           picks: r.deck.picks, revealed: r.deck.revealed,
-          cards: r.deck.cards.map(card=>r.deck!.revealed || card.owner ? face(card,this.store) : null),
+          cards: r.deck.cards.map(card=>(!r.duelAwards && r.deck!.revealed) || card.owner ? face(card,this.store) : null),
         },
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);

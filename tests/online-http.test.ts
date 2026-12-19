@@ -293,8 +293,16 @@ test('管理接口独立授权，禁止跨站、无效物品、零权重与冲�
   assert.equal((await request('')).status,403);
   assert.equal((await request(key,{},'https://other.example')).status,403);
   const data=await (await request(key)).json();
-  assert.equal(data.pools.length,data.maps.length*2);
-  const pool=data.pools[0];
+  assert.equal(data.pools.length,data.maps.length*2-1);
+  for(const map of data.maps) {
+    const stages=data.pools.filter((pool:{dungeon:string})=>pool.dungeon===map.id).map((pool:{stage:number})=>pool.stage).sort();
+    assert.deepEqual(stages,map.pvp?[1]:[1,2],map.id);
+  }
+  const competitive=data.pools.find((pool:{dungeon:string})=>pool.dungeon==='pvp-arena');
+  assert.ok(competitive);
+  assert.equal(competitive.seconds,5);
+  assert.deepEqual(competitive.baseRewards,{winXpPercent:25,lossXpPercent:15,gold:2000});
+  const pool=data.pools.find((pool:{dungeon:string})=>pool.dungeon!=='pvp-arena');
   for (const entries of [[],[{key:'gold',weight:0,count:1}],[{key:'weapon/04',count:2,weight:5}],[{key:'injected',count:1,weight:2}]]) {
     assert.equal((await request(key,{...pool,entries})).status,400);
   }

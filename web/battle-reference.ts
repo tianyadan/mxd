@@ -18,7 +18,12 @@ export function powerRows(angle:ReferenceAngle) {
 
 export const powerTableMarkup = `
   <details class="mb-power-table">
-    <summary>力度表</summary>
+    <summary aria-label="力度表" title="力度表">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <rect x="4" y="4.5" width="16" height="15" rx="2"/>
+        <path d="M4 9h16m-16 5h16m-10-5v10.5"/>
+      </svg>
+    </summary>
     <section class="mb-power-table__panel" aria-label="屏距力度参考">
       <b></b><small>无风、同高度参考 · 1 屏 = 10 距</small>
       <div class="mb-power-table__lists"></div>

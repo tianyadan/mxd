@@ -108,24 +108,22 @@ function playback(before:Arena,after:Arena) {
   };
 }
 
-test('副本和竞技场中越顶超过四秒仍会落地，预览、结算、回放和小地图同步',()=>{
+test('副本和竞技场中越顶超过四秒仍会落地，结算、回放和小地图同步，出手前不提示落点',()=>{
   for(const a of [createArena('first-seed',1,team),duel(13)]) {
     const aim={angle:81,power:95,direction:1} as const;
-    let marker:Point|undefined;
     const view=Object.assign(Object.create(BattleView.prototype),{
-      arena:a,self:a.players[0],flying:true,aim,mode:'basic',combo:{extra:0,boost:0,fork:false},
-      oval(x:number,y:number){marker={x,y};},label(){},
+      arena:a,self:a.players[0],flying:true,aim,mode:'basic',combo:{extra:0,boost:0,fork:false},predicted:[],
+      oval(){assert.fail('出手前不画纸飞机落点');},label(){assert.fail('出手前不提示能否落地');},
     });
     view.previewLandings();
+    assert.deepEqual(view.predicted,[]);
     const flying=structuredClone(a), shooting=structuredClone(a);
     act(flying,'a',{type:'fly',...aim});
     act(shooting,'a',{type:'shoot',...aim});
     const event=flying.events.find(e=>e.flight)!, flight=event.flight!;
     const bullet=shooting.lastShot!.bullets[0]!;
     assert.equal(flight.hit,'ground');
-    assert.deepEqual(marker,event.to);
     assert.deepEqual(event.to,flight.landing);
-    assert.deepEqual(flight.path,view.predicted[0].path);
     assert.deepEqual(flight.path,bullet.path);
     assert.ok(flight.simMs!>4000 && flight.sky);
     assert.deepEqual(flight.sky,bullet.sky);

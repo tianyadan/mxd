@@ -39,7 +39,7 @@
         <button data-page="shop"><svg viewBox="0 0 24 24"><path d="M4 11v10h16V11M3 9l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM9 21v-6h6v6"/></svg>商城管理</button>
         <button data-page="items"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5M7.5 4.5l9 5"/></svg>物品管理</button>
         <button data-page="weapons"><svg viewBox="0 0 24 24"><path d="M7 13 17 3l4-1-1 5-10 9M4 11l9 9M4 20l4-4M2 18l4 4"/></svg>武器管理</button>
-        <button data-page="pools"><svg viewBox="0 0 24 24"><path d="M11 2 22 6 16 22 5 18ZM7 3H2v14M14 8l1 4-3 2-1-4Z"/></svg>副本卡池</button>
+        <button data-page="pools"><svg viewBox="0 0 24 24"><path d="M11 2 22 6 16 22 5 18ZM7 3H2v14M14 8l1 4-3 2-1-4Z"/></svg>翻牌奖池</button>
         <button data-page="gacha"><svg viewBox="0 0 24 24"><path d="M7 13a7 7 0 1 1 10 0M5 13h14l1 8H4Zm5 8v-3h4v3m1-5h1"/><circle cx="9" cy="9" r="2"/><circle cx="14" cy="8" r="2"/></svg>农场扭蛋</button>
         <button data-page="quests"><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H5a1 1 0 0 0-1 1v16h16V5a1 1 0 0 0-1-1h-3M8 14l3 3 5-6"/></svg>任务管理</button>
         <small>玩家服务</small>
@@ -133,7 +133,7 @@
 
       <section id="editor" hidden>
         <div class="bar filters">
-          <select id="map" aria-label="副本"></select>
+          <select id="map" aria-label="奖励卡池"></select>
           <div id="tabs" class="segments">
             <button data-stage="1">小关 · 9 张</button><button data-stage="2">首领 · 24 张</button>
           </div>
@@ -145,6 +145,11 @@
           <div class="rules">
             <label>选牌时间 <input type="number" min="5" max="45" required id="seconds"> 秒</label>
             <label>重复物品补偿 <input type="number" min="1" max="999" required id="duplicate"> 强化石</label>
+          </div>
+          <div class="rules" id="duel-rewards" hidden>
+            <label>胜方经验（当前等级升级所需 %） <input type="number" min="0" max="100" required id="winXpPercent" disabled></label>
+            <label>负方经验（当前等级升级所需 %） <input type="number" min="0" max="100" required id="lossXpPercent" disabled></label>
+            <label>双方各得金币 <input type="number" min="0" max="10000000" required id="gold" disabled></label>
           </div>
           <p id="special" hidden></p>
           <div class="scroll"><table>

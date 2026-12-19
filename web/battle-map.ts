@@ -1,4 +1,4 @@
-import { duelRivals, sameTeam } from '../assets/scripts/online/duel';
+import { sameTeam } from '../assets/scripts/online/duel';
 import { isMeadow, bossStage } from '../assets/scripts/online/arena-data';
 import { vista } from './battle-vista';
 import { eraseCrater } from './duel-render';
@@ -102,7 +102,6 @@ export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,
     c.fillRect(miniX(a.width,i*distanceUnit),59-h,1,h);
   }
   const me=a.players.find(p=>p.id===self)!;
-  const enemy=duelRivals(a,self)[0];
   for(const p of a.players) {
     if(!p.hp || !sameTeam(p,me) && p.hidden) continue;
     const x=p.x*sx,y=(p.y??510)*sy-6;
@@ -118,10 +117,6 @@ export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,
     }
   }
   c.restore();
-  if(!enemy || !enemy.hp || !me.hp) return '—';
-  if(enemy.hidden) return '已隐身';
-  const dx=enemy.x-me.x;
-  return (dx>0?'右 ':dx<0?'左 ':'')+(Math.abs(dx)/distanceUnit).toFixed(1)+' 距';
 }
 
 export class BattleMap {
@@ -131,18 +126,14 @@ export class BattleMap {
   private previousArena?: Arena;
   private areaX = -1;
   private lastTile = -1;
-  private location = '';
   private x = -1;
   private mini: HTMLCanvasElement;
   private flightLayer: CanvasRenderingContext2D;
   private hasFlights=false;
   private panel: HTMLElement;
-  private range: HTMLElement;
   private track: HTMLElement;
-  private readout: HTMLElement;
   constructor(host: HTMLElement, pan: (x: number | null, released?: boolean) => void, signal: AbortSignal) {
     this.track = host.querySelector('.mb-track')!;
-    this.readout = host.querySelector('.mb-location')!;
     this.track.append(...this.plates);
     this.mini = host.querySelector('.mb-map canvas')!;
     // Above the dimmed viewfinder, independent of the cached terrain. The
@@ -158,8 +149,7 @@ export class BattleMap {
     this.panel=host.querySelector('.mb-map')!;
     const legend=document.createElement('span');
     legend.className='mb-duel-legend';
-    legend.innerHTML='<span>自己</span><span class="mb-ally">友</span><span>敌方 <b></b></span>';
-    this.range=legend.querySelector('b')!;
+    legend.innerHTML='<span>自己</span><span class="mb-ally">友</span><span>敌方</span>';
     this.panel.append(legend);
     const opts = {signal};
     let grab = 0, turn = -1;
@@ -188,9 +178,6 @@ export class BattleMap {
     this.mini.addEventListener('pointermove', move, opts);
     this.mini.addEventListener('pointerup', move, opts);
     this.mini.addEventListener('pointercancel', () => pan(null), opts);
-    // Some mobile browsers suppress the synthetic click just after a drag.
-    this.readout.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) pan(null); }, opts);
-    this.readout.addEventListener('click', () => pan(null),opts);
   }
 
   invalidateMarkers() { this.previous = ''; }
@@ -240,7 +227,7 @@ export class BattleMap {
     this.track.style.setProperty('--placement', 'center ' + y + 'px / '+(panoramicWidth??W)+'px ' + height + 'px');
   }
 
-  paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, free: boolean, self: string) {
+  paint(a: Arena, region: number, x: number, bg: HTMLImageElement, target: string, self: string) {
     const tile = Math.floor(x/W), screens = a.width / W;
     const terrain=a.terrain;
     if(this.track.hidden!==!!terrain) {
@@ -264,11 +251,6 @@ export class BattleMap {
       this.x = x;
       if(!terrain) this.track.style.transform = 'translate3d(' + -x + 'px,0,0)';
     }
-    const location = free ? '归位' : terrain?'定位':(a.width / distanceUnit)+' 距';
-    if (this.location !== location) {
-      this.readout.textContent = this.location = location;
-      this.readout.classList.toggle('free',free);
-    }
     // Panning only moves the viewfinder. Redraw markers on snapshots and
     // movement events applied to the replay scene between snapshots.
     const me = a.players.find(p=>p.id===self);
@@ -289,8 +271,7 @@ export class BattleMap {
     c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,206,60);
     if(terrain) {
-      const distance=drawDuelMini(c,a,terrain,self);
-      if(this.range.textContent!==distance) this.range.textContent=distance;
+      drawDuelMini(c,a,terrain,self);
       return;
     }
     if (bg.naturalWidth) {

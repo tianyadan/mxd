@@ -3,6 +3,7 @@ import { $, $$, clone, options, confirmAction } from './ui.js';
 export function createPools(save) {
   const root = $('#editor'), map = $('#map'), tbody = $('tbody', root);
   let data, stage = 1, dungeon, pool, dirty = false;
+  const isDuel = id => Boolean(data.maps.find(d => d.id === id)?.pvp);
   const item = key => data.items.find(i => i.key === key);
   const canDiscard = () => !dirty || confirmAction('放弃未保存的卡池改动？', '放弃改动', '当前卡池将恢复到上次保存的版本。');
 
@@ -24,14 +25,24 @@ export function createPools(save) {
     });
   }
   function render() {
-    $('#overview').textContent = '按副本与关卡配置翻牌奖励、选牌时间和重复物品补偿。';
+    const pvp = isDuel(dungeon);
+    $('#overview').textContent = pvp ? '配置竞技基础奖励与翻牌奖池。双方各选一张，限时五秒。' : '按副本与关卡配置翻牌奖励、选牌时间和重复物品补偿。';
     for (const field of ['seconds', 'duplicate']) {
       const input = $('#' + field);
+      input.disabled = pvp && field === 'seconds';
       input.value = pool[field];
       input.oninput = () => { pool[field] = +input.value; dirty = true; recalc(); };
     }
     map.value = dungeon;
-    $('#title').textContent = map.selectedOptions[0].textContent + ' · ' + (stage === 1 ? '小关' : '首领') + '奖励';
+    $('#tabs').hidden = pvp;
+    const base = $('#duel-rewards');
+    base.hidden = !pvp;
+    $$('input', base).forEach(input => {
+      input.disabled = !pvp;
+      input.value = pvp ? pool.baseRewards[input.id] : '';
+      input.oninput = pvp ? () => { pool.baseRewards[input.id] = +input.value; dirty = true; recalc(); } : null;
+    });
+    $('#title').textContent = pvp ? '竞技奖池 · 3 × 3' : map.selectedOptions[0].textContent + ' · ' + (stage === 1 ? '小关' : '首领') + '奖励';
     for (const b of $$('[data-stage]')) b.setAttribute('aria-pressed', String(+b.dataset.stage === stage));
     tbody.replaceChildren();
     const choices = data.items.map(x => [x.key, x.group + ' · ' + x.name]);
@@ -65,6 +76,7 @@ export function createPools(save) {
     dirty = false;
   }
   async function change(next, level) {
+    if (isDuel(next)) level = 1;
     if (next === dungeon && level === stage) return;
     if (!await canDiscard()) { map.value = dungeon; return; }
     dungeon = next;

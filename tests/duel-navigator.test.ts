@@ -17,39 +17,37 @@ function navigator(a:Arena,self='a') {
   const canvas=createCanvas(412,120);
   const c=canvas.getContext('2d');
   c.scale(2,2);
-  const distance=drawDuelMini(c as unknown as CanvasRenderingContext2D,a,a.terrain!,self);
-  return {distance, pixels:c.getImageData(0,0,412,120).data};
+  drawDuelMini(c as unknown as CanvasRenderingContext2D,a,a.terrain!,self);
+  return c.getImageData(0,0,412,120).data;
 }
 
-test('竞技小地图使用双方实际横距并同步脚下的弹坑，视角切换时方向相反',()=>{
+test('竞技小地图按视角更新双方标记颜色，并同步脚下的弹坑',()=>{
   for(const [index,map] of duelMaps.entries()) {
-    const a=duel(index), [me,enemy]=a.players;
+    const a=duel(index), [me]=a.players;
     const before=navigator(a);
-    const d=((enemy!.x-me!.x)/distanceUnit).toFixed(1);
-    assert.equal(before.distance,'右 '+d+' 距');
-    assert.equal(navigator(a,'b').distance,'左 '+d+' 距');
     const x=me!.x,y=me!.y!+23;
+    const marker=4*(Math.round(me!.y!*110/540-12)*412+Math.round(miniX(map.width,x)*2));
+    assert.deepEqual(Array.from(before.slice(marker,marker+3)),[14,214,255],map.name);
+    assert.deepEqual(Array.from(navigator(a,'b').slice(marker,marker+3)),[255,68,73],map.name);
     const i=4*(Math.round(y*110/540)*412+Math.round(miniX(map.width,x)*2));
     a.terrain!.holes.push({x,y,r:43});
-    assert.notDeepEqual(navigator(a).pixels.slice(i,i+3),before.pixels.slice(i,i+3),map.name);
+    assert.notDeepEqual(navigator(a).slice(i,i+3),before.slice(i,i+3),map.name);
   }
 });
 
-test('隐身期间小地图和距离不泄露对方位置，重新现身后恢复高度变化',()=>{
+test('隐身期间小地图不泄露对方位置，重新现身后恢复高度变化',()=>{
   const a=duel(0),enemy=a.players[1]!;
   enemy.hidden=true;
   const hidden=navigator(a);
-  assert.equal(hidden.distance,'已隐身');
   enemy.x-=distanceUnit;
   enemy.y=317;
   assert.deepEqual(navigator(a),hidden);
   enemy.hidden=false;
   const visible=navigator(a);
-  assert.notDeepEqual(visible.pixels,hidden.pixels);
+  assert.notDeepEqual(visible,hidden);
   enemy.y+=50;
   const fallen=navigator(a);
-  assert.equal(fallen.distance,visible.distance);
-  assert.notDeepEqual(fallen.pixels,visible.pixels);
+  assert.notDeepEqual(fallen,visible);
 });
 
 test('跨屏连击按每波命中更新地面与角色，后两次落点留在镜头内，坠落时不提前切回',()=>{

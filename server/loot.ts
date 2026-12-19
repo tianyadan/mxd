@@ -13,7 +13,23 @@ interface Item {
   key: string; name: string; art: string; group: string; stack: boolean;
 }
 export interface Drop { key: string; count: number; weight: number }
-export interface Pool { dungeon: string; stage: number; revision: number; entries: Drop[]; seconds?: number; duplicate?: number }
+export const duelRewardPool = 'pvp-arena';
+const duelSeconds = 5;
+export interface DuelBaseRewards { winXpPercent: number; lossXpPercent: number; gold: number }
+const defaultDuelRewards: DuelBaseRewards = {winXpPercent:25,lossXpPercent:15,gold:2000};
+export interface Pool { dungeon: string; stage: number; revision: number; entries: Drop[]; seconds?: number; duplicate?: number; baseRewards?: DuelBaseRewards }
+
+// PvP stores base rewards and card weights in the same version. PvE keeps its existing array format.
+function poolContents(raw:string): {entries:Drop[];baseRewards?:DuelBaseRewards} {
+  const value=JSON.parse(raw);
+  return Array.isArray(value)?{entries:value}:value;
+}
+function poolRow(store:Store,dungeon:string,stage:number) {
+  return store.db.prepare('SELECT revision,entries,seconds,duplicate FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1').get(dungeon,stage)!;
+}
+export function duelBaseRewards(store:Store): DuelBaseRewards {
+  return poolContents(String(poolRow(store,duelRewardPool,1).entries)).baseRewards ?? {...defaultDuelRewards};
+}
 export interface Deck {
   revision: number; cards: (Drop & Pick<Prize,'owner'|'ownerName'|'converted'>)[];
   seconds: number; duplicate: number; opens: number; picks: number; revealed: boolean;
@@ -60,6 +76,8 @@ export function seedPools(store: Store) {
   const insert = store.db.prepare('INSERT OR IGNORE INTO loot_pools(dungeon,stage,revision,entries,updated) VALUES (?,?,?,?,?)');
   const read = store.db.prepare('SELECT revision,entries FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1');
   const drop = (key:string, count:number, weight:number) => ({key,count,weight});
+  insert.run(duelRewardPool,1,1,JSON.stringify({baseRewards:defaultDuelRewards,
+    entries:[drop('gold',100,60),drop('sand',2,30),drop('potion/2',1,10)]}),Date.now());
   maps.forEach(({id}, i) => {
     const gear = drop('gear/'+accessories[i%accessories.length]!.id,1,14);
     const offhand = drop('offhand/0'+(1+i%2),1,7);
@@ -92,18 +110,29 @@ export function seedPools(store: Store) {
 export function adminData(store: Store) {
   const pools=store.db.prepare(`SELECT dungeon,stage,revision,entries,updated,seconds,duplicate FROM loot_pools l
     WHERE revision=(SELECT max(revision) FROM loot_pools WHERE dungeon=l.dungeon AND stage=l.stage)`)
-    .all().map(row=>({...row,entries:available(JSON.parse(String(row.entries)))}));
-  return {maps:maps.map(m=>{
+    .all().map(row=>{
+      const config=poolContents(String(row.entries));
+      const fields={...row,dungeon:String(row.dungeon),stage:Number(row.stage)};
+      return row.dungeon===duelRewardPool
+        ? {...fields,seconds:duelSeconds,entries:config.entries,baseRewards:config.baseRewards ?? defaultDuelRewards}
+        : {...fields,entries:available(config.entries)};
+    });
+  return {maps:[...maps.map(m=>{
     const id=dungeonFor(m.id).rare;
     return id?{...m,special:{...m.special,name:catalogFor(store).keyed.get('weapon:'+id)!.name}}:m;
-  }),items:ordinaryItems.map(i=>display(store,i)),pools};
+  }),{id:duelRewardPool,name:'竞技奖池',pvp:true,special:undefined}],items:ordinaryItems.map(i=>display(store,i)),pools};
 }
 export function savePool(store: Store, pool: Pool) {
-  const {dungeon,stage,entries,revision,seconds=20,duplicate=5}=pool;
+  const {dungeon,stage,entries,revision,duplicate=5,baseRewards}=pool;
+  const pvp=dungeon===duelRewardPool;
+  const seconds=pvp?duelSeconds:pool.seconds??20;
   if(!Number.isInteger(seconds) || seconds<5 || seconds>45 || !Number.isInteger(duplicate) || duplicate<1 || duplicate>999)
     throw new AuthError('选牌时间须为 5 至 45 秒，重复补偿须为 1 至 999 颗强化石');
-  if(!maps.some(m=>m.id===dungeon) || ![1,2].includes(stage) || !Number.isSafeInteger(revision) ||
-    !Array.isArray(entries) || !entries.length || entries.length>80) throw new AuthError('请选择副本和关卡，保留 1 至 80 项奖励');
+  if(!(pvp?stage===1:maps.some(m=>m.id===dungeon)&&[1,2].includes(stage)) || !Number.isSafeInteger(revision) ||
+    !Array.isArray(entries) || !entries.length || entries.length>80) throw new AuthError('请选择卡池，保留 1 至 80 项奖励');
+  const bounded=(n:unknown,max:number)=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=max;
+  if(pvp && (!baseRewards || !bounded(baseRewards.winXpPercent,100) || !bounded(baseRewards.lossXpPercent,100) ||
+    !bounded(baseRewards.gold,10000000))) throw new AuthError('竞技经验比例须为 0 至 100，金币须为 0 至 10000000 的整数');
   const clean=entries.map(e=>{
     const item=byKey.get(e?.key);
     if(!item || !ordinaryItems.includes(item) || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
@@ -113,16 +142,17 @@ export function savePool(store: Store, pool: Pool) {
   store.transaction(()=>{
     const current=store.db.prepare('SELECT max(revision) AS v FROM loot_pools WHERE dungeon=? AND stage=?').get(dungeon,stage);
     if(current?.v!==revision) throw new AuthError('该卡池已变更，请刷新后重试',409);
-    store.db.prepare('INSERT INTO loot_pools(dungeon,stage,revision,entries,updated,seconds,duplicate) VALUES (?,?,?,?,?,?,?)').run(dungeon,stage,revision+1,JSON.stringify(clean),Date.now(),seconds,duplicate);
+    store.db.prepare('INSERT INTO loot_pools(dungeon,stage,revision,entries,updated,seconds,duplicate) VALUES (?,?,?,?,?,?,?)').run(dungeon,stage,revision+1,JSON.stringify(pvp?{entries:clean,baseRewards:{winXpPercent:baseRewards!.winXpPercent,lossXpPercent:baseRewards!.lossXpPercent,gold:baseRewards!.gold}}:clean),Date.now(),seconds,duplicate);
   });
 }
 function poolFor(store: Store, dungeon: string, stage: number) {
-  const d=dungeonFor(dungeon);
-  const row=store.db.prepare('SELECT revision,entries,seconds,duplicate FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1').get(dungeon,stage)!;
-  const entries=available(JSON.parse(String(row.entries)));
+  const pvp=dungeon===duelRewardPool;
+  const d=pvp?undefined:dungeonFor(dungeon);
+  const row=poolRow(store,dungeon,stage);
+  const entries=available(poolContents(String(row.entries)).entries);
   const total=entries.reduce((sum,d)=>sum+d.weight,0);
-  const rare = stage===2 && d.rare ? { key:'weapon/'+d.rare, count:1, weight:1 } : undefined;
-  return {entries,rare,total,revision:Number(row.revision),seconds:Number(row.seconds),duplicate:Number(row.duplicate)};
+  const rare = stage===2 && d?.rare ? { key:'weapon/'+d.rare, count:1, weight:1 } : undefined;
+  return {entries,rare,total,revision:Number(row.revision),seconds:pvp?duelSeconds:Number(row.seconds),duplicate:Number(row.duplicate)};
 }
 
 // One independent roll per physical card. Operator weights only affect the

@@ -1,15 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCanvas } from '@napi-rs/canvas';
 import { createArena } from '../assets/scripts/online/arena';
-import { distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
+import { screenWidth } from '../assets/scripts/online/arena-aim';
 import { duelMap } from '../assets/scripts/online/duel';
 import { newProfile, fighter } from '../assets/scripts/online/progression';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatMessage } from '../assets/scripts/online/social';
 import { invitationCode, invitationText } from '../web/duel-invite';
 import { versus } from '../web/star';
-import { drawDuelMini } from '../web/battle-map';
 import { BattleView } from '../web/battle';
 import { hudMarkup } from '../web/battle-hud';
 
@@ -41,20 +39,7 @@ test('四席竞技预览支持直接匹配和邀请，结算时两名队员看�
   }
 });
 
-test('竞技小地图只报告最近可见对手，队友或已出局角色不占测距位置',()=>{
-  const a=match(),c=createCanvas(220,65).getContext('2d') as unknown as CanvasRenderingContext2D;
-  const read=()=>drawDuelMini(c,a,a.terrain!,a.players[0]!.id);
-  a.players.forEach((p,i)=>p.x=[2,11,3,9][i]!*distanceUnit);
-  assert.equal(read(),'右 7.0 距');
-  a.players[3]!.hidden=true;
-  assert.equal(read(),'右 9.0 距');
-  a.players[1]!.hp=0;
-  assert.equal(read(),'已隐身');
-  a.players[3]!.hp=0;
-  assert.equal(read(),'—');
-});
-
-test('竞技场滑动即使先偏纵向也能平移到两端，旁观回合松手不吸回，归位恢复跟随',()=>{
+test('竞技场滑动即使先偏纵向也能平移到两端，旁观回合松手不吸回，取消平移恢复跟随',()=>{
   const arena=match();
   const width=640;
   const view=Object.assign(Object.create(BattleView.prototype),{arena,self:arena.players[1],active:arena.players[0],
@@ -166,4 +151,22 @@ test('力度表角度就近分档，使用本游戏的无风平地参考值', as
   assert.equal(guide.powerRows(30)[14]?.screens,'1.5');
   assert.equal(guide.powerRows(65).length,20);
   assert.ok(guide.powerRows(65).every(({power})=>power===null || power>=0 && power<=100));
+});
+
+test('力度表展开后即使触发器仍持有焦点，空格也优先进入蓄力', t=>{
+  mockBattleDocument(t);
+  const arena=match(),self=arena.players[0]!;
+  arena.active=self.id;
+  const calls:string[]=[];
+  const view=Object.assign(Object.create(BattleView.prototype),{
+    arena,self,hud:{},deadline:Infinity,mode:'basic',
+    start:(source:string)=>calls.push(source),
+  });
+  const target=Object.assign(new HTMLElement(),{
+    tagName:'SUMMARY',isContentEditable:false,closest:()=>target,
+  });
+  const space={code:'Space',target,preventDefault:()=>calls.push('preventDefault')};
+  view.key(space);
+  view.key({...space,repeat:true});
+  assert.deepEqual(calls,['preventDefault','space','preventDefault']);
 });

@@ -100,7 +100,15 @@ export interface LiveVolley {
   introMs: number;
   shot?: Shot; // already launched paths only, no provisional damage
 }
+/** Timing is relative to the snapshot, including any unfinished battle playback. */
+export interface DuelSettlement {
+  introMs: number;
+  pickMs: number;
+  gold: number;
+  xp: number;
+}
 export interface Room extends Selection {
+  duelSettlement?: DuelSettlement;
   volley?: LiveVolley;
   duel?: { lesson?:Lesson; waitedMs:number; mapId?:string; searching?:boolean };
   board?: CardBoard;
