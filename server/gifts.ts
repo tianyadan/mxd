@@ -19,7 +19,7 @@ function validateRewards(store:Store,rewards:Attachment[]) {
   const {keyed}=catalogFor(store), seen=new Set<string>();
   for(const a of rewards) {
     const item=keyed.get(a?.key);
-    check(item && item.kind!=='gift' && item.kind!=='egg' && item.key!=='outfit:01' &&
+    check(item && !item.retired && item.kind!=='gift' && item.kind!=='egg' && item.key!=='outfit:01' &&
       amount(a.count,item.stack?9999:1),'奖励物品或数量无效');
     check(fields(a,['key','count','bound','level','custom']) && typeof a.bound==='boolean','请检查绑定状态与奖励参数');
     check(item.kind!=='currency' || !a.bound,'货币不能绑定');

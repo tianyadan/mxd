@@ -770,7 +770,7 @@ test('翻到时装时保留已有部件，只寄存没有空位的缺件，世�
   const mail=h.db.prepare('SELECT attachments FROM letters JOIN letter_expiry ON letter=id WHERE recipient=?').all(id);
   assert.equal(mail.length,1);
   assert.deepEqual(JSON.parse(String(mail[0]!.attachments)),[
-    {key:'piece:bottom:17',bound:false,count:1},{key:'piece:shoes:17',bound:false,count:1}
+    {key:'piece:bottom:17',bound:false,count:1}
   ]);
   const chat=h.db.prepare('SELECT prize FROM social_chat WHERE prize IS NOT NULL').all();
   assert.equal(chat.length,1);

@@ -3,7 +3,7 @@ import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, offhandHeal, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
 import { stats as playerStats, petStats, offhandUses, weaponStats, weaponForm, type Profile } from '../assets/scripts/online/progression';
-import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, changePart, lookLabels,
+import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, isOutfitOnlyPart, changePart, lookLabels,
   type LookPart, type Gender } from '../assets/scripts/online/look';
 import { recipes } from '../assets/scripts/online/pack';
 import { goods } from './catalog';
@@ -89,8 +89,8 @@ export function guideWeapon(id:string,step:number) {
 function parts(p:Profile,e:Entry) {
   const look=lookOf(e);
   const base=['top','bottom','shoes'] as LookPart[];
-  const list=e.kind==='starter' ? base.map(part=>({part,name:lookLabels[part],id:look[part],owned:e.owned})) :
-    pieces.filter(x=>x.id===e.id && genderForPart(x.part,x.id)===e.gender).map(x=>({
+  const list=e.kind==='starter' ? base.filter(part=>!isOutfitOnlyPart(part)).map(part=>({part,name:lookLabels[part],id:look[part],owned:e.owned})) :
+    pieces.filter(x=>x.id===e.id && !isOutfitOnlyPart(x.part) && genderForPart(x.part,x.id)===e.gender).map(x=>({
       ...x,owned:p.wardrobe.includes(x.key),name:goods('piece:'+x.key)?.name??x.name,
     }));
   return `<div class="gd-parts">${list.map(row=>

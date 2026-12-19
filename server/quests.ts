@@ -92,7 +92,7 @@ export function saveQuest(store:Store,input:{revision:number;quest:Quest}) {
     const {keyed}=catalogFor(store), seen=new Set<string>();
     for(const row of q.items) {
       const item=keyed.get(row?.key);
-      check(fields(row,['key','count','bound'])&&item&&item.key!=='outfit:01'&&!['currency','egg','gift'].includes(item.kind)&&
+      check(fields(row,['key','count','bound'])&&item&&!item.retired&&item.key!=='outfit:01'&&!['currency','egg','gift'].includes(item.kind)&&
         !seen.has(item.key)&&amount(row.count,item.stack?9999:1)&&typeof row.bound==='boolean','任务物品或数量无效');
       seen.add(item.key);
     }

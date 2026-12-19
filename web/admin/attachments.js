@@ -26,7 +26,7 @@ export function createAttachments(data, { list, counter, add, mail = false, onCh
     select.replaceChildren(prompt);
     const groups = new Map();
     for (const item of data.items) {
-      if (item.key === 'outfit:01' || item.kind === 'egg' || item.kind === 'gift' || (!mail && item.kind === 'currency')) continue;
+      if (item.retired || item.key === 'outfit:01' || item.kind === 'egg' || item.kind === 'gift' || (!mail && item.kind === 'currency')) continue;
       if (!matches(query, item.name, item.key, kinds[item.kind] || item.kind)) continue;
       if (!groups.has(item.kind)) {
         const group = el('optgroup');

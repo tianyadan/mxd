@@ -61,7 +61,7 @@ function send(store:Store,sender:string,input:Send) {
   }
   for(const a of attachments) {
     const item=keyed.get(a?.key);
-    check(item && item.kind!=='gift' && item.key!=='outfit:01' && !(admin && item.kind==='egg') && amount(a.count,item.stack?9999:1),'物品或数量无效');
+    check(item && !item.retired && item.kind!=='gift' && item.key!=='outfit:01' && !(admin && item.kind==='egg') && amount(a.count,item.stack?9999:1),'物品或数量无效');
     const identity=a.key+'@'+(admin?'':a.slot??'');
     check(!seen.has(identity),'请合并同类物品');
     if(a.slot===undefined && item.kind==='piece')

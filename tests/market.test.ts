@@ -237,7 +237,7 @@ for(const [id,name,gender,dye] of [
   ['31','夏日龙约','female','04'], ['32','喵酱','female','02'],
   ['33','星轨王子','male','03'], ['34','虹音公主','female','03'],
 ] as const) {
-  test(name+'在售，先买刘海再补齐按整套计价，七件保存后仅限对应性别穿戴',async t=>{
+  test(name+'在售，先买发型再补齐按整套计价，七件保存后仅限对应性别穿戴',async t=>{
     const {store,user,give,post,edit,profile,a}=await game(t);
     const male=await user('小林');
     const [buyer,other]=gender==='male' ? [male,a] : [a,male];
@@ -251,8 +251,10 @@ for(const [id,name,gender,dye] of [
     post({type:'claimAll'},buyer);
     const before=profile(buyer).pollen;
     const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]},buyer);
-    const partial=buy('piece:frontHair:'+id);
-    assert.equal(quote(partial,suit),160-goods.get('piece:frontHair:'+id)!.price);
+    const hairKeys=['piece:frontHair:'+id,'piece:backHair:'+id];
+    const partial=edit({type:'checkout',revision:0,hairStyle:id,
+      lines:hairKeys.map(key=>({key,count:1}))},buyer);
+    assert.equal(quote(partial,suit),160-hairKeys.reduce((total,key)=>total+goods.get(key)!.price,0));
     const complete=buy(suit.key);
     assert.equal(complete.pollen,before-160);
     assert(parts.every(p=>complete.wardrobe.includes(p.key)));
@@ -470,8 +472,9 @@ test('时装分件占格，补齐购买满 250 格时只寄缺件，腾空后仅
   const next=edit({type:'checkout',revision:0,lines:[{key:'outfit:17',count:1}]});
   assert.equal(bagSize(next,items).style,250);
   const letter=post({}).mail[0]!;
-  assert.deepEqual(letter.attachments.map(a=>a.key).sort(),['piece:bottom:17','piece:shoes:17']);
-  const sell=[{key:'piece:hat:17',bound:false,count:1,slot:200},{key:'piece:hat:17',bound:false,count:1,slot:10}];
+  assert.deepEqual(letter.attachments.map(a=>a.key).sort(),['piece:bottom:17']);
+  assert(next.wardrobe.includes('shoes:17')); // Invisible outfit layers don't use bag slots.
+  const sell=[{key:'piece:hat:17',bound:false,count:1,slot:10}];
   edit({type:'sellMany',revision:0,lines:sell});
   post({type:'claim',id:letter.id});
   assert.equal(bagSize(profile(),items).style,250);
@@ -517,4 +520,56 @@ test('变性卡只收钻石，逐套换下不兼容的部件，保留时装并�
   assert.throws(()=>store.authenticate(token),/登录已失效/);
   assert.equal(store.remembered(first),undefined);
   assert.equal(store.remembered(second),undefined);
+});
+
+test('散件退役不重置已购部件，不能单买、重新上架或发放，套装仍能补齐',async t=>{
+  const {store, a, admin, edit, give, profile}=await game(t);
+  const old = profile();
+  old.pollen=500;
+  old.wardrobe.push('frontHair:34');
+  const look={...old.look,frontHair:'34'};
+  old.look=look;
+  old.looks[0]=look;
+  old.trade.reserve.push({key:'piece:shoes:34',count:1,bound:false});
+  store.save(a,old);
+  const keys=['piece:frontHair:34','piece:backHair:34','piece:faceType:34','piece:dress:04','piece:coat:04','piece:shoes:34'];
+  const {data,keyed}=catalogFor(store);
+  for(const key of keys) {
+    const item=keyed.get(key)!;
+    assert.equal(item.retired,true,key);
+    assert.deepEqual([item.shop,item.listed,item.sell],[false,false,0],key);
+    assert.throws(()=>edit({type:'checkout',revision:0,lines:[{key,count:1}]}),/下架/);
+    assert.throws(()=>admin({type:'item',key,revision:0,patch:{listed:true}}));
+    assert.throws(()=>give([{key,count:1,bound:false}]),/物品/);
+  }
+  assert.equal(bagRows(profile(),data.items).some(r=>keys.includes(r.key)),false);
+  assert.deepEqual(profile(),old);
+  const suit=keyed.get('outfit:34')!;
+  const expected=quote(old,suit);
+  const bought=edit({type:'checkout',revision:0,lines:[{key:suit.key,count:1}]});
+  assert.equal(bought.pollen,old.pollen-expected);
+  assert.deepEqual(bought.look,look);
+  const worn=edit({type:'equip',kind:'outfit',id:'34'});
+  assert.deepEqual(worn.look,presetLook('34'));
+  assert(partsFor34.every(key=>worn.wardrobe.includes(key)));
+});
+
+const partsFor34=pieces.filter(p=>p.id==='34').map(p=>p.key);
+test('发型只允许按整款补齐，已购半边不重复收费',async t=>{
+  const {store,a,edit,profile}=await game(t);
+  const old=profile();
+  old.pollen=100;
+  store.save(a,old);
+  const front={key:'piece:frontHair:34',count:1}, rear={key:'piece:backHair:34',count:1};
+  assert.throws(()=>edit({type:'checkout',revision:0,hairStyle:'34',lines:[front]} as ProfileAction));
+  assert.throws(()=>edit({type:'checkout',revision:0,hairStyle:'34',lines:[front,{key:'piece:backHair:33',count:1}]} as ProfileAction));
+  assert.equal(profile().pollen,100);
+  old.wardrobe.push('frontHair:34');
+  store.save(a,old);
+  const want=catalogFor(store).keyed.get(rear.key)!.price;
+  const bought=edit({type:'checkout',revision:0,hairStyle:'34',lines:[rear]} as ProfileAction);
+  assert.equal(bought.pollen,100-want);
+  assert(bought.wardrobe.includes('frontHair:34')&&bought.wardrobe.includes('backHair:34'));
+  assert(!bought.outfits.includes('34'));
+  assert.deepEqual(bought.look,old.look);
 });

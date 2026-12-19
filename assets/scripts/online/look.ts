@@ -1,5 +1,5 @@
 import { outfits } from './progression-data';
-import { designs, fashion } from './fashion';
+import { daisyId, designs, fashion, sorbetId, starIds, summerIds } from './fashion';
 
 export const lookLabels = {
   frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: '脸型',
@@ -10,6 +10,16 @@ export type LookPart = keyof typeof lookLabels;
 export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: boolean };
 export type LookSlot = 0 | 1 | 2;
 export const lookParts = Object.keys(lookLabels) as LookPart[];
+// Removed as standalone cosmetics, not as layers or ownership keys for saved looks and suits.
+const outfitOnlyParts = new Set<LookPart>(['frontHair','backHair','hairColor','dress','coat','shoes','faceType']);
+export const isOutfitOnlyPart = (part: LookPart) => outfitOnlyParts.has(part);
+export const standaloneParts = lookParts.filter(part => !isOutfitOnlyPart(part));
+export const pairedHairIds: readonly string[] = [
+  starIds.prince, starIds.singer, summerIds.berry, summerIds.spring,
+  daisyId, sorbetId, summerIds.dragon, summerIds.kitty,
+];
+export const hairSlots = ['frontHair', 'backHair'] as const;
+export const pairedHairPartKeys = (look: Look) => hairSlots.map(part => part + ':' + look[part]);
 export const removable: LookPart[] = ['hat', 'glasses', 'face', 'dress', 'coat', 'back'];
 // Base layers are intrinsic to the avatar. They are never purchased, recorded
 // as collectibles, or counted toward the price of a set.

@@ -24,6 +24,11 @@ function load(store:Store,revision:number) {
       patch.weapon={...item.weapon,...patch.weapon};
     }
     Object.assign(item,patch);
+    if(item.retired) {
+      const original=defaults.items.find(x=>x.key===item.key)!;
+      if(patch.listed!==undefined) item.hairBundle=!!original.hairBundle && patch.listed===true;
+      item.listed=false; item.shop=false; item.sell=0;
+    }
     if(!item.shop || item.kind==='weapon' && item.quality==='传说') item.listed=false;
   }
   return {data:{revision,items},keyed,tuning};
@@ -49,7 +54,7 @@ export function patchItem(store:Store,key:string,revision:number,patch:Partial<G
   const {keyed,data}=catalogFor(store);
   check(data.revision===revision,'商品已更新，请刷新后重试');
   const item=keyed.get(key);
-  check(item && fields(patch,['name','category','quality','sell','price','listed','currency','weapon']) &&
+  check(item && !item.retired && fields(patch,['name','category','quality','sell','price','listed','currency','weapon']) &&
     Object.keys(patch).length,'商品参数无效');
   const next={...item,...patch};
   if(next.kind==='weapon' && next.quality==='传说') {

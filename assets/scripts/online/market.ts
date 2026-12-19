@@ -4,7 +4,7 @@ import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardU
 import type { Difficulty } from './arena';
 import { craterShape, normalizeCraterStars } from './duel-shapes';
 import { designs, fashion } from './fashion';
-import { pieces, genderForPart, genderForSet, type Gender } from './look';
+import { pieces, genderForPart, genderForSet, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys, presetLook, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
 import type { Profile } from './progression';
@@ -17,7 +17,7 @@ export type WeaponTemplate = Tune & { craterStars?:number };
 export type Goods = {
   key:string; name:string; description:string; art:string; kind:string; quality:Quality;
   category:string; currency:Money; price:number; listed:boolean; sell:number;
-  stack:boolean; shop:boolean; weapon?:WeaponTemplate; gender?:Gender;
+  stack:boolean; shop:boolean; retired?:true; hairBundle?:boolean; weapon?:WeaponTemplate; gender?:Gender;
   craterShape?:ReturnType<typeof craterShape>;
 };
 export interface CatalogData { revision:number; items:Goods[] }
@@ -46,7 +46,7 @@ export type LineItem = {key:string;count:number};
 export type MarketAction =
   | {type:'organize';bind:boolean}
   | {type:'sellMany';revision:number;lines:(LineItem & {bound:boolean;slot?:number})[]}
-  | {type:'checkout';lines:LineItem[];revision:number}
+  | {type:'checkout';lines:LineItem[];revision:number;hairStyle?:string}
   | {type:'sell';key:string;count:number;bound:boolean;slot?:number;revision:number}
   | {type:'potion';id:number;count:number;bound?:boolean}
   | {type:'orb';refine:true;bound:boolean;count:number}
@@ -123,7 +123,12 @@ export function defaultCatalog():CatalogData {
       const dye=designs[id]?.hair[2]??'01';
       const suffix=part==='frontHair'||part==='backHair' ? '-'+dye : part==='faceType'?'-01':'';
       const art='doll/'+(pieceImage[part]??part)+'-'+id+suffix;
-      add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,piece.price*2,{gender:genderForPart(part,id)});
+      const retired=isOutfitOnlyPart(part);
+      add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,retired?0:piece.price*2,{
+        gender:genderForPart(part,id),
+        ...(retired ? {retired:true, shop:false, listed:false, hairBundle:pairedHairIds.includes(id) &&
+          pairedHairPartKeys(presetLook(id)).includes(piece.key)} as const : {}),
+      });
     }
   }
   add('renameCard','改名卡','market/rename-card','消耗一张，修改角色昵称。登录账号、好友和冒险进度保持不变。','史诗','道具',98,'diamonds',0,{stack:true});
@@ -210,7 +215,7 @@ export function stock(p:Profile,items:Goods[]):StockRow[] {
   for(const it of items) {
     const key=it.key, [,id='']=key.split(':');
     const count=owned(p,key);
-    if(!count || it.kind==='currency') continue;
+    if(!count || it.kind==='currency' || it.retired) continue;
     const bound=boundCount(p,key);
     let lock='';
     const extra:Partial<StockRow>={};
@@ -236,7 +241,8 @@ export function stock(p:Profile,items:Goods[]):StockRow[] {
     if(count>bound) rows.push({key,count:count-bound,bound:false,lock,...extra});
     if(bound) rows.push({key,count:bound,bound:true,lock,...extra});
   }
-  p.trade.reserve.forEach((a,slot)=>rows.push({...a,slot}));
+  const retired=new Set(items.filter(item=>item.retired).map(item=>item.key));
+  p.trade.reserve.forEach((a,slot)=>{if(!retired.has(a.key)) rows.push({...a,slot});});
   return rows;
 }
 

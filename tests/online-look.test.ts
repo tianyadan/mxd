@@ -5,7 +5,7 @@ import { type Command, type Envelope } from '../assets/scripts/online/protocol';
 import { Camp } from '../server/camp';
 import { Store } from '../server/store';
 import { defaultCatalog, giftable, stock } from '../assets/scripts/online/market';
-import {
+import { isOutfitOnlyPart,
   baseParts, starterLook, applyPreset, canWearLook, changePart, genderForSet, missingPieces, ownedPieces, pieces,
   presetLook, setPrice, type Look,
 } from '../assets/scripts/online/look';
@@ -81,7 +81,7 @@ test('前后发、脸型和衣装组合分别校验归属与性别，分装、�
   assert.equal(changePart(locked, 'hat', '').hideHat, false);
 });
 
-test('单件与补齐套装同价，收齐单件自动拥有整套，重复购买或伪造价格不扣款', () => {
+test('仍在售的散件可抵扣整套，退役散件与重复购买均不扣款', () => {
   for (const outfit of outfits) {
     const p = newProfile('游侠',genderForSet(outfit.id));
     p.pollen = 360;
@@ -89,7 +89,7 @@ test('单件与补齐套装同价，收齐单件自动拥有整套，重复购�
     assert.equal(setPrice(p.wardrobe, outfit.id), outfit.price);
     assert.equal(all.reduce((sum, piece) => sum + piece.price, 0), outfit.price);
     if (outfit.price === 0) continue;
-    const first = all[0]!;
+    const first = all.find(piece=>!isOutfitOnlyPart(piece.part))!;
     const start = p.pollen;
     const buy = { type: 'buyPart', part: first.part, id: first.id } as const;
     editProfile(p, buy);
@@ -98,7 +98,12 @@ test('单件与补齐套装同价，收齐单件自动拥有整套，重复购�
     const single = structuredClone(p);
     const bundle = { type: 'buy', kind: 'outfit', id: outfit.id } as const;
     editProfile(p, bundle);
-    for (const piece of all.slice(1)) editProfile(single, { type: 'buyPart', part: piece.part, id: piece.id });
+    for (const piece of all.filter(x=>isOutfitOnlyPart(x.part))) {
+      assert.throws(()=>editProfile(single,{type:'buyPart',part:piece.part,id:piece.id}),/下架/);
+    }
+    assert.equal(single.pollen,start-first.price);
+    assert(all.filter(x=>isOutfitOnlyPart(x.part)).every(x=>!single.wardrobe.includes(x.key)));
+    editProfile(single, bundle);
     assert.equal(single.pollen, start - outfit.price);
     assert.equal(single.pollen, p.pollen);
     assert.deepEqual(single.outfits, p.outfits);
@@ -137,7 +142,8 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
   }
   assert.throws(() => editProfile(p, { type: 'saveLook', slot: 3, look: p.look } as unknown as ProfileAction));
   for (const [part, id] of [['hat','17'], ['frontHair', '04'], ['backHair', '04'], ['faceType', '05'], ['top', '23'], ['shoes', '05']] as const) {
-    editProfile(p, { type: 'buyPart', part, id });
+    if(isOutfitOnlyPart(part)) p.wardrobe.push(part+':'+id); // Previously acquired cosmetic.
+    else editProfile(p, { type: 'buyPart', part, id });
   }
   const custom = { ...p.look, hat: '17', frontHair: '04', backHair: '04', hairColor: '04', faceType: '05', top: '23', shoes: '05' };
   editProfile(p, { type: 'saveLook', slot: 1, look: custom });
@@ -206,7 +212,7 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   const camp = new Camp(store);
   const host = store.authenticate(await store.register('月', 'moonlight', 'female'));
   const guest = store.authenticate(await store.register('星', 'starlight', 'female'));
-  store.save(guest,{...store.profile(guest),pollen:100});
+  store.save(guest,{...store.profile(guest),pollen:500});
   function packet(id: string, command: Command): Envelope {
     const s = camp.state(id);
     return { command, version: s.version, nonce: randomUUID(), revision: s.room?.revision ?? 0, room: s.room?.code ?? '' };
@@ -215,7 +221,7 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   const room = send(host, { type: 'create', dungeon: 'first-seed', stage: 1, solo: false, password: '', practice: false }).room!;
   const joined = send(guest, { type: 'join', code: room.code, password: '' });
   const purchase = packet(guest, { type: 'edit', profileKey: joined.profileKey,
-    action: { type: 'buyPart', part: 'faceType', id: '05' } });
+    action: { type: 'buy', kind: 'outfit', id: '05' } });
   const paid = camp.execute(guest, purchase);
   assert.equal(paid.profile.pollen, camp.execute(guest, purchase).profile.pollen);
   assert(paid.profile.pollen < joined.profile.pollen);
@@ -264,7 +270,7 @@ test('初始款仅开放五个基础部位，老角色可免费另存同性别�
 test('v3 已购眼型按编号迁移，三套搭配及补齐价格保留，退役五官不能单独购买或存入', () => {
   const p = newProfile('初夏','female');
   p.pollen = 100;
-  editProfile(p, { type: 'buyPart', part: 'faceType', id: '05' });
+  p.wardrobe.push('faceType:05'); // Old wardrobe with a separately purchased face type.
   editProfile(p, { type: 'buyPart', part: 'face', id: '02' });
   editProfile(p, { type: 'saveLook', slot: 1, look: { ...p.look, hairColor:'02' } });
   editProfile(p, { type: 'saveLook', slot: 2, look: { ...p.look, faceType: '05', skin:'04', face:'02' } });

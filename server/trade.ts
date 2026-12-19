@@ -9,7 +9,7 @@ import type { Store } from './store';
 import { maxSaleRows, bagLimits, bagSize, boundCount, doses, owned, quote, stock, type Attachment, type Goods, type LineItem,
   type Money } from '../assets/scripts/online/market';
 import { addOrnament, recipes, supply, accessories, type Fragment } from '../assets/scripts/online/pack';
-import { pieces, setPrice } from '../assets/scripts/online/look';
+import { genderForSet, pairedHairIds, pairedHairPartKeys, pieces, presetLook, setPrice } from '../assets/scripts/online/look';
 import { editProfile, nicknameOf, updateCharacterGender, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
 import { awardXp } from '../assets/scripts/online/experience';
 import { currencies, limits } from '../assets/scripts/online/progression-data';
@@ -207,15 +207,35 @@ export function settleSupplies(store:Store,p:Profile,deltas:Record<string,number
   }
 }
 
-function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:Attachment[]) {
+function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:Attachment[],hairStyle?:string) {
   const {data,keyed}=catalogFor(store);
   check(data.revision===revision,'商品或价格已更新，请重新确认');
   check(Array.isArray(lines) && amount(lines.length,20),'购物车需包含 1 至 20 件商品');
+  if(hairStyle!==undefined) {
+    check(typeof hairStyle==='string' && pairedHairIds.includes(hairStyle) &&
+      p.gender===genderForSet(hairStyle),'发型不存在或与角色性别不符');
+    const expected=pairedHairPartKeys(presetLook(hairStyle)).filter(key=>!p.wardrobe.includes(key))
+      .map(key=>'piece:'+key);
+    check(expected.length>0 && lines.length===expected.length &&
+      lines.every(line=>fields(line,['key','count']) && line.count===1 && expected.includes(line.key)) &&
+      new Set(lines.map(line=>line.key)).size===expected.length,'请按整款发型补齐尚未拥有的部件');
+    const costs={gold:0,pollen:0,diamonds:0};
+    for(const key of expected) {
+      const item=keyed.get(key);
+      check(item?.retired && item.hairBundle && item.price>0,'发型已下架');
+      costs[item.currency]+=item.price;
+    }
+    for(const currency of ['gold','pollen','diamonds'] as const)
+      check(p[currency]>=costs[currency],currencies[currency].name+'不足');
+    for(const currency of ['gold','pollen','diamonds'] as const) p[currency]-=costs[currency];
+    for(const key of expected) receive(p,data.items,{key,count:1,bound:false},excess,true);
+    return;
+  }
   const cart=new Set<string>();
   for(const line of lines) {
     check(fields(line,['key','count'])&&typeof line.key==='string','商品参数无效');
     const item=keyed.get(line.key);
-    check(item?.listed&&item.shop&&amount(line.count,item.stack?9999:1),'商品已下架或数量无效');
+    check(item?.listed&&item.shop&&!item.retired&&amount(line.count,item.stack?9999:1),'商品已下架或数量无效');
     check(!cart.has(item.key),'同一商品请合并数量');
     cart.add(item.key);
   }
@@ -310,7 +330,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       return;
     }
     case 'checkout':
-      return checkout(store,p,a.lines,a.revision,excess);
+      return checkout(store,p,a.lines,a.revision,excess,a.hairStyle);
     case 'organize': {
       check(typeof a.bind==='boolean','请确认绑定方式');
       // Identical stacks already share a count. Only merge keys that have

@@ -163,7 +163,7 @@ export function createCatalog(data, save) {
 
   function render() {
     const shop = tab === 'shop', weapons = tab === 'weapons';
-    const all = data.items.filter(i => shop ? canList(i) : weapons ? i.weapon : i.kind !== 'gift');
+    const all = data.items.filter(i => !i.retired && (shop ? canList(i) : weapons ? i.weapon : i.kind !== 'gift'));
     const headings = shop ? ['商品', '分类', '售价', '状态', '操作']
       : weapons ? ['武器', '品质', '基础伤害', '攻击 / 防御 / 敏捷 / 幸运', '地图破坏深度', '打击特效', '操作']
       : ['物品', '类型', '品质', '出售所得金币', '操作'];

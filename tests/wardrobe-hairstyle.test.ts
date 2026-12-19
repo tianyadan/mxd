@@ -11,9 +11,9 @@ function harness(player = newProfile('试穿', 'male')) {
   const orders: {action: ProfileAction; charges: [string,number,number][]}[] = [];
   const dialog: {
     part: string; draft: Look; clicks: (()=>void)[];
-    wardrobe(): string; selectPart(part: string): void;
+    wardrobe(): string; hero(): string; selectPart(part: string): void;
   } = Object.assign(Object.create(EquipmentDialog.prototype), {
-    player, draft: { ...player.look }, part: 'frontHair', expression: 'idle', clicks: [],
+    player, draft: { ...player.look }, part: 'set', expression: 'idle', clicks: [],
     locks: new Set(), history: [], slot: 0, selected: {}, pending: false,
     render() {},
     order(_title: string, _description: string, action: ProfileAction, charges: [string,number,number][]) {
@@ -69,7 +69,7 @@ test('发型用一笔结算，只补买缺失的发片；已拥有的旧物品�
     click(html, /(?:购买|补齐)发型/);
     assert.equal(orders.length, 1);
     assert.deepEqual(orders[0]!.action, {
-      type:'checkout', revision:listings.revision, lines:missing.map(key => ({key:'piece:'+key,count:1})),
+      type:'checkout', revision:listings.revision, hairStyle:'33', lines:missing.map(key => ({key:'piece:'+key,count:1})),
     });
     assert.equal(orders[0]!.charges[0]![2], missing.reduce((sum,key)=>sum+goods('piece:'+key)!.price,0));
     assert.ok(owned.every(key => p.wardrobe.includes(key)));
@@ -158,7 +158,7 @@ test('虹音公主发型结算只补齐未购发片，不动原持有记录', ()
     click(html,/(?:购买|补齐)发型/);
     assert.equal(orders.length,1);
     assert.deepEqual(orders[0]!.action,{
-      type:'checkout',revision:listings.revision,
+      type:'checkout',revision:listings.revision,hairStyle:'34',
       lines:missing.map(key=>({key:'piece:'+key,count:1})),
     });
     assert.equal(orders[0]!.charges[0]![2],missing.reduce((sum,key)=>sum+goods('piece:'+key)!.price,0));
@@ -213,7 +213,26 @@ test('切换菠萝晴空到雏菊学园后，详情和结算都跟随所选发�
   assert.match(daisy,/<b>雏菊学园发型<\/b>/);
   click(daisy,/购买发型/);
   assert.deepEqual(orders.map(order=>order.action),[
-    {type:'checkout',revision:listings.revision,lines:[{key:'piece:frontHair:28',count:1}]},
-    {type:'checkout',revision:listings.revision,lines:[{key:'piece:frontHair:27',count:1},{key:'piece:backHair:27',count:1}]},
+    {type:'checkout',revision:listings.revision,hairStyle:'28',lines:[{key:'piece:frontHair:28',count:1}]},
+    {type:'checkout',revision:listings.revision,hairStyle:'27',lines:[{key:'piece:frontHair:27',count:1},{key:'piece:backHair:27',count:1}]},
   ]);
+});
+
+test('衣橱与套装试穿不再显示七个散件入口，整套和完整发型仍可选', () => {
+  const {dialog} = harness();
+  for(const page of [dialog.wardrobe(), (dialog as unknown as {presetDialog(id:string):string}).presetDialog('33')]) {
+    assert.doesNotMatch(page,/>(?:前发|后发|发色|连衣裙|外套|鞋子|脸型)<|aria-label="(?:锁定|解锁)(?:前发|后发|发色|连衣裙|外套|鞋子|脸型)"/);
+  }
+  for(const label of ['套装','发型','肤色','帽饰','眼镜','脸饰','上衣','下装','背饰']) {
+    assert.match(dialog.wardrobe(),new RegExp('>'+label+'</button>'));
+  }
+});
+
+test('背包时装栏不展示脸型，头发入口直达整套发型', () => {
+  const {dialog,click}=harness();
+  const bag=Object.assign(dialog,{bag:'style',section:'',rows:[],go(tab:string){assert.equal(tab,'outfit');}});
+  const html=bag.hero();
+  assert.doesNotMatch(html,/aria-label="脸型"/);
+  click(html,/aria-label="发型"/);
+  assert.equal(dialog.part,'hair');
 });

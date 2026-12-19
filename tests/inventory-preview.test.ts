@@ -17,7 +17,7 @@ test('背包衣橱只播放站姿待机，保留方案，不显示表情或姿�
   const dialog: Mirror = Object.assign(Object.create(EquipmentDialog.prototype), {
     player, draft: presetLook('33'), part: 'set', history: [], clicks: [], slot: 0, render() {},
   });
-  for (const part of ['set', 'faceType', 'skin', 'face', 'glasses', 'top'] as const) {
+  for (const part of ['set', 'skin', 'face', 'glasses', 'top'] as const) {
     dialog.selectPart(part);
     assert.equal(dialog.part, part);
     dialog.clicks = [];
@@ -56,4 +56,21 @@ test('图鉴仍支持舞台、挥手、战斗趴姿和头像', () => {
     assert.match(html, new RegExp('data-mode="' + step + '" aria-pressed="true">' + label + '</button>'));
     assert.match(html, new RegExp('data-pose="' + pose + '" data-action="' + action + '"'));
   }
+});
+
+test('保存使用已拥有的归档部件时仍要求绑定确认', () => {
+  const player = newProfile('星轨', 'male');
+  player.wardrobe.push('shoes:33');
+  const calls:unknown[][]=[];
+  const draft={ ...player.look, shoes:'33' };
+  const dialog:Mirror=Object.assign(Object.create(EquipmentDialog.prototype),{
+    player,draft,part:'set',history:[],clicks:[],rows:[],slot:1,
+    wear(...args:unknown[]) { calls.push(args); },
+  });
+  const button=dialog.mirror().match(/<button[^>]*data-inv="(\d+)"[^>]*>保存<\/button>/);
+  assert.ok(button);
+  dialog.clicks[Number(button[1])]!();
+  assert.deepEqual(calls[0]?.[0],{type:'saveLook',slot:1,look:draft});
+  assert.notEqual(calls[0]?.[1],'');
+  assert.equal(calls[0]?.[2],true);
 });
