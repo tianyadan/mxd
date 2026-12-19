@@ -186,6 +186,7 @@
 .mb-held .mb-shoot { background-image:url('/game-art/ui/fire-down.webp'); filter:drop-shadow(0 0 9px #61dfff) }
 .mb-wait .mb-live { filter:grayscale(.65); opacity:.78 }
 .mb-wait .mb-live button { cursor:default }
+.mb-wait.mb-preaim .mb-live .mb-dial { cursor:grab; touch-action:none }
 .mb-spirit {
   left:12px; right:12px; bottom:13px; height:156px;
   display:flex; align-items:center; justify-content:space-around;
@@ -605,16 +606,6 @@
 .mb-live .mb-fly strong,.mb-live .mb-hide strong {
   inset:12px 0 16px;background:#171226c9;font-size:16px;line-height:32px
 }
-.mb-fury {
-  position:absolute;left:700px;top:49px;width:280px;text-align:center;
-  color:#fff6db;font-size:18px;line-height:28px;text-shadow:0 2px 1px #311813,0 0 4px #14090a;
-  background:linear-gradient(90deg,transparent,#362035c4 20% 80%,transparent);padding:0 18px 7px;
-}
-.mb-fury b::before,.mb-fury b::after {content:'✦';margin:0 10px;color:#ffcc69}
-.mb-fury span {display:block;height:12px;background:#261324;border:1px solid #ebb276;border-radius:8px;box-shadow:0 2px 3px #180d1599}
-.mb-fury i {display:block;height:100%;border-radius:8px;background:linear-gradient(#fffcd3,#ffdc44 24%,#ff7b00 60%,#ff4510);transition:width .25s ease}
-.mb-fury.full {color:#ffea71}
-.mb-fury.full span {box-shadow:0 0 9px #ff6914,0 0 2px 1px #fffdc4}
 .mb-live .mb-ultimate.fired-up {filter:drop-shadow(0 0 7px #ffc22b)}
 .mb:not(.mb-simple,.mb-wait) .mb-ultimate.fired-up {animation:mb-inferno .7s ease-in-out infinite alternate}
 @keyframes mb-inferno {to {filter:brightness(1.17) drop-shadow(0 0 12px #ff5918)}}

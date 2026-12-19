@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
 import { createArena } from '../assets/scripts/online/arena';
@@ -72,4 +72,77 @@ test('竞技场滑动即使先偏纵向也能平移到两端，旁观回合松�
     assert.equal(view.manual,undefined);
     assert.equal(view.watch,view.self.id);
   }
+});
+
+test('竞技头像从观看者视角列出我方在左、敌方在右，与服务器出场顺序无关',()=>{
+  const arena=match();
+  const view=Object.assign(Object.create(BattleView.prototype),{arena,self:arena.players[3]});
+  assert.deepEqual(view.portraitPlayers(arena).map((p:{id:string})=>p.id),['松子','红豆','北风','铃铛']);
+  assert.deepEqual(arena.players.map(p=>p.id),['北风','松子','铃铛','红豆']);
+});
+
+function mockBattleDocument(t:TestContext) {
+  for(const [key,value] of Object.entries({document:{querySelector:()=>null},HTMLElement:class {}})) {
+    const previous=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(previous) Object.defineProperty(globalThis,key,previous); else Reflect.deleteProperty(globalThis,key);});
+  }
+}
+
+test('竞技道具 1234、装备 ZXCV 和必杀 B 使用互不冲突的键位', (t)=>{
+  const arena=match();
+  const calls:string[]=[];
+  mockBattleDocument(t);
+  const view=Object.assign(Object.create(BattleView.prototype),{arena,self:arena.players[0],hud:{},deadline:Infinity,
+    changeCombo:(s:string)=>calls.push(s),select:(s:string)=>calls.push(s),
+    el:(s:string)=>({click:()=>calls.push(s)})});
+  arena.active=view.self.id;
+  view.self.skills=['fly','hide','', ''];
+  view.self.offhand='01';
+  for(const code of ['Digit1','Digit2','Digit3','Digit4','KeyZ','KeyX','KeyC','KeyV','KeyB','KeyR']){
+    view.key({code,preventDefault(){}});
+  }
+  assert.deepEqual(calls,['plus1','plus2','fork','boost','.mb-fly','.mb-hide','offhand','ultimate']);
+});
+
+test('对手回合与出手回放中预调的是本机下一发角度，不改变本轮回放或发送指令', (t)=>{
+  const arena=match(),self=arena.players[1]!;
+  mockBattleDocument(t);
+  arena.active=arena.players[0]!.id;
+  const replay={shot:{angle:42,power:35,direction:1}};
+  const view=Object.assign(Object.create(BattleView.prototype),{arena,self,active:arena.players[0],hud:{},deadline:Infinity,
+    mode:'basic',combo:{extra:0,fork:false,boost:0},aim:{angle:42,power:35,direction:1},playback:{},replay,
+    refresh(){},send(){assert.fail('预调角度不发送指令');}});
+  view.key({code:'ArrowUp',preventDefault(){}});
+  view.key({code:'ArrowUp',preventDefault(){}});
+  assert.equal(view.dialCenter,44);
+  assert.equal(view.aim.angle,42);
+  assert.equal(replay.shot.angle,42);
+  self.facing=1;
+  self.lastAim={angle:42,power:35,direction:1};
+  arena.active=self.id;
+  view.active=self;
+  view.playback=undefined;
+  view.restoreAim();
+  assert.deepEqual(view.aim,{angle:44,power:35,direction:1});
+});
+
+test('同回合连发期间方向键发送最新角度，但不修改已发波次的回放',async t=>{
+  const arena=match(), self=arena.players[0]!;
+  mockBattleDocument(t);
+  arena.active=self.id;
+  const replay={shot:{angle:50,bullets:[{angle:50,path:[{x:0,y:0},{x:25,y:19}]}]}};
+  const output:unknown[]=[];
+  const view=Object.assign(Object.create(BattleView.prototype),{
+    arena,self,selfId:self.id,active:self,hud:{},deadline:Infinity,room:{volley:{player:self.id,turn:arena.turn,angle:50}},
+    mode:'basic',combo:{extra:2,fork:false,boost:0},aim:{angle:50,power:30,direction:1},replay,
+    refresh(){},async send(input:unknown){output.push(input);},
+  });
+  view.key({code:'ArrowUp',preventDefault(){}});
+  view.key({code:'ArrowUp',preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(view.dialCenter,52);
+  assert.deepEqual(output,[{type:'volleyAim',angle:51},{type:'volleyAim',angle:52}]);
+  assert.equal(replay.shot.bullets[0]!.angle,50);
+  assert.equal(view.ready,false);
 });

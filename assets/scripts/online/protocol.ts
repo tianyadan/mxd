@@ -1,5 +1,5 @@
 import { arenaPacks, type Stage } from './arena-data';
-import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill } from './arena';
+import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill, Shot } from './arena';
 import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
@@ -91,7 +91,17 @@ export interface Lesson {
   flew:boolean;
   ultimate:boolean;
 }
+export interface LiveVolley {
+  player: string;
+  turn: number;
+  elapsedMs: number;
+  nextMs: number;
+  angle?: number; // latest requested angle, visible only to the firing player
+  introMs: number;
+  shot?: Shot; // already launched paths only, no provisional damage
+}
 export interface Room extends Selection {
+  volley?: LiveVolley;
   duel?: { lesson?:Lesson; waitedMs:number; mapId?:string; searching?:boolean };
   board?: CardBoard;
   chargeMs?: number;
@@ -131,7 +141,10 @@ export interface Snapshot {
   room: Room | null;
   rooms: Listing[];
 }
-export type Input = ArenaAction | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
+export type Input = Exclude<ArenaAction,{type:'shoot'}>
+  | (Extract<ArenaAction,{type:'shoot'}> & {live?: true})
+  | { type: 'volleyAim'; angle: number }
+  | { type: 'charge'; plane?: boolean; combo?: Combo; skill?: ShotSkill } | { type: 'cancel' };
 export type Command =
   | { type: 'match' }
   | { type: 'duelCreate' }

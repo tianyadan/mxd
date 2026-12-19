@@ -120,3 +120,14 @@ test('超时按整队剩余生命比例比较，包含已倒地成员，双方�
     assert.equal(a.duel!.winner==='',!diff);
   }
 });
+
+test('新竞技场第 30 回合继续，且完成第 200 回合才按生命比例结算',()=>{
+  const a=pair();
+  assert.equal(a.limit,200);
+  for(let n=0;n<199;n++) act(a,a.active,{type:'skip'});
+  assert.equal(a.turn,200);
+  assert.equal(a.status,'playing');
+  act(a,a.active,{type:'skip'});
+  assert.equal(a.status,'won');
+  assert.match(a.message,/回合上限/);
+});

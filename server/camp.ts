@@ -1,3 +1,4 @@
+import { beginVolley, launchVolleyWave, validateVolleyAngle, volleyView, type PendingVolley } from './live-volley';
 import { needsMentor, journey, dressed, mentor, prepareMentor, coachTurn } from './journey';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -71,6 +72,7 @@ interface RecordRoom extends Selection {
   chargingPlane?: boolean;
   lastMatch?: string;
   chargingCombo?: Combo;
+  pendingVolley?: PendingVolley;
   chargingSkill?: ShotSkill;
   opensAt: number;
   deadline: number;
@@ -185,7 +187,7 @@ export class Camp {
           for(const s of r.seats) s.loaded=false;
         } else if (r.duel && r.phase==='lobby') this.stopSearch(r,'服务已重启，请重新开始匹配');
         else if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
-        if (r.phase === 'battle') {
+        if (r.phase === 'battle' && !r.pendingVolley) {
           r.deadline = 0;
           r.opensAt = 0;
           r.charge = 0;
@@ -227,6 +229,7 @@ export class Camp {
   }
   private reset(r: RecordRoom, notice: string) {
     r.phase = 'lobby';
+    delete r.pendingVolley;
     // Keep one expedition id across stage breaks. A settled loss or a
     // fresh route must get a new id before another reward can be issued.
     if(!r.priorRounds || r.lastMatch) r.match='';
@@ -434,13 +437,14 @@ export class Camp {
     r.phase = 'battle';
     this.nextTurn(r);
   }
-  private check(r: RecordRoom, turn: number, seq: number) {
+  private check(r: RecordRoom, turn: number, seq: number, elapsed=0) {
     const a = r.arena!;
+    const playback=Math.max(0,playbackDuration(a,seq)-elapsed);
     if (a.status === 'playing') {
-      if (a.turn !== turn) this.nextTurn(r, playbackDuration(a, seq));
+      if (a.turn !== turn) this.nextTurn(r, playback);
       return;
     }
-    r.opensAt = this.clock() + playbackDuration(a, seq);
+    r.opensAt = this.clock() + playback;
     if(r.duel) {
       if(r.duel.lesson?.shots) {
         const graduate=this.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=? AND graduated=0').run(r.owner);
@@ -572,10 +576,45 @@ export class Camp {
     r.cancelled = true;
     r.charge = 0;
   }
+  private advanceVolley(r:RecordRoom, now:number, finish=false) {
+    const v=r.pendingVolley!, before=r.arena!;
+    while (finish || now>=v.next) {
+      const result=launchVolleyWave(before,v);
+      if (result) {
+        r.arena=result;
+        delete r.pendingVolley;
+        this.recordLesson(r,v.release);
+        this.check(r,before.turn,before.seq,Math.max(0,now-v.start));
+        return;
+      }
+    }
+    r.deadline=v.next;
+  }
+
+  private recordLesson(r:RecordRoom,input:Input) {
+    const lesson=r.duel?.lesson;
+    if(!lesson) return;
+    if(input.type==='fly') lesson.flew=true;
+    if(input.type==='shoot') {
+      lesson.shots++;
+      if(input.skill==='ultimate') lesson.ultimate=true;
+      // One demonstration charge, scoped to this first match only.
+      if(lesson.shots===1 && !lesson.ultimate && r.arena!.status==='playing') r.arena!.players[0]!.rage=100;
+    }
+  }
   private play(r: RecordRoom, id: string, token: string, input: Input) {
     const a = r.arena;
     if (!a || r.phase !== 'battle' || !token || r.token !== token) return fail('行动已过期，请等待同步');
     const now = this.clock();
+    if (r.pendingVolley) {
+      if(id!==r.pendingVolley.player || input?.type!=='volleyAim') return fail('连发中，只能调整瞄准角度');
+      rule(()=>validateVolleyAngle(a,id,input.angle));
+      // Late packet: launch any due wave with the previous accepted angle.
+      this.advanceVolley(r,now);
+      if(r.pendingVolley) r.pendingVolley.angle=input.angle;
+      return;
+    }
+    if (input?.type==='volleyAim') return fail('这轮连发已出手');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
     if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item'].includes(input.type))
@@ -615,25 +654,27 @@ export class Camp {
       if ((input.skill ?? 'basic') !== r.chargingSkill || !sameCombo(r.chargingCombo, input.combo)) {
         fail('蓄力后不可变更组合，请取消后重试');
       }
-      rule(() => act(a, id, { type: 'shoot', power: chargePower(now - r.charge), angle, direction,
-        skill: r.chargingSkill, combo: r.chargingCombo }));
+      const release={type:'shoot',power:chargePower(now-r.charge),angle,direction,
+        skill:r.chargingSkill,combo:r.chargingCombo} as const;
+      if(input.live===true) {
+        const actor=a.players.find(p=>p.id===id)!;
+        rule(()=>validateShot(actor,release.skill,release.combo));
+        r.pendingVolley=rule(()=>beginVolley(a,id,release,now));
+        r.charge=0;
+        this.advanceVolley(r,now);
+        return;
+      }
+      rule(()=>act(a,id,release));
       r.charge = 0;
     } else rule(() => act(a, id, input));
-    const lesson=r.duel?.lesson;
-    if(lesson) {
-      if(input.type==='fly') lesson.flew=true;
-      if(input.type==='shoot') {
-        lesson.shots++;
-        if(input.skill==='ultimate') lesson.ultimate=true;
-        // One demonstration charge, scoped to this first match only.
-        if(lesson.shots===1 && !lesson.ultimate && a.status==='playing') a.players[0]!.rage=100;
-      }
-    }
+    this.recordLesson(r,input);
     this.check(r, turn, seq);
   }
   private remove(r: RecordRoom, id: string) {
     const seat = r.seats.find((s) => s.id === id);
     if (!seat) return fail('该席位已离开');
+    // A departure must not discard an already accepted release.
+    if(r.pendingVolley) this.advanceVolley(r,this.clock(),true);
     r.seats = r.seats.filter((s) => s.id !== id);
     if (!r.seats.length) return;
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
@@ -681,7 +722,7 @@ export class Camp {
     this.store.transaction(() => {
       const r = this.mine(id);
       if (!r) return;
-      if (r.phase === 'battle' && r.arena!.active === id && this.clock()<r.deadline) {
+      if (r.phase === 'battle' && !r.pendingVolley && r.arena!.active === id && this.clock()<r.deadline) {
         this.cancelCharge(r);
         r.token = randomUUID();
       }
@@ -711,6 +752,8 @@ export class Camp {
             this.fillOpponents(r,busy);
           } else if(r.duel && (r.phase==='loading' || r.phase==='result')) {
             r.seats=[];
+          } else if (r.phase === 'battle' && r.pendingVolley) {
+            this.advanceVolley(r,now);
           } else if (r.phase === 'battle') {
             const a = r.arena!, { turn, seq } = a;
             if(r.duel?.bots.some(bot=>bot.id===a.active)) botTurn(a);
@@ -954,6 +997,7 @@ export class Camp {
           waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
         },
         notice: r.notice,
+        volley: r.pendingVolley && volleyView(r.arena!,r.pendingVolley,id,now),
         partySize: r.partySize,
         paused: false,
         playbackMs: Math.max(0, r.opensAt - now),

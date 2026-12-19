@@ -413,11 +413,19 @@ export function validateShot(p: Player, skill: ShotSkill = 'basic', combo?: Comb
 
 // Preserve branch order for mechanics keyed to the central projectile.
 // Repeated paths in PvP are replaced once the previous wave has landed.
-function volley(a:Arena, aim:Aim, angles:number[], repeats:number) {
-  const routes=angles.map(angle=>({...trajectory(a,angle,aim.power,aim.direction),angle}));
+function volley(a:Arena, p:Player, aim:Aim, pattern:Combo|undefined, repeats:number, waveAngles:readonly number[]) {
   const bullets:Bullet[]=[];
+  const routes=new Map<number,Flight>();
   for(let wave=0;wave<=repeats;wave++) {
-    for(const route of routes) bullets.push({...route,damage:0,delay:wave});
+    const angles=comboAngles(p.weapon,waveAngles[wave]??aim.angle,pattern);
+    for(const angle of angles) {
+      let route=routes.get(angle);
+      if(!route) {
+        route=trajectory(a,angle,aim.power,aim.direction);
+        routes.set(angle,route);
+      }
+      bullets.push({...route,angle,damage:0,delay:wave});
+    }
   }
   return bullets;
 }
@@ -588,16 +596,18 @@ export function triggerOrb(a:Arena,p:Player,orb:EquippedOrb,source:string) {
   return true;
 }
 
-function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}>): void {
+function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}>, waveAngles:readonly number[]): void {
   const { angle, power, direction = 1, skill = 'basic', combo } = action;
   const [min, max] = angleRange(p.weapon);
   if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) || power < 0 || power > 100 ||
     (direction !== -1 && direction !== 1)) throw new Error('角度、方向或力度不合法');
   validateShot(p, skill, combo);
-  const angles = comboAngles(p.weapon, angle, shotPattern(p.weapon,skill,combo));
+  const pattern = shotPattern(p.weapon,skill,combo);
+  if(waveAngles.some(value=>!Number.isFinite(value)||value<min||value>max)) throw new Error('连发角度不合法');
+  const angles = comboAngles(p.weapon, waveAngles[0]??angle, pattern);
   const extra = combo ? comboTotal(combo.extra) : 0;
   const aim = { angle: angles[0]!, power, direction };
-  const bullets = volley(a, aim, angles, extra);
+  const bullets = volley(a, p, aim, pattern, extra, waveAngles);
   const primary = bullets[0]!;
   p.stamina -= comboCost(combo);
   if (skill === 'ultimate') {
@@ -620,7 +630,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   // Roll once per attack, not per projectile or victim. An extra shot never fans out.
   const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
   const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
-  if(orb?.kind==='combo') bullets.push({...primary,delay:extra+1});
+  if(orb?.kind==='combo') {
+    const angle=comboAngles(p.weapon,waveAngles[extra+1]??aim.angle,pattern)[0]!;
+    bullets.push({...trajectory(a,angle,power,direction),angle,damage:0,delay:extra+1});
+  }
   let unit=p.damage*ratio*(1+(p.petBoost??0)/100);
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
@@ -637,6 +650,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   shot.hit=first.hit;
   shot.offMap=first.offMap;
   const duration=scheduleVolley(bullets);
+  if(waveAngles.length>1) {
+    const last=bullets.at(-1)!;
+    p.lastAim={...aim,angle:bullets.find(b=>b.delay===last.delay)!.angle};
+  }
   a.lastShot = shot;
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: shot.path.at(-1),
     duration, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
@@ -672,7 +689,8 @@ export function validatePlane(p: Player): void {
   if (p.rooted || p.turns < p.flyAt || p.stamina < toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
 }
 
-export function act(a: Arena, playerId: string, action: ArenaAction): void {
+// waveAngles is engine-internal; network commands never supply a history.
+export function act(a: Arena, playerId: string, action: ArenaAction, waveAngles:readonly number[]=[]): void {
   if (a.status !== 'playing') throw new Error('本关已经结束');
   const index = a.players.findIndex(p => p.id === playerId);
   const p = a.players[index];
@@ -731,8 +749,8 @@ export function act(a: Arena, playerId: string, action: ArenaAction): void {
     case 'shoot':
       if(a.duel) {
         a.targets=duelTargets(a);
-        try { shoot(a,p,action); } finally { a.targets=[]; }
-      } else shoot(a,p,action);
+        try { shoot(a,p,action,waveAngles); } finally { a.targets=[]; }
+      } else shoot(a,p,action,waveAngles);
       break;
     case 'skill': {
       useSkill(a,p,action);

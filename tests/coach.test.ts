@@ -78,7 +78,8 @@ test('首战全程跳过不会拿到首战奖励或解锁真人队列',async t=>
   const {act,state,room,load,play,tick}=await setup(t);
   act({type:'match'});
   load();
-  for(let i=0;i<40 && room().phase==='battle';i++) {
+  const limit=room().arena!.limit;
+  for(let i=0;i<limit && room().phase==='battle';i++) {
     const r=room();
     if(r.arena!.active===state().self) {
       tick(r.playbackMs);

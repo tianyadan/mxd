@@ -35,7 +35,7 @@ async function pair(t:TestContext) {
     return play(id,{type:'shoot',...aim});
   }
   const restrict=(id:string,mode:'pvp'|'pve')=>manage(store,camp,{type:'restrict',id,mode,minutes:5});
-  return {alice,bob,restrict,match,load,play,fire,store,state,room,send,tick:(ms:number)=>{time+=ms;camp.tick();},
+  return {alice,bob,restrict,match,load,play,fire,store,state,room,send,advance:(ms:number)=>{time+=ms;},tick:(ms:number)=>{time+=ms;camp.tick();},
     restart:()=>{camp=new Camp(store,clock);}};
 }
 
@@ -409,4 +409,63 @@ test('旧 duel-3 机器人战保留原图、玩家和机器人，房间号不变
   assert.equal(migrated.duel!.mapId,r.duel!.mapId);
   assert.deepEqual(migrated.arena!.players,r.arena!.players);
   assert.equal(migrated.seats.length,2);
+});
+
+test('连发逐波锁定最新角度：两端轨迹一致，旧波不改，费用和行动只结算一次',async t=>{
+  const {alice,bob,room,match,load,play,tick}=await pair(t);
+  match(alice); match(bob); load(alice);
+  const start=load(bob).arena!;
+  const actor=start.active, rival=actor===alice ? bob : alice;
+  const combo={extra:2,fork:false,boost:0} as const;
+  play(actor,{type:'charge',combo});
+  tick(30*chargeStepMs);
+  const first=play(actor,{type:'shoot',power:99,angle:50,combo,live:true});
+  const one=first.volley!;
+  assert.equal(one.shot!.power,30); // never accept the client power
+  assert.deepEqual(one.shot!.bullets.map(b=>b.angle),[50]);
+  assert.deepEqual(room(rival).volley!.shot!.bullets,one.shot!.bullets);
+  assert.throws(()=>play(rival,{type:'volleyAim',angle:70}),/轮到|连发/);
+  assert.throws(()=>play(actor,{type:'skip'}),/连发/);
+  assert.throws(()=>play(actor,{type:'volleyAim',angle:999}),/角度/);
+  play(actor,{type:'volleyAim',angle:65});
+  const firstPath=one.shot!.bullets[0]!.path;
+  tick(one.nextMs);
+  const two=room(actor).volley!;
+  assert.deepEqual(two.shot!.bullets.map(b=>b.angle),[50,65]);
+  assert.deepEqual(two.shot!.bullets[0]!.path,firstPath);
+  assert.equal(room(actor).arena!.turn,start.turn);
+  play(actor,{type:'volleyAim',angle:40});
+  tick(two.nextMs);
+  const after=room(actor);
+  assert.equal(after.volley,undefined);
+  assert.deepEqual(after.arena!.lastShot!.bullets.map(b=>b.angle),[50,65,40]);
+  assert.deepEqual(after.arena!.lastShot!.bullets[0]!.path,firstPath);
+  assert.deepEqual(room(rival).arena!.lastShot!.bullets,after.arena!.lastShot!.bullets);
+  assert.equal(after.arena!.turn,start.turn+1);
+  const shots=after.arena!.events.filter(e=>e.turn===start.turn&&e.kind==='shoot');
+  assert.equal(shots.length,1);
+  assert.equal(shots[0]!.staminaAfter,start.players.find(p=>p.id===actor)!.stamina-110);
+});
+
+test('连发重连续播，过了出手点的调角只影响后续未出手波次',async t=>{
+  const {alice,bob,room,match,load,play,tick,advance,restart}=await pair(t);
+  match(alice); match(bob); load(alice);
+  const start=load(bob).arena!;
+  const actor=start.active;
+  const combo={extra:2,fork:false,boost:0} as const;
+  play(actor,{type:'charge',combo});
+  tick(28*chargeStepMs);
+  const first=play(actor,{type:'shoot',power:0,angle:44,combo,live:true});
+  const launched=first.volley!.shot!.bullets[0]!;
+  restart();
+  assert.equal(room(actor).token,first.token);
+  assert.deepEqual(room(actor).volley!.shot!.bullets[0],launched);
+  advance(first.volley!.nextMs); // command arrives before the server's next polling tick
+  const during=play(actor,{type:'volleyAim',angle:60});
+  assert.deepEqual(during.volley!.shot!.bullets.map(b=>b.angle),[44,44]);
+  tick(during.volley!.nextMs);
+  const after=room(actor).arena!;
+  assert.deepEqual(after.lastShot!.bullets.map(b=>b.angle),[44,44,60]);
+  assert.deepEqual(after.lastShot!.bullets[0]!.path,launched.path);
+  assert.equal(after.players.find(p=>p.id===actor)!.lastAim!.angle,60);
 });

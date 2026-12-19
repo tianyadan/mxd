@@ -2,7 +2,7 @@ import type { Arena, Fighter, Player, ShotSkill, Target } from './arena';
 import { duelRules, duelPressure, maxStamina, spiritCrit, spiritGuard, type Ratings } from './combat';
 import { aim, ground } from './arena-aim';
 
-export const duelLimit = 30;
+export const duelLimit = 200;
 export const duelMap = 'snow-observatory';
 export const botWaitMs = 7000;
 
