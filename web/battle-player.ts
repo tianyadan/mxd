@@ -1,4 +1,4 @@
-import { haloPath } from './weapon-halo';
+import { throwArm, type ThrowFrame } from './throw-motion';
 import { giltLight } from './gild';
 import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
@@ -75,7 +75,7 @@ class PlayerLayer {
   }
 
   draw(scene: Ctx, p: Player, x: number, y: number, dir: Direction, active: boolean,
-    weapon: ArtCue, motion: Omit<AvatarOptions, 'x' | 'y' | 'height'>, now: number, reduced: boolean, worldWidth = 1280) {
+    weapon: ArtCue, motion: Omit<AvatarOptions, 'x' | 'y' | 'height'>, now: number, reduced: boolean, worldWidth = 1280, cast?:ThrowFrame) {
     const {center, equipment} = playerLayout(x, dir, worldWidth);
     const c = this.c;
     const pixels = scene.getTransform().d;
@@ -83,7 +83,7 @@ class PlayerLayer {
     // Idle breathing can reuse the previous composite. The position,
     // contact shadow and all active poses still follow every drawn frame.
     const stamp = [p.id, density, dir, equipment, weapon.angle, motion.guard, motion.victory, active].join('/');
-    const dynamic = weapon.kind !== 'idle' || motion.walk!==undefined || motion.fire || motion.charge || motion.hurt;
+    const dynamic = cast || weapon.kind !== 'idle' || motion.walk!==undefined || motion.fire || motion.charge || motion.hurt;
     if (dynamic || this.stamp !== stamp || now - this.updated >= 40) {
       this.updated = now;
       this.stamp = dynamic ? '' : stamp;
@@ -95,15 +95,37 @@ class PlayerLayer {
       } else {
         c.clearRect(-150, -160, 300, 210);
       }
-      const lift = (42.4 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2;
-      this.art.weapon(p, equipment, -39 - lift, -dir as Direction, 59.2, weapon, now, reduced);
-      drawAvatar(c, p.look ?? presetLook(p.outfit), {
-        ...motion, x: center, y: 1, width, height: frameHeight*scale,
+      const lift = (42.4 - Math.abs(equipment)) * .55 + (motion.fire ?? 0) * 4 - (motion.charge ?? 0) * 2
+        + (cast ? 10*cast.coil+5*cast.extend : 0);
+      const carry=equipment+(cast ? dir*(5*cast.extend-6*cast.coil) : 0);
+      // Keep only the held torch visible during its handoff.
+      const torchInHand=cast && (p.effect??p.weapon)==='11';
+      c.save();
+      if(torchInHand) c.globalAlpha*=1-cast.show;
+      this.art.weapon(p, carry, -39 - lift, -dir as Direction, 59.2, weapon, now, reduced);
+      c.restore();
+      const look=p.look ?? presetLook(p.outfit);
+      drawAvatar(c, look, {
+        ...motion, cast, x: center, y: 1, width, height: frameHeight*scale,
         right: dir === 1, pose: 'prone',
       });
+      if(cast) {
+        c.save();
+        c.scale(dir,1);
+        throwArm(c,look,cast);
+        c.restore();
+        if(cast.t<0 && cast.size>0) {
+          const {bullet,ball,size,skill,split}=cast;
+          const angle=(dir===1?0:Math.PI)-dir*(bullet.angle*Math.PI/180+cast.coil*1.3);
+          c.save();
+          c.translate(dir*ball.x,ball.y);
+          this.art.heldProjectile(p,split,angle,size,skill);
+          c.restore();
+        }
+      }
       if(p.gilded) {
         const time=reduced?0:now, {weapon:gold,body,hat}=p.gilded;
-        if(gold&&!p.trial) giltLight(c,{weapon:true,body:false,hat:false},equipment,-9-lift,59,59,time);
+        if(gold&&!p.trial&&!torchInHand) giltLight(c,{weapon:true,body:false,hat:false},carry,-9-lift,59,59,time);
         if(body) giltLight(c,{weapon:false,body,hat:false},center,0,width,frameHeight*scale,time);
         if(hat) giltLight(c,{weapon:false,body:false,hat},0,0,73,frameHeight*scale,time);
       }
@@ -112,18 +134,6 @@ class PlayerLayer {
     scene.translate(x + center, y);
     contact(scene, active);
     const fury=p.rage>=100 && p.hp>0, ms=reduced?0:now, force=reduced?0:motion.charge??0;
-    const path=haloPath(p);
-    if(path && p.hp>0) {
-      const halo=this.image(path);
-      if(halo.complete && halo.naturalWidth) {
-        scene.save();
-        scene.translate(0,-42);
-        scene.rotate(ms*.00025);
-        scene.globalAlpha*=fury ? .56 : .97;
-        scene.drawImage(halo,-76,-76,152,152);
-        scene.restore();
-      }
-    }
     if(fury) drawRage(scene,ms,dir,force,false);
     scene.shadowColor = fury ? '#fff994' : '#270e24d9';
     scene.shadowBlur = (fury ? 5+Math.sin(ms*.007)*1.5 : 2) * pixels;

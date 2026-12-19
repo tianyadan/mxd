@@ -5,7 +5,7 @@ import { beginRound, enemyPhase } from '../assets/scripts/online/arena-enemies';
 
 const hero:Fighter={id:'a',name:'露珠',weapon:'01',hp:700,damage:46,agility:2100,pet:'',form:0,outfit:'01'};
 const other={...hero,id:'b'};
-test('高抛时间取自实际轨迹，单发及连击每波落地后再间隔 320 毫秒',()=>{
+test('高抛保留真实轨迹，连击在落地前出手，演出持续到最后一枚落地',()=>{
   for(const extra of [0,1,2] as const){
     const a=createArena('first-seed',1,[{...hero,weapon:'16'},other]);
     a.wind=0;
@@ -15,8 +15,9 @@ test('高抛时间取自实际轨迹，单发及连击每波落地后再间隔 3
     let end=0;
     for(const b of bullets) {
       assert.ok(b.simMs!>4000 && b.sky && b.flightMs!>2000);
-      assert.equal(b.flightMs,Math.round(b.simMs!)-b.sky.saved);
-      assert.equal(b.delay,end ? end+320 : 0);
+      assert.equal(b.flightMs,Math.round((b.simMs!-b.sky.saved)/1.15));
+      if(end) assert.equal(b.delay,end-360);
+      else assert.ok(b.delay>0);
       end=b.delay+b.flightMs!;
     }
     assert.equal(a.events.find(e=>e.kind==='shoot')!.duration,end);

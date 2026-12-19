@@ -56,7 +56,7 @@ test('纸飞机越过沿途单位和机关，不造成伤害、不触发机关�
   assert.ok(!a.events.some(e=>e.kind==='hit'||e.kind==='mechanism'));
 });
 
-test('竞技场按现有坑底落脚，避开占位角色，撞到坑壁或坠入深渊均留在原位',()=>{
+test('竞技场按现有坑底落脚，可与角色重叠，撞到坑壁或坠入深渊均留在原位',()=>{
   const a=duel(1), p=a.players[0]!, opponent=a.players[1]!;
   const terrain=a.terrain!;
   terrain.holes.push({x:365,y:408,r:32});
@@ -66,9 +66,10 @@ test('竞技场按现有坑底落脚，避开占位角色，撞到坑壁或坠�
   assert.ok(foot.y>p.y!);
   assert.equal(foot.y,standingY(terrain,foot.x,0));
   Object.assign(opponent,foot);
-  assert.equal(planeRoute(a,48,17,1).reason,'落点被占');
-  opponent.hidden=true;
   assert.deepEqual(planeRoute(a,48,17,1).landing,foot);
+  const hidden=structuredClone(a);
+  hidden.players[1]!.hidden=true;
+  assert.deepEqual(planeRoute(hidden,48,17,1).landing,foot);
   const holes=structuredClone(terrain.holes);
   for(const [angle,power] of [[48,17],[48,18],[25,24]] as const) {
     const scene=structuredClone(a);
@@ -132,7 +133,7 @@ test('副本和竞技场中越顶超过四秒仍会落地，结算、回放和�
     for(let age=0;age<event.duration;age+=17) {
       const plane=planePoints(age);
       assert.equal(plane.length,1);
-      assert.deepEqual(plane,shotPoints(age));
+      assert.deepEqual(plane,shotPoints(bullet.delay+age));
     }
     assert.deepEqual(planePoints(event.duration),[]);
   }

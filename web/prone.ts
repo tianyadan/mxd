@@ -9,24 +9,26 @@ type Sprite = (c: Ctx, key: string, x: number, y: number, w: number, h: number) 
 // All joints are in the 598 × 378 dressing room frame, facing right. The
 // lead fist stays planted while the chin, curls and heels move independently.
 export const proneAnchor = 370;
-export function pronePose(phase: number, walk: number, pull: number, kick: number, hurt: number, aim: number, guard: number) {
+export interface ThrowPose { coil:number; extend:number; show:number }
+export function pronePose(phase: number, walk: number, pull: number, kick: number, hurt: number, aim: number, guard: number, cast?:ThrowPose) {
+  const coil=cast?.coil??0, reach=cast?.extend??0;
   const stride = Math.sin(2 * Math.PI * walk);
   const lift = Math.sin(Math.PI * walk);
   const breath = Math.sin(phase / 390) * (1 - .7 * pull);
   return {
-    chinX: proneAnchor - 9 * kick - 6 * hurt + 4 * stride + 4 * pull,
-    chinY: 315 - 3 * breath - 5 * lift + 3 * pull - 10 * kick + 3 * hurt,
-    tilt: .052 + .014 * breath - .105 * aim + .05 * pull - .12 * kick - .08 * hurt + .032 * stride,
-    heel: .04 + .054 * Math.sin(phase / 330) - .32 * stride + .10 * pull - .12 * kick,
+    chinX: proneAnchor - 9 * kick - 6 * hurt + 4 * stride + 4 * pull - 29*coil + 14*reach,
+    chinY: 315 - 3 * breath - 5 * lift + 3 * pull - 10 * kick + 3 * hurt - 15*coil - 24*reach,
+    tilt: .052 + .014 * breath - .105 * aim + .05 * pull - .12 * kick - .08 * hurt + .032 * stride - .16*coil + .13*reach,
+    heel: .04 + .054 * Math.sin(phase / 330) - .32 * stride + .10 * pull - .12 * kick + .20*coil - .33*reach,
     // Fold the trailing leg under the hip on the reach, then push off.
     // These offsets affect only the lower body, never the aiming anchor.
-    kneeX: 10 * stride,
-    kneeY: 6 * Math.max(0, -stride),
-    hip: -6 * stride,
-    shoulder: 3 * breath + 5 * lift - 4 * pull + 6 * kick,
+    kneeX: 10 * stride + 10*coil,
+    kneeY: 6 * Math.max(0, -stride) + 9*reach,
+    hip: -6 * stride - 10*coil + 12*reach,
+    shoulder: 3 * breath + 5 * lift - 4 * pull + 6 * kick + 11*coil + 20*reach,
     hand: 13 * stride - 6 * guard,
     raise: 6 * Math.max(0, stride) + 5 * guard,
-    tail: .04 * Math.sin(phase / 410) + .09 * stride - .12 * kick,
+    tail: .04 * Math.sin(phase / 410) + .09 * stride - .12 * kick + .14*coil - .21*reach,
   };
 }
 type Pose = ReturnType<typeof pronePose>;
@@ -95,7 +97,7 @@ export const skin = [
   ['#ffe8cb','#f7ba96','#cd765d','#6b372d'], ['#ffdab8','#e8a67d','#ae624f','#5c302a'],
   ['#f3b38d','#c78364','#944b3d','#512824'], ['#d8967b','#9c5f50','#72392f','#401f24'],
 ] as const;
-const sleeves = [
+export const sleeves = [
   ['#ffdf88','#f48129','#9d3721'], ['#b6cb83','#576a3c','#2f3824'],
   ['#ccabfa','#7544b0','#38205a'], ['#ff9364','#a52623','#56152a'],
   ['#ffe5eb','#f48ba4','#963f64'], ['#ffffff','#accaef','#4867a2'],

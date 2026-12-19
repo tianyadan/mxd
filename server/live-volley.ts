@@ -1,4 +1,5 @@
 import { act, angleRange, type Arena, type ArenaAction, type Shot } from '../assets/scripts/online/arena';
+import { waveSpacing, windupMs } from '../assets/scripts/online/flight-clock';
 import { ultimateMs } from '../assets/scripts/online/arena-data';
 import { sameTeam } from '../assets/scripts/online/duel';
 import type { LiveVolley } from '../assets/scripts/online/protocol';
@@ -42,7 +43,11 @@ export function launchVolleyWave(a:Arena,v:PendingVolley):Arena|undefined {
   if (next===undefined) return candidate;
   const bullets=shot.bullets.filter(b=>b.delay<next).map(b=>({...b,damage:0}));
   v.shot={...shot,bullets,damage:0,critical:false};
-  v.next=v.start+v.introMs+next;
+  // Lock at the start of the next backswing. Only the already committed
+  // branches can determine this deadline, even if the next angle changes.
+  const last=bullets.at(-1)!.delay;
+  const span=Math.max(...bullets.filter(b=>b.delay===last).map(b=>b.flightMs!));
+  v.next=v.start+v.introMs+last+waveSpacing(span)-windupMs;
 }
 
 export function volleyView(a:Arena,v:PendingVolley,id:string,now:number):LiveVolley {

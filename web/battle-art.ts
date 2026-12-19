@@ -631,6 +631,18 @@ export class BattleArt {
   }
 
   /** Each branch plays its own flight. Only actual landings have an impact. */
+  // A small, unlit model fits the palm. Spin, satellites, trails and flashes
+  // are reserved for the flight renderer after the fingers open.
+  heldProjectile(p:Shooter, split:boolean, angle:number, scale:number, skill:ShotSkill) {
+    const fx=projectileStyle(p,split), r=fx.radius*scale;
+    const torch=fx.motif==='torch';
+    const long=fx.motif==='scalpel' || fx.motif==='comet';
+    const size=torch ? (fx.radius*(skill==='ultimate'?2.72:2.45)+23)*scale : r*(long?3.95:2.6);
+    this.glow(0,0,r*1.32,fx.light);
+    if(torch || long) this.c.rotate(angle+(torch?PI/2:0));
+    if(!this.sprite(fx.image,0,0,size)) this.spark(0,0,r,fx.accent);
+  }
+
   volley(p: Shooter, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean, skill: ShotSkill = 'basic') {
     if (!bullets.length) return;
     const lastBeat = bullets[bullets.length - 1]!.delay;
@@ -679,7 +691,7 @@ export class BattleArt {
         }
         this.flight(p, path, progress, style, reduced);
       } else {
-        // Clear the burst before the following wave leaves the player.
+        // Shorten the older bursts while consecutive waves overlap.
         if (repeated) c.globalAlpha *= 1 - rise(after, 120, 300);
         this.finish(p, end, after, style, reduced);
       }

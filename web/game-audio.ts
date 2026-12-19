@@ -36,7 +36,7 @@ export function battleMusic(a:Scene) {
   return '/audio/'+(bossStage(a)?'boss-':'stage-')+dungeonFor(a.dungeonId).art+(branch?'-'+branch:'')+'.mp3';
 }
 
-const menuButtons='.mb-gear,.mb-overlay,.mb-quest,.mb-conditions,.mb-dropdown,.bp-backdrop,.mb-team,.mb-recap,.mb-skip,.mb-offscreen,.mb-lock,.mb-clear';
+const menuButtons='.mb-gear,.mb-overlay,.mb-quest,.mb-conditions,.mb-dropdown,.bp-backdrop,.mb-team,.mb-skip,.mb-offscreen,.mb-lock,.mb-clear';
 class GameAudio {
   private installed=false;
   private active=true;

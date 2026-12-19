@@ -45,7 +45,7 @@ export class StarterRig {
     this.clip('Idle',seconds);
     if (action==='blink') this.clip('Blink',time?seconds:.55);
     if (pose==='prone') {
-      const move=pronePose(time,opts.walk??0,charge,fire,hurt,opts.aim??0,opts.guard??0);
+      const move=pronePose(time,opts.walk??0,charge,fire,hurt,opts.aim??0,opts.guard??0,opts.cast);
       this.clip('Prone',seconds);
       const neck=s.findBone('neck')!, low=s.findBone('low')!;
       const chest=s.findBone('chest')!;

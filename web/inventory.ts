@@ -48,7 +48,7 @@ const categories = {
 type BagPage = keyof typeof categories;
 const physicalBag = (page: BagPage) => page === 'materials' ? 'items' : page;
 const fashion = {
-  all:'全部', hat:'帽子', glasses:'眼镜', face:'脸饰', clothes:'衣服', back:'背饰',
+  all:'全部', hat:'帽子', glasses:'眼镜', face:'脸饰', clothes:'衣服', suits:'套装', back:'背饰',
 };
 type Filter = keyof typeof fashion;
 type WardrobePart = LookPart | 'set' | 'hair';
@@ -67,7 +67,7 @@ const withPairedHair = (look: Look, { preset }: PairedHair): Look => ({
   ...look, frontHair: preset.frontHair, backHair: preset.backHair, hairColor: preset.hairColor,
 });
 const fashionGroups:Partial<Record<LookPart,Filter>> = {
-  hat:'hat', glasses:'glasses', face:'face', top:'clothes', bottom:'clothes', back:'back',
+  hat:'hat', glasses:'glasses', face:'face', top:'clothes', bottom:'clothes', dress:'clothes', back:'back',
 };
 type Grade=Pick<Weapon,'quality'>;
 const pageSize = 25;
@@ -608,6 +608,7 @@ export class EquipmentDialog {
   private switchBag(page: BagPage): void {
     this.flash = '';
     this.bag = page;
+    if (this.selection && page==='style' && this.filter==='suits') this.filter='all';
     this.pageIndex = 0;
     this.section = '';
     this.details = '';
@@ -697,7 +698,7 @@ export class EquipmentDialog {
     const left = style ? wear('hat','hat') + tile('发型', hairIcon(p.look), () => {
       this.selectPart('hair'); this.go('outfit');
     }) + wear('clothes',p.look.dress ? 'dress' : 'top') +
-      tile('套装', suit ? avatarHtml(suit)+(p.suit?.hidden?'<b>隐藏</b>':'') : '', () => this.openSuits()) :
+      filter('suits', suit ? avatarHtml(suit)+(p.suit?.hidden?'<b>隐藏</b>':'') : '') :
       slot('bracelet1') + slot('bracelet2') + slot('necklace') + slot('flight');
     const right = style ? wear('glasses','glasses') + wear('face','face') +
       this.action('衣橱', () => this.go('outfit')) :
@@ -705,15 +706,11 @@ export class EquipmentDialog {
     const bottom = style ? wear('back','back') + tile('泡泡',p.pack.bubble ? packArt(p.pack.bubble) : '', () => this.accessoryPopup('bubbles')) :
       gear('weapon') + gear('offhand');
     const badge = style ? '时装 ' + this.categoryRows().length + ' / ' + bagLimits.style : '战力 ' + stats(p).power;
-    const xp = this.rows.find(row => row.key === 'legacy' && row.bound) ?? this.rows.find(row => row.key === 'legacy');
     return `<div class="inv-lead pack-lead" ${this.selection ? 'inert' : ''}>
       <div class="inv-id">${levelBadge(p.level)}<b title="${escapeText(p.name)}">${escapeText(p.name)}</b>
         ${this.button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21l-5 1zM17 3l1-1q1-1 2 0l2 2q1 1 0 2l-1 1z" fill="currentColor"/><path d="M11 21h11" stroke="currentColor" stroke-width="2"/></svg>',
           ()=>this.openRename(),'inv-pencil','修改昵称')}${gender}
         ${this.button('方案 ' + (p.activeLook + 1) + ' ▾', () => this.go('outfit'), 'inv-sub')}</div>
-      <div class="pack-experience">${xpBar(p.level, p.xp)}
-        ${xp ? this.button(packArt('xp') + '经验剂 × ' + xp.count,
-          () => this.openRow(xp), 'inv-sub', '查看星露经验剂') : ''}</div>
       <div class="pack-stage">
         <div class="pack-rail">${left}</div>
         <div class="pack-center">
@@ -805,6 +802,9 @@ export class EquipmentDialog {
 
   private bagTools(): string {
     const selected = this.selection;
+    if (this.bag==='style' && this.filter==='suits' && !selected) {
+      return `<div class="pack-tools">${this.action('全部时装',()=>{this.filter='all';this.switchBag('style');},'cream')}</div>`;
+    }
     if (!selected) {
       const bag = physicalBag(this.bag);
       const full = this.categoryRows().length >= bagLimits[bag];
@@ -865,6 +865,11 @@ export class EquipmentDialog {
     const filters = this.button(fashion[this.filter]+' ▾', () => {
       this.popup = { kind:'filter' }; this.render();
     },'inv-sub','时装分类');
+    if (style && this.filter==='suits') {
+      const gallery=this.player.gender ? this.suitCards() : this.action('选择角色性别',()=>this.openSuits(),'teal');
+      return `<div class="pack-suits"><div class="inv-title">套装</div>${gallery}</div>
+        <div class="inv-pages">${filters}<span>隐藏或脱下套装可恢复基础搭配</span></div>`;
+    }
     const gender = keys(starterSets).map(g => this.button(genderIcon(g), () => {
       this.genderFilter = g;
       this.switchBag('style');
@@ -1292,9 +1297,13 @@ export class EquipmentDialog {
   }
 
   private attributes(): string {
-    const values=stats(this.player);
+    const p=this.player, values=stats(p);
+    const xp = this.rows.find(row => row.key === 'legacy' && row.bound) ?? this.rows.find(row => row.key === 'legacy');
     const fields={...statNames, ...traitNames, shot:'投射',maxStamina:'体力',delay:'延迟',uses:'副手次数',power:'战力'};
     return `<div class="inv-title">角色属性</div>
+      <div class="pack-experience">${xpBar(p.level, p.xp)}
+        ${xp ? this.button(packArt('xp') + '经验剂 × ' + xp.count,
+          () => this.openRow(xp), 'inv-sub', '查看星露经验剂') : ''}</div>
       <div class="inv-stats">${keys(fields).map(key=>`<div><span>${fields[key]}</span><b>${values[key]??0}</b></div>`).join('')}</div>
       <div class="gear-guide">每 30 敏捷提升 1 体力，每次行动回满。<br>暴击、吸血、减伤等为评级，战力按三种模拟对手估算。</div>`;
   }
@@ -1324,12 +1333,16 @@ export class EquipmentDialog {
   }
 
   private suitsDialog():string {
-    const p=this.player, current=p.suit;
-    const wear=(id:string,hidden=false)=>this.perform({type:'suit',id,hidden});
     return `<div class="inv-title">套装</div>
       <p>套装覆盖发型、脸型、眼镜和衣服。隐藏或脱下后，恢复当前基础搭配。</p>
-      <div class="suit-cards">
-        <figure>${avatarHtml(p.look)}<figcaption>基础搭配 · 方案 ${p.activeLook+1}</figcaption>
+      ${this.suitCards()}<small>衣橱和商城试穿时展示基础搭配。套装不会改变三套方案或战斗属性。</small>`;
+  }
+
+  private suitCards():string {
+    const p=this.player, current=p.suit;
+    const wear=(id:string,hidden=false)=>this.perform({type:'suit',id,hidden});
+    return `<div class="suit-cards">
+        <figure>${avatarHtml(p.look)}<figcaption>基础方案 ${p.activeLook+1}</figcaption>
           ${this.action(current?'脱下套装':'当前搭配',()=>wear(''),'cream',!current)}</figure>
         ${suits.map(s=>{
           const equipped=current?.id===s.id;
@@ -1338,7 +1351,7 @@ export class EquipmentDialog {
             <figcaption>${s.name}</figcaption>
             ${this.action(showing?'隐藏套装':equipped?'显示套装':'穿上套装',()=>wear(s.id,showing),showing?'orange':'teal')}</figure>`;
         }).join('')}
-      </div><small>衣橱和商城试穿时展示基础搭配。套装不会改变三套方案或战斗属性。</small>`;
+      </div>`;
   }
 
   private mirror(): string {
@@ -1809,7 +1822,7 @@ export class EquipmentDialog {
     else if (view.kind === 'pack') body = this.packDetails(view.id);
     else if (view.kind === 'filter') {
       body = '<div class="inv-title">时装分类</div><div class="pack-filters">'+ keys(fashion).map(k =>
-        this.button(fashion[k],()=>{ this.filter=k; this.switchBag('style'); },'inv-sub','',false,this.filter===k)).join('')+'</div>';
+        this.button(fashion[k],()=>{ this.filter=k; this.switchBag('style'); },'inv-sub','',k==='suits' && !!this.selection,this.filter===k)).join('')+'</div>';
     }
     else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);

@@ -106,6 +106,7 @@
 .star-duel em {font:1000 italic 74px/1 system-ui;letter-spacing:-4px;color:#ffe257;-webkit-text-stroke:3px #fffcd1;text-shadow:0 5px #f08a29,0 8px #922514,0 11px 8px #13287a}
 .star-versus footer b {font-size:23px}
 .star-versus footer p {font-size:19px;line-height:1.52;margin:6px 0 19px;text-shadow:0 1px #062454}
+.star-versus footer p:first-child {margin:32px 0 22px}
 .star-versus footer>div {display:flex;gap:28px;align-items:center;justify-content:center}
 .star-versus time {font-variant-numeric:tabular-nums}
 .star-versus .star-cta {min-width:218px}

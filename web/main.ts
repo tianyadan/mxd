@@ -1,7 +1,6 @@
 import { Hall } from './hall';
 import { LevelEffects } from './level-effects';
 import { Coach } from './coach';
-import { haloPath } from './weapon-halo';
 import { petArt } from './pet-art';
 import { duelWon } from '../assets/scripts/online/duel';
 import { inviteFriends, invitationPanel } from './duel-invite';
@@ -387,8 +386,6 @@ function stageResources(r:Room) {
   ];
   for(const m of r.seats) {
     if(m.pet)paths.push(petArt(m));
-    const halo=haloPath(m);
-    if(halo) paths.push(halo);
     if(m.weapon==='11')paths.push('vfx/torch-embers');
     paths.push('weapon/'+weaponKey(m.weapon,m.form),'vfx/'+weaponKey(m.weapon,m.form));
   }

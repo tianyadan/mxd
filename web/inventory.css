@@ -795,9 +795,14 @@
 .inventory .inv-fitting .suit-toggle {top:auto;bottom:6px;z-index:2;color:#fff7c5;background:linear-gradient(#8357c9,#493085);border-color:#edc05e}
 .inventory .inv-dialog.inv-suit {width:780px;max-width:none;padding:20px 28px}
 .inventory .inv-suit small {color:#98633e;font-size:17px}
+.pack-suits {display:flex; flex:1; flex-direction:column; justify-content:center; align-items:center; gap:16px}
+.pack-suits .suit-cards moss-avatar {height:216px}
+.pack-suits .suit-cards figcaption {font-size:17px; white-space:nowrap}
+.pack-suits .suit-cards .inv-action {padding:0 12px; font-size:18px}
+.pack-suits + .inv-pages span {color:#915520; font-size:17px}
 .suit-cards {display:grid;grid-template-columns:repeat(3,1fr);gap:13px;width:100%}
 .suit-cards figure {margin:0;background:radial-gradient(ellipse at 50% 37%,white 5%,#ffe8a9 80%);border:2px solid #d79641;border-radius:18px;padding:10px 6px 16px;text-align:center}
 .suit-cards figure[data-equipped=true] {border-color:#099187;box-shadow:inset 0 0 0 3px #6ee6bd;background:radial-gradient(ellipse at 50% 37%,white 20%,#aff4ec 80%)}
 .suit-cards moss-avatar {width:100%;height:250px;display:block}
 .suit-cards figcaption {margin:6px auto 10px;font-size:20px}
-.inventory .inv-stage .weapon-halo {width:104%;height:auto;aspect-ratio:1}
+.inventory .inv-stage .weapon-halo {width:96%;height:auto;aspect-ratio:1;top:50%}

@@ -11,9 +11,9 @@ export function selfHero({profile:p,self:id}:Snapshot):NonNullable<SocialData['i
   return {id,name:p.name,look:f.look!,gender:p.gender,level:p.level,online:true,power:f.display!.power,fighter:f};
 }
 
-// The same idle action, enhancement ring and equipped companion in all public mirrors.
-export function portrait(look:Look, gear:Pick<Fighter,'form'|'weaponLevel'>, flight?:string) {
-  return profileHalo(gear)+(flight?'<img class="portrait-flight" src="/game-art/pack/phoenix.webp" alt="飞饰">':'')+
+// Battle inspection shares the outfit and companion but omits the enhancement ring.
+export function portrait(look:Look, gear:Pick<Fighter,'form'|'weaponLevel'> | null, flight?:string) {
+  return (gear?profileHalo(gear):'')+(flight?'<img class="portrait-flight" src="/game-art/pack/phoenix.webp" alt="飞饰">':'')+
     avatarHtml(look,'stand','inv-hero');
 }
 

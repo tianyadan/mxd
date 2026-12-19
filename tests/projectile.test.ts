@@ -2,9 +2,11 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, Path2D } from '@napi-rs/canvas';
 import { act, createArena, type Bullet } from '../assets/scripts/online/arena';
-import { flightStride } from '../assets/scripts/online/flight-clock';
+import { flightStride, recoveryMs, windupMs } from '../assets/scripts/online/flight-clock';
 import { FIXED_STEP } from '../assets/scripts/terrain/Trajectory';
 import { fighter, newProfile, weaponForm, weapons } from '../assets/scripts/online/progression';
+import { throwArm, throwFrame } from '../web/throw-motion';
+import { starterLook } from '../assets/scripts/online/look';
 import { BattleArt } from '../web/battle-art';
 import { artKey, flightRibbon, impactMs, projectileStyle } from '../web/projectile';
 
@@ -82,6 +84,57 @@ test('单发、空地、机关、溅射和贴边落地均在实际终点展示�
   }
 });
 
+test('左右朝向连发改角时，每组三叉只做一次投掷，掌中弹体与中心弹道无缝衔接',()=>{
+  for (const direction of [-1,1] as const) {
+    const a=createArena('first-seed',1,[fighter(newProfile('投手'),'a')]);
+    const feet={x:640,y:510};
+    a.players[0]!.x=feet.x;
+    const angles=[45,32,58];
+    act(a,'a',{type:'shoot',power:28,angle:45,direction,combo:{extra:2,fork:true,boost:0}},angles);
+    const shot=a.lastShot!;
+    const before=structuredClone(shot);
+    const frame=(t:number)=>throwFrame(shot,t,feet);
+    assert.equal(shot.bullets.length,9);
+    assert.equal(frame(-1),undefined);
+    for (const [i,angle] of angles.entries()) {
+      const b=shot.bullets[i*3]!, t=b.delay;
+      const lift=frame(t-windupMs)!, back=frame(t-110)!, release=frame(t)!, reach=frame(t+42)!;
+      assert.equal(lift.show,0);
+      assert.ok(back.coil>0 && back.ball.x<lift.ball.x);
+      assert.ok(release.split && release.bullet===b && release.bullet.angle===angle);
+      assert.equal(release.ball.x*direction+feet.x,b.path[0]!.x);
+      assert.equal(release.ball.y+feet.y,b.path[0]!.y);
+      const prev=frame(t-.01)!.ball;
+      const slope=Math.atan2(prev.y-release.ball.y,release.ball.x-prev.x);
+      assert.ok(Math.abs(slope-angle*Math.PI/180)<.001);
+      assert.ok(reach.open>.95 && reach.recoil>0);
+      assert.ok(frame(t+recoveryMs-1)!.show<.001);
+    }
+    assert.equal(frame(shot.bullets.at(-1)!.delay+recoveryMs),undefined);
+    assert.deepEqual(shot,before);
+  }
+});
+
+test('起手沿用在飞弹体的武器素材，近侧手臂绘制不影响后续画布',t=>{
+  const {art,requested,clear,c}=renderer(t);
+  const a=createArena('first-seed',1,[player()]);
+  act(a,'a',{type:'shoot',power:50,angle:45,direction:1});
+  const cast=throwFrame(a.lastShot!,windupMs-90,{x:a.players[0]!.x,y:510})!;
+  for (const {id} of weapons) {
+    clear();
+    const p={weapon:id,form:3};
+    c.save();
+    c.translate(120,200);
+    throwArm(c,starterLook(),cast);
+    assert.equal(c.globalAlpha,1);
+    assert.equal(c.getTransform().e,120);
+    assert.equal(c.getTransform().f,200);
+    art.heldProjectile(p,cast.split,0,cast.size,cast.skill);
+    c.restore();
+    assert.deepEqual(requested,[projectileStyle(p,false).image]);
+  }
+});
+
 test('三叉加两次连发逐拍发射，飞出地图的九枚均无爆炸演出', t => {
   const arena = createArena('first-seed', 1, [fighter(newProfile('多发'), 'a')]);
   const p = arena.players[0]!;
@@ -95,14 +148,18 @@ test('三叉加两次连发逐拍发射，飞出地图的九枚均无爆炸演�
   for(let i=0;i<9;i+=3) {
     const wave=bullets.slice(i,i+3);
     const start=wave[0]!.delay;
-    assert.ok(start>lastEnd);
+    if (i) {
+      // These low shots exit the near boundary before a full throw can cycle.
+      assert.ok(start>bullets[i-3]!.delay && start<lastEnd+320);
+    }
     assert.ok(wave.every(b=>b.delay===start));
     const ends=wave.map(b=>start+b.flightMs!);
     assert.ok(new Set(ends).size>1);
     for(const ms of [start,...ends]) {
       clear();
       art.volley(p,bullets,ms,1220,false);
-      assert.deepEqual(requested,Array(ends.filter(at=>ms<at).length).fill('vfx/16-01'));
+      const active=bullets.filter(b=>b.delay<=ms && ms<b.delay+b.flightMs!);
+      assert.deepEqual(requested,Array(active.length).fill('vfx/16-01'));
     }
     lastEnd=Math.max(...ends);
   }
@@ -147,13 +204,14 @@ test('全部弹体和必杀在高抛时跨过屏顶，返回画面后仍对齐�
   for(const {id} of weapons) for(const skill of ['basic','ultimate'] as const) {
     const actor={weapon:id,form:3};
     clear();
-    art.volley(actor,[b],b.flightMs/2,1220,false,skill);
+    art.volley(actor,[b],b.delay+b.flightMs/2,1220,false,skill);
     assert.deepEqual(requested,[],id+' 屏外时无需绘制贴图');
     assert.ok(!c.getImageData(0,0,1280,120).data.some(v=>v),id+' 屏幕上沿没有残影');
     for(const i of [4,landing]) {
       clear();
       const {x,y}=b.path[i]!, offset=i===landing?400:0;
-      const age=i*dt-(i===landing?b.sky.saved:0);
+      const sim=i*dt-(i===landing?b.sky.saved:0);
+      const age=b.delay+sim*b.flightMs/(b.simMs!-b.sky.saved);
       c.save();
       c.translate(-offset,0);
       art.volley(actor,[b],age,1220,i===landing,skill);

@@ -145,9 +145,12 @@
   background:linear-gradient(transparent,#26181883 28%,#130c1777);
 }
 .mb-scale,.mb-power { position:absolute; left:26px; right:26px }
-.mb-scale { top:19px; height:7px; background:repeating-linear-gradient(to right,#fff9ddcd 0 2px, transparent 2px 2%) }
+.mb-scale { top:19px; height:7px; pointer-events:none }
 .mb-scale i { position:absolute; top:-19px; width:40px; transform:translateX(-50%); color:white; text-shadow:0 1px 3px #140509,0 0 3px #250706; font-size:16px; line-height:17px; font-style:normal }
-.mb-scale i::after { content:''; display:block; width:3px; height:9px; background:#ffe7b6; margin:auto }
+.mb-scale i::after { content:''; position:absolute; bottom:-9px; left:50%; transform:translateX(-50%); width:3px; height:10px; background:#ffe7b6; box-shadow:0 0 1px #3c1807 }
+.mb-scale i:empty { height:17px }
+.mb-scale i:empty::after { width:1.5px; height:5px; background:#fff9dd }
+.mb-scale i:empty:nth-child(5n+1)::after { width:2px; height:8px; background:#ffcf66 }
 .mb-power { top:27px; height:16px; border-radius:4px; background:#231122cc; outline:1px solid #fff3c8; box-shadow:inset 0 2px 5px #190400 }
 .mb-power i { transition:none; background:linear-gradient(white,#fff461 15%,#ffc615 49%,#e87d05 61%,#ffac02 90%,#ffe93a) }
 .mb-power b { position:absolute; width:5px; background:#61fffd; top:-7px; bottom:-4px; transform:translateX(-50%); box-shadow:0 0 0 1px #004970,0 0 6px #4affff; border-radius:3px; z-index:1 }
@@ -216,14 +219,13 @@
 
 /* V1.5. The main play area ends at y=510. Keep the aim and fire surfaces
    fixed while the status, combination preview and tooltips change. */
-.mb .mb-recap, .mb-live .mb-item {
+.mb-live .mb-item {
   position:absolute; z-index:1; width:130px; left:16px; height:41px;
   font-size:18px; color:#fff8d7; border-radius:26px 19px 19px 26px;
   background:linear-gradient(#a46124,#723818); border:2px solid #ffedb1;
   box-shadow:0 3px 4px #37160085,inset 0 0 0 2px #ffb92996;
   text-shadow:1px 1px 2px #4e210b;
 }
-.mb .mb-recap { top:119px; background:linear-gradient(#2eaabc,#186084) }
 .mb-held .mb-dial {filter:drop-shadow(0 0 6px #8cfff6);touch-action:none}
 .mb-live .mb-item {
   top:-340px; display:flex; justify-content:center; align-items:center;
@@ -462,10 +464,6 @@
   background:radial-gradient(ellipse at 50% 42%,#fffef8 10%,#fff6df75 45%,transparent 70%);
 }
 .bp-plinth,.bp-halo {width:300px; height:305px; position:absolute; left:50%; transform:translateX(-50%); top:45px}
-.bp-plinth::before,.bp-halo::before {
-  content:''; position:absolute; inset:16px 16px 20px; border:2px solid #e3b5754f;
-  outline:1px solid #e8c49266; outline-offset:13px; border-radius:50%;
-}
 .bp-plinth::after,.bp-halo::after {
   content:''; position:absolute; left:10px; bottom:1px; width:280px; height:78px; border-radius:50%;
   background:radial-gradient(ellipse,#76321488 1%,#ffae6f 26%,#ff7044 42%,#ffd29e 45%,#ffe7bb);
@@ -504,10 +502,6 @@
 }
 .bp-equipped h2 {position:absolute; top:3px; width:100%}
 .bp-halo {top:68px}
-.bp-halo::before {
-  border:4px solid #ffb12e; background:radial-gradient(#fff8c9 45%,#ffad4769 64%,#f7821a);
-  box-shadow:0 0 15px #ffb72b,inset 0 0 0 4px #ffe48b; outline:2px solid #fff9cf;
-}
 .bp-halo::after {bottom:17px; left:54px; width:192px; height:30px; background:radial-gradient(ellipse,#79310a77,transparent 70%); box-shadow:none}
 .bp-equipped strong {top:385px; border-radius:22px; background:linear-gradient(#ffc933,#f58914); color:white; font-size:22px; padding:0 22px; -webkit-text-stroke:0; text-shadow:0 1px 3px #90481a}
 .bp-slot {width:86px; height:90px; font-size:17px; margin:0}
@@ -580,7 +574,6 @@
 .mb:not(.mb-simple,.mb-wait) .mb-ultimate.fired-up {animation:mb-inferno .7s ease-in-out infinite alternate}
 @keyframes mb-inferno {to {filter:brightness(1.17) drop-shadow(0 0 12px #ff5918)}}
 .mb-cinematic {position:absolute;inset:0;width:100%;height:100%;z-index:30;pointer-events:none}
-.mb:has(.mb-cinematic:not([hidden])) .mb-recap {z-index:31}
 
 .mb-duel-legend {display:none}
 .mb-duel-map {height:119px;background:linear-gradient(#1b2f50e8,#0e1c34e8)}
@@ -597,7 +590,6 @@
 .mb-map:not(.mb-pairs) .mb-ally {display:none}
 .mb-pairs .mb-duel-legend {font-size:14px}
 .mb-duel-map i {background:none;box-shadow:0 0 0 220px #000e2430,inset 0 0 0 1px #2c1a3838}
-.mb-duel-map~.mb-recap {top:144px}
 .mb .mb-map .mb-flight-layer {position:absolute;inset:0;pointer-events:none}
 
 .bp-window .bp-cards {height:452px; margin:20px 24px; text-align:center; color:#854421}
@@ -618,8 +610,6 @@
 .bp-window .bp-cards .bp-card-empty {border:2px dashed #b99156; color:#b4976c; justify-content:center; background:#f3e2c7; box-shadow:none}
 .bp-window .bp-cards p {font-size:18px; color:#9e5912; line-height:38px}
 .bp-window .bp-cards footer {margin:8px 16px; border-radius:9px; font-size:18px; line-height:44px; background:#eddbb9}
-.bp-window .weapon-halo { width:320px; height:320px; top:46% }
-.bp-halo:has(.weapon-halo)::before { display:none }
 
 
 /* Read-only power chart. Does not read targets, wind or terrain. */

@@ -71,7 +71,8 @@ test('额外波次和增伤逐次计费、累计延迟和伤害，多次追加�
     assert.equal(shot.bullets.reduce((sum,b)=>sum+b.damage,0), 140);
     let end = 0;
     for (const bullet of shot.bullets) {
-      assert.equal(bullet.delay, end ? end + 320 : 0);
+      if (end) assert.ok(bullet.delay<end && bullet.delay+bullet.flightMs!>end);
+      else assert.ok(bullet.delay>0);
       end = bullet.delay + bullet.flightMs!;
     }
     assert.equal(a.events.find(e=>e.kind==='shoot')!.duration, end);
@@ -169,10 +170,10 @@ test('九枚同中按目标累计取整，一次暴击判定、一次回怒和�
   assert.equal(shot.bullets.length, 9);
   assert.equal(shot.bullets.reduce((sum, b) => sum + b.damage, 0), shot.damage);
   const [first,second,third]=[0,3,6].map(i=>shot.bullets[i]!.delay);
-  assert.equal(first,0);
   const span=a.events.find(e=>e.kind==='shoot')!.duration-third!;
-  assert.ok(second!>span && third!-second!>span);
-  assert.deepEqual(shot.bullets.map(b => b.delay), [0,0,0,second,second,second,third,third,third]);
+  assert.ok(first!>0 && second!>first! && third!>second!);
+  assert.ok(second!-first!<span && third!-second!<span);
+  assert.deepEqual(shot.bullets.map(b => b.delay), [first,first,first,second,second,second,third,third,third]);
   assert.equal(new Set(shot.bullets.map(b => b.angle)).size, 3);
   assert.equal(a.critSeed, (Math.imul(6, 1664525) + 1013904223) >>> 0);
   assert.equal(a.turn, turn + 1);

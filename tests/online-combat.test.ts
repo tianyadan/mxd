@@ -162,7 +162,7 @@ test('同名装备单独强化，武器换回时恢复进阶，图鉴不重复�
   assert.throws(() => upgradeProfile(broken));
 });
 
-test('纸飞机低飞沿墙滑落，越顶可落回，越墙出界和落点被占均不传送', () => {
+test('纸飞机低飞沿墙滑落，越顶可落回，落点可与目标重叠，越墙出界不传送', () => {
   const fly = (angle: number, power: number, direction: -1 | 1, barrier = false) => {
     const a = createArena('first-seed', 1, [hero, ally]);
     const p = a.players[0]!;
@@ -181,10 +181,12 @@ test('纸飞机低飞沿墙滑落，越顶可落回，越墙出界和落点被�
   const slide = low.route.path.slice(low.route.wallIndex!);
   assert.ok(slide.length > 2 && slide.every((v,i)=>v.x===60 && (!i || v.y>slide[i-1]!.y)));
   assert.equal(slide.at(-1)!.y,510);
-  for (const failed of [fly(70, 75, -1),fly(45,20,1,true)]) {
-    assert.equal(failed.route.hit,'');
-    assert.equal(failed.x,126);
-  }
+  const failed=fly(70,75,-1);
+  assert.equal(failed.route.hit,'');
+  assert.equal(failed.x,126);
+  const occupied=fly(45,20,1,true);
+  assert.equal(occupied.route.hit,'ground');
+  assert.equal(occupied.x,392);
   assert.equal(fly(45,20,1).x,392);
   const high=fly(80,100,1);
   assert.ok(high.route.path.some(p=>p.y<0));

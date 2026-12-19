@@ -76,7 +76,7 @@ function combat(p: Player) {
   const rows = effectRows(p);
   return `<div class="bp-combat">
     <div class="bp-show"><h2>${safe(p.name)}</h2>
-      <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),p,p.display?.worn.flight)}</div>
+      <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
         '<figure>'+(g.name ? prizeIcon(g.icon) : '<i>'+g.label+'</i>')+'<figcaption>'+safe(g.name || '未装备')+'</figcaption></figure>').join('')}</div>
@@ -112,7 +112,7 @@ function info(p: Player) {
   return `<div class="bp-info">
     <div class="bp-equipped">
       <h2>${safe(p.name)} ${levelBadge(level)}</h2>
-      <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),p,p.display?.worn.flight)}</div>
+      <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}
     </div>

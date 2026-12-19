@@ -277,8 +277,6 @@ export function planeRoute(a: Arena, angle: number, power: number, direction: Di
     y=feet;
   }
   if(surface && !surface.fits(x,y)) return miss('落点空间不足');
-  if(surface && a.players.some(p=>p.id!==player.id && p.hp && !p.hidden &&
-    Math.abs(p.x-x)<72 && Math.abs((p.y??ground)-y)<72)) return miss('落点被占');
-  if(a.targets.some(t=>t.hp>0 && Math.abs(t.x-x)<t.radius+26)) return miss('落点被占');
+  // Units and interactive objects share landing space. Only terrain needs clearance.
   return {...route,hit:flight.hit==='wall'?'wall':'ground',landing:{x,y}};
 }

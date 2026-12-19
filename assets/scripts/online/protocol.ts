@@ -98,7 +98,7 @@ export interface LiveVolley {
   nextMs: number;
   angle?: number; // latest requested angle, visible only to the firing player
   introMs: number;
-  shot?: Shot; // already launched paths only, no provisional damage
+  shot?: Shot; // locked throws only, including the backswing; no provisional damage
 }
 /** Timing is relative to the snapshot, including any unfinished battle playback. */
 export interface DuelSettlement {

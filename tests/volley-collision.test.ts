@@ -38,7 +38,7 @@ test('连发依次穿过已击倒的前排，重新计算每波飞行和发射�
   assert.deepEqual(a.events.filter(e=>e.kind==='death').map(e=>e.bullet),[0,1,2]);
   for(const i of [1,2]) {
     const current=bullets[i]!, previous=bullets[i-1]!;
-    assert.ok(current.delay>arrivalMs(previous));
+    assert.ok(current.delay>previous.delay && arrivalMs(current)>arrivalMs(previous));
     assert.ok(current.flightMs!>previous.flightMs!);
   }
   assert.equal(a.events.find(e=>e.kind==='shoot')!.duration,arrivalMs(bullets.at(-1)!));

@@ -1,7 +1,7 @@
-import { haloPath } from './weapon-halo';
 import { drawPetCast } from './pet-cast';
 import { petArt } from './pet-art';
 import { sameTeam, duelWon } from '../assets/scripts/online/duel';
+import { throwFrame } from './throw-motion';
 import { arrivalMs, flightProgress, type TimedFlight } from '../assets/scripts/online/flight-clock';
 import { drawFlightGuide, drawPaperPlane } from './flight-guide';
 import { DuelRenderer } from './duel-render';
@@ -98,7 +98,6 @@ const markup = `
   <div class="mb-used" aria-label="本次技能"></div>
   <div class="mb-note" role="status"></div>
   <div class="mb-bubble" hidden></div>
-  <button class="mb-recap" hidden>跳过演出</button>
   <div class="mb-live">
     <div class="mb-cards">
       ${cards.map(([key, hotkey, caption, cost]) => `<button data-combo="${key}" aria-label="${caption}" aria-keyshortcuts="${hotkey}">
@@ -118,8 +117,8 @@ const markup = `
     </button>
     <div class="mb-actions"></div>
     <div class="mb-ruler">
-      <div class="mb-scale">
-        ${Array.from({ length: 11 }, (_, i) => `<i style="left:${i * 10}%">${i * 10}</i>`).join('')}
+      <div class="mb-scale" aria-hidden="true">
+        ${Array.from({ length: 101 }, (_, i) => `<i style="left:${i}%">${i % 10 ? '' : i}</i>`).join('')}
       </div>
       <div class="mb-power"><i></i><s></s><b></b><em></em></div>
     </div>
@@ -158,12 +157,17 @@ function livePoints(r:Replay,now:number) {
   return points;
 }
 
-function currentWave(r:Replay,now:number){
+function currentWave(r:Replay,now:number,followImpact=false){
   const bullets=r.shot.bullets;
-  let index=0;
+  let index=0, lastImpact=0;
+  const age=now-r.start;
   for(let i=1;i<bullets.length;i++){
-    if(bullets[i]!.delay>now-r.start) break;
-    if(bullets[i]!.delay!==bullets[index]!.delay) index=i;
+    if(bullets[i]!.delay>age) break;
+    if(followImpact) lastImpact=Math.max(lastImpact,arrivalMs(bullets[i-1]!,fallbackMs(r)));
+    if(bullets[i]!.delay===bullets[index]!.delay) continue;
+    // Do not pull the camera back to the hand while a previous wave lands.
+    if(followImpact && age<lastImpact+100) break;
+    index=i;
   }
   const first=bullets[index]!;
   let focus=first;
@@ -591,8 +595,6 @@ export class BattleView {
       if ((p.effect??p.weapon)==='11') this.image('vfx/torch-embers');
       if (p.offhand) this.image('offhand/'+p.offhand);
       if (p.pet) this.image(petArt(p));
-      const halo=haloPath(p);
-      if(halo) this.image(halo);
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
@@ -744,7 +746,7 @@ export class BattleView {
         this.effect(t.action, t.at);
         refresh = true;
       }
-      if (now >= this.playback.end) return this.finishPlayback(false);
+      if (now >= this.playback.end) return this.finishPlayback();
     } else if (this.waitingUntil && now >= this.waitingUntil) {
       this.waitingUntil = 0;
       refresh = true;
@@ -752,14 +754,8 @@ export class BattleView {
     if (refresh) this.refresh();
   }
 
-  private finishPlayback(skip: boolean) {
-    if (skip) {
-      this.replay = undefined;
-      this.floats = [];
-      this.bubble = undefined;
-      this.effects.clear();
-      this.petCasts = undefined;
-    } else this.waitingUntil = 0;
+  private finishPlayback() {
+    this.waitingUntil = 0;
     this.playback = undefined;
     this.present();
   }
@@ -1012,7 +1008,6 @@ export class BattleView {
       const mob = this.arena.targets.find(t => t.id === this.target && t.name.startsWith('芽灵'));
       this.commit({ type: 'item', target: mob?.id });
     });
-    onClick('.mb-recap', () => this.finishPlayback(true));
     this.root.querySelectorAll<HTMLButtonElement>('[data-combo]').forEach(button =>
       button.onclick = () => this.changeCombo(button.dataset.combo as ComboCard));
     onClick('.mb-return', () => this.toggleMenu(false));
@@ -1732,7 +1727,6 @@ export class BattleView {
     const holding = this.gesture?.role === 'charge';
     this.refreshCards();
     refreshPowerTable(this.el<HTMLDetailsElement>('.mb-power-table'),this.dialCenter);
-    this.el('.mb-recap').hidden = !this.playback;
     this.hud.sync(a,this.target);
     this.root.classList.toggle('mb-wait', !this.mine);
     this.root.classList.toggle('mb-held', holding);
@@ -2281,10 +2275,11 @@ export class BattleView {
         lift=feet-(u===1?flight.action.to!.y:yy);
       }
     }
-    const shot = this.replay?.shot;
-    const currentShot = this.replay && shot?.playerId === p.id && now >= this.replay.start && now < this.replay.impact;
-    const wave=this.replay && currentShot ? currentWave(this.replay,now) : undefined;
-    const dir = currentShot ? shot!.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
+    const replay=this.replay?.shot.playerId===p.id ? this.replay : undefined;
+    const cast=replay && !this.reduced ? throwFrame(replay.shot,now-replay.start,{x,y:feet}) : undefined;
+    const currentShot = replay && now >= replay.start && (now < replay.impact || !!cast);
+    const wave=replay && currentShot ? currentWave(replay,now) : undefined;
+    const dir = currentShot ? replay.shot.direction : actor && p.id === this.selfId ? this.aim.direction : p.facing;
     const group = this.arena.players.filter(o => o.hp && Math.abs(p.x - o.x) < 150 && o.id !== this.active.id);
     const nearby = Math.abs(this.active.x - p.x) < 104;
     const offset = actor || this.arena.terrain ? 0 : (nearby ? 37 : 0) + Math.max(0, group.findIndex(o => o.id === p.id)) * 13;
@@ -2322,15 +2317,18 @@ export class BattleView {
       this.artboard.pet(p, clamp(x - dir * 83, 34, this.arena.width - 34), y - 115,
         dir, actor ? 60 : 39, petCue, now, this.reduced);
     }
-    const weapon: ArtCue = charge ? { kind: 'charge', t: strength } : {...cue};
-    weapon.angle = wave?.focus.angle ?? (actor && this.canAimVolley ? this.dialCenter : actor ? this.centerAngle : p.lastAim?.angle ?? 38);
+    const weapon: ArtCue = charge ? { kind: 'charge', t: strength } :
+      cast && cast.t<0 ? {kind:'charge',t:cast.coil} :
+      cast ? {kind:'attack',t:cast.t/500} : currentShot ? {kind:'idle',t:0} : {...cue};
+    weapon.angle = cast ? cast.bullet.angle + 24*cast.coil - 12*cast.extend :
+      wave?.focus.angle ?? (actor && this.canAimVolley ? this.dialCenter : actor ? this.centerAngle : p.lastAim?.angle ?? 38);
     this.playerArt.draw(c, p, x, y, dir, actor, weapon, {
       time: this.reduced ? 0 : now, charge: charge ? strength : 0, walk: walking ? step : undefined,
       hurt: cue.kind === 'hit' ? 1 - cue.t : 0,
-      fire: wave && !this.reduced ? clamp(1 - wave.elapsed / 260) : 0,
+      fire: cast?.recoil ?? 0,
       aim: actor ? this.centerAngle / 90 : 0, guard: p.shield || p.protection || p.barrier || p.ward ? 1 : 0,
       victory: this.arena.status === 'won' && (!this.arena.duel || duelWon(this.arena,p.id)) ? 1 : 0,
-    }, now, this.reduced, this.arena.width);
+    }, now, this.reduced, this.arena.width, cast);
     c.restore();
     if(breach || this.arena.terrain && y>520) return;
     this.healthBar(p,x,y);
@@ -2379,7 +2377,7 @@ export class BattleView {
     const elapsed=now-start, fallback=fallbackMs(replay);
     this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
     const wave=currentWave(replay,now);
-    if(replay.launched!==wave.index) {
+    if(wave.elapsed>=0 && replay.launched!==wave.index) {
       replay.launched=wave.index;
       if(wave.elapsed<240) gameAudio.launch(player.weapon,shot.skill==='ultimate');
     }
@@ -2419,8 +2417,8 @@ export class BattleView {
     const flight = this.playback?.actions.find(t => t.action.flight && t.start <= now && t.end >= now);
     const live=replay && now>=replay.start && now<replay.impact ? livePoints(replay,now) : [];
     let tracking = false;
-    if (replay && replay.start <= now && replay.end > now && replay.track.length) {
-      const wave=currentWave(replay,now);
+    if (replay && replay.start+replay.shot.bullets[0]!.delay <= now && replay.end > now && replay.track.length) {
+      const wave=currentWave(replay,now,true);
       x=atProgress(wave.focus.path,flightProgress(wave.focus,wave.elapsed,fallbackMs(replay)));
       // Keep a distant impact in view across repeated shots at the same spot.
       if(a.terrain && wave.index>0) {

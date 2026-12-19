@@ -6,7 +6,7 @@ import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { lookParts, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
-import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
+import { drawProneArm, drawProneBody, proneAnchor, pronePose, type ThrowPose } from './prone';
 
 import { stance, type Stance } from './expressions';
 import { drawStage, paintStarHead } from './star-stage';
@@ -24,6 +24,7 @@ export interface AvatarOptions {
   time?: number;
   charge?: number;
   fire?: number;
+  cast?: ThrowPose;
   hurt?: number;
   walk?: number;
   uniform?: Gender;
@@ -235,7 +236,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const breath = 2.1*Math.sin(phase/390);
   const pull = unit(opts.charge), hurt = unit(opts.hurt), kick = unit(opts.fire), win = unit(opts.victory);
   const low = pose === 'prone'
-    ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard))
+    ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard), opts.cast)
     : undefined;
   const fit=fitting(o,pose);
   const rig=fit && (source?.rig ?? findRig(fit.key));
@@ -435,7 +436,11 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   frontArms?.();
   if (!step && pose==='stand' && suit?.top) suit.paint('wave');
-  if (low && !suit?.top) drawProneArm(c,o,low,true,a.sleeve ? () => sprite(c,a.sleeve,-124,-65,50,50) : undefined);
+  if (low && !suit?.top) {
+    // The near hand is animated separately while the far palm stays planted.
+    c.globalAlpha*=1-(opts.cast?.show??0);
+    drawProneArm(c,o,low,true,a.sleeve ? () => sprite(c,a.sleeve,-124,-65,50,50) : undefined);
+  }
   c.restore();
 }
 

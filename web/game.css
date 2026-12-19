@@ -1354,7 +1354,7 @@ moss-avatar, moss-avatar canvas {
 .skill-row span {text-align:center}
 button[data-go=skills]:not(.skill-row) .cast-icon {width:54px;height:54px}
 
-/* The same transparent ring is drawn behind the prone fighter on the canvas. */
+/* Enhancement rings belong to non-combat portraits. */
 .weapon-halo {
   position:absolute; top:44%; left:50%; width:115%; height:auto; max-width:none; pointer-events:none;
   transform:translate(-50%,-50%); animation:weapon-orbit 28s linear infinite;
