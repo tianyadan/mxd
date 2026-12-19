@@ -14,6 +14,9 @@ export const lookParts = Object.keys(lookLabels) as LookPart[];
 const outfitOnlyParts = new Set<LookPart>(['frontHair','backHair','hairColor','dress','coat','shoes','faceType']);
 export const isOutfitOnlyPart = (part: LookPart) => outfitOnlyParts.has(part);
 export const standaloneParts = lookParts.filter(part => !isOutfitOnlyPart(part));
+export const wardrobeCategories = {
+  set:'套装', hair:'发型', ...Object.fromEntries(standaloneParts.map(part=>[part,lookLabels[part]])),
+};
 export const pairedHairIds: readonly string[] = [
   starIds.prince, starIds.singer, summerIds.berry, summerIds.spring,
   daisyId, sorbetId, summerIds.dragon, summerIds.kitty,

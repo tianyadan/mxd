@@ -27,7 +27,7 @@ import {
 } from '../assets/scripts/online/progression-data';
 import {
   applyPreset, baseParts, starterLook, starterSets, changePart, hairSlots, isOutfitOnlyPart, lookLabels, standaloneParts, pairedHairIds, pairedHairPartKeys, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
-  genderForPart, genderForSet, compatibleLook, canWearLook, type Gender, type Look, type LookPart, type LookSlot, type Piece,
+  genderForPart, genderForSet, compatibleLook, canWearLook, wardrobeCategories, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { fashion as fashionSets, isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { hairIcon, pieceIcon } from './avatar-art';
@@ -50,10 +50,7 @@ const fashion = {
 };
 type Filter = keyof typeof fashion;
 type WardrobePart = LookPart | 'set' | 'hair';
-const wardrobeParts: Partial<Record<WardrobePart,string>> = {
-  set:'套装', hair:'发型',
-  ...Object.fromEntries(standaloneParts.map(part=>[part,lookLabels[part]])),
-};
+const wardrobeParts: Partial<Record<WardrobePart,string>> = wardrobeCategories;
 const pairedHairs = pairedHairIds.map(id => {
   const set = fashionSets.find(set => set.id === id)!;
   return { id, name: set.name + '发型', wearer: set.gender, preset: presetLook(id) };

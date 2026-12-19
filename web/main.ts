@@ -690,8 +690,8 @@ function openEquipment(target: EquipmentTarget, study: Study | '' = '', group?:'
   if(target==='shop') {
     const ticket=curtain.begin('正在布置商城');
     syncCatalog();
-    market=new MarketView(panel,(lines,revision)=>send({type:'edit',profileKey:session!.profileKey,
-      action:{type:'checkout',lines,revision}}),closeBag,toast,group);
+    market=new MarketView(panel,(lines,revision,hairStyle)=>send({type:'edit',profileKey:session!.profileKey,
+      action:{type:'checkout',lines,revision,...(hairStyle ? {hairStyle} : {})}}),closeBag,toast,group);
     market.update(session!.profile,listings);
     void reveal('正在布置商城',panel,['market/shopkeeper','market/shop'],catalogRequest?[catalogRequest]:[],ticket);
     return;

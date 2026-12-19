@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultCatalog } from '../assets/scripts/online/market';
-import { marketPage } from '../web/market-view';
+import { marketPage, marketHairOffer } from '../web/market-view';
+import { newProfile } from '../assets/scripts/online/progression';
 
 const items = defaultCatalog().items.filter(g => g.shop && g.listed);
 
@@ -33,4 +34,71 @@ test('搜索跨分类，品质、性别和子类先于分页生效，没有匹�
   const none = marketPage(items,{category,query:'不存在的商品'},12);
   assert.deepEqual(none.items,[]);
   assert.equal(none.total,0);
+});
+
+test('商城服饰与衣橱分类一致，眼镜和脸饰可筛选，空分类不会回到全部', () => {
+  const category = '服饰';
+  assert.deepEqual(marketPage(items,{category}).choices,
+    ['套装','发型','肤色','帽饰','眼镜','脸饰','上衣','下装','背饰']);
+  for (const [filter,part] of [['眼镜','glasses'],['脸饰','face'],['上衣','top'],['下装','bottom']]) {
+    const page = marketPage(items,{category,filter});
+    assert.ok(page.total > 0);
+    assert.ok(page.items.every(g=>g.key.startsWith('piece:'+part+':')));
+  }
+  const empty = marketPage(items,{category,filter:'肤色'});
+  assert.equal(empty.filter,'肤色');
+  assert.equal(empty.total,0);
+  assert.deepEqual(marketPage(items,{category,filter:'鞋子'}).filter,'');
+});
+
+test('整款发型沿用衣橱结算：只补缺件，退役散件不能被单独购买', () => {
+  const p = newProfile('测试发型', 'male');
+  const catalog = defaultCatalog();
+  const id = '33';
+  const full = marketHairOffer(p,catalog.items,id)!;
+  assert.deepEqual(full.lines.map(line=>line.key),['piece:frontHair:33','piece:backHair:33']);
+  assert.equal(full.costs.pollen,46);
+  assert.equal(full.allowed,true);
+  p.wardrobe.push('frontHair:33');
+  const partial = marketHairOffer(p,catalog.items,id)!;
+  assert.deepEqual(partial.lines,[{key:'piece:backHair:33',count:1}]);
+  assert.equal(partial.costs.pollen,23);
+  assert.equal(marketHairOffer(p,catalog.items,'34')?.allowed,false);
+  const disabled = catalog.items.map(g=>g.key==='piece:backHair:33'?{...g,hairBundle:false}:g);
+  assert.equal(marketHairOffer(p,disabled,id),undefined);
+  p.wardrobe.push('backHair:33');
+  assert.deepEqual(marketHairOffer(p,catalog.items,id)?.lines,[]);
+});
+
+test('服饰默认按角色性别浏览，手动切换另一个性别，通用款跟随两边展示', () => {
+  const category = '服饰';
+  const neutral = {...items.find(g=>g.key.startsWith('piece:hat:'))!, key:'piece:hat:shared', name:'通用帽饰', gender:undefined};
+  for (const wearer of ['male','female'] as const) {
+    const other = wearer==='male' ? 'female' : 'male';
+    for (const gender of [undefined,other] as const) {
+      const criteria = {category,wearer,gender};
+      const first = marketPage([...items,neutral],criteria);
+      assert.equal(first.gender,gender??wearer);
+      assert.equal(first.hasGender,true);
+      const rows = Array.from({length:first.pages},(_,i)=>marketPage([...items,neutral],criteria,i+1).items).flat();
+      assert.ok(rows.some(g=>g.gender===(gender??wearer)));
+      assert.ok(rows.every(g=>!g.gender || g.gender===(gender??wearer)));
+      assert.ok(rows.some(g=>g.key===neutral.key));
+    }
+  }
+  const empty = marketPage([],{category,wearer:'male',gender:'female',filter:'脸饰'});
+  assert.equal(empty.gender,'female');
+  assert.equal(empty.hasGender,true);
+});
+
+test('搜索时装不混合性别，也不影响跨分类的道具结果', () => {
+  const catalog = items.map(g=>({...g,name:'同名'+g.name}));
+  const page = marketPage(catalog,{category:'服饰',query:'同名',wearer:'male'});
+  const results = Array.from({length:page.pages},(_,i)=>marketPage(catalog,{category:'服饰',query:'同名',wearer:'male'},i+1).items).flat();
+  assert.ok(results.some(g=>g.category==='服饰' && g.gender==='male'));
+  assert.ok(results.some(g=>g.category==='道具'));
+  assert.ok(results.every(g=>g.category!=='服饰' || !g.gender || g.gender==='male'));
+  const tools = marketPage(catalog,{category:'道具',wearer:'female'});
+  assert.equal(tools.hasGender,false);
+  assert.equal(tools.total,24);
 });
