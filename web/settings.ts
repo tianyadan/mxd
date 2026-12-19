@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import { stats, xpNeeded } from '../assets/scripts/online/progression';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
@@ -20,7 +21,7 @@ function preferences() {
 }
 function profile(p: Snapshot['profile']) {
   const xp = xpNeeded(p.level);
-  return `<div class="ms-profile"><div class="ms-portrait">${avatarHtml(p.look, 'face')}<b>Lv.${p.level}</b></div>
+  return `<div class="ms-profile"><div class="ms-portrait">${avatarHtml(visibleLook(p), 'face')}<b>Lv.${p.level}</b></div>
     <div><h3>${safe(p.name)}</h3><strong>战力 ${stats(p).power}</strong>
     <div class="ms-xp"><i style="width:${Math.min(100,100*p.xp/(xp || 1))}%"></i><span>${xp ? p.xp + ' / ' + xp : '已满级'}</span></div></div></div>
     <div class="ms-save"><b>冒险档案</b>　已保存在本服<br>换设备时登录同一账号即可继续。</div>

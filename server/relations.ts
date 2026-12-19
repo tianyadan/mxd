@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import type { SQLOutputValue } from 'node:sqlite';
 import { fighter, stats, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
 import type { ChatMessage, SocialData, SocialInput, SocialPlayer } from '../assets/scripts/online/social';
@@ -33,13 +34,14 @@ const directory = `
 `;
 
 // Load the public projection without Store.profile(), which can upgrade a save on disk.
-function player(row: Row, tuning: Profile['tuning']): SocialPlayer;
-function player(row: Row, tuning: Profile['tuning'], inspect: true): NonNullable<SocialData['inspected']>;
-function player(row: Row, tuning: Profile['tuning'], inspect = false) {
+export function publicPlayer(row: Row, tuning: Profile['tuning']): SocialPlayer;
+export function publicPlayer(row: Row, tuning: Profile['tuning'], inspect: true): NonNullable<SocialData['inspected']>;
+export function publicPlayer(row: Row, tuning: Profile['tuning'], inspect = false) {
   const profile = upgradeProfile(JSON.parse(String(row.profile)));
   profile.tuning = tuning;
   const id = String(row.id);
-  const { gender, look, level } = profile;
+  const { gender, level } = profile;
+  const look=visibleLook(profile);
   const equipped = inspect ? fighter(profile, id) : undefined;
   const summary: SocialPlayer = {
     id, name: String(row.name), level, gender, look, online: active(row),
@@ -55,7 +57,7 @@ function search(store: Store, id: string, value: unknown, tuning: Profile['tunin
     SELECT id,name,profile,last_seen,expires_at FROM ${directory}
     WHERE id<>:id AND (instr(lower(name),:query)>0 OR instr(id,:prefix)=1)
     ORDER BY instr(id,:prefix)=1 DESC,name=:query DESC,name LIMIT 20
-  `).all({ id, query, prefix: query.length >= 8 ? query : null }).map(row => player(row,tuning));
+  `).all({ id, query, prefix: query.length >= 8 ? query : null }).map(row => publicPlayer(row,tuning));
 }
 
 function targetId(target: unknown): string {
@@ -118,7 +120,7 @@ function contacts(store: Store, id: string, data: SocialData, tuning: Profile['t
   `).all(id,id,id);
   for (const row of rows) {
     const list = row.accepted ? data.friends : row.sender === id ? data.outgoing : data.requests;
-    list.push(player(row,tuning));
+    list.push(publicPlayer(row,tuning));
   }
   data.friends.sort((a,b) => Number(b.online) - Number(a.online));
 }
@@ -243,7 +245,7 @@ export function social(store: Store, id: string, input: unknown, room: string, m
     case 'inspect': {
       const row = store.db.prepare(`SELECT id,name,profile,last_seen,expires_at FROM ${directory} WHERE id=?`).get(targetId(target));
       if (!row) throw new AuthError('玩家不存在',404);
-      data.inspected = player(row,tuning,true);
+      data.inspected = publicPlayer(row,tuning,true);
       break;
     }
     case 'request': case 'accept': case 'decline': case 'remove':

@@ -1,3 +1,4 @@
+import { originalHead, paintStarHead } from './star-stage';
 import { designs, sorbetId, starIds, summerIds } from '../assets/scripts/online/fashion';
 import type { Look } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
@@ -33,7 +34,7 @@ export function salonLayers(o:Look) {
     smile:'portraits-aim-'+id+'-'+o.skin,
     fringe:'bangs-'+id+'-'+o.hairColor, tail:'rear-'+id+'-'+o.hairColor,
   };
-  return { id, images };
+  return { id, images, original:originalHead(o) };
 }
 
 type Style=NonNullable<ReturnType<typeof salonLayers>>;
@@ -68,6 +69,11 @@ export function drawSalonLayer(c:Ctx,style:Style,pose:Pose,slot:string,attachmen
     if(tail) c.drawImage(tail,...bounds);
   } else if(slot==='portrait'||slot==='lids') {
     salonHead(c,style,pose);
+    if(style.original) {
+      const head=image(style.original);
+      if(head) paintStarHead(c,head,style.id,slot!=='portrait');
+      return true;
+    }
     const face=image(slot==='portrait'?layers.face:attachment==='happy'?layers.smile:layers.blink);
     const fringe=image(layers.fringe);
     const skinBox:Box=layersBox ? layeredFace : braid ? [-147,-443,415,454] : [-146,-395,364,405];

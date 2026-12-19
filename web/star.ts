@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import { firstDuelExperience } from '../assets/scripts/online/quests';
 import { presetLook } from "../assets/scripts/online/look";
 import { fighter } from '../assets/scripts/online/progression';
@@ -99,7 +100,7 @@ export function versus(s:Snapshot) {
       info?.online===false ? '离线' : p.id===r?.owner ? '房主' : '队友';
     const level=info?.level??player?.display?.level??(!r?s.profile.level:undefined);
     return `<div class="vs-seat">
-      ${avatarHtml(info?.look??player?.look??s.profile.look,'stand','',winner?'victory':'idle')}
+      ${avatarHtml(info?.look??player?.look??visibleLook(s.profile),'stand','',winner?'victory':'idle')}
       <strong>${level?'Lv.'+level+'　':''}${safe(p.name)}</strong>
       <small>${status}</small>
       ${remove?`<button class="vs-remove" data-go="${p.id.startsWith('bot:')?'duel-bot:off':'duel-kick:'+safe(p.id)}" aria-label="移出队友">×</button>`:''}

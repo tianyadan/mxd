@@ -141,6 +141,33 @@ export const migrations = [`
     gear INTEGER NOT NULL DEFAULT 0, weapon INTEGER NOT NULL DEFAULT 0,
     outfit INTEGER NOT NULL DEFAULT 0, graduated INTEGER NOT NULL DEFAULT 0
   ) STRICT;
+`, `
+  CREATE TABLE IF NOT EXISTS duel_records (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    match_id TEXT NOT NULL,
+    won INTEGER NOT NULL CHECK(won IN (0,1)),
+    PRIMARY KEY(user_id, match_id)
+  ) STRICT;
+  -- The previous 1v1 settlement wrote one audited entry per human player.
+  -- Only import explicit results. A flip, a purchase or a PvE clear is not a duel.
+  INSERT INTO duel_records(user_id,match_id,won)
+    SELECT user,substr(source,6),json_extract(item,'$.won') FROM ledger
+    WHERE user IS NOT NULL AND source GLOB 'duel:?*'
+      AND CASE WHEN json_valid(item) THEN
+        json_extract(item,'$.kind')='duel-settlement' AND json_type(item,'$.won') IN ('true','false')
+      ELSE 0 END
+    ON CONFLICT(user_id,match_id) DO NOTHING;
+  -- A rebuildable public projection. Save changes invalidate it in the same transaction.
+  CREATE TABLE IF NOT EXISTS hall_scores (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    power INTEGER NOT NULL,
+    level INTEGER NOT NULL,
+    xp INTEGER NOT NULL,
+    vip INTEGER NOT NULL
+  ) STRICT;
+  CREATE TRIGGER IF NOT EXISTS refresh_hall AFTER UPDATE OF profile ON users
+    BEGIN DELETE FROM hall_scores WHERE user_id=NEW.id; END;
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -313,6 +340,22 @@ CREATE TABLE journeys (
   weapon BIGINT NOT NULL DEFAULT 0,
   outfit BIGINT NOT NULL DEFAULT 0,
   graduated BIGINT NOT NULL DEFAULT 0,
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE duel_records (
+  user_id VARCHAR(36) NOT NULL,
+  match_id VARCHAR(36) NOT NULL,
+  won BIGINT NOT NULL,
+  PRIMARY KEY(user_id,match_id),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE hall_scores (
+  user_id VARCHAR(36) PRIMARY KEY,
+  revision BIGINT NOT NULL,
+  power BIGINT NOT NULL,
+  level BIGINT NOT NULL,
+  xp BIGINT NOT NULL,
+  vip BIGINT NOT NULL,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ${giftMysql}

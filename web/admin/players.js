@@ -43,6 +43,16 @@ export function createPlayers(data, save, compose) {
     form.onsubmit = e => { e.preventDefault(); restrict(user, mode.value, minutes()); };
     dialog.showModal();
   }
+  async function setVip(user) {
+    const input=el('input');
+    Object.assign(input,{type:'number',min:'0',max:'99',step:'1',required:true,value:String(user.vip)});
+    input.setAttribute('aria-label','VIP 等级');
+    const label=el('label','','VIP 等级（0 至 99）');
+    label.append(input);
+    if(await confirmAction('登记 VIP 等级','保存',playerCard(user),label,'用于名人堂排行，不开通付费特权。')) {
+      await save({type:'vip',id:user.id,level:input.valueAsNumber});
+    }
+  }
   function row(user) {
     const state = user.online ? el('span', 'badge active', '在线') : el('span', 'badge', '离线');
     const limits = el('div', 'badges');
@@ -53,7 +63,7 @@ export function createPlayers(data, save, compose) {
     }
     const actions = group(button('发邮件', () => compose(user)), button('限制管理', () => open(user)));
     if (user.online) actions.append(button('踢下线', () => restrict(user, 'kick', 0), 'text danger'));
-    return [playerCard(user), 'Lv.' + user.level, state, limits.childElementCount ? limits : '—', actions];
+    return [playerCard(user), group(el('span','','Lv.' + user.level),button('VIP '+user.vip,()=>setVip(user))), state, limits.childElementCount ? limits : '—', actions];
   }
   function render() {
     const online = data.users.filter(u => u.online).length;
@@ -63,7 +73,7 @@ export function createPlayers(data, save, compose) {
     const users = data.users.filter(u => matches(search.value, u.name, u.id)
       && (!status || (status === 'restricted' ? active(u).length : u.online === (status === 'online'))))
       .sort((a, b) => Number(b.online) - Number(a.online));
-    page = table($('#players'), ['玩家名称 / ID', '等级', '状态', '生效中的限制', '操作'], users, page, n => {
+    page = table($('#players'), ['玩家名称 / ID', '等级 / VIP', '状态', '生效中的限制', '操作'], users, page, n => {
       page = n;
       render();
     }, row);

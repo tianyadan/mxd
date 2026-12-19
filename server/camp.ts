@@ -31,6 +31,8 @@ import { pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
 import { botWaitMs, duelMap, duelWon } from '../assets/scripts/online/duel';
 import { awardXp, xpNeeded } from '../assets/scripts/online/experience';
+import { recordDuel } from './hall';
+import { visibleLook } from '../assets/scripts/online/suits';
 import { presetLook } from '../assets/scripts/online/look';
 import { catalogFor, until } from './catalog';
 import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
@@ -448,6 +450,9 @@ export class Camp {
     }
     r.opensAt = this.clock() + playback;
     if(r.duel) {
+      if(!r.duel.lesson) {
+        for(const seat of r.seats) recordDuel(this.store,r.match,seat.id,duelWon(a,seat.id));
+      }
       if(r.duel.lesson?.shots) {
         const graduate=this.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=? AND graduated=0').run(r.owner);
         if(graduate.changes) onFirstDuel(this.store,r.owner,this.clock());
@@ -721,6 +726,8 @@ export class Camp {
     if(r.pendingVolley) this.advanceVolley(r,this.clock(),true);
     // The final seat cannot delete an already earned, not-yet-picked reward.
     if(r.phase==='result' && r.duelAwards && r.seats.length===1) this.finishDuelCards(r);
+    // Forfeits count even when the last human leaves a bot match.
+    if(r.duel && !r.duel.lesson && r.phase==='battle') recordDuel(this.store,r.match,id,false);
     r.seats = r.seats.filter((s) => s.id !== id);
     if (!r.seats.length) return;
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
@@ -1077,7 +1084,7 @@ export class Camp {
             gender: p.gender,
             bubble: p.pack.bubble,
             outfit: p.outfit,
-            look: p.look,
+            look: visibleLook(p),
             weapon: p.weapon,
             form: weaponForm(p.weapons[p.weapon]!), weaponLevel:p.weapons[p.weapon]!.level,
             level: p.level,

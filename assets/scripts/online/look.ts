@@ -15,7 +15,7 @@ const outfitOnlyParts = new Set<LookPart>(['frontHair','backHair','hairColor','d
 export const isOutfitOnlyPart = (part: LookPart) => outfitOnlyParts.has(part);
 export const standaloneParts = lookParts.filter(part => !isOutfitOnlyPart(part));
 export const wardrobeCategories = {
-  set:'套装', hair:'发型', ...Object.fromEntries(standaloneParts.map(part=>[part,lookLabels[part]])),
+  set:'搭配', hair:'发型', ...Object.fromEntries(standaloneParts.map(part=>[part,lookLabels[part]])),
 };
 export const pairedHairIds: readonly string[] = [
   starIds.prince, starIds.singer, summerIds.berry, summerIds.spring,
@@ -115,7 +115,7 @@ export interface Piece {
   price: number;
 }
 
-// 每个部件只登记一次。新手款和基础色免费，其余均分原套装价格，余数按槽位顺序分配。
+// 每个部件只登记一次。新手款和基础色免费，其余均分原搭配价格，余数按槽位顺序分配。
 export const pieces: Piece[] = outfits.flatMap((set, index) => {
   const design = designs[set.id];
   const garments: LookPart[] = ['hat', 'top', 'bottom', 'shoes'];
@@ -143,7 +143,7 @@ export function setPrice(owned: string[], id: string): number {
 
 export function presetLook(id: string): Look {
   const gender = genderForSet(id);
-  if (!gender) throw new Error('套装编号无效');
+  if (!gender) throw new Error('搭配编号无效');
   const starter = starterLook(gender);
   const design = designs[id];
   if (design) {
@@ -185,7 +185,7 @@ export function sameLook(a: Look, b: Look): boolean {
   return a.hideHat === b.hideHat && a.hideBack === b.hideBack && lookParts.every(part => a[part] === b[part]);
 }
 
-/** 套装标签只比对可见的衣装，另存的上下装继续按完整搭配校验。 */
+/** 搭配标签只比对可见的衣装，另存的上下装继续按完整搭配校验。 */
 export function wearsPreset(look: Look, id: string): boolean {
   return sameLook(look, applyPreset(look, id, new Set()));
 }

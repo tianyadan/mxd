@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import { daisyId, sorbetId, isStarSet, starShelf, summerShelf } from '../assets/scripts/online/fashion';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, offhandHeal, qualityColors, rareDenominator, limits,
@@ -102,7 +103,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
   const {id,kind}=e;
   if(isClothing(e)) {
     return `<p>${e.gender===p.gender?'可穿戴此款':'仅限'+starterSets[e.gender!].label+'角色穿戴'}
-      · ${kind==='starter'?'初始装扮':'套装部件'}</p>${parts(p,e)}`;
+      · ${kind==='starter'?'初始装扮':'搭配部件'}</p>${parts(p,e)}`;
   }
   if(kind==='weapon') {
     const w=weapons.find(x=>x.id===id)!;
@@ -122,7 +123,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
       </div>` : source?`<p>${safe(source)}</p>`:'';
     return `<div class="gd-scene">
       ${pic('stage/'+(drops[scene]?.art??previewScenes[id]??'04')+'-1','gd-landscape')}
-      <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(p.look,'prone','gd-fit')}</div>
+      <div class="gd-fighter">${pic(entry.art,'gd-held')}${avatarHtml(visibleLook(p),'prone','gd-fit')}</div>
       <span>${steps[step]} · ${formName(id,step)}</span>
       </div>
       <p>${w.style}型 · ${weaponTraits(id).angles.join('°～')}° · ${w.ultimate}（${w.fork?'三叉':'单发'}）</p>

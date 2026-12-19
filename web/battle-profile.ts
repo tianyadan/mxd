@@ -1,4 +1,4 @@
-import { profileHalo } from './weapon-halo';
+import { portrait } from './portrait';
 import { petArt } from './pet-art';
 import { petClothes, petSkills } from '../assets/scripts/online/pets';
 import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type EquippedCard } from '../assets/scripts/online/cards';
@@ -13,7 +13,6 @@ import { presetLook } from '../assets/scripts/online/look';
 import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/pack';
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
 import { trials } from '../assets/scripts/online/protocol';
-import { avatarHtml } from './avatar';
 import { artKey } from './projectile';
 import { pic, safe, prizeIcon } from './views';
 
@@ -52,7 +51,7 @@ function effectRows(p: Player) {
   if (p.ward) add('叶脉护符','offhand/02',p.duelTempo?`抵挡下次直伤，最多生命上限的 ${duelRules.wardPercent}%`:'本轮减免 4 点直接伤害');
   if (p.pet) add('出战伙伴',petArt(p),'宠物能量 '+p.petEnergy+' / 60');
   const main = gear(p)[0]!;
-  if (p.weaponLevel) add('武器强化 +'+p.weaponLevel, main.icon, '当前伤害 '+p.damage);
+  if (p.weaponLevel) add('武器强化 +'+p.weaponLevel, main.icon, '当前投射 '+p.damage);
   // Ratings already include alternate rolls and worn accessories. Show their
   // effective totals instead of guessing the player's rolls from a template.
   const effects: [Trait, string, string][] = [
@@ -77,7 +76,7 @@ function combat(p: Player) {
   const rows = effectRows(p);
   return `<div class="bp-combat">
     <div class="bp-show"><h2>${safe(p.name)}</h2>
-      <div class="bp-plinth">${profileHalo(p)}${avatarHtml(p.look ?? presetLook(p.outfit))}</div>
+      <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),p,p.display?.worn.flight)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
         '<figure>'+(g.name ? prizeIcon(g.icon) : '<i>'+g.label+'</i>')+'<figcaption>'+safe(g.name || '未装备')+'</figcaption></figure>').join('')}</div>
@@ -104,7 +103,7 @@ function info(p: Player) {
   const level = p.display?.level ?? 1;
   const xp = p.display?.xp ?? 0;
   const attributes = {攻击:p.attack, 防御:p.defense, 敏捷:p.agility, 幸运:p.luck,
-    生命:p.maxHp, 体力:p.maxStamina, 伤害:p.damage, 护甲:p.armor};
+    生命:p.maxHp, 体力:p.maxStamina, 伤害:p.display?.baseDamage??p.damage, 护甲:p.armor};
   const boxes = slotKeys.map(slot => {
     const item = accessories.find(a=>a.id === p.display?.worn[slot]);
     return '<div class="bp-slot">'+(item ? pic('pack/'+item.id) : '')+
@@ -113,7 +112,7 @@ function info(p: Player) {
   return `<div class="bp-info">
     <div class="bp-equipped">
       <h2>${safe(p.name)} ${levelBadge(level)}</h2>
-      <div class="bp-halo">${profileHalo(p)}${avatarHtml(p.look ?? presetLook(p.outfit))}</div>
+      <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),p,p.display?.worn.flight)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}
     </div>

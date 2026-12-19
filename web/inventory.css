@@ -615,9 +615,7 @@
 .inv-halo i:nth-child(11){--i:5}.inv-halo i:nth-child(12){--i:11}
 .inv-halo i::before { content:"✦"; position:absolute; top:-2%; left:48%; color:white; font-size:27px;
   text-shadow:0 0 3px var(--light),0 0 7px var(--glow),0 0 15px var(--glow); animation:pack-shine 1.45s calc(-.29s * var(--i,0)) infinite alternate; }
-.inventory .inv-stage .pack-flight { position:absolute; right:0; top:2%; width:29%; z-index:0; filter:drop-shadow(0 0 6px gold); animation:pack-fly 4s ease-in-out infinite alternate; }
 @keyframes pack-shine { from { opacity:.35; transform:scale(.5); } to { opacity:1; transform:scale(1.35) translateY(-6px); } }
-@keyframes pack-fly { to { transform:translate(-8px,24px) rotate(9deg); } }
 .inventory .pack-unopened::after {
   content:""; position:absolute; top:-4px; right:-4px; width:18px; height:18px; border-radius:50%;
   background:radial-gradient(circle at 35% 20%,#ff9e71,#f32111 46%,#c51200); box-shadow:0 1px 3px #ab3319;
@@ -793,3 +791,13 @@
   box-shadow:inset 0 2px 5px #8a531a20;border:2px solid #deab68;border-radius:11px;user-select:text}
 .rename-line input:focus {outline:3px solid #27acac99;outline-offset:1px}
 .inventory .inv-rename .rename-hint {margin:14px 0 20px;color:#a95117;min-height:24px;font-size:18px}
+
+.inventory .inv-fitting .suit-toggle {top:auto;bottom:6px;z-index:2;color:#fff7c5;background:linear-gradient(#8357c9,#493085);border-color:#edc05e}
+.inventory .inv-dialog.inv-suit {width:780px;max-width:none;padding:20px 28px}
+.inventory .inv-suit small {color:#98633e;font-size:17px}
+.suit-cards {display:grid;grid-template-columns:repeat(3,1fr);gap:13px;width:100%}
+.suit-cards figure {margin:0;background:radial-gradient(ellipse at 50% 37%,white 5%,#ffe8a9 80%);border:2px solid #d79641;border-radius:18px;padding:10px 6px 16px;text-align:center}
+.suit-cards figure[data-equipped=true] {border-color:#099187;box-shadow:inset 0 0 0 3px #6ee6bd;background:radial-gradient(ellipse at 50% 37%,white 20%,#aff4ec 80%)}
+.suit-cards moss-avatar {width:100%;height:250px;display:block}
+.suit-cards figcaption {margin:6px auto 10px;font-size:20px}
+.inventory .inv-stage .weapon-halo {width:104%;height:auto;aspect-ratio:1}

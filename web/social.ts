@@ -1,7 +1,7 @@
 import { invitationCode } from './duel-invite';
 import { giftable, type Attachment, type CatalogData, type Goods, type Letter, type StockRow } from '../assets/scripts/online/market';
-import { profileHalo } from './weapon-halo';
-import { fighter, pets, weapons } from '../assets/scripts/online/progression';
+import { portrait, publicAttributes, selfHero } from './portrait';
+import { pets, weapons } from '../assets/scripts/online/progression';
 import { qualityColors } from '../assets/scripts/online/progression-data';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatChannel, ChatMessage, SocialData, SocialInput, SocialPlayer } from '../assets/scripts/online/social';
@@ -44,7 +44,7 @@ const enhancement = (a: Attachment) => (a.level ? ' +' + a.level : '') + (a.tier
 const playerLink = (id: string, name: string) =>
   `<button class="sc-player" data-sc="inspect" data-id="${safe(id)}" title="查看${safe(name)}的资料">${safe(name)}</button>`;
 
-export class SocialView {
+export class SocialView extends EventTarget {
   private snapshot!: Snapshot;
   private catalog!: CatalogData;
   private data?: Data;
@@ -79,6 +79,7 @@ export class SocialView {
 
   constructor(private host: HTMLElement, private toast: (message: string) => void, private refresh: () => void,
     private joinDuel:(code:string,inviter:string)=>void) {
+    super();
     host.classList.add('sc-social');
     host.innerHTML = `<aside class="sc-dock"></aside>
       <div class="sc-shade sc-main" hidden><section role="dialog" aria-modal="true" aria-labelledby="sc-title" class="sc-window">
@@ -170,6 +171,7 @@ export class SocialView {
       this.failed = '';
       const firstLoad = !this.data;
       this.data = data;
+      this.dispatchEvent(new Event('contacts'));
       for (const sender of this.unreadChat) {
         if (sender !== 'room' && !data.friends.some(p => p.id === sender)) this.unreadChat.delete(sender);
       }
@@ -351,15 +353,28 @@ export class SocialView {
         this.roster === 'search' ? '请核对用户名或角色 ID' : ''));
   }
 
+  friendship(id:string) {
+    if(id===this.snapshot.self) return 'self';
+    if(this.data?.friends.some(p=>p.id===id)) return 'friend';
+    if(this.data?.requests.some(p=>p.id===id)) return 'incoming';
+    if(this.data?.outgoing.some(p=>p.id===id)) return 'pending';
+    return 'new';
+  }
+
+  befriend(id:string) {
+    const relation=this.friendship(id);
+    if(relation==='new'||relation==='incoming') this.relation(relation==='new'?'request':'accept',id);
+  }
+
   private actions(id: string) {
-    const data = this.data!;
-    if (id === this.snapshot.self) return '这是你自己';
-    if (data.friends.some(p => p.id === id)) {
+    const state=this.friendship(id);
+    if (state==='self') return '这是你自己';
+    if (state==='friend') {
       return button('private', pic('market/chat')+'私聊', 'teal', id) +
         button('gift', pic('market/gift')+'赠送', 'gold', id) + button('remove','移除','minor',id);
     }
-    if (data.requests.some(p => p.id === id)) return button('decline','拒绝','',id) + button('accept','同意','teal',id);
-    if (data.outgoing.some(p => p.id === id)) return '<span class="sc-muted">已申请 · 等待同意</span>';
+    if (state==='incoming') return button('decline','拒绝','',id) + button('accept','同意','teal',id);
+    if (state==='pending') return '<span class="sc-muted">已申请 · 等待同意</span>';
     return button('request','＋ 添加好友','gold',id);
   }
 
@@ -382,7 +397,7 @@ export class SocialView {
     });
   }
 
-  private inspect(target: string) {
+  inspect(target: string) {
     this.inspectId = target;
     void this.run({ action: 'inspect', target }, d => {
       const p = d.inspected;
@@ -392,11 +407,8 @@ export class SocialView {
   }
 
   openProfile() {
-    const {profile:p,self:id}=this.snapshot;
-    const f=fighter(p,id);
-    this.inspectId=id;
-    this.profileCard({id,name:p.name,level:p.level,gender:p.gender,look:p.look,
-      online:true,power:f.display!.power,fighter:f});
+    this.inspectId=this.snapshot.self;
+    this.profileCard(selfHero(this.snapshot));
   }
 
   private profileCard(p:NonNullable<SocialData['inspected']>) {
@@ -404,9 +416,9 @@ export class SocialView {
     const f = p.fighter;
     const weapon = weapons.find(w => w.id === f.weapon)?.name ?? '未装备';
     const pet = pets.find(w => w.id === f.pet)?.name ?? '未出战';
-    const attrs = { 生命:f.hp, 伤害:f.damage, 攻击:f.attack, 防御:f.defense, 敏捷:f.agility, 幸运:f.luck };
+    const attrs=publicAttributes(f);
     this.popup(self?'个人资料':'冒险家资料', `<div class="sc-profile">
-      <div class="sc-portrait">${profileHalo(f)}${avatarHtml(p.look,'stand','','wave')}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
+      <div class="sc-portrait">${portrait(p.look,f,f.display?.worn.flight)}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
       <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
         <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
         <p>武器　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>

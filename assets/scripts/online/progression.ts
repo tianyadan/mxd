@@ -1,3 +1,4 @@
+import { suits, visibleLook, type Suit } from './suits';
 import { petClothes, type PetAction } from './pets';
 import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type CardAction } from './cards';
 import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
@@ -49,7 +50,10 @@ export interface PetState {
 type Clear = { stars: number; bestRounds: number; ticket?: boolean };
 type Clears = Record<string, Clear>;
 
+export const maxVipLevel=99;
 export interface Profile extends Wallet {
+  vipLevel?: number;
+  suit?: Suit;
   version: number;
   pack: Pack;
   trade: TradeState;
@@ -85,6 +89,7 @@ export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | 
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
+  | { type: 'suit'; id:string; hidden:boolean }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
@@ -201,6 +206,12 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
 
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
+  if(profile.suit!==undefined) {
+    const s=profile.suit;
+    check(profile.gender && record(s) && Object.keys(s).length===2 && typeof s.hidden==='boolean' &&
+      suits.some(item=>item.id===s.id),error);
+  }
+  if(profile.vipLevel!==undefined) check(integer(profile.vipLevel,0,maxVipLevel),error);
   validatePack(profile.pack);
   if (profile.training!==undefined) validateTraining(profile.training,profile.level);
   if (profile.orbs!==undefined) validateOrbs(profile.orbs);
@@ -499,7 +510,8 @@ export function fighter(profile: Profile, id: string): Fighter {
   const equipped = profile.weapons[weapon]!;
   return {
     display: {
-      level: profile.level, xp: profile.xp, power, petLevel: profile.pets[pet]?.level ?? 0,
+      level: profile.level, xp: profile.xp, power, baseDamage:sheet.damage, petLevel: profile.pets[pet]?.level ?? 0,
+      ...(offhand ? {offhandLevel:profile.offhands[offhand]!.level} : {}),
       studies: { ...profile.pack.studies },
       ...(cards.length ? {cards} : {}),
       ...(training && Object.values(training).some(Boolean) ? {training} : {}),
@@ -511,7 +523,7 @@ export function fighter(profile: Profile, id: string): Fighter {
     orbs: equippedOrbs(profile),
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
     craterStars: normalizeCraterStars(profile.tuning?.[weapon]?.craterStars),
-    id, name, weapon, pet, outfit, look: { ...profile.look }, offhand, ...sheet, damage: shot,
+    id, name, weapon, pet, outfit, look: { ...visibleLook(profile) }, offhand, ...sheet, damage: shot,
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
     ...(profile.pets[pet]?.clothes ? {petClothes:profile.pets[pet]!.clothes} : {}),
@@ -579,6 +591,13 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
     updateCharacterGender(profile,action.gender);
     return;
   }
+  if (action.type==='suit') {
+    check(profile.gender && Object.keys(action).length===3 && typeof action.hidden==='boolean' &&
+      (action.id==='' ? !action.hidden : suits.some(item=>item.id===action.id)),'套装设置无效');
+    if(action.id) profile.suit={id:action.id,hidden:action.hidden};
+    else delete profile.suit;
+    return;
+  }
   if (action.type === 'saveLook') {
     check(Object.keys(action).every(key => ['type', 'slot', 'look'].includes(key)) &&
       integer(action.slot, 0, 2), '搭配方案无效');
@@ -588,7 +607,7 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
     bindLook(profile);
     profile.looks[action.slot] = { ...action.look };
     profile.activeLook = action.slot;
-    // 旧版界面仍可用完整套装作为头像回退，散件不伪造整套所有权。
+    // 旧版界面仍可用完整搭配作为头像回退，散件不伪造整套所有权。
     const matching = profile.outfits.find(id => wearsPreset(action.look, id));
     if (matching) profile.outfit = matching;
     return;

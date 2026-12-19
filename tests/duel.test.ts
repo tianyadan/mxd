@@ -81,6 +81,8 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.equal(state(alice).profileKey,key);
   assert.throws(()=>send(second,{type:'return'}));
   assert.equal(send(second,{type:'leave'}),null);
+  const scores=store.db.prepare('SELECT user_id,won FROM duel_records ORDER BY won').all();
+  assert.deepEqual(scores.map(x=>[x.user_id,x.won]),[[first,0],[second,1]]);
 });
 
 test('禁赛、取消、加载超时和机器人数量归零，不会造成卡房或绕过限制',async t=>{
@@ -126,6 +128,8 @@ test('补位机器人不占玩家表，没有公开档案。服务器自动出�
   assert.ok(r.arena!.duel?.winner);
   assert.equal(r.arena!.status,r.arena!.duel?.winner===alice?'won':'lost');
   assert.equal(r.board?.cards.length,9);
+  const scores=store.db.prepare('SELECT user_id,won FROM duel_records').all();
+  assert.deepEqual(scores.map(r=>[r.user_id,r.won]),[[alice,Number(r.arena!.duel?.winner===alice)]]);
 });
 
 test('仅对应的禁赛会结束当前战斗，并让对手获胜',async t=>{
@@ -177,12 +181,13 @@ test('隐身对手的移动坐标和投射起点不对外发送，到回合上�
 });
 
 test('连续放弃行动的两个真人在回合上限打平，不领取奖励',async t=>{
-  const {alice,bob,room,match,load,play}=await pair(t);
+  const {alice,bob,room,match,load,play,store}=await pair(t);
   match(alice);match(bob);load(alice);
   const a=load(bob).arena!;
   for(let i=0;i<a.limit;i++) play(room(bob).arena!.active,{type:'skip'});
   assert.equal(room(alice).phase,'result');
   assert.equal(room(alice).arena!.duel!.winner,'');
+  assert.deepEqual(store.db.prepare('SELECT won FROM duel_records').all().map(r=>r.won),[0,0]);
   assert.equal(room(alice).board,undefined);
 });
 
@@ -283,6 +288,9 @@ test('2v2 双方真人合房、重启续载、同侧出生，队友投降不打�
     assert.equal(room(opponent.id).phase,'result');
     assert.equal(room(opponent.id).arena!.status,'won');
   }
+  const outcomes=store.db.prepare('SELECT user_id,won FROM duel_records').all();
+  assert.equal(outcomes.length,4);
+  for(const row of outcomes) assert.equal(row.won,Number(opponents.some(p=>p.id===row.user_id)));
   assert.equal(store.db.prepare('SELECT count(*) n FROM results').get()!.n,0);
 });
 

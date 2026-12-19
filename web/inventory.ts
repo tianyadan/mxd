@@ -31,6 +31,8 @@ import {
 } from '../assets/scripts/online/look';
 import { fashion as fashionSets, isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { hairIcon, pieceIcon } from './avatar-art';
+import { suitLook, suits, visibleLook } from '../assets/scripts/online/suits';
+import { portrait } from './portrait';
 import { avatarHtml } from './avatar';
 import { PetView } from './pet-view';
 import { levelBadge, xpBar } from './level';
@@ -78,6 +80,7 @@ const requirement = (gender?: Gender) => `<span class="inv-requirement">性别�
 const shortCount = new Intl.NumberFormat('zh-CN', {notation:'compact', maximumFractionDigits:1});
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
+  | {kind:'suit'}
   | { kind:'cards'; view:CardDialog }
   | { kind:'training'; view:TrainingDialog }
   | { kind:'orbs'; view:OrbDialog }
@@ -371,6 +374,7 @@ export class EquipmentDialog {
         use: '已打开补给礼盒',
         rename:'昵称已更改为「'+this.player.name+'」',
         changeGender:'性别已更换，请重新登录',
+        suit: !this.player.suit?'已脱下套装':this.player.suit.hidden?'已隐藏套装，显示基础搭配':'已显示套装',
         chooseGender: '角色性别已保存，可前往衣橱试穿新手装',
         buy: '购买成功，已收入背包', equip: action.type==='equip' && action.kind==='pet' ? (action.id?'伙伴已出战':'伙伴已休息') :
           'id' in action && action.id ? '已保存搭配' : '已卸下',
@@ -689,11 +693,11 @@ export class EquipmentDialog {
       this.filter = key; this.switchBag('style');
     });
     const wear = (key: Filter, part: LookPart) => filter(key,p.look[part] ? pieceIcon(part,p.look) : '');
-    const set = p.outfits.find(id => wearsPreset(p.look,id));
+    const suit=p.suit && p.gender ? suitLook(p.suit.id,p.gender) : null;
     const left = style ? wear('hat','hat') + tile('发型', hairIcon(p.look), () => {
       this.selectPart('hair'); this.go('outfit');
     }) + wear('clothes',p.look.dress ? 'dress' : 'top') +
-      tile('套装', set ? avatarHtml(p.look) : '', () => { this.selectPart('set'); this.go('outfit'); }) :
+      tile('套装', suit ? avatarHtml(suit)+(p.suit?.hidden?'<b>隐藏</b>':'') : '', () => this.openSuits()) :
       slot('bracelet1') + slot('bracelet2') + slot('necklace') + slot('flight');
     const right = style ? wear('glasses','glasses') + wear('face','face') +
       this.action('衣橱', () => this.go('outfit')) :
@@ -713,8 +717,7 @@ export class EquipmentDialog {
       <div class="pack-stage">
         <div class="pack-rail">${left}</div>
         <div class="pack-center">
-          <div class="inv-stage">${this.halo()}${p.pack.worn.flight ? packArt('phoenix','pack-flight') : ''}
-            ${avatarHtml(p.look,'stand','inv-hero')}</div>
+          <div class="inv-stage">${portrait(visibleLook(p),{weaponLevel:p.weapons[p.weapon]!.level,form:weaponForm(p.weapons[p.weapon]!)},p.pack.worn.flight)}</div>
           <div class="inv-power">${badge}</div><div class="pack-feet">${bottom}</div>
         </div>
         <div class="pack-rail">${right}</div>
@@ -1310,9 +1313,32 @@ export class EquipmentDialog {
   private buyPart(piece:Piece) {
     const key='piece:'+piece.key, it=goods(key);
     if(!it?.listed || it.retired) { this.notify('该部件暂未上架'); this.render(); return; }
-    this.order('解锁单件',escapeText(it.name)+'　·　套装自动抵扣<br>'+requirement(it.gender),
+    this.order('解锁单件',escapeText(it.name)+'　·　购买搭配时抵扣<br>'+requirement(it.gender),
       {type:'checkout',revision:listings.revision,lines:[{key,count:1}]},
       [[currencies[it.currency].name,this.player[it.currency],it.price]]);
+  }
+
+  private openSuits() {
+    this.popup=this.player.gender?{kind:'suit'}:{kind:'gender'};
+    this.render();
+  }
+
+  private suitsDialog():string {
+    const p=this.player, current=p.suit;
+    const wear=(id:string,hidden=false)=>this.perform({type:'suit',id,hidden});
+    return `<div class="inv-title">套装</div>
+      <p>套装覆盖发型、脸型、眼镜和衣服。隐藏或脱下后，恢复当前基础搭配。</p>
+      <div class="suit-cards">
+        <figure>${avatarHtml(p.look)}<figcaption>基础搭配 · 方案 ${p.activeLook+1}</figcaption>
+          ${this.action(current?'脱下套装':'当前搭配',()=>wear(''),'cream',!current)}</figure>
+        ${suits.map(s=>{
+          const equipped=current?.id===s.id;
+          const showing=equipped && !current?.hidden;
+          return `<figure data-equipped="${equipped}">${avatarHtml(suitLook(s.id,p.gender!))}
+            <figcaption>${s.name}</figcaption>
+            ${this.action(showing?'隐藏套装':equipped?'显示套装':'穿上套装',()=>wear(s.id,showing),showing?'orange':'teal')}</figure>`;
+        }).join('')}
+      </div><small>衣橱和商城试穿时展示基础搭配。套装不会改变三套方案或战斗属性。</small>`;
   }
 
   private mirror(): string {
@@ -1348,7 +1374,8 @@ export class EquipmentDialog {
         ${this.halo()}
         ${avatarHtml(this.draft, 'stand', 'inv-hero', 'idle')}
         ${this.button(genderIcon(this.wearer()) + ' 新手装', () => this.tryLook(starterLook(this.wearer())), 'inv-starter')}
-        ${tag(wearing ? '已穿戴' : '试穿中', 'inv-try')}
+        ${tag(wearing ? p.suit && !p.suit.hidden?'基础搭配':'已穿戴' : '试穿中', 'inv-try')}
+        ${this.button(p.suit?(p.suit.hidden?'套装已隐藏':'套装已显示'):'套装',()=>this.openSuits(),'inv-starter suit-toggle','管理套装')}
       </div>
       <div class="inv-strip">${slots}</div>
       <div class="inv-actions">
@@ -1480,7 +1507,7 @@ export class EquipmentDialog {
           return tile(set.name, look, wearsPreset(draft, set.id), wearsPreset(p.look, set.id),
             setPrice(p.wardrobe, set.id), () => this.trySet(set.id), 'outfit:' + set.id);
         }).join('');
-      line = requirement(wearer) + (basic ? '新手装 · ' + starterSets[wearer].name : '试穿套装时可锁定部位。') +
+      line = requirement(wearer) + (basic ? '新手装 · ' + starterSets[wearer].name : '试穿搭配可锁定部位。') +
         (sets.length >= 9 ? '<small>滑动查看更多</small>' : '');
       footer = tag('已收集 ' + (1 + sets.filter(set => p.outfits.includes(set.id)).length) + ' / ' + (sets.length + 1)) +
         (basic ? tag('新手装') : !selected ? '' : this.owned('outfit', selected.id)
@@ -1512,9 +1539,9 @@ export class EquipmentDialog {
       const hide = part === 'hat' ? 'hideHat' : part === 'back' ? 'hideBack' : null;
       const label = piece ? escapeText(piece.name) : draft[part] === '00' ? '新手款' : '无';
       const hint = part === 'dress' ? '脱下后恢复上下装' : (part === 'top' || part === 'bottom') && draft.dress ?
-        '选择后切换为上下装' : locked ? '套装已锁定此部位' : choices.length > 9 ? '<small>滑动查看更多</small>' : '';
+        '选择后切换为上下装' : locked ? '搭配已锁定此部位' : choices.length > 9 ? '<small>滑动查看更多</small>' : '';
       line = `<b>${lookLabels[part]} · ${label}</b>${hint}${draft[part] ? requirement(genderForPart(part, draft[part])) : ''}`;
-      footer = this.button(locked ? '取消锁定' : '套装锁定', () => {
+      footer = this.button(locked ? '取消锁定' : '搭配锁定', () => {
         if (locked) this.locks.delete(part);
         else this.locks.add(part);
         this.render();
@@ -1701,9 +1728,9 @@ export class EquipmentDialog {
   }
 
   private vipPage(): string {
-    return `<div class="inv-vip">${ui('star')}<div class="inv-title">${extensions.vip.name}</div>
+    return `<div class="inv-vip">${ui('star')}<div class="inv-title">${extensions.vip.name} ${this.player.vipLevel??0}</div>
       <b>${extensions.vip.description}</b>
-      <p>通关可获得金币，点券用于兑换时装与道具。</p>
+      <p>VIP 等级由管理员登记，可在大厅的名人堂查看排名。</p>
       <div class="inv-actions">${this.action('前往商城', () => this.go('shop'))}</div></div>`;
   }
 
@@ -1764,10 +1791,10 @@ export class EquipmentDialog {
     else if(view.kind==='gender-card') {
       const {target,bound}=view;
       const current=this.player.gender!;
-      const next=compatibleLook(this.player.look,target);
+      const next=visibleLook({gender:target,suit:this.player.suit,look:compatibleLook(this.player.look,target)});
       body=`<div class="inv-title">确认使用变性卡</div>
         <div class="shift-preview">
-          <div>${avatarHtml(this.player.look)}<b>${genderIcon(current)} 当前角色</b></div>
+          <div>${avatarHtml(visibleLook(this.player))}<b>${genderIcon(current)} 当前角色</b></div>
           <div>${img('market/gender-card')}<small>史诗 × 1</small><i>➜</i></div>
           <div>${avatarHtml(next)}<b>${genderIcon(target)} 更换后</b></div>
         </div>
@@ -1786,6 +1813,7 @@ export class EquipmentDialog {
     }
     else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);
+    else if (view.kind === 'suit') body=this.suitsDialog();
     else if (view.kind === 'preset') body = this.presetDialog(view.id);
     else if (view.kind === 'discard') {
       body = `<div class="inv-title">试穿尚未保存</div><p>离开会舍弃当前试穿，已购买的部件会保留。</p>

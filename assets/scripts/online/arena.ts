@@ -52,6 +52,8 @@ export interface BattleEvent {
 // Public, equipped-only snapshot at entry. No account or inventory records.
 export interface BattleProfile {
   level: number; xp: number; power: number; petLevel: number;
+  baseDamage?: number;
+  offhandLevel?: number;
   training?: Record<TrainingStat, number>;
   cards?: EquippedCard[];
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;

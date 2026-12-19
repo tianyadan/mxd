@@ -1361,3 +1361,7 @@ button[data-go=skills]:not(.skill-row) .cast-icon {width:54px;height:54px}
 }
 @keyframes weapon-orbit { to { transform:translate(-50%,-50%) rotate(1turn) } }
 @media (prefers-reduced-motion:reduce) { .weapon-halo { animation:none } }
+.portrait-flight {position:absolute;right:1%;top:3%;width:29%;z-index:0;filter:drop-shadow(0 0 6px gold);animation:pack-fly 4s ease-in-out infinite alternate}
+@keyframes pack-fly { to { transform:translate(-8px,24px) rotate(9deg); } }
+.town .vip {width:auto;min-width:42px;padding:0 4px}
+@media (prefers-reduced-motion:reduce) { .portrait-flight {animation:none} }

@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { stageFrames, drawStage } from '../web/star-stage';
+import { stageParts, stageBody } from '../web/star-tailoring';
+import { loadRig } from '../web/starter-fit';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
@@ -151,19 +153,47 @@ test('时装原画的各个图集区有有效像素，挥手、鞋和趴姿使�
   }
 });
 
-test('星轨、虹音仅在默认整套待机时使用舞台，分件更换不沿用整套画面', () => {
+test('星轨坐姿和虹音舞姿随衣服，配饰与发型独立，头像和趴姿共用原画头部', () => {
   for(const id of ['33','34']) {
     const look=presetLook(id);
     const keys=(o:typeof look,pose:'stand'|'prone'|'face')=>additionalTextures(fitting(o,pose)!,pose);
     for(const pose of ['stand','prone','face'] as const) {
-      assert.equal(keys(look,pose).includes('duet-'+id),pose==='stand');
+      assert.ok(keys(look,pose).includes('duet-'+id));
+      assert.equal(!!fitting(look,pose)?.stage,pose==='stand');
     }
     const starter=starterLook(genderForSet(id));
     for(const part of ['hat','shoes','top','bottom','frontHair','backHair','faceType'] as const) {
-      assert.ok(!keys(changePart(look,part,starter[part]),'stand').includes('duet-'+id));
+      const fit=fitting(changePart(look,part,starter[part]),'stand')!;
+      assert.equal(!!fit.stage,part!=='top');
+      assert.equal(!!fit.salon?.original,['top','bottom','shoes'].includes(part));
     }
     for(const change of [{hideHat:true},{skin:'02'},{hairColor:'01'}]) {
-      assert.ok(!keys({...look,...change},'stand').includes('duet-'+id));
+      const fit=fitting({...look,...change},'stand')!;
+      assert.ok(fit.stage);
+      assert.equal(fit.salon?.original,undefined);
+    }
+  }
+});
+
+test('舞台姿势能替换下装和鞋子，新手散件只读取贴图',async()=>{
+  const cloth=createCanvas(172,172);
+  const ink=cloth.getContext('2d');
+  ink.fillStyle='#317bde';ink.fillRect(0,0,172,172);
+  for(const id of ['33','34']) {
+    const original=presetLook(id), starter=starterLook(genderForSet(id));
+    assert.deepEqual(stageParts(original),{hem:'',shoes:''});
+    for(const part of ['bottom','shoes'] as const) {
+      const look=changePart(original,part,starter[part]);
+      const keys=Object.values(stageParts(look)).filter(Boolean);
+      assert.deepEqual(keys,['starter-2d-'+genderForSet(id)+'-'+part]);
+      await loadRig(keys[0]!);
+      const ctx=createCanvas(704,430).getContext('2d');
+      stageBody(ctx as unknown as CanvasRenderingContext2D,look,k=>{
+        assert.equal(k,keys[0]);
+        return cloth as unknown as HTMLCanvasElement;
+      },()=>{});
+      assert.ok(ctx.getTransform().isIdentity);
+      assert.ok(ctx.getImageData(0,0,704,430).data.some(v=>v>0));
     }
   }
 });

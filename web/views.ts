@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import { petArt } from './pet-art';
 import { petMotion } from './pet-motion';
 import { trainingUnlock, trainingDrops } from '../assets/scripts/online/training';
@@ -149,10 +150,10 @@ export function town(state: Snapshot) {
   const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
   return `<div class="town">
     ${townLife}
-    <button class="identity" data-go="profile" aria-label="查看个人资料"><div class="face">${avatarHtml(p.look,'face')}${levelBadge(p.level)}</div>
+    <button class="identity" data-go="profile" aria-label="查看个人资料"><div class="face">${avatarHtml(visibleLook(p),'face')}${levelBadge(p.level)}</div>
       <b>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
       <strong>战力 ${stats(p).power}</strong></button>
-    <button class="vip" data-go="vip">VIP</button>
+    <button class="vip" data-go="vip">VIP${p.vipLevel||''}</button>
     <div class="balances">${counter('gold', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '点券', 'wallet:pollen')}${counter('diamonds', p.diamonds, '钻石', 'wallet:diamonds')}</div>
     <nav class="town-links">
       <button data-go="events" aria-label="活动">${pic('market/gift')}<b>活动</b></button>
@@ -161,9 +162,10 @@ export function town(state: Snapshot) {
     <button class="settings" aria-label="设置" data-go="settings">${pic('ui/settings')}</button>
     ${marker('shop', '商城', 259, 156)}${marker('forge', '铁匠铺', 176, 305)}${marker('adventure', '冒险大厅', 640, 179, true)}
     ${marker('pvp', '竞技场', 966, 135)}${marker('farm', '宠物农场', 959, 271)}
+    <button class="place hall-pin" aria-label="名人堂" data-go="hall"><i></i><b>名人堂</b></button>
     <div class="plaza-cast">
       <div class="my-weapon" data-gilt="${gild.weapon}">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
-      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(p.look)}</button>
+      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(visibleLook(p))}</button>
       <button class="plaza-pet" data-go="pet" aria-label="${p.pet?'查看宠物':'选择出战宠物'}">
         ${p.pet?petMotion(p.pet,false,p.pets[p.pet]?.clothes):
           '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><ellipse cx="12" cy="27" rx="6" ry="8"/><ellipse cx="25" cy="15" rx="6" ry="9"/><ellipse cx="39" cy="15" rx="6" ry="9"/><ellipse cx="52" cy="27" rx="6" ry="8"/><path d="M15 46 Q32 10 49 46 Q54 63 32 54 Q10 63 15 46"/></g></svg><b>+</b>'}

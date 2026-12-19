@@ -1,3 +1,5 @@
+import { visibleLook } from '../assets/scripts/online/suits';
+import type { Profile } from '../assets/scripts/online/progression';
 import type { Look } from '../assets/scripts/online/look';
 import type { Room } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
@@ -6,7 +8,7 @@ import { levelBadge } from './level';
 
 interface PlayerState {
   self:string;
-  profile:{level:number;look:Look};
+  profile:Pick<Profile,'level'|'look'> & Partial<Pick<Profile,'gender'|'suit'>>;
   room:{phase:Room['phase']}|null;
 }
 
@@ -84,7 +86,7 @@ export class LevelEffects {
     // The boss reward arrives before the last shot, victory and card picks.
     // Keep the rise pending until the first safe frame in town or the lobby.
     if(battle || (room && room.phase!=='lobby')) return this.stop();
-    if(this.shown<this.latest && !this.cancel) this.showWhenReady(profile.look);
+    if(this.shown<this.latest && !this.cancel) this.showWhenReady(visibleLook(profile));
   }
 
   private stop() {

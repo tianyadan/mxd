@@ -1,3 +1,4 @@
+import { Hall } from './hall';
 import { LevelEffects } from './level-effects';
 import { Coach } from './coach';
 import { haloPath } from './weapon-halo';
@@ -94,6 +95,7 @@ const client: CampTransport = new BrowserCamp();
 const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: EquipmentDialog | undefined, battle: BattleView | undefined;
+let hall:Hall|undefined;
 let guide:Guide | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
 let farm:FarmView|undefined;
@@ -211,6 +213,8 @@ function openGuide() {
   void reveal('翻开图鉴',panel);
 }
 function closeBag() {
+  hall?.destroy();
+  hall=undefined;
   farm?.destroy();
   farm=undefined;
   guide?.destroy();
@@ -568,6 +572,7 @@ function receive(next: Snapshot, board?:QuestBoard) {
   if (lastKey !== next.profileKey) {
     lastKey = next.profileKey;
     inventory?.update(next.profile);
+    hall?.update(next);
     market?.update(next.profile,listings);
     guide?.update(next.profile);
   }
@@ -853,6 +858,14 @@ async function choose(key: string) {
       void reveal('前往宠物农场',panel,['farm/meadow','farm/field','farm/machine','farm/token','farm/barn','farm/sprout','farm/young','farm/soil-0',
         'farm/soil-1','farm/soil-2','farm/soil-3','farm/shop','farm/basket'],[farm.ready]);
       return;
+    case 'hall':
+      if(!social || r) return;
+      closeBag();
+      notice.hidden=true;
+      panel.hidden=false;
+      hall=new Hall(panel,s,social,closeBag,()=>openEquipment('bag'));
+      void reveal('进入名人堂',panel,[],[hall.ready]);
+      return;
     case 'collection': return openGuide();
     case 'quests':
       if (r?.phase!=='battle') openQuests();
@@ -1130,6 +1143,7 @@ host.addEventListener('submit', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || inventory || farm || quests || guide || battle) return;
   if (!dialog.hidden) dismiss();
+  else if (hall) closeBag();
   else if (picking) go('back');
 });
 document.addEventListener('visibilitychange', () => {

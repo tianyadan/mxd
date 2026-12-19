@@ -116,6 +116,7 @@ test('免费穿戴、连击、飞行、必杀、手动领取首战经验后引�
   assert.equal(room().phase,'result');
   assert(room().duel?.lesson?.flew && room().duel?.lesson?.ultimate);
   assert(state().journey?.graduated && state().journey?.duelPrize);
+  assert.equal(db.db.prepare('SELECT count(*) n FROM duel_records').get()!.n,0);
   act({type:'leave'});
   restart();
   assert.equal(state().profile.level,1);

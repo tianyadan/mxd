@@ -9,6 +9,7 @@ import { Store, AuthError, rememberedSeconds } from './store';
 import { timingSafeEqual } from 'node:crypto';
 import { adminData, savePool, preview } from './loot';
 import { adminQuests, claimQuest, questBoard, saveQuest } from './quests';
+import { hallPage } from './hall';
 import { farmRequest } from './farm';
 import { gachaConfig, saveGacha } from './farm-gacha';
 import { expireLetters } from './overflow';
@@ -214,6 +215,10 @@ export function gameServer(database: string, dist = 'dist') {
           json(result);
           push(undefined,new Set([id]));
           if(result.overflow) push(undefined,new Set([id]),'social');
+          return;
+        }
+        if(posted && url==='/api/hall') {
+          json(validate(()=>hallPage(store,id,input)));
           return;
         }
         if(posted && url==='/api/farm') {

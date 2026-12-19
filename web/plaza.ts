@@ -1,3 +1,4 @@
+import { visibleLook } from '../assets/scripts/online/suits';
 import { giltLight } from './gild';
 import type { Profile } from '../assets/scripts/online/progression';
 import { avatarHtml, type AvatarExpression } from './avatar';
@@ -166,7 +167,7 @@ export function bindPlaza(root:HTMLElement, player:Profile) {
       closeCamera=openCamera(root,player.name);
     } else if(btn?.dataset.gesture && Object.prototype.hasOwnProperty.call(options,btn.dataset.gesture)) {
       const gesture=btn.dataset.gesture as AvatarExpression;
-      hero.innerHTML=avatarHtml(player.look,'stand','',gesture);
+      hero.innerHTML=avatarHtml(visibleLook(player),'stand','',gesture);
       stances.querySelector('[aria-pressed=true]')!.setAttribute('aria-pressed','false');
       btn.setAttribute('aria-pressed','true');
       toggle(true);

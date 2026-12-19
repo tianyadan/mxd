@@ -34,7 +34,7 @@ export function starterFit(o:Look,pose:Pose):StarterFit | undefined {
 const rigs = new Map<string,StarterRig>();
 
 export async function loadRig(key:string) {
-  if (!key.startsWith('starter-2d-') || rigs.has(key)) return;
+  if ((key!=='starter-2d-male' && key!=='starter-2d-female') || rigs.has(key)) return;
   const src = '/starter-2d/runtime.js';
   const [lib, response]: [typeof import('./starter-2d'), Response] = await Promise.all([
     import(src), fetch('/game-art/doll/'+key+'.json'),

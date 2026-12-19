@@ -218,12 +218,12 @@ test('切换菠萝晴空到雏菊学园后，详情和结算都跟随所选发�
   ]);
 });
 
-test('衣橱与套装试穿不再显示七个散件入口，整套和完整发型仍可选', () => {
+test('衣橱与搭配试穿不再显示七个散件入口，整套和完整发型仍可选', () => {
   const {dialog} = harness();
   for(const page of [dialog.wardrobe(), (dialog as unknown as {presetDialog(id:string):string}).presetDialog('33')]) {
     assert.doesNotMatch(page,/>(?:前发|后发|发色|连衣裙|外套|鞋子|脸型)<|aria-label="(?:锁定|解锁)(?:前发|后发|发色|连衣裙|外套|鞋子|脸型)"/);
   }
-  for(const label of ['套装','发型','肤色','帽饰','眼镜','脸饰','上衣','下装','背饰']) {
+  for(const label of ['搭配','发型','肤色','帽饰','眼镜','脸饰','上衣','下装','背饰']) {
     assert.match(dialog.wardrobe(),new RegExp('>'+label+'</button>'));
   }
 });

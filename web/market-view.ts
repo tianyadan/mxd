@@ -41,7 +41,7 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
   return {product,look,lines,costs,allowed:set.gender===p.gender};
 }
 type HairOffer = NonNullable<ReturnType<typeof marketHairOffer>>;
-const groups = new Map([['outfit','套装'],['bubble','泡泡'],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
+const groups = new Map([['outfit',wardrobeCategories.set],['bubble','泡泡'],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
   ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['renameCard','功能卡'],['genderCard','功能卡'],
   ['potion','经验药水'],['trainingPotion','修炼药水'],['cardPack','卡盒'],['smith','铁匠铺'],['orb','宝珠']]);
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -467,7 +467,7 @@ export class MarketView {
     if (!area.querySelector('.mk-avatar')) {
       area.innerHTML = '<h2></h2><div class="mk-avatar"></div><div class="mk-rails"></div><div class="mk-caption"></div><div class="mk-tools"></div>';
     }
-    this.find('.mk-stage h2').innerHTML = this.model ? '模特展示' : icon('hanger')+'试衣间';
+    this.find('.mk-stage h2').innerHTML = this.model ? '模特展示' : icon('hanger')+(this.player.suit && !this.player.suit.hidden?'基础搭配试穿':'试衣间');
     const avatar = this.find('.mk-avatar');
     const code = JSON.stringify(o);
     if (avatar.dataset.code!==code) {
@@ -531,7 +531,7 @@ export class MarketView {
       const set = g.key.startsWith('outfit:');
       for (const key of this.cart.keys()) {
         if (fashion(key) && set!==key.startsWith('outfit:') && key.split(':').pop()===g.key.split(':').pop()) {
-          return this.toast('购物车已有相同套装或部件，请先移除重复商品');
+          return this.toast('购物车已有相同搭配或部件，请先移除重复商品');
         }
       }
     }

@@ -1,14 +1,13 @@
 import { isStarSet, starIds } from '../assets/scripts/online/fashion';
-import { wearsPreset, type Look } from '../assets/scripts/online/look';
+import type { Look } from '../assets/scripts/online/look';
 import { blinkFrame, windows } from './avatar-art';
 import type { AvatarOptions } from './avatar';
 
 type Ctx = CanvasRenderingContext2D;
 
-// This pose has its own props. Derive it from the actual visible outfit
-// so changing even one hair, dye or accessory restores the modular rig.
+// The garment carries its pose and props. The head is independently replaceable.
 export function stageCostume(o:Look) {
-  return isStarSet(o.top) && wearsPreset(o,o.top) ? 'duet-'+o.top : undefined;
+  return !o.dress && isStarSet(o.top) ? 'duet-'+o.top : undefined;
 }
 
 // Regions of the stage atlas shared with the wardrobe exporter.
@@ -16,6 +15,23 @@ export const stageFrames = {
   head:[0,0,704,710], body:[0,720,704,430],
   lids:[0,1160,390,116], bird:[414,1160,114,104],
 } as const;
+
+export function originalHead(o:Look) {
+  const id=o.faceType;
+  return isStarSet(id) && o.frontHair===id && o.backHair===id && o.hairColor==='03' && o.skin==='01'
+    && o.hat===id && !o.hideHat ? 'duet-'+id : undefined;
+}
+
+// The very same jaw pivot and eye overlays are used in face, prone and outfit views.
+export function paintStarHead(c:Ctx,atlas:CanvasImageSource,id:string,closed:boolean) {
+  const singer=id===starIds.singer;
+  c.save();
+  c.scale(.545,.545);
+  c.translate(singer?-357:-368,singer?-608:-599);
+  c.drawImage(atlas,...stageFrames.head,...stageFrames.head);
+  if(closed) c.drawImage(atlas,...stageFrames.lids,singer?170:181,424,390,116);
+  c.restore();
+}
 
 function glint(c:Ctx,x:number,y:number,r:number,opacity:number) {
   c.save();
@@ -40,7 +56,8 @@ function glint(c:Ctx,x:number,y:number,r:number,opacity:number) {
 
 // The neck, closed lids and tiny backing singer are independent of the
 // costume. Anchor the microphone to the floor and let the prince float.
-export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOptions,blink:boolean) {
+export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOptions,blink:boolean,
+  layers?:{head:()=>void;back?:()=>void;coat?:()=>void;body?:(paint:()=>void)=>void}) {
   const singer=id===starIds.singer;
   const [w,h]=windows.stand;
   const scale=Math.min(o.height/h,(o.width??Infinity)/w)*.545;
@@ -87,7 +104,17 @@ export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOption
     glint(c,x,973-phase*(singer?260:424),7+(i%4)*4,.95*Math.sin(Math.PI*phase));
   }
 
-  tile('body',0,560);
+  const jaw=(paint?:()=>void)=>{
+    if(!paint) return;
+    c.save();c.translate(centre,chin);c.scale(1/.545,1/.545);paint();c.restore();
+  };
+  jaw(layers?.back);
+  c.save(); c.translate(0,560);
+  const body=()=>tile('body',0,0);
+  if(layers?.body) layers.body(body);
+  else body();
+  c.restore();
+  jaw(layers?.coat);
   if (singer) {
     c.save();
     c.translate(110+6*Math.sin(beat),718-9*Math.sin(beat*1.8));
@@ -99,9 +126,11 @@ export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOption
   c.translate(centre,chin+3+2.5*Math.sin(beat));
   c.rotate(.012*Math.sin(beat*.9));
   c.translate(-centre,-chin);
-  tile('head',0,0);
-  if (blinkFrame(time,blink) || (blink && !time)) tile('lids',singer?170:181,424);
-  glint(c,singer?503:491,singer?197:95,16+5*Math.cos(beat*2),.65+.32*Math.sin(beat*3));
+  if(layers) jaw(layers.head);
+  else {
+    tile('head',0,0);
+    if (blinkFrame(time,blink) || (blink && !time)) tile('lids',singer?170:181,424);
+  }
   c.restore();
   glint(c,singer?477:416,singer?651:638,18,.56+.42*Math.cos(beat*2.7));
   glint(c,singer?452:193,singer?941:823,31,.5+.42*Math.sin(beat*2));

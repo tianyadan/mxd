@@ -9,7 +9,8 @@ import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-ar
 import { drawProneArm, drawProneBody, proneAnchor, pronePose } from './prone';
 
 import { stance, type Stance } from './expressions';
-import { drawStage } from './star-stage';
+import { drawStage, paintStarHead } from './star-stage';
+import { stageParts, stageBody } from './star-tailoring';
 import { drawOveralls, farmStep } from './avatar-overalls';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
@@ -71,6 +72,7 @@ function keysFor(parts:Layers, look:Look, pose:Pose) {
   const fit = fitting(look,pose);
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
   const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
+  if (fit.stage) keys.push(...Object.values(stageParts(look)));
   if (!fit.head) keys.push(parts.rear,parts.fringe,parts.base,parts.focus,parts.closed);
   if (!fit.top) keys.push(parts.top,parts.wave,parts.sleeve,parts.hand);
   if (!fit.bottom) keys.push(parts.bottom,parts.legs);
@@ -243,7 +245,22 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       (!opts.action || opts.action==='idle' || opts.action==='blink')) {
     const stage=image(fit.stage);
     if (stage) {
-      drawStage(c,stage,o.top,opts,opts.action==='blink');
+      const blink=opts.action==='blink';
+      drawStage(c,stage,o.top,opts,blink,{
+        body:paint=>stageBody(c,o,image,paint),
+        back:a.back?()=>sprite(c,a.back,-189,-92,378,230):undefined,
+        coat:a.coat?()=>sprite(c,a.coat,-66,1,132,58):undefined,
+        head:()=>{
+          if(fit.salon?.original) {
+            paintStarHead(c,stage,o.top,!!blinkFrame(time,blink) || (blink && !time));
+            if(a.mark) sprite(c,a.mark,81,-49,25,24);
+            if(a.glasses) sprite(c,a.glasses,-113,-117,213,88);
+          } else {
+            // Only the face is composed here. Its jaw sits exactly at the collar.
+            paintAvatar(c,o,artwork(o,'face'),{x:0,y:24,height:358,pose:'face',time,action:opts.action},sprite,source);
+          }
+        },
+      });
       return;
     }
   }
@@ -303,6 +320,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   };
   if (suit?.head) suit.paint('hair',ctx=>{
     if(salon) {
+      if(salon.original) return;
       const box=rearBox(salon.id,pose);
       if(box) {
         salonHead(ctx,salon,pose);
@@ -357,7 +375,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       if (salon && layeredHair[salon.id]) {
         salonHead(ctx,salon,pose);
         faceAccessories(ctx);
-        if (a.hat) sprite(ctx,a.hat,...hatBox(o.hat));
+        if (a.hat && !salon.original) sprite(ctx,a.hat,...hatBox(o.hat));
         return;
       }
       if (salon) {
