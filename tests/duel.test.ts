@@ -125,7 +125,7 @@ test('补位机器人不占玩家表，没有公开档案。服务器自动出�
   assert.equal(r.phase,'result');
   assert.ok(r.arena!.duel?.winner);
   assert.equal(r.arena!.status,r.arena!.duel?.winner===alice?'won':'lost');
-  assert.equal(r.board,undefined);
+  assert.equal(r.board?.cards.length,9);
 });
 
 test('仅对应的禁赛会结束当前战斗，并让对手获胜',async t=>{
@@ -552,3 +552,46 @@ test('后台调高的经验比例和金币实际发放，更新后不会改写�
   assert.ok(picked.every(card=>card.count===5));
   assert.equal(room(alice).duelSettlement!.gold,2600);
 });
+
+for (const humanWins of [true,false]) {
+  test(`人机 1v1 ${humanWins?'胜利手动选牌':'失败超时选牌'}：真人和机器人各翻一张，只发真人奖励`,async t=>{
+    const {alice,match,load,room,store,state,play,send,advance,restart,tick}=await pair(t);
+    match(alice);tick(7000);
+    const loaded=load(alice);
+    const bot=loaded.seats.find(s=>s.id!==alice)!;
+    const row=store.db.prepare('SELECT body FROM rooms WHERE code=?').get(loaded.code)!;
+    const saved=JSON.parse(String(row.body));
+    saved.arena.limit=1;
+    saved.arena.active=alice;
+    saved.arena.players.find((p:{id:string})=>p.id===(humanWins?bot.id:alice)).hp=1;
+    store.db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(saved),loaded.code);
+    const before=state(alice).profile;
+    play(alice,{type:'skip'});
+    const result=room(alice), settlement=result.duelSettlement!;
+    assert.equal(result.arena!.duel!.winner,humanWins?alice:bot.id);
+    assert.ok(settlement,'普通人机 1v1 应有竞技翻牌');
+    assert.equal(settlement.pickMs-settlement.introMs,5000);
+    assert.equal(settlement.gold,2000);
+    assert.equal(settlement.xp,Math.round(xpNeeded(before.level)*(humanWins?25:15)/100));
+    assert.equal(state(alice).profile.gold-before.gold,2000);
+    assert.equal(state(alice).profile.xp+totalXp(state(alice).profile.level)-before.xp-totalXp(before.level),settlement.xp);
+    assert.deepEqual(result.board!.cards,Array(9).fill(null));
+    if (humanWins) {
+      advance(settlement.introMs);
+      send(alice,{type:'flip',token:result.token,index:4});
+    } else {
+      restart();
+      tick(settlement.pickMs);
+    }
+    restart();
+    const board=room(alice).board!;
+    assert.equal(board.revealed,true);
+    assert.deepEqual(board.cards.flatMap(card=>card?.owner?[card.owner]:[]).sort(),[alice,bot.id].sort());
+    assert.equal(board.cards.filter(card=>card===null).length,7);
+    assert.equal(board.cards.find(card=>card?.owner===bot.id)!.ownerName,bot.name);
+    if (humanWins) assert.equal(board.cards[4]!.owner,alice);
+    assert.equal(store.db.prepare("SELECT count(*) AS n FROM users WHERE id=?").get(bot.id)?.n,0);
+    assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'duel:%'").get()?.n,1);
+    assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'flip:%'").get()?.n,1);
+  });
+}

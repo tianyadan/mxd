@@ -456,7 +456,7 @@ export class Camp {
       r.deadline=r.opensAt+60000;
       r.charge=0;
       r.token=randomUUID();
-      if (!r.duel.lesson && r.partySize===2 && !r.duel.bots.length && r.seats.length===2 && a.duel?.winner)
+      if (!r.duel.lesson && r.partySize===2 && r.seats.length+r.duel.bots.length===2 && a.duel?.winner)
         this.openDuelSettlement(r);
       return;
     }
@@ -549,6 +549,14 @@ export class Camp {
     const free=deck.cards.flatMap((card,index)=>card.owner?[]:[index]);
     for(const seat of r.duelAwards!) {
       if(this.picksLeft(deck,seat.id)>0) this.grant(r,seat,free.splice(randomInt(free.length),1)[0]!);
+    }
+    // Bot picks are visible on the shared board, but bots have no player wallet.
+    for(const bot of r.duel!.bots) {
+      if(this.picksLeft(deck,bot.id)>0) {
+        const card=deck.cards[free.splice(randomInt(free.length),1)[0]!]!;
+        card.owner=bot.id;
+        card.ownerName=bot.name;
+      }
     }
     this.closeDuelCards(r);
   }
@@ -939,7 +947,7 @@ export class Camp {
       if(r.duelAwards && !r.duelAwards.some(s=>s.id===id)) fail('当前席位没有竞技翻卡奖励');
       this.grant(r,me,c.index);
       if ((r.duelAwards??r.seats).every(s=>!this.picksLeft(deck,s.id))) {
-        if(r.duelAwards) this.closeDuelCards(r);
+        if(r.duelAwards) this.finishDuelCards(r);
         else this.reveal(r);
       }
     }
