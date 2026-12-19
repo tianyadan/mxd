@@ -17,11 +17,12 @@ import { gameAudio } from './game-audio';
 import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
 import { BattleHud, hudMarkup, hpFraction } from './battle-hud';
+import { powerTableMarkup, refreshPowerTable } from './battle-reference';
 import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-map';
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
 import { settingsMarkup, bindSettings } from './settings';
-import { targetable, planeRoute, wallTop, walls, distanceUnit, screenWidth, type PlaneRoute } from '../assets/scripts/online/arena-aim';
+import { targetable, wallTop, walls, distanceUnit, screenWidth } from '../assets/scripts/online/arena-aim';
 import { duelRules, actionDelay, addComboCard, availableWalk, toolsCost, comboPicks, comboPrices, comboTotal, type ComboCard } from '../assets/scripts/online/combat';
 import { twilightSeal } from './twilight-fx';
 import { bossStage, encounterArt, routeDifficulty, dungeonFor, isMeadow, sceneKey, chargeCycleMs, comboAngles, centerAngleRange, comboCost, finisher, hideLimit, shotPattern, shotRatio, aim, angleRange, chargePower, dungeons, ground, trajectory } from '../assets/scripts/online/arena';
@@ -96,6 +97,7 @@ const markup = `
   <div class="mb-distance" aria-label="一屏十距">${Array.from({length:10},(_,i)=>'<i>'+(i+1)+'</i>').join('')}</div>
   <button class="mb-gear" aria-label="战斗菜单" title="战斗菜单 (Esc)"></button>
   ${hudMarkup}
+  ${powerTableMarkup}
   <div class="mb-used" aria-label="本次技能"></div>
   <div class="mb-note" role="status"></div>
   <div class="mb-bubble" hidden></div>
@@ -230,7 +232,7 @@ export class BattleView {
   private volleyAimDirty=false;
   private volleyAimSending=false;
   private releasingVolley=false;
-  private predicted: (Flight|PlaneRoute)[] = [];
+  private predicted: Flight[] = [];
   private prediction = '';
   private auto = false;
   private assistAim = true;
@@ -988,6 +990,10 @@ export class BattleView {
     window.addEventListener('resize', this.fitScene, opts);
     const onClick = (s: string, f: () => void) => this.el(s).addEventListener('click', f, opts);
     onClick('.mb-gear', () => this.toggleMenu(true));
+    const reference = this.el<HTMLDetailsElement>('.mb-power-table');
+    reference.addEventListener('toggle', () => {
+      if(this.arena) refreshPowerTable(reference,this.dialCenter);
+    },opts);
     onClick('.mb-clear', () => this.changeCombo('clear'));
     onClick('.mb-hide',()=>{
       if(!this.ready) return;
@@ -1089,6 +1095,8 @@ export class BattleView {
 
   private key(e: KeyboardEvent) {
     if(e.code==='Enter'&&!e.shiftKey) return;
+    // Space activates the focused reference toggle rather than charging a shot.
+    if(e.code==='Space' && e.target instanceof HTMLElement && e.target.closest('.mb-power-table summary')) return;
     if (!this.arena || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || !keys.includes(e.code)) return;
     if (document.querySelector('#dialog:not([hidden]), #panel:not([hidden])')) return;
     if (e.code !== 'Escape' && e.target instanceof HTMLElement && (e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
@@ -1177,7 +1185,7 @@ export class BattleView {
     }
     if (hold || !e.isPrimary) return;
     const field = e.target === this.board || (this.arena.duel &&
-      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-conditions, .mb-settings, .bp-backdrop'));
+      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-conditions, .mb-settings, .mb-power-table, .bp-backdrop'));
     if (field) {
       // A press on an enemy can still be the start of a pan. Wait for release
       // before picking a target or aiming at an empty point.
@@ -1510,20 +1518,16 @@ export class BattleView {
       skill && skill !== 'basic' && skill !== 'ultimate' && skills[skill]];
     const cast = this.playback?.actions.find(t => t.action.source === this.active.id && t.action.cast)?.action.cast;
     if (cast && !badges.includes(cast)) badges.push(cast);
-    const counts = new Map<string,number>();
-    for (const label of badges) if (label) counts.set(label, (counts.get(label) ?? 0) + 1);
     used.replaceChildren();
-    for (const [label, uses] of counts) {
+    // Keep every selected card; the recorded combo already preserves repeated picks.
+    for (const label of badges) {
+      if (!label) continue;
       const tag = document.createElement('b');
       const icon = label==='激怒'?'ultimate':label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
         label==='+1'?'plus1':label==='+2'?'plus2':label.endsWith('%')?'boost':undefined;
       if (icon) tag.innerHTML=tile(icon, icon==='boost' ? parseInt(label,10) : 0);
       else tag.textContent = label;
       tag.title=label==='激怒'?'激怒 · '+finisher(this.active.weapon).name:label;
-      if (uses > 1) {
-        tag.dataset.count = String(uses);
-        tag.title += ' ×' + uses;
-      }
       tag.setAttribute('aria-label',tag.title);
       tag.className = label==='激怒'?'mb-rage-item':label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
       used.append(tag);
@@ -1545,11 +1549,10 @@ export class BattleView {
     for (const [key, hotkey, caption, price] of cards) {
       const button = this.el<HTMLButtonElement>('[data-combo="'+key+'"]');
       const uses = key === 'fork' ? Number(c.fork) : key === 'boost' ? boosts.length :
-        counts.get(key === 'plus1' ? '+1' : '+2') ?? 0;
+        extras.filter(level=>level===(key==='plus1'?1:2)).length;
       const next = canAdd ? addComboCard(c, key, stamina, special) : undefined;
       button.classList.toggle('chosen', uses > 0);
       button.setAttribute('aria-pressed', String(uses > 0));
-      button.dataset.count = String(uses);
       button.disabled = !next;
       button.classList.toggle('dim', button.disabled);
       let label: string = caption;
@@ -1740,6 +1743,7 @@ export class BattleView {
     const a = this.arena, p = this.self;
     const holding = this.gesture?.role === 'charge';
     this.refreshCards();
+    refreshPowerTable(this.el<HTMLDetailsElement>('.mb-power-table'),this.dialCenter);
     this.el('.mb-recap').hidden = !this.playback;
     this.hud.sync(a,this.target);
     this.root.classList.toggle('mb-wait', !this.mine);
@@ -1895,7 +1899,7 @@ export class BattleView {
     for (const t of scene.targets) {
       if (Math.abs(t.x-this.camera-640) < 950 || this.playback) this.drawTarget(t, now);
     }
-    if (this.mine && !this.instant && (this.flying || this.self.guide)) this.previewLandings();
+    if (this.mine && !this.instant && !this.flying && this.self.guide) this.previewLandings();
     const actor = scene.players.find(p => p.id === scene.active);
     for (const p of scene.players) if (p !== actor) this.drawPlayer(p, false, now);
     if (actor) this.drawPlayer(actor, true, now);
@@ -2364,25 +2368,18 @@ export class BattleView {
 
   // Optional assistance marks destinations separately from the straight angle indicator.
   private previewLandings() {
+    if(this.flying) return;
     const a = this.arena;
     const power = this.gesture?.role === 'charge' || this.locked ? this.power : this.aim.power;
     const { angle, direction } = this.aim;
-    const key = [a.turn, a.seq, this.self.x, angle, power, direction, this.pattern.fork, this.flying].join('-');
+    const key = [a.turn, a.seq, this.self.x, angle, power, direction, this.pattern.fork].join('-');
     if (this.prediction !== key) {
       this.prediction = key;
-      this.predicted = this.flying ? [planeRoute(a, angle, power, direction)]
-        : comboAngles(this.self.weapon, angle, this.pattern).map(value => trajectory(a, value, power, direction));
+      this.predicted = comboAngles(this.self.weapon, angle, this.pattern).map(value => trajectory(a, value, power, direction));
     }
-    for (const route of this.predicted) {
-      const {path,hit,offMap}=route;
-      const end=('landing' in route && route.landing) || path.at(-1);
-      if (!end || (offMap && !this.flying)) continue;
-      if(!offMap) this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
-      if (this.flying) {
-        const danger=hit && inDanger(a,end.x);
-        this.label(danger?'危险 · 近身绝击':hit === 'wall' ? '沿墙落地' : hit ? '可落地' : '无法落地',
-          clamp(end.x, 84, this.arena.width - 90), clamp(end.y - 26, 215, 475), 19, danger?'#ff8064':hit ? '#acff8b' : '#ffbe81');
-      }
+    for (const {path,hit,offMap} of this.predicted) {
+      const end=path.at(-1);
+      if (end && !offMap) this.oval(end.x, end.y, 12, 12, '#fff4', hit ? '#acff29' : '#ffc24e', 4);
     }
   }
 

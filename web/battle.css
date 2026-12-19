@@ -266,14 +266,6 @@
 }
 .mb .mb-cards button:disabled { cursor:default; filter:grayscale(1) brightness(.72) }
 .mb-cards [data-combo="boost"].chosen::before { top:13px; bottom:auto }
-.mb-cards button.chosen:not([data-combo="boost"],[data-count="1"])::before,.mb-used b[data-count]::after {
-  content:'×' attr(data-count); border-radius:7px; font:bold 15px/17px system-ui;
-}
-.mb-used b[data-count] {position:relative}
-.mb-used b[data-count]::after {
-  position:absolute; left:-5px; top:-5px; padding:1px 3px;
-  background:#583115; color:#fff9ae; border:1px solid #ffde79;
-}
 .mb-load {
   position:absolute; top:10px; left:420px; width:396px; height:26px; padding:0 4px 0 10px;
   display:flex; align-items:center; justify-content:space-between; white-space:nowrap;
@@ -652,3 +644,25 @@
 .bp-window .bp-cards footer {margin:8px 16px; border-radius:9px; font-size:18px; line-height:44px; background:#eddbb9}
 .bp-window .weapon-halo { width:320px; height:320px; top:46% }
 .bp-halo:has(.weapon-halo)::before { display:none }
+
+
+/* Read-only power chart. Does not read targets, wind or terrain. */
+.mb-power-table {position:absolute; top:121px; left:14px; z-index:3; text-align:left}
+.mb-power-table summary {
+  display:block; width:max-content; padding:5px 10px; border-radius:7px; cursor:pointer;
+  color:#fff0b5; border:1px solid #dfb570; background:#3b281a; font-size:15px;
+}
+.mb-power-table summary::-webkit-details-marker {display:none}
+.mb-power-table summary:focus-visible {outline:2px solid #80ffff; outline-offset:2px}
+.mb-power-table__panel {
+  position:absolute; top:0; left:76px; width:274px; padding:9px 11px;
+  color:#fff2c5; border:1px solid #dfb570; border-radius:9px;
+  background:#2e2018f5; box-shadow:0 3px 10px #111a;
+}
+.mb-power-table__panel b {display:block; font-size:17px; color:#ffdf80}
+.mb-power-table__panel small {display:block; margin:3px 0 7px; font-size:12px; color:#f3d6a0}
+.mb-power-table__lists {display:grid; grid-template-columns:1fr 1fr; gap:10px}
+.mb-power-table table {width:100%; border-collapse:collapse; font-size:12px; text-align:right}
+.mb-power-table :is(th,td) {padding:2px 3px; white-space:nowrap}
+.mb-power-table th {color:#ffdf80}
+.mb-power-table tbody tr:nth-child(odd) {background:#fff1ba13}

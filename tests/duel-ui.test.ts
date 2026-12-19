@@ -146,3 +146,24 @@ test('同回合连发期间方向键发送最新角度，但不修改已发波�
   assert.equal(replay.shot.bullets[0]!.angle,50);
   assert.equal(view.ready,false);
 });
+
+test('纸飞机预览不画任何落脚提示，即使开启落点辅助',()=>{
+  const arena=match(), self=arena.players[0]!;
+  const view=Object.assign(Object.create(BattleView.prototype),{
+    arena, self, aim:{angle:45,power:30,direction:1}, mode:'basic', combo:{extra:0,fork:false,boost:0},
+    flying:true, prediction:'', predicted:[],
+    oval(){assert.fail('纸飞机预览不应画圆圈');},
+    label(){assert.fail('纸飞机预览不应提示能否落地');},
+  });
+  view.previewLandings();
+  assert.deepEqual(view.predicted,[]);
+});
+
+test('力度表角度就近分档，使用本游戏的无风平地参考值', async ()=>{
+  const guide = await import('../web/battle-reference');
+  assert.deepEqual([20,25,26,40,41,57,58,64,65,74].map(guide.referenceAngle),[20,20,30,30,50,50,65,65,65,65]);
+  assert.equal(guide.powerRows(30)[14]?.power,60);
+  assert.equal(guide.powerRows(30)[14]?.screens,'1.5');
+  assert.equal(guide.powerRows(65).length,20);
+  assert.ok(guide.powerRows(65).every(({power})=>power===null || power>=0 && power<=100));
+});

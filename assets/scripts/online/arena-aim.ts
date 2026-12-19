@@ -80,6 +80,15 @@ function powerFor(speed:number) {
   return speed-launchSpeeds[lo]! < launchSpeeds[hi]!-speed ? lo : hi;
 }
 
+// Same-elevation, zero-wind reference for the in-game power chart.
+export function referencePower(angle:number, distance:number):number|null {
+  const dx=distance*distanceUnit-26;
+  const rad=angle*Math.PI/180, cos=Math.cos(rad);
+  if (!Number.isFinite(dx) || dx<=0 || !Number.isFinite(rad) || cos<=0 || angle<0 || angle>=90) return null;
+  const required=dx*Math.sqrt(GRAVITY/(2*cos*cos*(34+dx*Math.tan(rad))));
+  return required>launchSpeeds[100]! ? null : powerFor(required);
+}
+
 // Signed world acceleration per displayed wind unit. A long high arc drifts
 // about two distances per unit. A shorter flight experiences less drift.
 const windAcceleration = (wind:number) => wind/10*19.5;
