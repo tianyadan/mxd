@@ -188,6 +188,7 @@ export class BattleView {
   private readonly board: HTMLCanvasElement;
   private readonly fire: HTMLButtonElement;
   private readonly artboard: BattleArt;
+  private readonly portraits = new Map<string, HTMLButtonElement>();
   private readonly playerArt = new BattlePlayer(name => this.image(name));
   private arena!: Arena;
   private latest!: Arena;
@@ -560,11 +561,6 @@ export class BattleView {
     gameAudio.leaveBattle();
   }
 
-  private portraitPlayers(a: Arena) {
-    if (!a.duel) return a.players;
-    return [...a.players.filter(p=>sameTeam(p,this.self)), ...a.players.filter(p=>!sameTeam(p,this.self))];
-  }
-
   private prepare() {
     const a = this.arena;
     this.playerArt.clear();
@@ -582,8 +578,13 @@ export class BattleView {
     this.write('.mb-title', field?field.name+' · '+field.width/distanceUnit+'距':difficultyTitles[a.difficulty] + ' · ' + d.stages[a.stage - 1]!);
     for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(bossStage(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
+    const opponents = this.el('.mb-opponents');
+    team.setAttribute('aria-label',a.duel?'我方队员':'参战队员');
+    opponents.hidden = !a.duel;
     team.replaceChildren();
-    for (const p of this.portraitPlayers(a)) {
+    opponents.replaceChildren();
+    this.portraits.clear();
+    for (const p of a.players) {
       if (!p.trial) {
         this.image('weapon/' + artKey(p));
         this.image(projectileStyle(p,false).image);
@@ -598,7 +599,8 @@ export class BattleView {
       button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
       button.querySelector('small')!.innerHTML = levelBadge(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
       const privateBot=!!a.duel && p.id.startsWith('bot:');
-      button.classList.toggle('rival',!!a.duel && !sameTeam(p,this.self));
+      const rival=!!a.duel && !sameTeam(p,this.self);
+      button.classList.toggle('rival',rival);
       button.disabled=privateBot;
       button.setAttribute('aria-label',p.name+(privateBot?' · 资料已隐藏':' 的资料'));
       button.setAttribute('aria-expanded','false');
@@ -609,7 +611,8 @@ export class BattleView {
         if (!this.self.hp && p.hp) this.chooseFriend(p.id);
         this.hud.openMenu(p,button);
       };
-      team.append(button);
+      this.portraits.set(p.id,button);
+      (rival?opponents:team).append(button);
     }
 
     const slots=this.el('.mb-slots');
@@ -1746,18 +1749,17 @@ export class BattleView {
     this.el('.mb-live').hidden = p.hp <= 0;
     this.el('.mb-spirit').hidden = !!a.duel || p.hp > 0;
     this.el('.mb-note').hidden = this.noteUntil <= performance.now();
-    const team = this.el('.mb-team');
-    if (team.children.length !== a.players.length) this.prepare();
-    this.portraitPlayers(a).forEach((player, i) => {
-      const btn = team.children[i]!;
+    if (this.portraits.size !== a.players.length || a.players.some(player=>!this.portraits.has(player.id))) this.prepare();
+    for (const player of a.players) {
+      const btn = this.portraits.get(player.id)!;
       const marked = player.hp && !player.hidden && a.intents.some(t => t.target === player.id && !t.radius && !t.all);
       btn.classList.toggle('marked', !!marked && !this.playback);
       btn.classList.toggle('dead', !player.hp);
       btn.classList.toggle('current', player.id === a.active);
       btn.classList.toggle('chosen', p.hp <= 0 && player.id === this.watch);
       btn.querySelector('i')!.style.width = hpFraction(player)*100+'%';
-      (btn as HTMLButtonElement).title = player.name+' · '+player.hp+'/'+player.maxHp;
-    });
+      btn.title = player.name+' · '+player.hp+'/'+player.maxHp;
+    }
     if (!p.hp) {
       const reason = this.assistReason(this.aid);
       this.write('.mb-energy b', '助力能量 ' + p.spirit + ' / 3');
@@ -1933,14 +1935,11 @@ export class BattleView {
       drawFlightGuide(c,live,this.camera,this.replay ? this.image(projectileStyle(this.replay.player,false).image) : undefined);
     }
 
-    {
-      const buttons = this.el('.mb-team').children;
-      this.portraitPlayers(scene).forEach((p, i) => {
-        const c = buttons[i]?.querySelector('canvas')?.getContext('2d');
-        if (!c || c.canvas.dataset.ready) return;
-        c.clearRect(0, 0, 100, 100);
-        if (drawAvatar(c, p.look ?? presetLook(p.outfit), { x: 50, y: 100, height: 100, pose: 'face', time: 0 })) c.canvas.dataset.ready = '1';
-      });
+    for (const p of scene.players) {
+      const c = this.portraits.get(p.id)?.querySelector('canvas')?.getContext('2d');
+      if (!c || c.canvas.dataset.ready) continue;
+      c.clearRect(0, 0, 100, 100);
+      if (drawAvatar(c, p.look ?? presetLook(p.outfit), { x: 50, y: 100, height: 100, pose: 'face', time: 0 })) c.canvas.dataset.ready = '1';
     }
     this.showBubble(now);
   };

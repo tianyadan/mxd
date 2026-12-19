@@ -44,6 +44,7 @@ export const hudMarkup = `
     </svg>
     <b></b><small>上回合 <i></i><em></em></small>
   </div>
+  <div class="mb-team mb-opponents" aria-label="敌方队员" hidden></div>
   <div class="mb-boss" hidden><img alt=""><b></b><div><i></i><span></span></div><small></small></div>
   <b class="mb-clock" role="timer"></b>
   <button class="mb-skip" hidden aria-label="跳过本回合" aria-keyshortcuts="P" title="跳过本回合 (P)">跳过<svg viewBox="0 0 34 24" aria-hidden="true"><path d="M1 1H11L22 12L11 23H1L12 12ZM15 1H24L34 12L24 23H15L26 12Z" fill="white"/></svg></button>

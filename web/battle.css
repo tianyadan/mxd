@@ -360,6 +360,7 @@
 
 /* Party, wind, turn controls */
 .mb-team {top:13px; right:712px; display:flex; gap:10px}
+.mb-team.mb-opponents {left:712px; right:auto}
 .mb-team button {
   width:56px; height:56px; border:2px solid #ffdc8f; border-radius:5px;
   background:radial-gradient(#fffad2,#fcb25b); box-shadow:0 0 0 2px #47200f,0 3px 5px #37180696;

@@ -11,6 +11,7 @@ import { invitationCode, invitationText } from '../web/duel-invite';
 import { versus } from '../web/star';
 import { drawDuelMini } from '../web/battle-map';
 import { BattleView } from '../web/battle';
+import { hudMarkup } from '../web/battle-hud';
 
 const party=['北风','松子','铃铛','红豆'].map(name=>fighter(newProfile(name),name));
 function match() { return createArena(duelMap,1,party,4,'easy',true,13); }
@@ -74,11 +75,10 @@ test('竞技场滑动即使先偏纵向也能平移到两端，旁观回合松�
   }
 });
 
-test('竞技头像从观看者视角列出我方在左、敌方在右，与服务器出场顺序无关',()=>{
-  const arena=match();
-  const view=Object.assign(Object.create(BattleView.prototype),{arena,self:arena.players[3]});
-  assert.deepEqual(view.portraitPlayers(arena).map((p:{id:string})=>p.id),['松子','红豆','北风','铃铛']);
-  assert.deepEqual(arena.players.map(p=>p.id),['北风','松子','铃铛','红豆']);
+test('顶部头像组在风力两侧有各自的挂载点',()=>{
+  assert.match(hudMarkup,/class="mb-team"[^>]*><\/div>\s*<div class="mb-wind"/);
+  assert.match(hudMarkup,/<\/div>\s*<div class="mb-team mb-opponents" aria-label="敌方队员" hidden><\/div>/);
+  assert.ok(hudMarkup.indexOf('mb-wind')<hudMarkup.indexOf('mb-opponents'));
 });
 
 function mockBattleDocument(t:TestContext) {
