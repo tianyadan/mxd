@@ -115,7 +115,8 @@ export function marketPage(all: Goods[], criteria: MarketFilter, requested = 1) 
   const filter = criteria.filter && choices.includes(criteria.filter) ? criteria.filter : '';
   const matches = results.filter(g=>(!grade || g.quality===grade) &&
     (!gender || !clothingItem(g) || !g.gender || g.gender===gender) && (!filter || section(g)===filter));
-  return {...pageSlice(matches,requested,6),choices,hasGender,gender,filter};
+  const clothingGrid = !query && category==='服饰' && filter===wardrobeCategories.clothes;
+  return {...pageSlice(matches,requested,clothingGrid ? 15 : 6),choices,hasGender,gender,filter,clothingGrid};
 }
 
 const glyphs = {
@@ -359,9 +360,13 @@ export class MarketView {
       this.selected = items.some(g=>fashion(g.key)) ? '' : items[0]?.key || '';
     }
     const showSuits=wardrobeFilters && this.filter===wardrobeCategories.suits && !grade && !items.length;
-    this.find('.mk-list').innerHTML = showSuits ? `<div class="mk-suits">
+    const list=this.find('.mk-list');
+    const compact=shelf.clothingGrid && items.length>0;
+    list.classList.toggle('mk-clothes',compact);
+    list.innerHTML = showSuits ? `<div class="mk-suits">
       ${suits.map(s=>`<figure>${avatarHtml(suitLook(s.id,visibleGender!))}<figcaption>${s.name}</figcaption></figure>`).join('')}
       <p>免费套装 · 在背包的「时装」页选择「套装」穿戴</p></div>` :
+      compact ? items.map(g=>this.clothingCard(g)).join('')+'<div class="mk-clothing-offer" aria-live="polite"></div>' :
       items.map(g=>this.card(g)).join('') || `<div class="mk-empty">
       ${img('market/shop')}${!query && category==='服饰' && this.filter && !all.some(g=>g.category===category && group(g.key)===this.filter) ? '暂无在售'+escapeHTML(this.filter) : all.length ? '没有找到符合条件的商品' : '暂无在售商品'}
       ${all.length ? '<button data-act="clear" class="mk-orange">清除筛选</button>' : ''}</div>`;
@@ -392,6 +397,7 @@ export class MarketView {
   private art(g: Goods) {
     const hair = this.hairOffers.get(g.key);
     if (hair) return hairIcon(hair.look);
+    if (g.kind==='outfit') return pieceIcon('clothes',presetLook(g.key.slice('outfit:'.length)));
     if (g.key.startsWith('piece:')) {
       const [,part,id] = g.key.split(':');
       const gender = this.forModel(g);
@@ -432,6 +438,16 @@ export class MarketView {
     return `<span class="mk-subtotal">${this.productPrice(g,count)}${count>1?`<small>共 ${count} 件</small>`:''}</span>`;
   }
 
+  private clothingCard(g: Goods) {
+    const label=escapeHTML(g.name);
+    const mark=has(this.player,g) ? img('ui/check','已拥有') : img('market/'+g.currency,wallets[g.currency]);
+    return `<article data-key="${escapeHTML(g.key)}" data-grade="${g.quality}" class="mk-card" data-current="${g.key===this.selected}">
+      <button class="mk-select" data-act="select" aria-label="${this.forModel(g)?'模特展示':'试穿'}${label}"
+        title="${label} · ${number(quote(this.player,g))}${wallets[g.currency]}">
+        ${this.art(g)}${mark}
+      </button></article>`;
+  }
+
   private card(g: Goods) {
     const model = this.forModel(g);
     return `<article data-key="${escapeHTML(g.key)}" data-grade="${g.quality}" class="mk-card" data-current="${g.key===this.selected}">
@@ -449,6 +465,13 @@ export class MarketView {
   private preview() {
     const area = this.find('.mk-stage');
     const g = this.products.get(this.selected);
+    const offer = this.root.querySelector<HTMLElement>('.mk-clothing-offer');
+    if (offer) {
+      offer.dataset.key = g?.key ?? '';
+      offer.innerHTML = g ? `<b>${escapeHTML(g.name)}</b>${this.forModel(g)?'仅可赠送':''}
+        ${this.productPrice(g)}<button class="mk-light" data-act="info">${icon('info')}详情</button>${this.action(g,true)}`
+        : icon('hanger')+'选择衣服查看详情和价格';
+    }
     const display = g && !fashion(g.key);
     if (display) {
       area.innerHTML = `<h2>商品展示</h2><div class="mk-display" data-grade="${g.quality}" data-key="${escapeHTML(g.key)}">
@@ -566,7 +589,7 @@ export class MarketView {
   private refreshCard(g: Goods) {
     if (g.stack) return;
     this.root.querySelectorAll<HTMLElement>(`.mk-shop [data-key="${CSS.escape(g.key)}"] .mk-add`).forEach(button=>{
-      button.outerHTML = this.action(g,!!button.closest('.mk-display'));
+      button.outerHTML = this.action(g,!!button.closest('.mk-display, .mk-clothing-offer'));
     });
   }
 

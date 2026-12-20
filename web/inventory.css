@@ -324,6 +324,38 @@
 .inventory .inv-piece-art + span { min-width: 0; flex: 1; white-space: normal; overflow-wrap: anywhere; }
 .inventory .inv-outfits .inv-none { grid-column: 1 / -1; align-self: center; text-align: center; color: #92511a; }
 .inventory .inv-outfit small { display: block; margin-top: 4px; }
+.inventory .inv-outfits[data-part="clothes"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.inventory .pack-right .inv-outfits[data-part="clothes"] {
+  grid-auto-rows: calc((100% - 24px) / 4);
+}
+.inventory .inv-outfits[data-part="clothes"] .inv-outfit {
+  padding: 4px;
+  border-radius: 10px;
+}
+.inventory .inv-outfits[data-part="clothes"] .inv-piece-art {
+  width: 100%;
+  max-height: none;
+  filter: drop-shadow(0 3px 2px #79411640);
+}
+.inventory .inv-clothing-mark {
+  position: absolute;
+  bottom: 2px; right: 2px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #6e301b66);
+}
+.inventory .inv-clothing-mark img { width: 29px; height: 29px; }
+.inventory .inv-clothing-mark .inv-resource, .inventory .pack-right .inv-clothing-mark img {
+  width: 24px; height: 23px;
+}
+.inventory .inv-outfit .inv-clothing-spare {
+  position: absolute;
+  bottom: 1px; right: 1px;
+  padding: 0 5px;
+  background: #fff6dded;
+  border-radius: 7px;
+}
 .inventory .inv-piece-summary { margin-top: 1px; font-size: 18px; color: #905215; }
 .inventory .inv-piece-summary b { font-size: 20px; color: #854017; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inventory .inv-closet .inv-actions { min-height: 48px; gap: 7px; justify-content: flex-start; }

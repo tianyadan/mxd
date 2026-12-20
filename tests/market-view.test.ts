@@ -18,6 +18,18 @@ test('商城只取当前页的六件商品，尾页不重复，目录缩减后�
   assert.deepEqual([fewer.page,fewer.pages,fewer.items.length],[1,1,6]);
 });
 
+test('服饰的衣服页每页三行五列，男女筛选和尾页都不漏衣服', () => {
+  for (const gender of ['female','male'] as const) {
+    const filter = {category:'服饰',filter:'衣服',gender};
+    const expected=items.filter(g=>g.kind==='outfit' && g.gender===gender);
+    const first=marketPage(items,filter);
+    assert.equal(first.items.length,Math.min(15,expected.length));
+    const pages=Array.from({length:first.pages},(_,i)=>marketPage(items,filter,i+1));
+    assert.deepEqual(pages.flatMap(p=>p.items),expected);
+    assert.equal(marketPage(items,{category:'服饰',gender}).items.length,6);
+  }
+});
+
 test('搜索跨分类，品质、性别和子类先于分页生效，没有匹配结果时不返回商品', () => {
   const category = '服饰';
   const potions = marketPage(items,{category,query:'经验药水'});

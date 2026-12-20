@@ -6,7 +6,25 @@ import { artwork, pack } from './parts.mjs';
 import { skeleton } from './rig.mjs';
 
 // Inventory icons come from the same artwork as the worn pieces.
-async function icons(base, parts) {
+async function icons(base, parts, suit) {
+  // Join the two bands at their shared six-pixel seam. Only the sleeves
+  // belong on the hanger, not the starter rig's hands or legs.
+  const garment=createCanvas(212,212);
+  const ctx=garment.getContext('2d');
+  ctx.imageSmoothingQuality='high';
+  const female=suit==='female';
+  const {top,bottom,armL,armR}=parts;
+  const width=female?196:136;
+  const sleeveHeight=female?112:231;
+  for (const [side,arm] of [[-1,armL],[1,armR]]) {
+    const w=arm.image.width/2;
+    ctx.drawImage(arm.image,0,0,arm.image.width,sleeveHeight,
+      106+side*(female?54:67)-w/2,female?14:20,w,sleeveHeight/2);
+  }
+  ctx.drawImage(bottom.image,106-width/2,10+(top.image.height-6)/2,width,bottom.image.height/2);
+  ctx.drawImage(top.image,106-width/2,10,width,top.image.height/2);
+  await writeFile(base+'-clothes.webp',await garment.encode('webp',92));
+
   for (const key of ['top','bottom','shoes']) {
     const image=createCanvas(172,172);
     const c=image.getContext('2d');
@@ -43,7 +61,7 @@ export async function buildStarters(root, editor=false) {
       }
     } else {
       const base=path.join(folder,'starter-2d-'+suit);
-      await icons(base,parts);
+      await icons(base,parts,suit);
       const page=atlas.replace(suit+'.png','starter-2d-'+suit+'.webp');
       await writeFile(base+'.json',JSON.stringify({skeleton:data,atlas:page}));
       await writeFile(base+'.webp',await canvas.encode('webp',96));

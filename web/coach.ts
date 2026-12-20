@@ -43,7 +43,7 @@ function gettingDressed(s:Snapshot,j:Journey) {
     if(ready) return tip(ready,'保存时装','保存到当前方案。想换回默认衣服，点卸下衣服即可。');
     const options='.inv-closet .inv-outfits[data-part="clothes"] .inv-outfit';
     if(find(options))
-      return tip(button(options,/已拥有/),'试穿时装','选一件已经拥有的衣服，左边可以看到试穿效果。');
+      return tip(options+'.inv-owned[aria-pressed="false"]:enabled','试穿时装','选一件已经拥有的衣服，左边可以看到试穿效果。');
     return tip(button('.inv-closet .inv-strip button',/^衣服$/),'试穿时装','点衣服，试试已经拥有的款式。');
   }
   if(!find('.inv-id')) return;

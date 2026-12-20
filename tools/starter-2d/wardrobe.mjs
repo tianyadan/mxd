@@ -1,6 +1,6 @@
 import { buildBasics } from './basics.mjs';
 import { buildSalon } from './salon.mjs';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
 import { copyFile, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,7 +10,7 @@ const { daisyId, sorbetId, summerIds, starIds, mapleId }=require('../../assets/s
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { defaultLook, genderForSet, presetLook, starterLook, unequipStyle, wearClothes }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
-const { artwork }=require('../../web/avatar-art.ts',import.meta.url);
+const { artwork, clothingTexture }=require('../../web/avatar-art.ts',import.meta.url);
 const { keysFor, paintAvatar }=require('../../web/avatar.ts',import.meta.url);
 const { StarterRig }=require('../../web/starter-2d.ts',import.meta.url);
 const root=fileURLToPath(new URL('../../art-source/wardrobe/',import.meta.url));
@@ -110,24 +110,47 @@ async function icons(id,sheet,file) {
   if (id==='00') return;
   const full=canvas(212);
   if(rainbow) {
-    full.translate(15,22);
-    tile(full,'bottom',18,78,130,78);
-    full.drawImage(sheet,4,694,248,288,120,82,61,69);
-    tile(full,'left',0,10,66,77);
-    tile(full,'right',103,11,54,80);
-    tile(full,'top',46,0,71,87);
+    tile(full,'bottom',18,88,166,108);
+    // The sailor collar and puff sleeves share pixels with the neck and arms.
+    full.save();
+    full.clip(new Path2D('M47 14H85L100 35L115 14H153V104H47Z'));
+    tile(full,'top',47,7,106,97);
+    full.restore();
+    for (const side of [-1,1]) {
+      full.save();
+      full.translate(100,0);full.scale(side,1);
+      full.clip(new Path2D('M-78 15H-32V76L-52 63L-68 48H-78Z'));
+      full.drawImage(sheet,390,4,48,134,-74,18,43,60);
+      full.restore();
+    }
+    full.drawImage(sheet,4,694,248,288,132,89,69,80);
   } else if(school) {
-    // Keep the book, satchel and bent sleeve at their painted proportions.
-    full.translate(12,21);
-    tile(full,'left',0,11,71,102);
-    tile(full,'right',129,-6,48,69);
-    tile(full,'bottom',39,60,114,71);
-    tile(full,'top',39,0,114,67);
-    full.drawImage(sheet,4,690,155,212,131,21,54,92);
+    // Mirror the straight sleeve instead of the raised fist holding the bag.
+    for (const side of [-1,1]) {
+      full.save();
+      full.translate(106,0);full.scale(side,1);
+      full.clip(new Path2D('M-100 20H-29V126L-72 124L-96 106Z'));
+      full.drawImage(sheet,378,4,64,166,-96,22,67,104);
+      full.restore();
+    }
+    tile(full,'body',32,10,148,188);
+    full.drawImage(sheet,4,690,155,212,138,44,62,109);
+  } else if ([summerIds.berry,summerIds.dragon,summerIds.kitty].includes(id)) {
+    // These torso paintings already include their short sleeves.
+    tile(full,'body',18,6,176,198);
   } else {
+    // Pose the sleeves at the shoulders, behind the bodice. Crop at the
+    // cuffs, before the hands that share these atlas regions in battle.
+    const narrow=['04','06','17','18','19','20','21','22','23','24','25','26',starIds.singer].includes(id);
+    const shoulder=narrow?50:68;
+    const cuff=({'18':134,[summerIds.spring]:179,[starIds.prince]:148,[starIds.singer]:167})[id] ?? 205;
+    for(const [part,side] of [['left',-1],['right',1]]) {
+      const [x,y,w]=regions[part];
+      full.drawImage(sheet,x,y,w,cuff,106+side*shoulder-30,18,60,cuff*.55);
+    }
     tile(full,'body',36,6,140,197);
-    tile(full,'left',0,18,48,119);
-    tile(full,'right',160,18,48,119);
+    if(id==='02') await write(full,file('clothing-02-light'));
+    if(levels.includes(id)) full.drawImage(await loadImage(file('coat-'+id)),34,9,144,67);
   }
   await write(full,file('clothing-'+id));
   // Saved stage poses can still use a separate skirt or pair of trousers.
@@ -205,6 +228,11 @@ export async function buildWardrobe(out) {
   for(const gender of ['male','female']) {
     const base=defaultLook(gender);
     const looks=[base,starterLook(gender),...outfits.filter(o=>genderForSet(o.id)===gender).map(o=>presetLook(o.id))];
+    if(gender==='female') looks.push({...starterLook(gender),top:'02',bottom:'02'});
+    for(const look of looks) {
+      const key=clothingTexture(look);
+      if(!files.has(key+'.webp')) throw Error('缺少衣服缩略图 '+key);
+    }
     const check=look=>{
       for(const pose of ['stand','face','prone']) {
         for(const key of keysFor(artwork(look,pose),look,pose)) {

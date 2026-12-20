@@ -405,6 +405,33 @@
 /* Keep the wardrobe subcategories visible, even when a category has no listings. */
 .market .mk-wardrobe-filters button { padding-inline:5px; }
 .market .doll-piece svg { display:block; width:100%; height:100%; pointer-events:none; }
+.market .mk-list.mk-clothes {
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-rows:repeat(3,minmax(0,1fr)) 50px;
+  gap:9px;
+}
+.market .mk-clothes .mk-card {
+  border:3px solid var(--gem); border-radius:12px;
+  background:radial-gradient(ellipse,#fffef3 24%,#fff2dc 80%,var(--pale));
+  box-shadow:inset 0 1px 3px #82482c33,0 0 0 1px #70431f8a,0 2px 1px #a4652444;
+}
+.market .mk-clothes .mk-card[data-current=true] {
+  background:linear-gradient(#fffbd9,#ffdf79);
+  box-shadow:0 0 0 2px #ad510c,inset 0 0 0 2px #ffa811,0 0 8px #ff9c1d;
+}
+.market .mk-clothes .mk-select { padding:6px; border-radius:9px; }
+.market .doll-piece.piece-tailored img { object-fit:contain; }
+.market .mk-clothes .doll-piece { filter:drop-shadow(0 3px 2px #79411640); }
+.market .mk-clothes .mk-select > img { position:absolute; bottom:2px; right:2px; width:25px; height:25px; object-fit:contain; }
+.market .mk-clothing-offer {
+  grid-area:4 / 1 / 5 / -1; display:flex; align-items:center; justify-content:center; gap:12px;
+  border-top:1px solid #dba865; padding:6px 6px 0; font-size:17px; color:#874219;
+}
+.market .mk-clothing-offer > svg { width:26px; height:26px; }
+.market .mk-clothing-offer b { font-size:21px; color:#692906; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.market .mk-clothing-offer .mk-price { margin-left:auto; }
+.market .mk-clothing-offer .mk-add { min-width:126px; font-size:17px; }
+.market .mk-clothing-offer button { height:40px; }
 .market .mk-hair-price { display:flex; flex-wrap:wrap; gap:1px 8px; }
 .market .mk-card .mk-hair-price { position:absolute; left:133px; right:68px; bottom:14px; pointer-events:none; }
 .market .mk-card .mk-hair-price .mk-price { position:static; font-size:16px; line-height:1; }

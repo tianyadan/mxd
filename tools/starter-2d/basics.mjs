@@ -172,8 +172,11 @@ export async function buildBasics(file,dyes) {
       const pin=context(64,56);
       crop(pin,src,[149,331,27,23,'M150 332H174V353H150Z'],[3,3,58,50]);
       await save(pin,'hats-'+id);
-      const icon=context(180,210);
-      crop(icon,src,[100,316,124,231],[34,0,112,210]);
+      // Follow the collar and cuffs so that no loose curls, fingers or legs
+      // from the standing illustration leak into the clothing thumbnail.
+      const icon=context(212,212);
+      const jacket='M133 326L147 320L163 330L179 320L194 326L212 397L196 403L213 450Q166 469 113 450L130 403L112 397Z';
+      crop(icon,src,[110,319,105,142,jacket],[34,9,144,194]);
       await save(icon,'clothing-'+id);
       for(const [name,rect] of [['bottom',p.hem],['boots',[128,478,71,68]]]){
         const part=context(144,144);

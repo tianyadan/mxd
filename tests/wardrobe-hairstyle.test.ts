@@ -232,6 +232,37 @@ test('衣橱与整身试穿共用八种分类，归档图层不再单独展示',
   assert.deepEqual(labels((bag as unknown as {bagGrid():string}).bagGrid()),expected);
 });
 
+test('衣橱、背包和备用衣服用独立衣服缩略图，只有试穿镜显示人物', () => {
+  for (const [gender, id, name] of [['male','33','星轨王子'],['female','37','枫糖书信']] as const) {
+    const player=newProfile('衣架',gender);
+    player.outfits.push(id);
+    player.wardrobe=ownedPieces(player.outfits);
+    const {dialog,click}=harness(player);
+    const bag=Object.assign(dialog,{bag:'style',section:'',filter:'clothes',genderFilter:gender,
+      rows:[{key:'outfit:'+id,slot:0,count:1,bound:true}]});
+    const closet=dialog.wardrobe();
+    const stock=(bag as unknown as {bagGrid():string}).bagGrid();
+    assert.match(closet,/class="inv-hero"/);
+    for (const html of [closet,stock]) {
+      const grid=html.match(/data-part="clothes">([\s\S]*?)<\/div>/)?.[1];
+      assert.ok(grid);
+      assert.doesNotMatch(grid,/moss-avatar|portraits-|hats-|salon-|bangs-|rear-|\/(hero|costume)\//);
+      const cards=grid.match(/<button\b[\s\S]*?<\/button>/g) ?? [];
+      assert.ok(cards.length>=3);
+      for(const card of cards) {
+        assert.equal(card.match(/\/doll\/(?:clothing-\d+(-light)?|starter-2d-\w+-clothes)\.webp/g)?.length,1,card);
+      }
+      assert.match(grid,new RegExp('starter-2d-'+gender+'-clothes'));
+      assert.match(grid,new RegExp('clothing-'+id+'\\.webp'));
+    }
+    assert.match(stock,/data-stock="outfit:[0-9]+"/);
+    assert.match(closet,gender==='male'?/clothing-01\.webp/:/clothing-02-light\.webp/);
+    click(stock,new RegExp('aria-label="试穿'+name+'"'));
+    assert.deepEqual(dialog.draft,wearClothes(player.look,presetLook(id)));
+    assert.match(dialog.wardrobe(),new RegExp('衣服 · '+name));
+  }
+});
+
 test('衣服试穿只替换身体与姿势，保留眼睛、头发、配饰和显隐，撤销后恢复', () => {
   const player = newProfile('试穿','female');
   player.look={...presetLook('32'),skin:'03',face:'04',glasses:'04',back:'04',hideHat:true,hideBack:true};

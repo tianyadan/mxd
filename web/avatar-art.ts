@@ -77,11 +77,22 @@ export function hairIcon(look: Look, parts: readonly HairPart[] = ['frontHair','
   return `<span class="doll-piece"><svg aria-hidden="true" width="100%" height="100%" viewBox="${x} ${y} ${w} ${h}">${layer('backHair', rear)}${hairMannequin}${layer('frontHair', front)}</svg></span>`;
 }
 
+// The free separates share layer ids with 林间游侠 and 月光法师,
+// but their visible clothes differ. Never derive the icon from the head.
+export function clothingTexture(look: Look): string {
+  if (!look.dress) {
+    if (look.top==='00') return 'starter-2d-female-clothes';
+    if (look.top==='01' && look.coat!=='01') return 'starter-2d-male-clothes';
+    if (look.top==='02' && !look.coat) return 'clothing-02-light';
+  }
+  return 'clothing-'+(look.dress || look.top);
+}
+
 export function pieceIcon(part: LookPart|'clothes', look: Look): string {
-  if (part==='clothes') part=look.dress?'dress':'top';
   if (part === 'frontHair' || part === 'backHair') return hairIcon(look, [part]);
   const img = (key: string, cls = '') =>
     `<img class="${cls}" draggable="false" alt="" src="${textureURL(key)}">`;
+  if (part==='clothes') return `<span class="doll-piece piece-tailored">${img(clothingTexture(look))}</span>`;
   if ((part==='top' || part==='bottom' || part==='shoes') && (look[part]==='00' || look[part]==='01')) {
     const base = look[part]==='00' ? 'female' : 'male';
     return `<span class="doll-piece">${img('starter-2d-'+base+'-'+part)}</span>`;
