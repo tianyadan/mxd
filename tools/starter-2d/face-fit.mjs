@@ -16,8 +16,8 @@ export const eyeAnchors={
   '91':['28',30,91,109,1.06,136],
 };
 const plates=new Map();
-async function plate(id, tone) {
-  const key=id+'-'+tone.join(',');
+async function plate(id, tone, cleanMale=false) {
+  const key=id+'-'+tone.join(',')+'-'+cleanMale;
   if(plates.has(key)) return plates.get(key);
   const master=await loadImage(await readFile(new URL('../../art-source/wardrobe/'+id+'-head.webp',import.meta.url)));
   const box=id==='27'?[743,177,364,405]:[692,65,474,475];
@@ -30,10 +30,12 @@ async function plate(id, tone) {
   for(let y=0;y<308;y++) for(let x=0;x<324;x++) {
     const i=(324*y+x)*4;
     const u=x/2,v=y/2;
+    const warmCheek=clamp((data[i]-225)/21)*clamp((data[i+3]-180)/70);
     const wash=clamp(Math.max(oval(u,v,29,100,30,36),oval(u,v,98,97,34,37),oval(u,v,87,72,27,15),
-      oval(u,v,64,131,22,13)));
+      oval(u,v,64,131,22,13), cleanMale ? oval(u,v,32,120,24,18)*warmCheek*clamp((u-17)/10) : 0,
+      cleanMale ? oval(u,v,100,120,26,18)*warmCheek*clamp((130-u)/10) : 0));
     const blush=Math.max(0,1-((Math.abs(u-64)-38)/29)**2-((v-123)/18)**2);
-    const blank=[255,232-38*blush,220-30*blush];
+    const blank=[255,232-(cleanMale?15:38)*blush,220-(cleanMale?12:30)*blush];
     for(let k=0;k<3;k++) data[i+k]=(data[i+k]*(1-wash)+blank[k]*wash)*tone[k];
   }
   plates.set(key,frame);
@@ -59,7 +61,8 @@ export async function fitFace(source,id,tone) {
   c.drawImage(source.canvas,offset,2*(lip-mouth),324*width,308);
   c.restore();
   const result=c.getImageData(0,0,324,308);
-  const dst=result.data, skin=(await plate(base,tone)).data;
+  const cleanMale=id==='90';
+  const dst=result.data, skin=(await plate(base,tone,cleanMale)).data;
   for(let y=0;y<308;y++) for(let x=0;x<324;x++) {
     const i=(y*324+x)*4;
     const u=x/2,v=y/2;
@@ -71,7 +74,15 @@ export async function fitFace(source,id,tone) {
     const red=dst[i]/tone[0],green=dst[i+1]/tone[1],blue=dst[i+2]/tone[2];
     const colour=Math.max(red,green,blue)-Math.min(red,green,blue);
     const ink=clamp(Math.max((224-red)/65,(colour-40)/25,(blue-red)/30,(green-244)/10,lips,mark));
-    const opacity=Math.max(eye,brow,lips,mark)*dst[i+3]/255*(.45+.55*ink);
+    // The base already provides skin. For the default male portrait, don't
+    // paste the source's warm eye/mouth patches back over that same skin.
+    // Keep dark linework, cool irises and bright sclera on the source layer.
+    const warmSkin=cleanMale
+      ? clamp((red-214)/26)*clamp((red-green-3)/8)*clamp((red-blue-4)/10)*clamp((244-green)/14)
+      : 0;
+    // Keep the tiny lip stroke connected without keeping its oval surround.
+    const lipLine=cleanMale ? oval(u,v,(l+r)/2,lip,15,1.45)*clamp((251-red)/18) : 0;
+    const opacity=Math.max(eye,brow,lips,mark)*dst[i+3]/255*(.45+.55*ink)*(1-warmSkin*(1-.66*lipLine));
     for(let k=0;k<3;k++) dst[i+k]=skin[i+k]+(dst[i+k]-skin[i+k])*opacity;
     dst[i+3]=skin[i+3];
   }

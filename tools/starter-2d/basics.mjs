@@ -85,7 +85,7 @@ function facePlate(source,p) {
   return plate.canvas;
 }
 
-async function head(file,dyes,id,p,source,stand) {
+async function head(file,dyes,id,p,source,stand,faceSource=source) {
   const [x,y,k]=p.chin;
   const atlas=context(644,724);
   const frames={bangs:[0,0,392,360],rear:[0,364,392,360],face:[396,0,244,252],
@@ -107,7 +107,7 @@ async function head(file,dyes,id,p,source,stand) {
       atlas.bezierCurveTo(103,-24,52,0,0,0);
       atlas.bezierCurveTo(-56,0,-88,-18,-87,-74);
       atlas.fill();atlas.stroke();
-      atlas.drawImage(facePlate(source,p),-102,-249);
+      atlas.drawImage(facePlate(faceSource,p),-102,-249);
     }
     atlas.scale(k,k);atlas.translate(-x,-y);
     const mask=new Path2D(part==='rear'?p.hairBack:p.fringe);
@@ -137,11 +137,16 @@ async function head(file,dyes,id,p,source,stand) {
 
 export async function buildBasics(file,dyes) {
   const load=async name=>loadImage(await readFile(new URL('../../art-source/wardrobe/'+name+'.webp',import.meta.url)));
-  const [stand,crawl,maple]=await Promise.all(['base/stand','base/crawl','maple-letter/maple-stand'].map(load));
+  const [stand,crawl,maple,maleEyes]=await Promise.all(['base/stand','base/crawl','maple-letter/maple-stand','base/male-eyes'].map(load));
+  // Overlay the revised eyes only for face generation, never for hair or clothing.
+  const maleFace=context(stand.width,stand.height);
+  maleFace.drawImage(stand,0,0);
+  maleFace.clearRect(216,414,maleEyes.width,maleEyes.height);
+  maleFace.drawImage(maleEyes,216,414);
   const save=async (c,key)=>writeFile(file(key),await c.canvas.encode('webp',97));
   for(const [id,p] of Object.entries(patterns)) {
     const src=id===mapleId?maple:stand;
-    await head(file,dyes,id,p,src,stand);
+    await head(file,dyes,id,p,src,stand,id===defaultIds.male ? maleFace.canvas : src);
     const body=context(884,680);
     for(const [key,box] of Object.entries(cutouts)) crop(body,src,p[key],box);
     // Separate the supporting arm from the arm that releases the missile.
