@@ -1028,3 +1028,64 @@ test('grove-8 暮林旧首领战续打不换怪，旧直达凭据继续进尾关
   assert.equal(h.finishStage(id).board?.picks,2);
   assert.ok(h.state(id).profile.records.hard[groveRoute.dungeon]);
 });
+
+test('翻牌碎片因满背包寄存时仍立即结算宠物经验，重试不会再次升级',async t=>{
+  const h=fixture(t), id=await h.player('满仓');
+  const p=h.state(id).profile;
+  p.pets['03']={level:19,stars:3,active:2,xp:220};
+  p.trade.reserve=Array.from({length:75},()=>({key:'potion:1',bound:false,count:1}));
+  h.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(p),id);
+  h.send(id,{type:'create',...seed,solo:true,password:''});
+  h.send(id,{type:'start'});
+  h.load(id);
+  const result=h.finishStage(id);
+  h.db.exec("UPDATE rooms SET body=json_set(body,'$.deck.cards[0].key','shard/03','$.deck.cards[0].count',2)");
+  h.tick(result.board!.introMs);
+  const flip=h.packet(id,{type:'flip',token:h.room(id).token,index:0});
+  h.execute(id,flip);
+  h.execute(id,flip);
+  const after=h.state(id).profile;
+  assert.deepEqual(after.pets['03'],{level:20,stars:3,active:2,xp:40});
+  assert.equal(after.shards['03'],undefined);
+  const mail=h.db.prepare('SELECT attachments FROM letters JOIN letter_expiry ON letter=id WHERE recipient=?').all(id);
+  assert.equal(mail.length,1);
+  assert.deepEqual(JSON.parse(String(mail[0]!.attachments)),[{key:'shard:03',bound:false,count:2}]);
+});
+
+test('grove-9 旧矿谷去掉真假铃，保留矿车、已付直达费用和战况，重启后可直接击败菇王',async t=>{
+  const h=fixture(t),id=await h.player('蘑菇车长');
+  const dungeon='mushroom-crossing';
+  h.db.exec(`UPDATE users SET profile=json_set(profile,'$.level',45,'$.pollen',100,
+    '$.cleared.first-seed',json_object('stars',3,'bestRounds',9))`);
+  h.send(id,{...seed,dungeon,type:'create',solo:true,password:'',boss:'pollen'});
+  h.send(id,{type:'start'});
+  h.load(id);
+  const before=h.room(id).arena!;
+  const old=structuredClone(before);
+  old.recommended='bell';
+  old.progress=2;
+  old.durability=66;
+  old.relicUsed=true;
+  old.targets.find(t=>t.id==='boss')!.guarded=true;
+  old.intents=old.intents.filter(i=>i.source!=='boss');
+  for(const [n,key] of ['bell','decoy'].entries()) old.targets.push({
+    id:key,kind:'mechanism',name:'桥铃',x:n?1030:760,y:260,radius:50,hp:0,maxHp:0,lit:!n,burn:0,
+  });
+  const version='grove-9+look-4+pack-6+combat-16+market-5+quests-3+duel-4';
+  h.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?,'$.arena',json(?))").run(version,JSON.stringify(old));
+  h.restart(); h.reconnect(id);
+  const resumed=h.room(id).arena!;
+  assert.deepEqual(resumed.players,before.players);
+  assert.deepEqual(resumed.targets,before.targets);
+  assert.equal(resumed.durability,66);
+  assert.equal(resumed.relicUsed,true);
+  assert.equal(resumed.recommended,'boss');
+  assert.ok(!resumed.intents.some(i=>i.source==='boss'));
+  assert.equal(h.state(id).profile.pollen,50);
+  h.restart(); h.reconnect(id);
+  assert.deepEqual(h.room(id).arena,resumed);
+  const end=h.finishStage(id);
+  assert.equal(end.arena!.status,'won');
+  assert.equal(end.board!.picks,2);
+  assert.ok(h.state(id).profile.cleared[dungeon]);
+});

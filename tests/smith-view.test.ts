@@ -108,3 +108,27 @@ test('强化按可负担数量报价，经验和进阶幸运值独立显示，�
   p.stones--;
   assert.match(growthNotice(prior,p,{type:'advance',id}),/进阶成功.*进阶三.*1 颗/);
 });
+
+test('衣帽强化、进阶、镀金工位互通，衣帽报价与武器选择独立',()=>{
+  const shop=workshop(),{profile:p,ui}=shop;
+  assert.match(shop.click('衣帽强化'),/请先穿戴/);
+  p.look.top='02';
+  p.sand=12;
+  p.level=30;
+  const orders:unknown[]=[];
+  ui.order=(_title,_detail,action,charges)=>orders.push([action,charges]);
+  assert.match(shop.click('衣服'),/护甲 50.*护甲 55/s);
+  shop.click('确认强化');
+  assert.deepEqual(orders[0],[{type:'enhance',kind:'body',id:'02',count:1},[['强化石',12,1],['金币',10000,100]]]);
+  p.armorGear={body:{level:12,tier:0}};
+  p.stones=11;
+  ui.refresh();
+  assert.match(shop.click('去进阶'),/护甲 157.*护甲 173/s);
+  assert.match(shop.click('10 颗'),/连续进阶/);
+  shop.click('确认进阶');
+  assert.deepEqual(orders[1],[{type:'advance',kind:'body',id:'02',count:10},[['进阶石',11,10]]]);
+  assert.match(shop.click('去镀金'),/衣服.*护甲 157.*护甲 173/s);
+  assert.match(shop.click('进阶'),/需强化至 \+12/);
+  assert.match(shop.click('衣帽进阶'),/幸运值/);
+  assert.match(shop.click('武器进阶'),/需强化至 \+12/);
+});

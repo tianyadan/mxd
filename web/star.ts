@@ -79,7 +79,7 @@ export function versus(s:Snapshot) {
       ${team.map(p=>{
         const seat=r.seats.find(m=>m.id===p.id), level=seat?.level??p.display?.level;
         return `<div class="vs-seat">
-          ${avatarHtml(seat?.look??p.look??visibleLook(s.profile),'stand','',duelWon(arena,p.id)?'victory':'idle')}
+          ${avatarHtml(seat?.look??p.look??visibleLook(s.profile),'stand','',duelWon(arena,p.id)?'victory':'idle',undefined,p.fashionGlow)}
           <strong>${level?'Lv.'+level+'　':''}${safe(p.name)}</strong>
           <small>生命 ${p.hp} / ${p.maxHp}</small></div>`;
       }).join('')}</div>`;

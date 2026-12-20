@@ -26,7 +26,7 @@ test('旧衣橱保留七个部位的所有权，坐姿与舞台只取决于衣�
   }
 });
 
-test('独立套装覆盖装扮并同步到战斗和公开资料，允许在覆盖时修改基础方案，无额外属性和散件',()=>{
+test('独立套装覆盖装扮并同步到战斗和公开资料，允许在覆盖时修改基础方案，只计一个部位且无额外散件',()=>{
   for(const gender of ['male','female'] as const) for(const {id} of suits) {
     const p=newProfile('花火',gender);
     const base=structuredClone(p);
@@ -36,7 +36,9 @@ test('独立套装覆盖装扮并同步到战斗和公开资料，允许在覆�
     editProfile(p,{type:'suit',id,hidden:false});
     assert.deepEqual(visibleLook(p),expected);
     assert.deepEqual(fighter(p,'viewer').look,expected);
-    assert.deepEqual(stats(p),stats(base));
+    const before=stats(base), worn=stats(p);
+    for(const stat of ['attack','defense','agility','luck'] as const) assert.equal(worn[stat]-before[stat],5);
+    assert.equal(worn.armor,before.armor);
     assert.deepEqual(p.looks,base.looks);
     assert.deepEqual(p.wardrobe,base.wardrobe);
     assert.throws(()=>editProfile(p,{type:'saveLook',slot:1,look:expected}),/购买/);
@@ -46,6 +48,7 @@ test('独立套装覆盖装扮并同步到战斗和公开资料，允许在覆�
     assert.deepEqual(visibleLook(saved),expected);
     editProfile(saved,{type:'suit',id,hidden:true});
     assert.deepEqual(visibleLook(saved),changed);
+    assert.deepEqual(stats(saved),worn);
     assert.deepEqual(fighter(saved,'viewer').look,changed);
     editProfile(saved,{type:'suit',id,hidden:false});
     const other=gender==='male'?'female':'male';

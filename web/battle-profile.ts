@@ -1,7 +1,7 @@
+import { armorParts, armorValue, spiritParts } from '../assets/scripts/online/smith';
 import { portrait } from './portrait';
-import { petSlots, sproutForm, sproutForms, sproutPower } from '../assets/scripts/online/sprout';
 import { petArt } from './pet-art';
-import { petClothes, petSkills } from '../assets/scripts/online/pets';
+import { petSkills } from '../assets/scripts/online/pets';
 import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type EquippedCard } from '../assets/scripts/online/cards';
 import { orbIcon } from './orb-art';
 import { trainingIcon } from './training-art.mjs';
@@ -38,9 +38,15 @@ function effectRows(p: Player) {
   if(powers?.weapon) add('武器启灵','market/smith-spirit','必杀伤害 +'+powers.weapon+'%');
   if(powers?.body) add('衣服启灵','market/smith-spirit','受到的直接伤害 −'+powers.body*.5+'%');
   if(powers?.hat) add('帽子启灵','market/smith-spirit','受到的暴击额外伤害 −'+powers.hat*3+'%');
+  for(const part of armorParts) {
+    const slot=p.fashionGlow?.[part];
+    if(!slot) continue;
+    const armor=armorValue({level:12,tier:slot.tier},slot.gilded);
+    add(spiritParts[part]+'强化 +12','market/sand','进阶 '+slot.tier+'　护甲 +'+armor);
+  }
   if(p.gilded?.weapon) add('武器镀金','market/smith-blessing','武器基础伤害 +10%');
-  if(p.gilded?.body) add('衣服镀金','market/smith-blessing','生命 +60　防御 +6');
-  if(p.gilded?.hat) add('帽子镀金','market/smith-blessing','幸运 +6　敏捷 +90');
+  if(p.gilded?.body) add('衣服镀金','market/smith-blessing','护甲 +10%　生命 +60　防御 +6');
+  if(p.gilded?.hat) add('帽子镀金','market/smith-blessing','护甲 +10%　幸运 +6　敏捷 +90');
   if (p.shield) add('减伤','skill/04','剩余 '+p.shield+' 轮');
   if (p.hidden) add('隐身','skill/05','避开点名，范围伤害仍生效');
   if (p.barrier) add('微光护佑','skill/04','可吸收 '+p.barrier+' 点伤害');
@@ -77,7 +83,7 @@ function combat(p: Player) {
   const rows = effectRows(p);
   return `<div class="bp-combat">
     <div class="bp-show"><h2>${safe(p.name)}</h2>
-      <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight)}</div>
+      <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
         '<figure>'+(g.name ? prizeIcon(g.icon) : '<i>'+g.label+'</i>')+'<figcaption>'+safe(g.name || '未装备')+'</figcaption></figure>').join('')}</div>
@@ -113,7 +119,7 @@ function info(p: Player) {
   return `<div class="bp-info">
     <div class="bp-equipped">
       <h2>${safe(p.name)} ${levelBadge(level)}</h2>
-      <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight)}</div>
+      <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}
     </div>
@@ -180,27 +186,12 @@ function detail(p: Player, index: number, round:number) {
     const pet = pets.find(it=>it.id===p.pet);
     if (!pet) return '<p class="bp-empty">未携带宠物</p>';
     const level=p.display?.petLevel ?? 1;
-    const clothes=petClothes.find(c=>c.id===p.petClothes);
     const talents=petSkills(pet.id,level,p.petStars??1);
-    if(pet.id==='03') {
-      const slots=petSlots(level,p.petSlots);
-      const rows=slots.map((id,slot)=>{
-        const index=sproutForms.findIndex(s=>s.skill===id);
-        const skill=sproutForms[index]!;
-        const remaining=Math.max(0,(p.petReady?.[id]??0)-p.turns);
-        return `<p>${pic(skill.art)}<span><b>${slot+1} · ${skill.name}　${remaining?'冷却 '+remaining+' 回合':'已就绪'}</b>
-          <br>${skill.target} · 普攻伤害的 ${sproutPower(skill,level,p.petStars??1)}%
-          <br>被动 · ${talents[index]!.description}</span></p>`;
-      }).join('');
-      return `<section class="bp-detail bp-sprout">${pic(petArt(p))}
-        <div><h2>绿芽 · ${sproutForm(level).form}　Lv.${level}　★${p.petStars??1}</h2>
-        <b>能量 ${p.petEnergy}/60　${clothes?.name??''}</b>${rows||'<p>未携带技能</p>'}</div></section>`;
-    }
     const skills=talents.map(s=>
-      `<p>${s.name} · ${level>=s.level ? s.description : s.level+' 级解锁'}</p>`).join('');
-    return `<section class="bp-detail">${pic(petArt(p))}
+      `<p><b>${s.effect==='shell'?'主动':'被动'} · ${s.name}</b>　${level>=s.level ? s.description : s.level+' 级解锁'}</p>`).join('');
+    return `<section class="bp-detail bp-pet">${pic(petArt(p))}
       <div><h2>${safe(pet.name)}　Lv.${level}　★${p.petStars ?? 1}</h2>
-      <b>能量 ${p.petEnergy}/60　${clothes?.name ?? ''}</b>${skills}</div></section>`;
+      <b>能量 ${p.petEnergy}/60</b>${skills}</div></section>`;
   }
   if(label==='宝珠') {
     if((p.display?.level??0)<orbUnlock) return '<p class="bp-empty">角色 20 级开放宝珠</p>';

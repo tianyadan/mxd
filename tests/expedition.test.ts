@@ -134,7 +134,7 @@ function shoot(a:Arena,id:string) {
   act(a,'p',{type:'shoot',...result});
 }
 
-test('所有首领有真实血条与等级门槛，护送、平衡、守船、封镜必须先破防再耗尽生命',()=>{
+test('所有首领有真实血条与等级门槛，菇王可直接攻击，平衡、守船、封镜仍须先破防',()=>{
   const p=newProfile('纸鸢');
   let hp=0;
   for(const d of dungeons) {
@@ -146,7 +146,13 @@ test('所有首领有真实血条与等级门槛，护送、平衡、守船、�
     assert.equal(boss.hp,bossHealth(d,'easy'));
     assert(bossHealth(d,'hard')>bossHealth(d,'normal') && bossHealth(d,'normal')>boss.hp);
     hp=boss.hp;
-    if(!['mushroom-crossing','sand-workshop','sky-harbor','dew-gallery'].includes(d.id)) continue;
+    if(d.id==='mushroom-crossing') {
+      assert.equal(boss.guarded,false);
+      assert.equal(strike(a,boss,hp),hp);
+      assert.equal(a.status,'won');
+      continue;
+    }
+    if(!['sand-workshop','sky-harbor','dew-gallery'].includes(d.id)) continue;
     assert.equal(strike(a,boss,hp*2),0);
     for(let n=0; n<12 && boss.guarded && a.status==='playing'; n++){
       if(a.recommended) shoot(a,a.recommended);

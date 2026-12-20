@@ -186,4 +186,8 @@ test('力度表展开后即使触发器仍持有焦点，空格也优先进入�
   view.key(space);
   view.key({...space,repeat:true});
   assert.deepEqual(calls,['preventDefault','space','preventDefault']);
+  view.castPet=(source:string)=>calls.push('pet:'+source);
+  const button=Object.assign(new HTMLElement(),{tagName:'BUTTON',classList:{contains:(c:string)=>c==='mb-pet-shell'}});
+  view.key({...space,target:button});
+  assert.deepEqual(calls.slice(-2),['preventDefault','pet:space']);
 });

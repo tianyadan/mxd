@@ -5,7 +5,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-16+market-5+quests-3+duel-4';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-4';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -38,6 +38,7 @@ export interface Listing extends Selection {
   locked: boolean;
 }
 export interface Seat {
+  fashionGlow?: import('./smith').FashionGlow;
   gender: Gender | null;
   bubble?: Profile['pack']['bubble'];
   id: string;
@@ -73,7 +74,7 @@ export interface Prize {
   ownerName?: string;
   converted?: number;
 }
-export interface DropPreview extends Prize { chance: number; rare?:boolean }
+export interface DropPreview extends Prize { key?:string; chance: number; rare?:boolean }
 export interface CardBoard {
   cards: (Prize | null)[];
   picks: number;

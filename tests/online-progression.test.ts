@@ -33,7 +33,9 @@ test('首通、升级、一次强化和换装在重载后保留，战局沿用�
   editProfile(player, { type: 'equip', kind: 'outfit', id: '02' });
   const restored = upgradeProfile(JSON.parse(JSON.stringify(player)));
   assert.deepEqual(restored, player);
-  assert.deepEqual(stats(restored), equipped);
+  assert.deepEqual(stats(restored),stats(player));
+  assert.equal(stats(restored).attack,equipped.attack+20);
+  assert.equal(stats(restored).armor,100);
   assert.equal(fighter(restored, 'a').outfit, '02');
   assert.equal(before.outfit, '01');
   assert.equal(before.damage, 114);
@@ -168,6 +170,9 @@ test('伙伴碎片翻卡升级，通关不直接升伙伴，图鉴按已激活�
   for (let i = 0; i < 4; i++) grantVictory(player, 'first-seed', 3, 2);
   assert.equal(player.pets[id]!.xp,0);
   grantCard(player,{key:'shard/01',count:4,weight:1});
+  assert.deepEqual(player.pets[id],{level:2,xp:50,stars:1,active:0});
+  grantCard(player,{key:'shard/01',count:1,weight:1});
+  assert.deepEqual(player.pets[id],{level:3,xp:15,stars:1,active:0});
   assert.deepEqual(petStats(id, player.pets[id]!), { hp: 30, attack: 6, defense: 10, agility: 4, luck: 4 });
   const hp = stats(player).hp;
   editProfile(player, { type: 'activate', kind: 'pet', id });

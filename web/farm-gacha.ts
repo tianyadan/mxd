@@ -60,7 +60,7 @@ function results(draw:GachaDraw) {
     <h3>${draw.rewards.some(rare)?'获得四星宠物蛋！':'恭喜获得'}</h3>
     <div class="fm-prizes ${draw.rewards.length>1?'ten':'one'}">${draw.rewards.map((r,i)=>prize(r,'',i)).join('')}</div>
     ${draw.rewards.length>1&&totals.size<=3?'<strong>'+summary+'</strong>':''}
-    <p>${draw.mailed?'背包空间不足，溢出奖励已寄往邮箱':'绑定奖励已放入背包'+(draw.rewards.some(r=>r.key.startsWith('egg:'))?'，前往「宠物 → 孵化」使用':'')}</p>
+    <p>${draw.mailed?'背包空间不足，溢出奖励已寄往邮箱':'绑定奖励已放入背包'+(draw.rewards.some(r=>r.key.startsWith('egg:'))?'，前往「背包 → 道具」使用':'')}</p>
     <button class="fm-cta" data-farm="collect">收下</button></section>`;
 }
 

@@ -1,6 +1,5 @@
-import { petTurn } from './pets';
-import { usePetAttack } from './pet-attack';
-import type { SproutSkill } from './sprout';
+import { petShell, petSkillCost, petTurn } from './pets';
+import { followPet, petAttackState } from './pet-attack';
 import { arrivalMs, scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
@@ -38,7 +37,7 @@ export interface Combo {
   boost: number | readonly number[];
 }
 export interface Bullet extends Flight { flightMs?:number; sky?:SkyInterval; crater?:Crater; angle: number; delay: number; damage: number }
-export type ShotSkill = 'basic' | 'ultimate';
+export type ShotSkill = 'basic' | 'ultimate' | 'pet';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
   bullets: Bullet[]; critical: boolean; combo?: Combo;
@@ -50,7 +49,7 @@ export interface BattleEvent {
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
   petSkill?: string;
-  petStrike?: SproutSkill;
+  petStrike?: 'ram';
   critical?: boolean;
   craterTimes?: number[]; // public impact clock when the shooter is concealed
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
@@ -65,6 +64,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  fashionGlow?: import('./smith').FashionGlow;
   tacticLevels?:TacticLevels;
   team?:0|1;
   gilded?: {weapon:boolean;body:boolean;hat:boolean};
@@ -76,8 +76,6 @@ export interface Fighter extends Ratings {
   id: string; name: string; weapon: string; pet: string; outfit: string;
   look?: Look; trial?: string;
   hp: number; damage: number; form: number; weaponLevel?: number;
-  petClothes?: string;
-  petSlots?: SproutSkill[];
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
@@ -86,8 +84,6 @@ export interface Player extends Fighter {
   noPit?:number;
   weaken?:number;
   petBoost?: number;
-  petReady?: Partial<Record<SproutSkill,number>>;
-  petUsed?: number;
   y?:number; duelTempo?: number; frost?:number;
   orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
@@ -110,6 +106,8 @@ export interface Target extends Point, Ratings {
   stance?: number; guarded?: boolean;
 }
 export interface Intent {
+  /** Remaining damage the party must inflict before this attack to interrupt it. */
+  breakDamage?: number;
   source: string; target: string; x: number; radius: number; amount: number; text: string; all?: boolean;
 }
 export type ArenaAction =
@@ -117,7 +115,6 @@ export type ArenaAction =
   | { type: 'move'; dx: number }
   | ({ type:'fly' } & Aim)
   | { type:'hide' }
-  | { type:'petSkill'; slot:0|1 }
   | { type:'tactic'; id:TacticId }
   | { type: 'item'; target?: string }
   | { type: 'rage' }
@@ -235,7 +232,6 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
       ...(prev.tacticUses ? {tacticUses:Object.fromEntries(Object.entries(prev.tacticUses)
         .map(([id,{used,readyAt}])=>[id,{used,readyAt:remaining(readyAt)}]))} : {}),
       extraDelay:0, hideAt:remaining(prev.hideAt), flyAt:remaining(prev.flyAt), readyAt:0, turns:0, poison:undefined, protection: 0, rage: 0, petEnergy:p.pet?30:0, spirit: 0, assisted: false,
-      ...(p.pet==='03' ? {petReady:{},petUsed:undefined} : {}),
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,
       uses: p.uses ?? (p.offhand ? 1 : 0), ward: false,
     };
@@ -424,15 +420,27 @@ export function shotPattern(weapon:string, skill:ShotSkill, combo?:Combo):Combo|
   return { extra:combo?.extra??0, fork:!!finisher(weapon).fork, boost:combo?.boost??0 };
 }
 export function shotRatio(weapon:string, skill:ShotSkill, combo?:Combo, source?:Ratings) {
+  if(skill==='pet') return petShell.amount/100;
   const bonus=skill==='ultimate'?weaponTraits(weapon).ultimate*spiritUltimate(source):1;
   return perBullet(combo)*bonus*(skill==='ultimate' && finisher(weapon).fork ? .72 : 1);
+}
+
+// Physical hits and the pet's finishing blow share one curve per target.
+export function shotImpact(a:Arena,p:Player,t:Target,total:number,skill:ShotSkill) {
+  return a.duel ? duelImpact(total,t.maxHp,skill,a.turn)*(1-(p.weaken??0)/100)
+    : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,total,skill,a.stage);
 }
 
 /** 蓄力和松手共用同一套校验。失败不改变费用、冷却或随机数状态。 */
 export function validateShot(p: Player, skill: ShotSkill = 'basic', combo?: Combo): void {
   if (p.hp <= 0) throw new Error('倒下的队员不能投射');
   const cost = comboCost(combo);
-  if (skill !== 'basic' && skill !== 'ultimate') throw new Error('未知投射技能');
+  if (skill==='pet') {
+    const state=petAttackState(p);
+    if(!state) throw Error('请先携带宠物出战');
+    if(state.reason) throw Error(state.reason);
+    if(cost) throw Error('宠物炮弹只能单发，无法叠加组合');
+  } else if (skill !== 'basic' && skill !== 'ultimate') throw new Error('未知投射技能');
   if (skill==='ultimate' && combo?.fork) throw new Error('必杀不能叠加三叉');
   if (cost > p.stamina) throw new Error('体力还差 ' + (cost - p.stamina) + ' 点');
   if (skill === 'ultimate' && p.rage < 100) throw new Error('怒气不足');
@@ -497,7 +505,7 @@ function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:
       let series=contacts.get(t);
       if(!series) {
         const chance=critRate(p,t);
-        const crit=a.critSeed/4294967296 < (a.duel ? Math.min(.30,chance) : chance);
+        const crit=shot.skill==='pet' || a.critSeed/4294967296 < (a.duel ? Math.min(.30,chance) : chance);
         series={crit,waves:new Set(),cumulative:[],adjusted:0,branches:[],impacts:[]};
         contacts.set(t,series);
       }
@@ -505,12 +513,14 @@ function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:
       branches.push(i);
       waves.add(b.delay);
       const defense=cut===1?t:{...t,armor:(t.armor??0)*cut,defense:(t.defense??0)*cut};
-      const hit=a.duel ? unit*duelMultiplier(p,defense,waves.size-1,crit)
-        : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
+      // The 200% pet critical is fixed in shotRatio. Do not multiply it
+      // again by the random weapon crit bonus.
+      const weaponCrit=crit && shot.skill!=='pet';
+      const hit=a.duel ? unit*duelMultiplier(p,defense,waves.size-1,weaponCrit)
+        : unit*waveMultiplier(p,defense,waves.size-1)*(weaponCrit?1+critBonus(p):1);
       const sum=(cumulative.at(-1)??0)+hit;
       cumulative.push(sum);
-      series.adjusted=a.duel ? duelImpact(sum,t.maxHp,shot.skill,a.turn)*(1-(p.weaken??0)/100)
-        : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill,a.stage);
+      series.adjusted=shotImpact(a,p,t,sum,shot.skill);
       if(!a.duel && Math.round(series.adjusted)>=t.hp && canDefeat(a,t)) defeated.add(t.id);
     }
     if(!defeated.size) continue;
@@ -638,6 +648,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   const bullets = volley(a, p, aim, pattern, extra, waveAngles);
   const primary = bullets[0]!;
   p.stamina -= comboCost(combo);
+  if (skill==='pet') p.petEnergy-=petSkillCost;
   if (skill === 'ultimate') {
     p.rage = 0;
     emit(a,{kind:'ultimate',source:p.id,target:p.id,duration:ultimateMs,text:finisher(p.weapon).name});
@@ -652,12 +663,12 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   a.message = '';
   // 旧版纯机关投射不消耗暴击序列，普通单发读档复现仍沿用该顺序。
   const target = a.targets.find(t => t.id === primary.hit);
-  const canCrit = bullets.some(b => !b.offMap) && (bullets.length > 1 || !target || target.hp > 0);
-  if (canCrit) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
+  const rollWeapon = skill!=='pet' && bullets.some(b => !b.offMap) && (bullets.length > 1 || !target || target.hp > 0);
+  if (rollWeapon) a.critSeed = (Math.imul(a.critSeed, 1664525) + 1013904223) >>> 0;
 
   // Roll once per attack, not per projectile or victim. An extra shot never fans out.
   const equipped=p.orbs?.find(o=>orbTypes[o.kind].family==='offense');
-  const orb=canCrit && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
+  const orb=rollWeapon && equipped && triggerOrb(a,p,equipped,'shoot') ? equipped : undefined;
   if(orb?.kind==='combo') {
     const angle=comboAngles(p.weapon,waveAngles[extra+1]??aim.angle,pattern)[0]!;
     bullets.push({...trajectory(a,angle,power,direction),angle,damage:0,delay:extra+1});
@@ -665,15 +676,11 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   let unit=p.damage*ratio*(1+(p.petBoost??0)/100);
   if(orb?.kind==='burst') unit*=1+orbTypes.burst.value(orb.level)/100;
   if(orb?.kind==='wound') unit=unit*(1+(1+orb.level)/100)+orbTypes.wound.value(orb.level);
-  if(a.duel && p.frost) {
-    unit*=1-p.frost/100;
-    delete p.frost;
-  }
+  if(a.duel && p.frost) unit*=1-p.frost/100;
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
   const contacts=traceContacts(a,p,shot,unit,range,orb,dig?.feet);
-  delete p.weaken;
   const first=bullets[0]!;
   shot.path=first.path;
   shot.hit=first.hit;
@@ -685,7 +692,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   }
   a.lastShot = shot;
   emit(a, { kind: 'shoot', source: p.id, target: shot.hit, staminaAfter: p.stamina, from: shot.path[0], to: shot.path.at(-1),
-    duration, text: skill === 'ultimate' ? finisher(p.weapon).name : '普通投射' });
+    duration, text: skill === 'ultimate' ? finisher(p.weapon).name : skill==='pet' ? petShell.name : '普通投射' });
   resolveHits(a,p,shot,contacts,orb);
   if(dig) {
     a.terrain=dig.terrain;
@@ -715,6 +722,9 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
       for(const target of fatal) emit(a,{kind:'death',source:p.id,target});
     }
   }
+  followPet(a,p,shot,contacts);
+  if(a.duel) delete p.frost;
+  delete p.weaken;
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
 
@@ -735,11 +745,6 @@ export function act(a: Arena, playerId: string, action: ArenaAction, waveAngles:
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
   switch (action.type) {
-    case 'petSkill':
-      usePetAttack(a,p,action);
-      if(!a.duel) refresh(a);
-      else if(!a.players.some(q=>q.hp>0 && !sameTeam(p,q))) duelOver(a);
-      return;
     case 'hide': case 'tactic': {
       if(action.type==='tactic' && Object.keys(action).length!==2) throw Error('战斗道具参数无效');
       if(useTactic(a,p,action.type==='hide'?'hide':action.id)) break;

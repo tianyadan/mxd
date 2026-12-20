@@ -2,7 +2,8 @@ import { catalogFor } from './catalog';
 import { doses } from '../assets/scripts/online/market';
 import { randomInt } from 'node:crypto';
 import { dungeons, dungeonFor } from '../assets/scripts/online/arena';
-import { rewards, limits, rareDenominator } from '../assets/scripts/online/progression-data';
+import { awardPetXp } from '../assets/scripts/online/pet-growth';
+import { rewards, rareDenominator } from '../assets/scripts/online/progression-data';
 import { currencies, weapons, outfits, offhands, pets, type Profile, type Currency } from '../assets/scripts/online/progression';
 import { ownedPieces } from '../assets/scripts/online/look';
 import { accessories, fragments, addOrnament } from '../assets/scripts/online/pack';
@@ -180,8 +181,8 @@ export function preview(store: Store, dungeon:string): DropPreview[][] {
       if (item) item.weight+=d.weight;
       else drops.set(key,{...d});
     }
-    const ordinary = [...drops.values()].map(d=>({...face(d,store),chance:(1-chance)*d.weight/total}));
-    return rare ? [{...face(rare,store),chance,rare:true},...ordinary] : ordinary;
+    const ordinary = [...drops.values()].map(d=>({...face(d,store),key:marketKey(d.key),chance:(1-chance)*d.weight/total}));
+    return rare ? [{...face(rare,store),key:marketKey(rare.key),chance,rare:true},...ordinary] : ordinary;
   });
 }
 export function face(card: Deck['cards'][number],store?:Store): Prize {
@@ -201,11 +202,7 @@ export function grantCard(p: Profile, card: Drop, duplicate=5): number {
   else if (kind==='shard') {
     p.shards[id]=(p.shards[id]??0)+count;
     const pet=p.pets[id];
-    if (pet && pet.level < limits.petLevel) {
-      const xp=pet.xp+25*count;
-      pet.level=Math.min(limits.petLevel,pet.level+Math.floor(xp/limits.petXp));
-      pet.xp=pet.level===limits.petLevel ? 0 : xp%limits.petXp;
-    }
+    if(pet) awardPetXp(pet,25*count);
   }
   else if(kind==='fragment') bag.fragments[id as keyof typeof fragments]+=count;
   else if(kind==='jewel') p.trade.jewels+=count;

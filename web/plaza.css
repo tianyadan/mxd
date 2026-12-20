@@ -68,10 +68,6 @@ body:has(.photo-mode) .tap-ripples {visibility:hidden}
 .clear-camera {padding:0 18px;font-size:18px;height:43px}
 
 .my-weapon[data-gilt=true] img {filter:drop-shadow(0 0 2px #fffce8) drop-shadow(0 0 9px #ffc424) drop-shadow(0 5px 5px #e69420)}
-.your-hero[data-gilt-body=true]::before {
-  bottom:-3px; inset-inline:8%; border:3px double #fff6bf; border-radius:50%;
-  box-shadow:0 0 5px 2px #ffad19, inset 0 0 5px 2px #ffe251;
-}
 .my-weapon[data-gilt=true]::after,.your-hero[data-gilt-hat=true]::after {
   content:'✦'; position:absolute; inset:5% auto auto 11%; z-index:2; pointer-events:none;
   color:#fffcca; font-size:31px; line-height:1; text-shadow:0 0 4px #ff8c00,0 0 9px #ffc200;

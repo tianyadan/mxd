@@ -136,7 +136,7 @@ test('仍在售的散件可抵扣整套，退役散件与重复购买均不扣�
   assert.deepEqual(p, before);
 });
 
-test('保存三套个人搭配不改变属性和已生成的出战资料，试穿、隐藏或覆盖均不能绕过持有校验', () => {
+test('保存三套个人搭配只计当前方案，保留已生成的出战资料，试穿、隐藏或覆盖均不能绕过持有校验', () => {
   const p = newProfile('樱桃','female');
   p.pollen = 360;
   const current = fighter(p, 'id');
@@ -162,7 +162,9 @@ test('保存三套个人搭配不改变属性和已生成的出战资料，试�
   assert.deepEqual(current.look, original.look);
   assert.deepEqual(dressed.look, custom);
   assert.deepEqual(p.looks, [original.look, custom, { ...custom, hideHat: true }]);
-  assert.deepEqual(stats(p), stats(original));
+  assert.equal(stats(p).attack,stats(original).attack+20);
+  assert.equal(stats(p).armor,100);
+  assert.equal(stats(p).attack,dressed.attack);
   assert.deepEqual(upgradeProfile(JSON.parse(JSON.stringify(p))), p);
 });
 

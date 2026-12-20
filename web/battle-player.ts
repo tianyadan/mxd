@@ -1,5 +1,5 @@
 import { throwArm, type ThrowFrame } from './throw-motion';
-import { giltLight } from './gild';
+import { footLight, giltLight, glowKey } from './gild';
 import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
@@ -118,7 +118,7 @@ class PlayerLayer {
           throwArm(c,look,cast);
           c.restore();
         }
-        if(cast.t<0 && cast.size>0) {
+        if(cast.skill!=='pet' && cast.t<0 && cast.size>0) {
           const {bullet,ball,size,skill,split}=cast;
           const angle=(dir===1?0:Math.PI)-dir*(bullet.angle*Math.PI/180+cast.coil*1.3);
           c.save();
@@ -129,15 +129,15 @@ class PlayerLayer {
         }
       }
       if(p.gilded) {
-        const time=reduced?0:now, {weapon:gold,body,hat}=p.gilded;
-        if(gold&&!p.trial&&!torchInHand) giltLight(c,{weapon:true,body:false,hat:false},carry,-9-lift,59,59,time);
-        if(body) giltLight(c,{weapon:false,body,hat:false},center,0,width,frameHeight*scale,time);
-        if(hat) giltLight(c,{weapon:false,body:false,hat},0,0,73,frameHeight*scale,time);
+        const time=reduced?0:now, {weapon:gold,hat}=p.gilded;
+        if(gold&&!p.trial&&!torchInHand) giltLight(c,'weapon',carry,-9-lift,59,59,time);
+        if(hat) giltLight(c,'hat',0,0,73,frameHeight*scale,time);
       }
     }
     scene.save();
     scene.translate(x + center, y);
-    contact(scene, active);
+    contact(scene, active && !p.fashionGlow);
+    if(p.fashionGlow) footLight(scene,glowKey(p.fashionGlow),0,-2,width*.84,reduced?0:now);
     const fury=p.rage>=100 && p.hp>0, ms=reduced?0:now, force=reduced?0:motion.charge??0;
     if(fury) drawRage(scene,ms,dir,force,false);
     scene.shadowColor = fury ? '#fff994' : '#270e24d9';

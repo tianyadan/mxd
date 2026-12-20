@@ -61,14 +61,20 @@ test('镀金 30 级开放，武器要求 +12，五次内成功，换低强化装
   assert.equal(smithGilded(p).weapon,false);
   p.weapon=id;
   assert.equal(smithGilded(p).weapon,true);
+  p.look.top='02';
+  assert.throws(()=>editSmith(p,{...a,target:'body'},ok),/12/);
+  p.armorGear={body:{level:12,tier:0},hat:{level:12,tier:0}};
   editSmith(p,{...a,target:'body'},ok);
   assert.equal(stats(p).hp-before.hp,60);
   assert.throws(()=>editSmith(p,{...a,target:'hat'},ok),/穿戴/);
-  p.look.hat='01';
+  const noHat=stats(p);
+  p.wardrobe.push('hat:02');
+  p.look.hat='02';
+  const prior=stats(p);
   editSmith(p,{...a,target:'hat'},ok);
-  assert.equal(stats(p).luck-before.luck,6);
+  assert.equal(stats(p).luck-prior.luck,6);
   p.look.hat='';
-  assert.equal(stats(p).luck,before.luck);
+  assert.deepEqual(stats(p),noHat);
 });
 
 test('附魔须有饰品，40 级起按槽位扣灵魂石，卸下后暂停，重戴保留',()=>{

@@ -39,10 +39,6 @@ const palette = ['#93eb3b','#ffc95e','#ce86ff','#ff972c','#74dfff','#68edc6','#6
 function scenery(region: number, screen: number, boss: boolean) {
   const seed = (screen*137 + region*43 + (boss ? 201 : 0));
   const color = palette[region%palette.length]!;
-  const x = 48 + seed*7 % 195;
-  const y = 154 + seed % 46;
-  const radius = 26 + seed%10;
-  const pennant = boss ? '#ad3544' : '#147670';
   const ornaments = Array.from({length: 3 + seed%3},(_,i) => {
     const px = 390 + (i*159+seed*53)%865, py = 72 + (i*41+seed*3)%125;
     const r = 6+(i+seed)%9;
@@ -56,15 +52,7 @@ function scenery(region: number, screen: number, boss: boolean) {
   return `<svg viewBox="0 0 1280 510" aria-hidden="true">
     <defs><radialGradient id="light"><stop stop-color="#fff5a0"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>
     ${region<8 ? vista(region,screen,boss) : ''}
-    ${ornaments}
-    <g transform="translate(${x} ${y})">
-      <path d="M-19 -250V0 M19 -250V0" fill="none" stroke="#684324" stroke-width="4"/>
-      <path d="M-28 -14H28V54L0 39L-28 54Z" stroke="#73401f" stroke-width="6" fill="${pennant}"/>
-      <path d="M-24 0V46L0 34L24 46V0" fill="none" stroke="#ffd775" stroke-width="3"/>
-      <circle r="${radius}" fill="#ffce56" stroke="#733d1c" stroke-width="4"/>
-      <circle r="${radius-5}" fill="${pennant}" stroke="#fff4ba" stroke-width="3"/>
-      <text y="8" font-size="25" text-anchor="middle" fill="#fffbd1">${screen+1}</text>
-    </g></svg>`;
+    ${ornaments}</svg>`;
 }
 
 // Miniatures only include collision geometry. Cut the holes on a transparent

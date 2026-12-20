@@ -1,4 +1,4 @@
-import { sproutForm } from '../assets/scripts/online/sprout';
+import { petStage } from '../assets/scripts/online/pet-growth';
 
 interface PetLook {
   pet?:string;
@@ -12,12 +12,11 @@ interface PetLook {
 export function petArt(p:PetLook):string {
   const pet=p.pet??'', owned=p.pets?.[pet];
   const level=p.petLevel??p.display?.petLevel??owned?.level??1;
-  const key=pet==='03'?sproutForm(level).sprite:pet;
-  const clothes=p.petClothes??owned?.clothes;
-  return 'pet/'+key+(clothes?'-'+clothes:'');
+  const stage=petStage(level);
+  return 'pet/'+pet+(stage===1?'':'-'+stage);
 }
 
 /** Keep the active pet outside the angle readout beside the fighter. */
-export function sproutPosition(x:number,y:number,dir:number,width:number) {
+export function petPosition(x:number,y:number,dir:number,width:number) {
   return {x:Math.max(42,Math.min(width-42,x-dir*119)),y:Math.max(140,y-143)};
 }

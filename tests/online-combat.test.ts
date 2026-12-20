@@ -196,7 +196,7 @@ test('纸飞机低飞沿墙滑落，越顶可落回，落点可与目标重叠�
 test('近战追击到位才伤人，远程在出生点两边巡逻并继续投射', () => {
   const a = createArena('mushroom-crossing', 2, [{...hero,hp:1000}]);
   const near = a.targets.find(t=>t.behavior==='melee')!;
-  const far = a.targets.find(t=>t.id==='mob1')!;
+  const far = a.targets.find(t=>t.behavior==='ranged')!;
   const visited = new Set<number>();
   let touched = false;
   for (let i=1;i<=7;i++) {
@@ -212,7 +212,7 @@ test('近战追击到位才伤人，远程在出生点两边巡逻并继续投�
     touched ||= hit;
   }
   assert.ok(touched);
-  assert.deepEqual([...visited].sort(),[746,770,794]);
+  assert.deepEqual([...visited].sort(),[618,642,666]);
 });
 
 test('第 200 回合仍可获胜，超出回合后不可继续行动', () => {

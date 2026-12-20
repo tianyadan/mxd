@@ -31,7 +31,7 @@ for(const gender of ['male','female'] as const) {
     assert.deepEqual(player.looks,[base,null,null]);
   });
 
-  test(gender+' 逐项卸下只恢复指定部位，原方案、战斗属性和已购衣服保留',()=>{
+  test(gender+' 逐项卸下只移除指定部位的加成，原方案和已购衣服保留',()=>{
     const p=newProfile('小星',gender);
     const set=gender==='male'?'33':'34';
     p.outfits.push(set);
@@ -50,6 +50,10 @@ for(const gender of ['male','female'] as const) {
     const reloaded=upgradeProfile(JSON.parse(JSON.stringify(p)));
     assert.deepEqual(reloaded.looks,[look,plain,null]);
     assert.deepEqual(fighter(reloaded,'a').look,plain);
+    const after=stats(reloaded);
+    assert.equal(after.armor,50);
+    for(const stat of ['attack','defense','agility','luck'] as const) assert.equal(after[stat]-before[stat],15);
+    editProfile(reloaded,{type:'wearLook',look:base});
     assert.deepEqual(stats(reloaded),before);
     assert.deepEqual(wearClothes(plain,look),look);
     assert.deepEqual(reloaded.wardrobe,p.wardrobe);

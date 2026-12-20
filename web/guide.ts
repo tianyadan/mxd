@@ -1,3 +1,4 @@
+import { armorBase, fashionBonus } from '../assets/scripts/online/smith';
 import { visibleLook } from '../assets/scripts/online/suits';
 import { daisyId, sorbetId, isStarSet, starShelf, summerShelf } from '../assets/scripts/online/fashion';
 import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
@@ -14,7 +15,8 @@ import { avatarHtml } from './avatar';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
 import { petArt } from './pet-art';
-import { sproutForm, sproutForms } from '../assets/scripts/online/sprout';
+import { petStage, petQuality, petBase } from '../assets/scripts/online/pet-growth';
+const evolutionLevels=[1,20,40] as const;
 import { previewWeapon } from './weapon-preview';
 import { safe, pic, genderIcon } from './views';
 
@@ -74,8 +76,8 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
   }
   return pets.map(({id,name,description})=>({kind:'pet',id,name,description,
     art:petArt({pet:id,petLevel:p.pets[id]?.level}),owned:!!p.pets[id],
-    form:id==='03'?sproutForms.indexOf(sproutForm(p.pets[id]?.level??1)):undefined,
-    quality:goods('egg:'+id)?.quality??'普通'}));
+    form:petStage(p.pets[id]?.level??1)-1,
+    quality:p.pets[id]?petQuality(id,petBase(id,p.pets[id])):'普通'}));
 }
 
 const tabs=(items:string[],current:number,key:string)=>items.map((name,i)=>
@@ -109,7 +111,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
   const {id,kind}=e;
   if(isClothing(e)) {
     return `<p>${e.gender===p.gender?'可穿戴此款':'仅限'+starterSets[e.gender!].label+'角色穿戴'}
-      · ${kind==='starter'?'初始装扮':'搭配部件'}</p>${parts(p,e)}`;
+      · ${kind==='starter'?'初始装扮':'搭配部件'}</p><p>每个部位四项属性各 +${fashionBonus} · 衣帽基础护甲各 +${armorBase}</p>${parts(p,e)}`;
   }
   if(kind==='weapon') {
     const w=weapons.find(x=>x.id===id)!;
@@ -149,8 +151,8 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
       <p>图鉴加成　${item.bonus}　${gear?.active?'已激活':'未激活'}</p>`;
   }
   const entry=pets.find(x=>x.id===id)!;
-  const level=id==='03'?sproutForms[step]!.level:step?limits.petLevel:1;
-  const s=petStats(id,{level,stars:1});
+  const level=evolutionLevels[step]??1;
+  const s=petStats(id,{level,stars:1,base:p.pets[id]?.base});
   return `<p>一星 · Lv.${level}　${entry.description}</p>
     <div class="gd-values">${stats({生命:s.hp,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
     <p>每级成长</p><div class="gd-values">${stats({生命:entry.growth.hp,攻击:entry.growth.attack,
@@ -226,8 +228,8 @@ export class Guide {
       choices=isStarSet(e.id)?['舞台',...modes.slice(1)]:modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
     } else if(e.kind==='pet') {
-      const levels=e.id==='03'?sproutForms.map(s=>s.level):[1,limits.petLevel];
-      choices=levels.map(level=>'Lv.'+level);
+      const levels=evolutionLevels;
+      choices=levels.map((level,i)=>['初始','中级','高级'][i]+' Lv.'+level);
       stage=petMotion(e.id,false,'',levels[step]);
     } else if(e.kind==='weapon') {
       const {art,effect,stats}=guideWeapon(e.id,step);

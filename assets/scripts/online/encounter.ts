@@ -52,7 +52,7 @@ export function bossGuarded(a: Arena) {
   if (!bossStage(a)) return false;
   if (a.phase === 2) return true;
   switch (dungeonFor(a.dungeonId).rule) {
-    case 'mushroom-crossing': case 'dew-gallery': return a.progress < 3;
+    case 'dew-gallery': return a.progress < 3;
     case 'sand-workshop': return a.progress < 2;
     case 'sky-harbor': return a.round <= 6;
     case 'first-seed': case 'snow-observatory': return a.progress < 2 || a.flags[2] === a.turn;
@@ -60,7 +60,7 @@ export function bossGuarded(a: Arena) {
   }
 }
 export function escortBoss(rule: Dungeon['rule']) {
-  return ['mushroom-crossing','dew-gallery','sand-workshop','sky-harbor'].includes(rule);
+  return ['dew-gallery','sand-workshop','sky-harbor'].includes(rule);
 }
 export function sealCount(a: Arena) {
   return a.difficulty === 'hard' ? 3 : a.difficulty === 'normal' ? 2 : 1;

@@ -253,6 +253,6 @@ export class BattleHud {
     this.quest.querySelector('.mb-stage')!.textContent = a.duel?(a.players.length===4?'2 对 2':'1 对 1'):'第 '+a.stage+' 关';
     this.quest.querySelector('.mb-goal')!.textContent = leader?.maxHp && a.objective.startsWith(leader.name) ?
       '击败'+leader.name : a.objective;
-    this.quest.querySelector('.mb-ritual')!.textContent=twilight(a)?a.hint:'';
+    this.quest.querySelector('.mb-ritual')!.textContent=twilight(a) || (a.dungeonId==='mushroom-crossing' && a.stage===2) ? a.hint : '';
   }
 }

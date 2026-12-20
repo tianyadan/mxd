@@ -18,7 +18,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
         <h1>${boss?'首领宝藏':'通关奖励'}</h1>
         <div><span>胜利结算</span><time></time></div>
       </header>
-      ${boss?'':`<aside>${avatarHtml(me.look,'stand','loot-hero','victory')}<h2>✦　队伍战果　✦</h2><div class="loot-list"></div></aside>`}
+      ${boss?'':`<aside>${avatarHtml(me.look,'stand','loot-hero','victory',undefined,me.fashionGlow)}<h2>✦　队伍战果　✦</h2><div class="loot-list"></div></aside>`}
       <div class="loot-grid">${board.cards.map((_,i)=>`<button data-go="flip:${i}" aria-label="翻开第 ${i+1} 张">
         <span class="loot-shell"><span class="loot-back"><i></i>${pic('ui/star')}<em>✦</em></span><span class="loot-front"></span></span></button>`).join('')}</div>
       <footer aria-live="polite"></footer></section>`;
@@ -76,7 +76,7 @@ export function duelCardsMarkup(r:Room,self:string) {
   const look=me?.look??seat?.look;
   const verdict=duelVerdict(r,self);
   const {xp,gold}=r.duelSettlement!;
-  const avatar=look?avatarHtml(look,'stand','duel-loot-avatar',verdict==='胜利'?'victory':'idle'):'';
+  const avatar=look?avatarHtml(look,'stand','duel-loot-avatar',verdict==='胜利'?'victory':'idle',undefined,me?.fashionGlow??seat?.fashionGlow):'';
   const cards=Array.from({length:9},(_,i)=>'<button type="button" data-go="flip:'+i+'" aria-label="翻开第 '+(i+1)+
     ' 张"><span class="duel-loot-cover" aria-hidden="true">✦</span></button>').join('');
   return '<section class="duel-loot" aria-label="竞技结算" data-duel-board="'+safe(r.match)+'" style="--duel-scene:url('+duelScene(r)+')">'+

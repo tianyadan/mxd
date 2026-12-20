@@ -9,7 +9,6 @@ const tau=PI*2;
 const clamp=(t:number)=>Math.max(0,Math.min(1,t));
 const palette:Record<string,string[]>={
   '01':['#1f8149','#aff749','#ff81a3'],
-  '02':['#a42a1d','#ff7941','#ffd353'],
   '03-owl':['#30235c','#77cee9','#ffe184'],
   '03-dragon':['#621333','#ff6727','#ffd34c'],
   '03':['#64342b','#dd6122','#ffca32'],
@@ -57,7 +56,6 @@ export function bossPose(key:string,t:number) {
   const lift=sin(PI*clamp((t-.09)/.51));
   switch(key) {
     case '01': return {stride:22*approach, height:23*lift};
-    case '02': return {stride:33*approach, height:58*sin(PI*clamp(t/.44))};
     case '03-owl': return {stride:55*approach,height:64*lift};
     case '03-dragon': return {stride:38*approach,height:19*lift};
     case '03': return {stride:16*approach, height:9*lift};
@@ -94,17 +92,6 @@ function branch(c:Ctx,x:number,grow:number,d:number,maple:boolean,phase:number) 
     for(let j=0;j<5;j++){c.rotate(tau/5);ellipse(c,0,-11,9,12,'#ff92ac','#fff7db');}
     ellipse(c,0,0,8,8,'#ffd332','#c54120');
   }
-  c.restore();
-}
-function mushroom(c:Ctx,x:number,u:number,d:number){
-  c.save();c.translate(x,-5-34*sin(PI*u));c.rotate(.12*d);
-  c.lineWidth=3;ellipse(c,0,-19,16,21,'#fff2af','#833123');
-  const red=c.createLinearGradient(0,-73,0,-19);
-  red.addColorStop(0,'#ffb23a');red.addColorStop(.53,'#ff3326');red.addColorStop(1,'#95102c');
-  c.beginPath(); c.moveTo(-35,-28);c.bezierCurveTo(-30,-81,28,-81,35,-28);
-  c.quadraticCurveTo(0,-15,-35,-28);c.fillStyle=red;c.fill();c.stroke();
-  ellipse(c,-12,-53,9,6,'#fffcd7');ellipse(c,16,-41,7,8,'#fff7cd');
-  for(const k of [-1,1])ellipse(c,k*6,-14,2.4,5,'#6e3218');
   c.restore();
 }
 function gear(c:Ctx,x:number,y:number,r:number,spin:number){
@@ -145,7 +132,6 @@ export function bossSpell(c:Ctx,key:string,at:Point,t:number,reduced:boolean,exe
       const v=clamp((u-Math.abs(i)*.11)*1.25), x=i*reach*.72;
       if(!v)continue;
       if(key==='01'||key==='03') branch(c,x,clamp(v*2.1)*(.65+.45*(1-Math.abs(i))),i||1,key==='03',v*4+i);
-      else if(key==='02') mushroom(c,x,v,i);
       else if(key==='04'){
         gear(c,x+sin(7*v)*23,-v*(i?91:143),i?17:27,v*6+i);
         for(let j=0;j<3;j++){

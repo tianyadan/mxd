@@ -9,6 +9,7 @@ import {
 import { avatarHtml } from './avatar';
 import { suits, suitLook } from '../assets/scripts/online/suits';
 import { stageCostume } from './star-stage';
+import { armorBase, fashionBonus } from '../assets/scripts/online/smith';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { canopy, decorations, knot } from './market-festival';
 
@@ -43,7 +44,7 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
 }
 type HairOffer = NonNullable<ReturnType<typeof marketHairOffer>>;
 const groups = new Map([['outfit',wardrobeCategories.clothes],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
-  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['renameCard','功能卡'],['genderCard','功能卡'],
+  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['petPill','洗髓丹'],['accessory','饰品'],['renameCard','功能卡'],['genderCard','功能卡'],
   ['potion','经验药水'],['trainingPotion','修炼药水'],['cardPack','卡盒'],['smith','铁匠铺'],['orb','宝珠']]);
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -365,7 +366,7 @@ export class MarketView {
     list.classList.toggle('mk-clothes',compact);
     list.innerHTML = showSuits ? `<div class="mk-suits">
       ${suits.map(s=>`<figure>${avatarHtml(suitLook(s.id,visibleGender!))}<figcaption>${s.name}</figcaption></figure>`).join('')}
-      <p>免费套装 · 在背包的「时装」页选择「套装」穿戴</p></div>` :
+      <p>免费套装 · 四项属性各 +${fashionBonus} · 在背包「时装」页穿戴</p></div>` :
       compact ? items.map(g=>this.clothingCard(g)).join('')+'<div class="mk-clothing-offer" aria-live="polite"></div>' :
       items.map(g=>this.card(g)).join('') || `<div class="mk-empty">
       ${img('market/shop')}${!query && category==='服饰' && this.filter && !all.some(g=>g.category===category && group(g.key)===this.filter) ? '暂无在售'+escapeHTML(this.filter) : all.length ? '没有找到符合条件的商品' : '暂无在售商品'}
@@ -550,6 +551,7 @@ export class MarketView {
       <p class="mk-sub">${this.tag(g,true)}　拥有 ${number(this.ownedCount(g)+reserve)}</p>
       ${this.forModel(g)?`<p class="mk-warning">${isHair(g)?'与当前角色性别不符，仅供预览。':'当前角色无法穿戴，可购买后赠送。'}</p>`:''}
       <p>${escapeHTML(g.description)}</p>
+      ${fashion(g.key)?`<p>每个穿戴部位的攻击、防御、敏捷、幸运各 +${fashionBonus}。${g.kind==='outfit'||g.key.startsWith('piece:hat:')?'衣服和帽子各有 '+armorBase+' 点基础护甲，可强化至 +12、进阶和镀金。':''}</p>`:''}
       ${stats?`<div class="mk-stats">${['伤害','攻击','防御','敏捷','幸运'].map((s,i)=>
         `<span>${s}<b>${[stats.damage,...stats.base][i]}</b></span>`).join('')}</div>
         <p>特效 · ${escapeHTML(weapons.find(w=>w.id===stats.effect)?.ultimate || stats.effect)}</p>`:''}`;

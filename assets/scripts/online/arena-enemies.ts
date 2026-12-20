@@ -4,6 +4,7 @@ import { emit, triggerOrb } from './arena';
 import { orbTypes } from './orbs';
 import { ground, distanceUnit } from './arena-aim';
 import type { Arena, Intent, Player, Target } from './arena';
+import { hitMushroom, mushroomStep, planMushroom } from './mushroom';
 import { twilightPlan, bridgeHp, bridgeEnd, lockCount } from './twilight';
 import { dungeonFor, twilight, isMeadow, type Stage } from './arena-data';
 import { earlyMobHealth, formations, guardCount, guardHealth, guards, guardWave, waveSize } from './meadow';
@@ -96,9 +97,8 @@ export function spawn(a: Arena, count: number): void {
   if (rule === 'mushroom-crossing') {
     a.durability = 90;
     a.relic = '缚藤夹';
-    mob(a, 0, '芽灵甲', 520, 98);
-    mob(a, 1, '芽灵乙', 770, 98);
-    mob(a, 2, '石壳菇', 930, 158, 'melee');
+    mob(a, 0, '啃车芽灵', 642, 98);
+    mob(a, 2, '石壳菇', 511, 158, 'melee');
   }
   if (rule === 'sky-harbor') {
     a.durability = 100;
@@ -237,17 +237,7 @@ function planAttacks(a: Arena, rule: Dungeon['rule']): void {
     for (const t of mobs) attack('突袭',8,0,victim(),t.id);
     return;
   }
-  if (rule === 'mushroom-crossing') {
-    const x = a.origin + 150 + 320 * a.progress;
-    const nearest = mobs.filter(t => t.id !== 'mob2').sort((l, r) => Math.abs(l.x - x) - Math.abs(r.x - x))[0];
-    if (nearest) a.intents.push({ source: nearest.id, target: 'cart', x, radius: 0, amount: 12, text: '啃车' });
-    for (const t of mobs) if (t !== nearest) {
-      if (t.id === 'mob2') attack('撞击', 16, 0, victim(), t.id);
-      else attack('吐籽', 12, 0, victim(), t.id);
-    }
-    if (a.round >= 2) zone('挥锤', 22, x, 88);
-    return;
-  }
+  if (rule === 'mushroom-crossing') return planMushroom(a,mobs);
   if (rule === 'sky-harbor') {
     if (mobs[0]) a.intents.push({ source: mobs[0].id, target: 'ship', x: a.origin + 405, radius: 0, amount: 10, text: '啃船' });
     for (const t of mobs.slice(1)) attack('横冲', 16, 0, victim(), t.id);
@@ -321,8 +311,7 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
   const boss = t.kind === 'boss';
   if (a.status !== 'playing' || !hp) return 0;
   if (boss && bossGuarded(a)) {
-    if(rule==='mushroom-crossing') cancel(a,'boss','腰铃碎响，菇王停手');
-    else a.message = '首领有护盾';
+    a.message = '首领有护盾';
     return 0;
   }
   t.hp = Math.max(0, hp - amount);
@@ -349,6 +338,7 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
     }
   } else {
     a.message = t.name + ' −' + (hp - t.hp);
+    if (boss && t.hp && rule==='mushroom-crossing') hitMushroom(a,t,hp-t.hp);
     if (!t.hp) {
       emit(a, { kind: 'death', source, target: t.id, bullet, to: pos(t), text: t.name + '退场', duration: 240 });
       a.intents = a.intents.filter(i => i.source !== t.id);
@@ -497,6 +487,10 @@ function resolveEnemies(a: Arena): void {
       if(a.status!=='playing') return;
       continue;
     }
+    if(t.kind==='boss' && a.dungeonId==='mushroom-crossing') {
+      const x=mushroomStep(a,t);
+      walk(a,t,x,x<t.x?'进逼':'后撤');
+    }
     if(t.kind==='boss' && twilight(a)==='owl' && a.phase!==2 && a.round%3===2 && a.round>a.restUntil) {
       const x=a.origin+(a.round%2===0?817:943);
       if(living(a).every(p=>Math.abs(p.x-x)>closeRange)) walk(a,t,x,'换翼');
@@ -507,6 +501,8 @@ function resolveEnemies(a: Arena): void {
     }
     for (const intent of a.intents.filter(i => i.source === t.id)) {
       resolveIntent(a, t, intent);
+      // End-of-round poison cannot interrupt an attack that has landed.
+      if (intent.breakDamage) delete intent.breakDamage;
       if (a.status !== 'playing') return;
     }
   }
@@ -514,9 +510,6 @@ function resolveEnemies(a: Arena): void {
 
 export function enemyPhase(a: Arena): void {
   const { rule } = dungeonFor(a.dungeonId);
-  if (rule === 'mushroom-crossing' && a.stage === 2 && a.round === 1) {
-    emit(a, { kind: 'phase', source: 'boss', target: 'cart', text: '菇王发令', bubble: '车长，今天收双份！', duration: 330 });
-  }
   resolveEnemies(a);
   if (a.status !== 'playing') return;
   for(const t of a.targets) if(t.hp && t.poison) {
@@ -541,11 +534,6 @@ export function enemyPhase(a: Arena): void {
       }
     }
     return;
-  }
-  if (rule === 'mushroom-crossing' && a.waiting) {
-    a.progress++;
-    emit(a, { kind: 'mechanism', source: 'cart', target: 'cart', text: '过桥 ' + a.progress + '/3', duration: 220 });
-    if (a.progress === 3) a.message='到站，菇王破防';
   }
   if (rule === 'sand-workshop' && a.progress<2) {
     a.progress = a.sand === 2 ? a.progress + 1 : 0;

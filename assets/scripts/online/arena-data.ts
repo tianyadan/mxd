@@ -87,11 +87,11 @@ export interface ArenaPack {
 // deck 是每一关的原画缩放到 720 高度后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 9,
+  version: 10,
   dungeons: [
     { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。种下新苗，穿过芽灵把守的草甸，找回晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
       requires: [], stages: ['晨露苗圃', '露风草甸', '金叶温室'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
-    { id: 'mushroom-crossing', rule: 'mushroom-crossing', story:'种子要搭蘑菇车穿过废矿。拦路菇王砸断了桥，车上的星图不能丢。', art: '02', deck: [464, 482], name: '蘑菇岔路',
+    { id: 'mushroom-crossing', rule: 'mushroom-crossing', story:'种子要搭蘑菇车穿过废矿。拦路菇王举起了重锤，快打退它，保住车上的星图！', art: '02', deck: [464, 482], name: '蘑菇岔路',
       requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], distances: [11, 14], wind: 10, boss: '拦路菇王', level: 2 },
     { id: 'twilight-warden', rule: 'twilight-warden', story:'钟声唤醒了沉睡的哨鸟。敲开守林者的树皮，取回通往镜桥的第一片叶钥。', art: '03', deck: [468, 470], name: '暮光守林者',
       requires: ['mushroom-crossing'], stages: ['暮林哨径', '树心王庭'], distances: [12, 15], wind: 14, boss: '暮光守林者', level: 4 },

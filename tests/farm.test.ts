@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { crops,farmLevel,land,production,growthTime,thresholds,type FarmAction,type GachaConfig } from '../assets/scripts/online/farm';
+import { petXpNeeded } from '../assets/scripts/online/pet-growth';
 import { farmRequest } from '../server/farm';
 import { gameServer } from '../server/http';
 import { gachaConfig, saveGacha } from '../server/farm-gacha';
@@ -102,10 +103,11 @@ test('关闭旧领养接口后仍可兑换绑定道具、喂养已有伙伴、�
   act({type:'feed',pet:'01',crop:2,count:2});
   assert.deepEqual(store.profile(a).pets['01'],{level:2,xp:7,stars:1,active:0});
   const q=store.profile(a);
-  Object.assign(q.pets['01']!,{level:9,xp:49});store.save(a,q);
+  Object.assign(q.pets['01']!,{level:59,xp:petXpNeeded(59)-1});store.save(a,q);
   const food=(count:number)=>act({type:'feed',pet:'01',crop:2,count});
   assert.throws(()=>food(2),/浪费/);
-  food(1);
+  assert.match(food(1).message!,/经验 \+1，升至 60 级/);
+  assert.deepEqual(store.profile(a).pets['01'],{level:60,xp:0,stars:1,active:0});
   assert.throws(()=>food(1),/满级/);
   assert.equal(view().home!.stock[2],4);
   act({type:'follow',pet:''});
@@ -440,4 +442,28 @@ test('钻石单抽累计保底，改池、普通四星、切换农场币、余�
   assert.equal(view().home!.eggDraws,0);
   assert.equal(store.profile(a).diamonds,0);
   assert.equal(Object.values(store.profile(a).pack.eggs).reduce((x,y)=>x+y,0),10);
+});
+
+test('投喂跨越进化门槛时显示对应形态，玉米可换绑定洗髓丹',async t=>{
+  const {a,act,store,setTime}=await game(t);
+  const p=store.profile(a);
+  for(const [id,level] of [['03',19],['05',39]] as const)
+    p.pets[id]={level,xp:petXpNeeded(level)-1,stars:2,active:1};
+  store.save(a,p);
+  act({type:'harvest',plot:'all'});
+  for(const [pet,level,form] of [['03',20,'第二形态，解锁火眼金睛'],['05',40,'第三形态，解锁潮汐之歌']] as const) {
+    const board=act({type:'feed',pet,crop:0,count:2});
+    assert.ok(board.message?.includes(form));
+    assert.deepEqual(board.home!.pets[pet],{level,xp:5,stars:2,active:1});
+  }
+  setTime(start+360000);
+  act({type:'harvest',plot:'all'});
+  act({type:'buy',item:3,count:1});
+  act({type:'sow',plot:1,crop:3});
+  setTime(start+1200000);
+  act({type:'harvest',plot:'all'});
+  const board=act({type:'exchange',recipe:5,count:1});
+  assert.match(board.message!,/洗髓丹/);
+  assert.equal(board.home!.stock[3],0);
+  assert.equal(boundCount(store.profile(a),'petPill'),1);
 });

@@ -137,7 +137,9 @@ test('在售帽子和曾购衣服部件可保存并同步到战斗，隐藏帽�
   assert.throws(()=>missingPieces({...look,dress:'19'},p.wardrobe));
   assert.throws(()=>missingPieces({...look,faceType:'19'},p.wardrobe));
   editProfile(p,{type:'saveLook',slot:1,look:hidden});
-  assert.deepEqual(stats(p),before);
+  const dressed=stats(p);
+  assert.equal(dressed.armor,100);
+  for(const stat of ['attack','defense','agility','luck'] as const) assert.equal(dressed[stat]-before[stat],20);
   assert.deepEqual(fighter(upgradeProfile(structuredClone(p)),'p1').look,hidden);
 });
 

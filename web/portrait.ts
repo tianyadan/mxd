@@ -12,9 +12,9 @@ export function selfHero({profile:p,self:id}:Snapshot):NonNullable<SocialData['i
 }
 
 // Battle inspection shares the outfit and companion but omits the enhancement ring.
-export function portrait(look:Look, gear:Pick<Fighter,'form'|'weaponLevel'> | null, flight?:string) {
+export function portrait(look:Look, gear:Pick<Fighter,'form'|'weaponLevel'|'fashionGlow'> | null, flight?:string, glow=gear?.fashionGlow) {
   return (gear?profileHalo(gear):'')+(flight?'<img class="portrait-flight" src="/game-art/pack/phoenix.webp" alt="飞饰">':'')+
-    avatarHtml(look,'stand','inv-hero');
+    avatarHtml(look,'stand','inv-hero','idle',undefined,glow);
 }
 
 export function publicAttributes(f:Fighter) {

@@ -2,7 +2,7 @@ import { fashion } from './fashion';
 import { duelRecovery, duelRules } from './combat';
 // 同类物品的编号与美术图板一致。不同类别允许使用相同编号。
 export const limits = {
-  level: 70, petLevel: 10, petXp: 50, stars: 5, enhance: 12, offhand: 10, tier: 3,
+  level: 70, petLevel: 60, stars: 5, enhance: 12, offhand: 10, tier: 3,
 } as const;
 
 export const extensions = {
@@ -15,8 +15,8 @@ export const currencies = {
   gold: { name: '金币', icon: 'coin', initial: 10000, description: '通关副本、完成任务或出售物品获得，可购买装备、激活图鉴、强化装备。' },
   pollen: { name: '点券', icon: 'pollen', initial: 0, description: '任务、活动奖励，可用于兑换时装和道具。' },
   diamonds: { name: '钻石', icon: 'diamonds', initial: 0, description: '充值货币，可在商城购买精选商品。' },
-  sand: { name: '强化石', icon: 'crystal', initial: 0, description: '副本翻卡获得。和金币一起用于武器、副手强化。每颗为武器积累 10 点强化经验。' },
-  stones: { name: '进阶石', icon: 'crystal', initial: 0, description: '首领翻卡可得。武器 +12 后每颗尝试进阶一次，失败提高下次成功率，幸运值满时必成。' },
+  sand: { name: '强化石', icon: 'crystal', initial: 0, description: '副本翻卡获得。和金币一起用于武器、副手、衣服和帽子的强化。每颗为武器或衣帽积累 10 点经验。' },
+  stones: { name: '进阶石', icon: 'crystal', initial: 0, description: '首领翻卡可得。武器、衣服或帽子 +12 后每颗尝试进阶一次，失败提高下次成功率，幸运值满时必成。' },
 } as const;
 export type Currency = keyof typeof currencies;
 export type Wallet = Record<Currency, number>;
@@ -150,7 +150,7 @@ export const pets: Pet[] = [
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },
-  { id:'03',name:'绿芽',description:'攻辅型 · 飞叶追击与团队治疗',
+  { id:'03',name:'齐天大圣',description:'攻辅型 · 火眼金睛与大圣护体',
     currency:'gold',price:300,activation:0,bonus:'每星生命 +5',attributes:{hp:5},
     base:{attack:3,defense:5,agility:3,luck:3,hp:25},growth:{attack:1,defense:1,agility:2,luck:1,hp:7} },
   { id:'04',name:'蚂蚁',description:'守护型 · 护甲与团队屏障',

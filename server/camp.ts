@@ -1,4 +1,6 @@
 import { beginVolley, launchVolleyWave, validateVolleyAngle, volleyView, type PendingVolley } from './live-volley';
+import { refresh } from '../assets/scripts/online/arena-rules';
+import { cartX } from '../assets/scripts/online/mushroom';
 import { needsMentor, journey, dressed, mentor, prepareMentor, coachTurn } from './journey';
 import { randomInt, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -34,6 +36,7 @@ import { awardXp, xpNeeded } from '../assets/scripts/online/experience';
 import { recordDuel } from './hall';
 import { visibleLook } from '../assets/scripts/online/suits';
 import { presetLook } from '../assets/scripts/online/look';
+import { fashionGlow } from '../assets/scripts/online/smith';
 import { catalogFor, until } from './catalog';
 import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
 import { bossSupplies, type Attachment } from '../assets/scripts/online/market';
@@ -175,7 +178,7 @@ export class Camp {
       seedQuests(this.store,this.clock());
       for (const r of this.rooms()) {
         // Existing actions have already settled. Restart resumes at a turn
-        // boundary. Keep existing targets and fighter snapshots intact.
+        // boundary. Keep existing fighters and all unresolved attacks intact.
         // Newly started stages use the latest tuning and equipped cards.
         // Keep a live classic tree battle and its pending card deck intact.
         // An old checkpoint or paid skip still grants a final boss attempt.
@@ -183,7 +186,8 @@ export class Camp {
           if(r.arena) r.arena.legacyTwilight=true;
           else r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
         }
-        const compatible = r.version?.replace(/^grove-[678]\+/, 'grove-9+').replace(/\+combat-1[12345]\+/, '+combat-16+')
+        const previousGrove=r.version?.match(/^grove-[6-9]\+/);
+        const compatible = r.version?.replace(/^grove-[6-9]\+/, 'grove-10+').replace(/\+combat-1[1-6]\+/, '+combat-17+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
           .replace('+market-3+quests-2','+market-5+quests-3')
           .replace('+market-4+quests-3','+market-5+quests-3');
@@ -208,6 +212,18 @@ export class Camp {
             .run(this.clock(), JSON.stringify(r));
           this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
           continue;
+        }
+        // Drop obsolete bridge targets, preserving HP, cart damage, active
+        // shots, this round's attacks and any interrupts already earned.
+        const a=r.arena;
+        if(previousGrove && !r.duel && a?.dungeonId==='mushroom-crossing' && a.stage===2 && a.status==='playing') {
+          a.waiting=false;
+          a.progress=0;
+          delete a.ridgeX;
+          const king=a.targets.find(t=>t.id==='boss');
+          if(king && king.hp*2<=king.maxHp) a.phase=3;
+          for(const i of a.intents) if(i.target==='cart') i.x=a.origin+cartX;
+          refresh(a);
         }
         for (const s of r.seats) this.seen.set(s.id, this.clock());
         if (r.duel && r.phase==='loading') {
@@ -640,6 +656,8 @@ export class Camp {
     const items=catalogFor(this.store).data.items;
     if(fits(p,next,items)) Object.assign(p,next);
     else {
+      // Only the shards go to mail. Their XP belongs to the flip itself.
+      if(key.startsWith('shard:')) p.pets=next.pets;
       // Complete partially owned outfits piece by piece before mailing any surplus.
       const excess:Attachment[]=[];
       receive(p,items,{key,count:card.converted||card.count,bound:false},excess,true);
@@ -726,7 +744,7 @@ export class Camp {
     if (input?.type==='volleyAim') return fail('这轮连发已出手');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
-    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'petSkill', 'tactic', 'skip', 'assist', 'item'].includes(input.type))
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'tactic', 'skip', 'assist', 'item'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {
@@ -1174,12 +1192,12 @@ export class Camp {
             bubble: p.pack.bubble,
             outfit: p.outfit,
             look: visibleLook(p),
+            fashionGlow: fashionGlow(p),
             weapon: p.weapon,
             form: weaponForm(p.weapons[p.weapon]!), weaponLevel:p.weapons[p.weapon]!.level,
             level: p.level,
             pet: p.pet,
             petLevel: p.pets[p.pet]?.level,
-            petClothes: p.pets[p.pet]?.clothes,
           };
         }),
       };

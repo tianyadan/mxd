@@ -38,7 +38,7 @@ test('玩家技能和道具的服务端气泡不冒充 NPC 台词，打断由受
   for(const kind of ['item','assist','heal','shield','shoot','hit','miss','mechanism','death'] as const) {
     assert.equal(npcReaction(arena,event({kind,bubble:'玩家发言'})),undefined);
   }
-  const interrupted=event({kind:'block',target:'boss',text:'桥已开，轮末通车'});
+  const interrupted=event({kind:'block',target:'boss',text:'碎轨重锤已打断'});
   const line=npcReaction(arena,interrupted)!;
   assert.equal(line.id,'boss');
   assert.match(line.lines[0]!,/车长/);
@@ -83,7 +83,7 @@ test('没有玩家站在灯下时，雪团兽仍在扑灯，下一轮按实际�
   assert.match(left.lines[0]!,/左/);
 });
 
-test('受限位置可用两行布局避开灯和技能，车长与桥铃之间仍可指向芽灵',()=>{
+test('受限位置可用两行布局避开灯和技能，车长与障碍之间仍可指向芽灵',()=>{
   const light=[{left:922,right:1038,top:282,bottom:425},{left:1201,right:1280,top:248,bottom:536}];
   const snow={x:1126,y:407};
   assert.equal(placeBubble(snow,174,39,light),undefined);

@@ -273,7 +273,7 @@ export class QuestView {
     const title = this.board.dungeons.find(d => d.id === q.dungeon)?.name ?? dungeon?.name ?? '任意副本';
     const night = q.difficulty === 'hard' && dungeon?.id === 'mushroom-crossing';
     const stage = duel ? 'sky-garden' : dungeon ? sceneKey(dungeon,last,night) : 'town';
-    const boss = duel ? 'pack/rank' : dungeon ? 'boss/' + encounterArt({dungeonId:dungeon.id,stage:last,difficulty:dungeon.variant}) + (night ? '-night' : '') : 'market/shopkeeper';
+    const boss = duel ? 'pack/rank' : dungeon ? 'boss/' + encounterArt({dungeonId:dungeon.id,stage:last,difficulty:dungeon.variant}) + (dungeon.id === 'mushroom-crossing' ? '-night' : '') : 'market/shopkeeper';
     const before = this.board.quests.find(item => item.id === q.prerequisite);
     const difficulty = q.difficulty ? difficultyNames[q.difficulty] : '任意难度';
     const goal = duel ? '完成竞技场教学赛' : `通关「${safe(title)}」· ${difficulty}`;

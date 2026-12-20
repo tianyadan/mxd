@@ -1,5 +1,6 @@
 import { CardsView, type CardDialog } from './cards-view';
 import { cardUnlock, cardStarter, cardPackIds } from '../assets/scripts/online/cards';
+import { armorBase, armorGear, armorValue, fashionBonus, fashionGlow, smithGilded, type ArmorPart } from '../assets/scripts/online/smith';
 import { SmithView, smithNotice, growthNotice, rateText } from './smith-view';
 import { advanceCost, advancePlan, enhancePlan } from '../assets/scripts/online/weapon-growth';
 import { TrainingView, type TrainingDialog } from './training-view';
@@ -40,8 +41,8 @@ import { levelBadge, xpBar } from './level';
 
 type Tab = 'bag' | 'pet' | 'shop' | 'vip';
 type Gear = 'weapon' | 'offhand';
-type ForgeTarget = {forge:'enhance'|'advance'} | {forge:Gear|'material'|'craft'; id:string};
-export type EquipmentTarget = Tab | ForgeTarget | {bag:'gear'|'items'};
+type ForgeTarget = {forge:'armor';part:ArmorPart;tab:'enhance'|'advance'|'gild'} | {forge:'enhance'|'advance'} | {forge:Gear|'material'|'craft'; id:string};
+export type EquipmentTarget = Tab | ForgeTarget | {bag:'gear'|'items'} | {bag:'style';part:'hat'|'clothes'};
 const categories = {
   gear: { label:'装备', icon:'rank' }, items:{ label:'道具', icon:'gift' },
   style:{ label:'时装', icon:'wedding' }, materials:{ label:'材料', icon:'shard' },
@@ -226,6 +227,7 @@ export class EquipmentDialog {
     } else if ('bag' in target) {
       this.current = 'bag';
       this.bag = target.bag;
+      if(target.bag==='style') this.filter=target.part;
     } else {
       this.current = new SmithView();
       this.selectForge(this.current, target);
@@ -428,7 +430,8 @@ export class EquipmentDialog {
     }
     const focused = this.root.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.inv : null;
-    const wallet = keys(currencies).filter(key=>key==='gold'||key==='pollen'||key==='diamonds').map(key => this.button(this.icon(key) + this.player[key],
+    this.root.setAttribute('aria-label', this.current==='pet' ? '宠物背包' : this.current instanceof SmithView ? '铁匠铺' : '角色与装备');
+    const wallet = this.current==='pet' ? '' : keys(currencies).filter(key=>key==='gold'||key==='pollen'||key==='diamonds').map(key => this.button(this.icon(key) + this.player[key],
       () => this.showMaterial(key), 'inv-wallet', currencies[key].name + this.player[key])).join('');
     this.root.innerHTML = `
       ${this.current instanceof SmithView ? this.forgeWindow(this.current, wallet) : this.inventoryWindow(this.current, wallet)}
@@ -473,11 +476,12 @@ export class EquipmentDialog {
     };
     const header = () => {
       if (tab === 'bag') return this.header(wallet);
+      if (tab === 'pet') return `<div class="inv-top pn-head"><h2>宠物背包</h2>${this.closeButton()}</div>`;
       const buttons = keys(nav).map(key => this.button(nav[key], () => this.go(key),
         'inv-nav', '', false, key === tab)).join('');
       return `<div class="inv-top">${buttons}<div class="inv-purse">${wallet}</div>${this.closeButton()}</div>`;
     };
-    return `<div class="inv-shell ${tab==='bag'?'pack-shell':''}" ${this.popup ? 'inert' : ''}>
+    return `<div class="inv-shell ${tab==='bag'?'pack-shell':tab==='pet'?'pn-shell':''}" ${this.popup ? 'inert' : ''}>
       ${header()}<div class="inv-body">${pages[tab]()}</div>
     </div>`;
   }
@@ -699,7 +703,9 @@ export class EquipmentDialog {
     };
     const wear = (part:WardrobePart) => {
       const entry=this.equippedStyle(part);
-      return tile(fashion[part],entry?this.styleArt(part,entry):'',()=>{
+      const gear=part==='clothes'||part==='hat'?armorGear(p,part==='hat'?'hat':'body'):undefined;
+      const mark=gear?.level?'<b>+'+gear.level+'</b>':'';
+      return tile(fashion[part],entry?this.styleArt(part,entry)+mark:'',()=>{
         if(entry) return this.showStyle(part);
         this.genderFilter=this.wearer();
         this.filter=part;
@@ -720,7 +726,7 @@ export class EquipmentDialog {
       <div class="pack-stage">
         <div class="pack-rail">${left}</div>
         <div class="pack-center">
-          <div class="inv-stage">${portrait(visibleLook(p),{weaponLevel:p.weapons[p.weapon]!.level,form:weaponForm(p.weapons[p.weapon]!)},p.pack.worn.flight)}</div>
+          <div class="inv-stage">${portrait(visibleLook(p),{weaponLevel:p.weapons[p.weapon]!.level,form:weaponForm(p.weapons[p.weapon]!),fashionGlow:fashionGlow(p)},p.pack.worn.flight)}</div>
           ${style?this.visibilityControls():`<div class="inv-power">${badge}</div>`}${bottom ? `<div class="pack-feet">${bottom}</div>` : ''}
         </div>
         <div class="pack-rail">${right}</div>
@@ -936,11 +942,19 @@ export class EquipmentDialog {
       if(part==='suits') return this.perform({type:'suit',id:'',hidden:false});
       this.applyLook(unequipStyle(p.look,this.wearer(),part));
     };
+    const slot=part==='clothes'?'body':part==='hat'?'hat':undefined;
+    const gear=slot?armorGear(p,slot):undefined, gild=slot&&smithGilded(p)[slot];
+    const forge=(tab:'enhance'|'advance'|'gild')=>{if(slot)this.openForge({forge:'armor',part:slot,tab});};
+    const armor=gear?`<p>护甲 +${armorValue(gear,gild)}（基础 ${armorBase}） · 强化 +${gear.level} · 进阶 ${gear.tier} / 3${gild?' · 已镀金':''}</p>`:'';
+    const upgrades=gear?this.action(gear.level===limits.enhance?'进阶':'强化',
+      ()=>forge(gear.level===limits.enhance?'advance':'enhance'),'teal',gear.tier===limits.tier)+
+      (gear.level===limits.enhance&&!gild?this.action('镀金',()=>forge('gild'),'orange'):''):'';
     return `<div class="inv-title">${escapeText(entry.name)}</div>
       <div class="inv-style-detail"><div class="inv-style-art"${qualityAttr(entry.item)}>${this.styleArt(part,entry)}</div>
         <div><b>${fashion[part]}${entry.item?' · '+entry.item.quality:''}</b>
         <p>${state}</p>${requirement(this.wearer())}</div></div>
-      <div class="inv-actions">${this.action('卸下',remove,'orange')}</div>`;
+      <div class="inv-info">攻击、防御、敏捷、幸运各 +${fashionBonus}${armor}</div>
+      <div class="inv-actions">${upgrades}${this.action('卸下',remove,'orange')}</div>`;
   }
 
   private plans() {
@@ -1002,7 +1016,7 @@ export class EquipmentDialog {
         if(suitId) return this.perform({type:'suit',id:suitId,hidden:false});
         this.applyLook(entry.look);
       };
-      return this.button(`<span class="inv-piece-art" title="${escapeText(name)}">${this.styleArt(part,entry)}</span>`+binding+mark,
+      return this.button(`<span class="inv-piece-art" title="${escapeText(name)} · 攻击、防御、敏捷、幸运各 +${fashionBonus}${part==='clothes'||part==='hat'?' · 基础护甲 +'+armorBase:''}">${this.styleArt(part,entry)}</span>`+binding+mark,
         click,'inv-outfit',label,!matches && !spare,worn,entry.item,row?.key);
     });
     const flip=(delta:number)=>{ this.pageIndex+=delta; this.render(); };
@@ -1158,8 +1172,16 @@ export class EquipmentDialog {
       }, 'teal');
     } else if (item.kind === 'egg') {
       use = this.action('孵化 1 枚', () => this.petView.hatch(this.player,row,this.order.bind(this)), 'teal');
+    } else if (item.kind === 'petPill') {
+      const target = this.player.pet || Object.keys(this.player.pets)[0];
+      use = this.action(target ? '前往洗髓' : '请先孵化宠物', () => {
+        this.petView.select(target!, 'growth'); this.go('pet');
+      }, 'teal', !target);
     } else if (item.kind === 'shard') {
-      use = this.action('宠物图鉴', () => { this.petView.select(id); this.go('pet'); }, 'teal');
+      const pet = this.player.pets[id];
+      use = this.action(pet ? '前往升星' : '请先孵化宠物', () => {
+        this.petView.select(id, 'star'); this.go('pet');
+      }, 'teal', !pet);
     } else if (item.kind === 'weapon' || item.kind === 'offhand') {
       use = this.action('切换装备', () => this.wear({type:'selectCopy', slot:row.slot!}, escapeText(item.name), !row.bound), 'teal');
       if (row.invested) extra = '<br>本'+(row.level===limits.enhance?'阶已投进阶石':'级已投强化石')+' '+row.invested+' 颗';
@@ -1175,7 +1197,7 @@ export class EquipmentDialog {
     }
     const sale = this.action('出售', () => this.confirmSale([row], quantity()), 'orange', !sellable(row));
     const value = item.kind === 'potion' ? doses[+id-1]! : 0;
-    const controls = item.stack && !['renameCard','genderCard','trainingPotion','cardPack','smith','egg'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
+    const controls = item.stack && !['renameCard','genderCard','trainingPotion','cardPack','smith','egg','petPill'].includes(item.kind) ? `<div class="ex-qty">${this.button('−', () => set(quantity()-1), 'inv-sub','减少')}
       <input type="number" inputmode="numeric" aria-label="数量" min="1" max="${max}" value="${quantity()}">
       ${this.button('＋', () => set(quantity()+1), 'inv-sub','增加')}${this.button('全部', () => set(max), 'inv-sub')}
       ${value ? `<span>经验 +<b data-mult="${value}">${value*quantity()}</b></span>` : ''}</div>` : '';
@@ -1480,6 +1502,7 @@ export class EquipmentDialog {
         this.gear = 'craft';
         return smith.open('craft');
       case 'material': return smith.material(target.id);
+      case 'armor': return smith.openArmor(target.part,target.tab);
       case 'weapon': case 'offhand':
         this.gear = target.forge;
         this.selected[target.forge] = target.id;
@@ -1528,7 +1551,7 @@ export class EquipmentDialog {
     return smith.window(this.player, {
       wallet, close: this.closeButton(), inert: !!this.popup,
       button:this.button.bind(this),order:this.order.bind(this),refresh:()=>this.render(),
-      shop:group=>this.openShop(group),bag:()=>this.navigate({bag:'gear'}),
+      shop:group=>this.openShop(group),bag:()=>this.navigate({bag:'gear'}),wardrobe:part=>this.navigate({bag:'style',part:part==='hat'?'hat':'clothes'}),
       legacy:tab=>tab==='craft'?this.workshop():this.upgradePage(smith),
       kind:this.gear,selected:this.selected.weapon,chooseWeapon:id=>{this.selected.weapon=id;},select:k=>{this.gear=k;},
     });
@@ -1620,7 +1643,7 @@ export class EquipmentDialog {
   }
 
   private petPage(): string {
-    return this.petView.page(this.player,this.rows,{
+    return this.petView.page(this.player,{
       button:this.button.bind(this),order:this.order.bind(this),perform:action=>void this.perform(action),
       refresh:()=>this.render(),
     });

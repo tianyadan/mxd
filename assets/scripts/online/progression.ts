@@ -1,8 +1,9 @@
 import { suits, visibleLook, type Suit } from './suits';
-import { petClothes, type PetAction } from './pets';
-import { petSlots, validPetSlots, type SproutSkill } from './sprout';
+import type { PetAction } from './pets';
+import { petClothes, petGear, petXpNeeded, validPetBase, type PetBase, type PetGear } from './pet-growth';
 import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type CardAction } from './cards';
-import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
+import { armorGear, armorId, fashionGlow, fashionStats, isArmorPart, type ArmorGear, type ArmorPart,
+  smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
 import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Training, type TrainingAction } from './training';
 import { firstBoard, orbStats, orbReward, validateOrbs, orbUnlock, equippedOrbs, type OrbBoard, type OrbAction } from './orbs';
 import { newTrade, validateSupplies, validTune, type Tune, type WeaponTemplate, type MarketAction, type TradeState } from './market';
@@ -43,8 +44,10 @@ export interface WeaponState extends GearState {
 }
 
 export interface PetState {
-  clothes?:string;
-  slots?:SproutSkill[];
+  clothes?:string; // Single-item legacy saves.
+  gear?:PetGear;
+  base?:PetBase;
+  pendingBase?:PetBase;
   level: number;
   xp: number;
   stars: number;
@@ -67,6 +70,7 @@ export interface Profile extends Wallet {
   training?: Training;
   cards?: Cards;
   smith?: Smith;
+  armorGear?: Partial<Record<ArmorPart,ArmorGear>>;
   // Filled by the store from the current, versioned template catalog. Never persisted.
   tuning?:Record<string,WeaponTemplate>;
   gender: Gender | null;
@@ -105,8 +109,8 @@ export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | 
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
   | { type: 'duplicate'|'swapGear'; kind:'weapon'|'offhand'; id:string }
-  | { type: 'enhance'; kind?: 'weapon' | 'offhand'; id: string; count?: number }
-  | { type: 'advance'; id: string; count?: number }
+  | { type: 'enhance'; kind?: 'weapon' | 'offhand' | ArmorPart; id: string; count?: number }
+  | { type: 'advance'; kind?: ArmorPart; id: string; count?: number }
   | { type: 'star'; id: string };
 
 function check(condition: unknown, message: string): asserts condition {
@@ -236,6 +240,14 @@ function validateProgress(profile: Profile): void {
     validateCards(profile.cards);
   }
   if (profile.smith!==undefined) validateSmith(profile.smith);
+  if (profile.armorGear!==undefined) {
+    check(record(profile.armorGear),error);
+    for(const [part,gear] of Object.entries(profile.armorGear)) {
+      check(isArmorPart(part) && record(gear) && Object.keys(gear).every(k=>['level','tier','invested'].includes(k))
+        && integer(gear.level,0,limits.enhance) && integer(gear.tier,0,limits.tier)
+        && (!gear.tier || gear.level===limits.enhance) && validInvestment(gear,true),error);
+    }
+  }
   const trade=profile.trade;
   check(record(trade) && integer(trade.jewels) && (trade.trainingPotions===undefined || integer(trade.trainingPotions)) &&
     (trade.genderCards===undefined || integer(trade.genderCards)) && record(trade.bound) && Object.values(trade.bound).every(n=>integer(n)) &&
@@ -284,9 +296,12 @@ function validateProgress(profile: Profile): void {
   for (const [id, pet] of Object.entries(profile.pets)) {
     item(pets, id);
     check(record(pet) && integer(pet.level, 1, limits.petLevel)
-      && integer(pet.xp, 0, pet.level === limits.petLevel ? 0 : limits.petXp - 1)
-      && (pet.clothes===undefined||clothes?.includes(pet.clothes))
-      && (pet.slots===undefined||validPetSlots(id,pet.level,pet.slots))
+      && integer(pet.xp, 0, Math.max(0,petXpNeeded(pet.level)-1))
+      && (pet.base===undefined || validPetBase(id,pet.base))
+      && (pet.pendingBase===undefined || validPetBase(id,pet.pendingBase))
+      && (pet.clothes===undefined || (pet.gear===undefined && clothes?.includes(pet.clothes)))
+      && (pet.gear===undefined || (record(pet.gear) && Object.entries(pet.gear).every(([slot,key])=>
+        clothes?.includes(key) && petClothes.some(c=>c.slot===slot && c.id===key))))
       && integer(pet.stars, 1, limits.stars) && integer(pet.active, 0, pet.stars), error);
   }
   for (const [id, count] of Object.entries(profile.shards)) {
@@ -428,6 +443,13 @@ export function upgradeProfile(value: unknown): Profile {
     }
     bindLook(profile);
   }
+  // ID 03 used to have a custom skill loadout. Keep progression and gear
+  // while dropping the obsolete optional keys, including an empty loadout.
+  const monkey=profile.pets?.['03'];
+  if(record(monkey) && 'slots' in monkey) {
+    const {slots,...pet}=monkey;
+    profile.pets={...profile.pets,'03':pet};
+  }
   validateProgress(profile);
   if(profile.level>=orbUnlock) profile.orbs??=firstBoard();
   return profile;
@@ -461,9 +483,9 @@ function addAttributes(total: Attributes, bonus: Partial<Attributes>, scale = 1)
   }
 }
 
-export function petStats(id: string, pet: Pick<PetState, 'level' | 'stars'>) {
+export function petStats(id: string, pet: Pick<PetState, 'level' | 'stars' | 'base'>) {
   const species = item(pets, id);
-  const total = { ...species.base };
+  const total = { ...(pet.base??species.base) };
   for (const key of Object.keys(total) as (keyof typeof total)[]) {
     total[key] += Math.floor((pet.level - 1) * species.growth[key] * (9 + pet.stars) / 10);
   }
@@ -490,8 +512,8 @@ export function stats(profile: Profile) {
     if (!pet) continue;
     addAttributes(attributes, species.attributes, pet.active);
     if (species.id !== profile.pet) continue;
-    const clothes=petClothes.find(c=>c.id===pet.clothes);
-    if(clothes) addAttributes(attributes,clothes.stats);
+    const gear=petGear(pet);
+    for(const piece of petClothes) if(gear[piece.slot]===piece.id) addAttributes(attributes,piece.stats);
     const total = petStats(species.id, pet);
     for (const key of Object.keys(total) as (keyof typeof total)[]) {
       attributes[key] += Math.floor(total[key] / 5);
@@ -509,14 +531,16 @@ export function stats(profile: Profile) {
   // New systems express agility in final rating points, as do orbs and training.
   const {agility:cardAgility=0,...cards}=cardStats(profile);
   const {agility:smithAgility=0,...smith}=smithStats(profile);
+  const {agility:fashionAgility,armor:fashionArmor,...fashion}=fashionStats(profile);
   addAttributes(attributes,cards);
   addAttributes(attributes,smith);
+  addAttributes(attributes,fashion);
   const traits=equippedTraits(profile);
-  if(armor) traits.armor=(traits.armor??0)+armor;
+  if(armor||fashionArmor) traits.armor=(traits.armor??0)+armor+fashionArmor;
   if(shred) traits.shred=(traits.shred??0)+shred;
   const {damage,attack}=attributes;
   const uses=profile.offhand ? offhandUses(profile.offhands[profile.offhand]!.level) : 0;
-  const sheet={...attributes,agility:attributes.agility*agilityScale+agility+trainedAgility+cardAgility+smithAgility,...traits,uses,
+  const sheet={...attributes,agility:attributes.agility*agilityScale+agility+trainedAgility+cardAgility+smithAgility+fashionAgility,...traits,uses,
     shot:Math.round(damage*(100+attack)/100)};
   return {...sheet,maxStamina:maxStamina(sheet.agility),delay:actionDelay(sheet),power:rating(sheet)};
 }
@@ -528,6 +552,7 @@ export function fighter(profile: Profile, id: string): Fighter {
   const cards=equippedCards(profile);
   const awakened=smithPowers(profile);
   const gilded=smithGilded(profile);
+  const glow=fashionGlow(profile);
   const equipped = profile.weapons[weapon]!;
   return {
     display: {
@@ -540,6 +565,7 @@ export function fighter(profile: Profile, id: string): Fighter {
         [slot,profile.pack.instances[uid]!.template])),
     },
     ...(Object.values(gilded).some(Boolean) ? {gilded} : {}),
+    ...(glow ? {fashionGlow:glow} : {}),
     ...(Object.values(awakened).some(Boolean) ? {awakened} : {}),
     orbs: equippedOrbs(profile),
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
@@ -549,8 +575,6 @@ export function fighter(profile: Profile, id: string): Fighter {
     ...(profile.tacticLevels ? {tacticLevels:{...profile.tacticLevels}} : {}),
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
-    ...(pet==='03' ? {petSlots:petSlots(profile.pets[pet]!.level,profile.pets[pet]!.slots)} : {}),
-    ...(profile.pets[pet]?.clothes ? {petClothes:profile.pets[pet]!.clothes} : {}),
   };
 }
 
@@ -677,7 +701,7 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
   const keys = ['type', 'id'];
   if (action.type === 'advance' || (action.type === 'enhance' && action.kind !== 'offhand')) keys.push('count');
   if (action.type === 'buy') keys.push('activate');
-  if (action.type !== 'star' && action.type !== 'advance') keys.push('kind');
+  if (action.type !== 'star' && (action.type !== 'advance' || isArmorPart(action.kind))) keys.push('kind');
   check(Object.keys(action).every(key => keys.includes(key)), '物品操作参数无效');
   const { id } = action;
   switch (action.type) {
@@ -740,12 +764,18 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
     }
     case 'enhance': {
       const kind = action.kind === undefined ? 'weapon' : action.kind;
-      check(kind === 'weapon' || kind === 'offhand', '该类型不可强化');
-      item(catalog[kind], id);
-      const gear = kind === 'weapon' ? profile.weapons[id] : profile.offhands[id];
+      let gear:GearState|ArmorGear|undefined;
+      if(isArmorPart(kind)) {
+        check(id && armorId(profile,kind)===id,'请先穿戴对应的衣服或帽子');
+        gear=armorGear(profile,kind);
+      } else {
+        check(kind === 'weapon' || kind === 'offhand', '该类型不可强化');
+        item(catalog[kind], id);
+        gear=kind==='weapon'?profile.weapons[id]:profile.offhands[id];
+      }
       check(gear, '请先获取该装备');
-      const plan = kind === 'weapon' ? enhancePlan(gear, action.count) : undefined;
-      const cost = plan ?? enhanceCost(gear.level, kind);
+      const plan = kind === 'offhand' ? undefined : enhancePlan(gear, action.count);
+      const cost = plan ?? enhanceCost(gear.level, 'offhand');
       check(cost.gold > 0, '强化已满级');
       check(profile.gold >= cost.gold, '金币不足');
       check(profile.sand >= cost.sand, '强化石不足');
@@ -756,21 +786,24 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
         setInvestment(gear);
         gear.level++;
       }
+      if(isArmorPart(kind)) (profile.armorGear??={})[kind]=gear as ArmorGear;
       return;
     }
     case 'advance': {
-      item(weapons, id);
-      const weapon = profile.weapons[id];
-      check(weapon && weapon.level === limits.enhance, '武器需先强化至 +12');
-      check(weapon.tier < limits.tier, '已满阶');
+      const part=action.kind;
+      if(isArmorPart(part)) check(id && armorId(profile,part)===id,'请先穿戴对应的衣服或帽子');
+      else item(weapons,id);
+      const gear=part?armorGear(profile,part):profile.weapons[id];
+      check(gear && gear.level===limits.enhance, (part?'衣帽':'武器')+'需先强化至 +12');
+      check(gear.tier < limits.tier, '已满阶');
       const count = action.count === undefined ? 1 : action.count;
       check(integer(count, 1), '进阶石数量无效');
       check(profile.stones >= count, '进阶石还差 ' + (count - profile.stones) + ' 颗');
       check(randomInt, '进阶须经服务端结算');
-      const { used, success } = rollAdvance(weapon, count, randomInt);
+      const { used, success } = rollAdvance(gear, count, randomInt);
       profile.stones -= used;
-      setInvestment(weapon, success ? 0 : (weapon.invested ?? 0) + used);
-      if (success) weapon.tier++;
+      setInvestment(gear, success ? 0 : (gear.invested ?? 0) + used);
+      if (success) gear.tier++;
       return;
     }
     case 'star': {

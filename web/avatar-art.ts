@@ -123,7 +123,7 @@ export function pieceIcon(part: LookPart|'clothes', look: Look): string {
 }
 
 // Every visible layer has its own file. Intrinsic '00' parts don't need an item
-// in the player's inventory. Body selections never affect combat attributes.
+// in the player's inventory. Attribute bonuses are calculated by wardrobe slot.
 export function artwork(o: Look, pose: Pose) {
   const body = (part: 'top' | 'bottom' | 'shoes', id: string) => {
     if (pose === 'face') return '';

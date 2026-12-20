@@ -65,3 +65,15 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .atlas-meadow figure {margin:0;text-align:center}
 .atlas-meadow figure img {display:block;position:static;width:95px;height:99px}
 .atlas-meadow figcaption {display:inline-block;font-size:15px;font-weight:900;background:#542d14cd;color:#fff2c0;padding:1px 10px;border-radius:14px}
+
+.prize-scroll .preview-loot {color:inherit;cursor:pointer;touch-action:pan-x}
+.preview-loot:is(:hover,:focus-visible) {border-color:#fff19e;box-shadow:inset 0 0 8px #ffba47}
+.loot-info {padding:8px 24px 20px;text-align:left;color:#713917}
+.loot-info header {display:flex;align-items:center;gap:17px}
+.loot-info i {display:grid;place-items:center;border:4px solid var(--grade);background:linear-gradient(145deg,#ffebc7,#cf9760);box-shadow:0 1px 4px #84461b88;border-radius:16px}
+.loot-info img {width:86px;height:86px;object-fit:contain}
+.loot-info h3 {font-size:26px;margin:0 0 5px}
+.loot-info p {line-height:1.55;max-height:162px;overflow-y:auto;overflow-wrap:anywhere}
+.loot-values {display:flex;gap:8px;flex-wrap:wrap}
+.loot-values span {padding:6px 14px;background:#fffae4;border:1px solid #dfac72;border-radius:9px}
+.loot-values b {color:#218356}

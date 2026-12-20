@@ -2,6 +2,8 @@ import { defaultCatalog, owned, stock } from './market';
 import { recipes, slots } from './pack';
 import { type Profile, weaponDamage } from './progression';
 import { limits, weapons, type Attributes } from './progression-data';
+import { baseParts, genderForPart, isDefaultId, wardrobeCategories, type LookPart, type WardrobePart } from './look';
+import type { Investment } from './weapon-growth';
 
 // Slots are account-bound. Selling or sending a weapon never transfers its
 // owner's workshop progress, and an empty slot contributes nothing.
@@ -19,6 +21,9 @@ export const oreCosts={bird:5,shell:5,dragon:5,tiger:5,blessing:14,soul:9,spirit
 const keys=<T extends object>(o:T)=>Object.keys(o) as (keyof T)[];
 export type Sigil=keyof typeof sigils;
 export type SpiritPart=keyof typeof spiritParts;
+export type ArmorPart=Exclude<SpiritPart,'weapon'>;
+export type ArmorGear=Investment & {level:number;tier:number};
+export type FashionGlow=Partial<Record<ArmorPart,{tier:number;gilded:boolean}>>;
 export type JewelPart=keyof typeof jewelParts;
 export type SmithUpgrade={op:'inlay';target:Sigil} | {op:'gild'|'awaken';target:SpiritPart} | {op:'enchant';target:JewelPart};
 export type SmithAction={type:'smith'} & (SmithUpgrade
@@ -77,6 +82,53 @@ export function smithEquipped(p:Profile,part:SpiritPart|JewelPart) {
   }
 }
 
+// Use the wardrobe's eight wearable cards, not individual drawing layers.
+// Hiding a piece only changes its rendering. A suit supplies one card and
+// must never count the illustrated (and possibly unowned) pieces it depicts.
+export const fashionBonus=5;
+export const armorBase=50;
+export const armorParts=['body','hat'] as const;
+export const isArmorPart=(part:unknown):part is ArmorPart=>part==='body'||part==='hat';
+export function fashionEquipped(p:Profile,part:WardrobePart) {
+  if(!p.gender) return false;
+  if(part==='suits') return !!p.suit;
+  const worn=(slot:LookPart)=>{
+    const id=p.look[slot];
+    if(!id || isDefaultId(id) || genderForPart(slot,id)!==p.gender) return false;
+    return id==='00'?baseParts.includes(slot):p.wardrobe.includes(slot+':'+id);
+  };
+  if(part==='hair') return worn('frontHair')||worn('backHair');
+  if(part==='clothes') return worn(p.look.dress?'dress':'top');
+  return worn(part);
+}
+export function armorId(p:Profile,part:ArmorPart) {
+  if(!fashionEquipped(p,part==='body'?'clothes':'hat')) return '';
+  return part==='body'?p.look.dress||p.look.top:p.look.hat;
+}
+export function armorGear(p:Profile,part:ArmorPart):ArmorGear {
+  return p.armorGear?.[part]??{level:0,tier:0};
+}
+// Each enhancement, advancement and gild multiplies the unrounded value.
+export function armorValue({level,tier}:ArmorGear,gilded=false) {
+  return Math.round(armorBase*1.1**(level+tier+Number(gilded)));
+}
+export function fashionStats(p:Profile) {
+  const count=keys(wardrobeCategories).filter(part=>fashionEquipped(p,part)).length;
+  const bonus=count*fashionBonus, gilt=smithGilded(p);
+  const armor=armorParts.reduce((sum,part)=>sum+(armorId(p,part)?armorValue(armorGear(p,part),gilt[part]):0),0);
+  return {attack:bonus,defense:bonus,agility:bonus,luck:bonus,armor};
+}
+// The ring carries only the two active colors. Never send progress counters.
+export function fashionGlow(p:Profile):FashionGlow|undefined {
+  const glow:FashionGlow={};
+  for(const part of armorParts) {
+    const gear=p.armorGear?.[part];
+    if(gear?.level===limits.enhance && armorId(p,part))
+      glow[part]={tier:gear.tier,gilded:smithGilded(p)[part]};
+  }
+  return glow.body||glow.hat?glow:undefined;
+}
+
 export function smithPlan(p:Profile,a:SmithUpgrade) {
   const rule=plans[a.op], {level,misses}=smithMark(p,a);
   const max=rule.max, full=level===max;
@@ -89,6 +141,8 @@ export function smithPlan(p:Profile,a:SmithUpgrade) {
     : full ? (a.op==='gild'?'已永久镀金':'已达满级')
     : a.op!=='inlay' && !smithEquipped(p,a.target) ? '请先穿戴该部位'
     : a.op==='gild' && a.target==='weapon' && p.weapons[p.weapon]!.level<limits.enhance ? '武器需强化至 +12'
+    : a.op==='gild' && isArmorPart(a.target) && !armorId(p,a.target) ? '请先穿戴该部位'
+    : a.op==='gild' && isArmorPart(a.target) && armorGear(p,a.target).level<limits.enhance ? spiritParts[a.target]+'需强化至 +12'
     : '';
   return {level,misses,max,rate:remaining===1?100:rate,remaining,blocked,material,price};
 }
@@ -96,8 +150,11 @@ export function smithPlan(p:Profile,a:SmithUpgrade) {
 export function smithGilded(p:Profile) {
   const active=(target:SpiritPart)=>p.level>=plans.gild.level && smithEquipped(p,target) &&
     smithMark(p,{op:'gild',target}).level>0;
+  // Legacy accounts could gild the intrinsic body before clothes had
+  // enhancement levels. Keep that paid bonus until the slot is used.
   return {weapon:active('weapon') && p.weapons[p.weapon]!.level===limits.enhance,
-    body:active('body'),hat:active('hat')};
+    body:active('body') && (!p.armorGear?.body || !!armorId(p,'body')),
+    hat:active('hat') && !!armorId(p,'hat')};
 }
 export function smithStats(p:Profile):Partial<Attributes> {
   if(!p.smith) return {};

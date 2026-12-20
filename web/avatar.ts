@@ -4,6 +4,8 @@ import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
 import { curls, rearBox, layeredHair } from './salon';
 import { daisyId, designs } from '../assets/scripts/online/fashion';
+import { glowKey, footLight } from './gild';
+import type { FashionGlow } from '../assets/scripts/online/smith';
 import { qualityScale, FrameGate } from './preferences';
 import { defaultLook, genderForPart, lookParts, unequipStyle, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, hairIconBox, textureURL, windows, type Pose } from './avatar-art';
@@ -422,10 +424,11 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
 
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
 // stop immediately when a page is replaced. Thumbnails need just one frame.
-export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', uniform?: Gender): string {
+export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', uniform?: Gender, glow?: FashionGlow): string {
   const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack,...(look.hideGlasses?[1]:[])].join('.');
   const outfit = uniform ? ` data-uniform="${uniform}"` : '';
-  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}"${outfit} role="img" aria-label="冒险家"></moss-avatar>`;
+  const light=pose==='stand'&&glow ? ` data-glow="${glowKey(glow)}"` : '';
+  return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}"${outfit}${light} role="img" aria-label="冒险家"></moss-avatar>`;
 }
 
 if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar')) {
@@ -489,6 +492,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
         const walk=this.dataset.stride;
+        if(this.dataset.glow) footLight(c,this.dataset.glow,w/2,h-24,w*.62,still?0:elapsed);
         paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,uniform,action:walk?'idle':action,time,
           walk:walk?Number(walk):undefined,
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,

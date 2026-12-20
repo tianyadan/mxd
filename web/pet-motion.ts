@@ -1,4 +1,5 @@
-import { petArt } from './pet-art';
+import { monkeyKing } from './monkey-king';
+import { petStage } from '../assets/scripts/online/pet-growth';
 import { pets } from '../assets/scripts/online/progression-data';
 import { FrameGate, qualityScale } from './preferences';
 
@@ -11,10 +12,9 @@ const { sin, cos, abs, max, min } = Math;
 type Paint = string | CanvasGradient;
 type Context = CanvasRenderingContext2D;
 
-export function petMotion(id: string, eating=false, outfit='', level=1): string {
+export function petMotion(id: string, eating=false, _outfit='', level=1): string {
   const species = pets.find(p=>p.id===id) ?? pets[0]!;
-  const clothes = ['scarf','cape','bell'].includes(outfit) ? outfit : '';
-  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${species.id}" data-level="${level}" data-clothes="${clothes}" data-action="待机" role="img" aria-label="${species.name}"></moss-pet>`;
+  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${species.id}" data-level="${level}" role="img" aria-label="${species.name}"></moss-pet>`;
 }
 
 function ease(n: number) {
@@ -42,13 +42,17 @@ export function petPose(ms: number) {
   const breath = sin(elapsed * tau / 2250);
   return { action: actions[i]!, u, beat, run, play, sleep, eat, step, lift, sway, cuddle, bite, blink, breath };
 }
-type Pose = ReturnType<typeof petPose>;
+export type PetPose = ReturnType<typeof petPose>;
+type Pose = PetPose;
 
 /** All coordinates are local to a 320 × 320 portrait. Each preview owns its
  * static layers, so removing the element also releases the artwork. */
 export class PetPainter {
   private parts = new Map<string, HTMLCanvasElement>();
-  constructor(private c: Context, private id: string, private clothes='', private sprite?:HTMLImageElement) {}
+  private stage:number;
+  constructor(private c: Context, private id: string, level=1) {
+    this.stage=petStage(level);
+  }
 
   private at(x: number, y: number, angle: number, paint: () => void, sx = 1, sy = sx) {
     const c = this.c;
@@ -277,6 +281,80 @@ export class PetPainter {
     });
   }
 
+  /** Each line grows its own appendages, hinged behind the body. */
+  private evolution(p:Pose) {
+    if(this.stage<2) return;
+    const grown=this.stage===3;
+    const {sway,breath,run,step,sleep}=p;
+    const flutter=.044*sway+.052*run*sin(step)+.12*sleep;
+    for(const side of sides) this.at(0,0,0,()=>{
+      if(this.id==='01') {
+        // Buds on the side shoots open into a second tier of blossoms.
+        this.at(69,-1,flutter+.04*breath,()=>{
+          this.line('M0 0Q34 -25 36 -69','#416414',8);
+          this.line('M0 0Q34 -25 36 -69','#9dd722',4);
+          this.shape('M29 -42Q49 -72 63 -67Q61 -42 29 -42M28 -30Q-5 -49 11 -74Q31 -58 28 -30Z',
+            this.linear(-68,-42,'#f9ff69','#7fcd10','#08773e'),'#436117');
+          this.at(36,-74,.08*sway,()=>{
+            if(grown) {
+              for(let i=0;i<7;i++) this.at(0,0,i*tau/7,()=>{
+                this.oval(0,-12,9,15,this.linear(-27,-3,'#fffbd2','#ff96aa','#da3067'),'#a44239',1.5);
+              });
+              this.oval(0,0,12,12,this.radial(-4,-4,16,'white','#ffe361','#f47813'),'#b04f0e');
+            } else this.shape('M0 13Q-22 2 -12 -16L-5 -11L0 -23L7 -11L14 -14Q18 4 0 13Z',
+              this.linear(-20,10,'#fffae1','#ff86a7','#c92660'),'#97317a');
+          });
+        },.91,.95);
+        return;
+      }
+      if(this.id==='02') {
+        // Two iridescent swallowtails growing under the original upper wings.
+        for(let i=0;i<(grown?2:1);i++) this.at(43,13,flutter+.465*i,()=>{
+          this.shape('M0 0C43 -11 100 20 80 67Q59 58 47 62Q20 58 0 0Z',
+            this.linear(0,60,'#3036b5','#8677ff','#fa8ae9','#fff3f9'),'#53268d',2.4);
+          this.line('M5 1Q49 10 79 64M17 6Q23 33 48 61','#ffc9fd',2);
+          this.oval(53,34,12,8,this.radial(56,31,17,'#fff','#53ffff','#2572bc'),'#ffd982',2,.58);
+          this.shine(54,31,7);
+        },1,1-.17*sleep);
+        return;
+      }
+      if(this.id==='04') {
+        // Winged worker → queen. The veined inner wing beats independently.
+        for(let i=0;i<(grown?2:1);i++) this.at(36,17,.215*i+flutter+.062*sin(p.beat*9),()=>{
+          this.shape('M0 1Q-5 -107 87 -124C101 -104 91 -32 0 1Z',
+            this.linear(-123,0,'#fffdbf','#f3b3ff','#977eff','#6d1b86'),'#501356',3);
+          this.line('M3 -4Q46 -59 84 -118M43 -59L84 -74M44 -60L51 -107M66 -90L89 -98','#ab4b93');
+          this.line('M23 -67Q43 -104 79 -116','#ffffe5',4);
+          this.shine(73,-91,9);
+        },.86,grown?.91:.81);
+        return;
+      }
+      if(this.id==='05') {
+        this.at(38,-5,flutter,()=>{
+          this.shape('M12 41Q46 25 24 -47Q63 -34 99 -69Q83 -31 98 -16Q71 -1 97 34Q56 29 76 63Q40 67 12 41Z',
+            this.linear(-69,63,'#cffeff','#38eee7','#0795f8','#604ff6'),'#314eb2',2.6);
+          this.line('M12 34Q46 13 95 -65M13 34Q42 7 98 -16M27 29L94 33M24 35L76 61','#afffff',3);
+          if(grown) {
+            this.shape('M-14 28Q16 -57 -15 -114Q69 -103 69 -34L82 -54Q91 0 -14 28Z',
+              this.linear(-96,6,'#fff','#fb9bea','#6055f1','#273eb8'),'#174a9b',2.5);
+            this.line('M-1 -103Q41 -81 39 -40Q67 -48 69 -22','#fffcb5',3);
+            this.oval(42,-72,10,14,this.radial(40,-80,21,'white','#58f6fa','#1b61e7'),'#ffdc75',2,-.58);
+          }
+        },.94,.97);
+        return;
+      }
+      // Phoenix fan, longer central quills and gold eye spots at maturity.
+      for(let i=0;i<(grown?5:3);i++) this.at(22,41,.29*i+flutter+.04*breath,()=>{
+        this.shape('M0 0C-3 -68 -54 -116 12 -165C38 -99 53 -82 0 0Z',
+          this.linear(-163,-10,'#fff9a4','#ff8c1e','#e53113','#a31534'),'#a8340d',2.3);
+        this.line('M0 -3Q3 -114 9 -145','#ffdc43',3);
+        this.oval(5,-121,12,19,this.linear(-140,-100,'#ffe94d','#ffffa0','#ff9521'),'#cb4e12',1.5);
+        this.oval(5,-121,7,12,grown?'#15bbad':'#e54a12');
+        this.shine(6,-128,5);
+      },.86,(grown?.96:.85)-i*.075);
+    },side,1);
+  }
+
   private moss(p: Pose) {
     const { run, play, sleep, eat, bite, sway, step, lift, cuddle, breath } = p;
     const left = cos(step - .24) * run;
@@ -287,6 +365,7 @@ export class PetPainter {
     const faceY = -10 + 3 * breath + 6 * sleep + 4 * bite;
     this.at(x, y, turn, () => {
       this.mossBody();
+      this.evolution(p);
       const bend = -.08 + .12 * sway - .63 * run - .16 * cos(step) * run + .26 * cuddle - .79 * sleep;
       this.at(0, -69, bend, () => {
         this.shape('M-6 3Q-5 -27 -28 -36L-20 -43Q-5 -39 -1 -26Q-1 -41 17 -47L24 -40Q2 -30 6 2',
@@ -297,7 +376,7 @@ export class PetPainter {
           this.at(18 * s, -40 - 3 * s, tilt * s, () => this.sprout(), .94 * s, 1);
         }
       }, 1 - .21 * run, 1 - .29 * run - .14 * play);
-      this.costume(0,18,1.1);
+
       this.at(faceX, faceY, .055 * sway, () => {
         this.face(p);
         this.fruit(p);
@@ -428,7 +507,7 @@ export class PetPainter {
         this.line(`M12 57Q${s * f.x - 3} ${f.y + 8} ${s * f.x - 3} ${f.y - 13}`, '#ffe46c', 2.5);
       }, s, 1);
     }
-    this.costume(0,25,.72);
+
     this.at(12 * run, 0, 0, () => {
       this.face(p);
       this.fruit(p);
@@ -452,90 +531,13 @@ export class PetPainter {
     this.at(x, y, turn, () => {
       this.tail(p);
       this.wings(p);
+      this.evolution(p);
       this.starBody(p);
       for (const s of sides) {
         const curl = .095 * cos(beat * 2 + s) - .48 * run + .12 * run * sin(step) + s * (.9 * sleep + .17 * abs(cuddle));
         this.at(s * 12, -61, curl, () => this.antenna(), s, 1);
       }
     }, 1 - .05 * run - .054 * p.play, 1 - .15 * sleep - .068 * p.play);
-  }
-
-  // A collar is drawn in local chest coordinates to keep it attached while
-  // the pet leans, bounces or curls up. Forepaws and fruit pass in front.
-  costume(x:number,y:number,size=1) {
-    if (!this.clothes) return;
-    this.at(x,y,0,()=>this.layer('garment',-102,-20,204,95,()=>{
-      const gold=this.linear(-5,57,'#fffbc0','#ffbd23','#ffa01b','#fff391');
-      if(this.clothes==='scarf') {
-        this.shape('M37 10Q66 28 92 15L90 42Q56 51 31 23Z',this.linear(12,46,'#f6947d','#e82332','#a91237'),'#921d20',2.8);
-        this.line('M78 20L76 42M83 18L81 41','#ffcf5c',2);
-        this.line('M90 22L98 21M90 29L98 28M90 36L98 35','#f05a2d',3);
-        this.shape('M-60 -4Q-2 9 56 -6Q72 1 61 18C61 42 -52 41 -59 22Q-74 4 -60 -4Z',
-          this.linear(-5,36,'#ffaf64','#ff5338','#de0b20','#851630'),'#7e1921',2.7);
-        this.line('M-57 1Q-15 13 31 3M-43 21Q-13 27 22 21','#ffa670',2.5);
-        this.shape('M23 7Q30 -8 47 -4Q62 2 56 19L68 44L44 58L32 27Q18 26 23 7Z',
-          this.linear(0,53,'#ff8160','#fb3536','#b20932'),'#841e25',2.6);
-        this.line('M42 49l20 -12M39 43l20 -12','#ffda56',2.3);
-        this.oval(38,10,11,11,gold,'#9f3e1c',2);
-        this.shine(38,10,9);
-      } else if(this.clothes==='cape') {
-        this.shape('M-60 -9Q0 15 60 -9L82 42Q33 59 0 25Q-26 56 -82 42Z',
-          this.radial(-24,7,90,'#7a89fa','#6349d1','#432887','#261466'),'#3b165e',2.8);
-        this.line('M-75 39Q-28 51 0 21Q32 51 75 39',gold,4);
-        this.shape('M-51 4Q-41 15 -22 14Q-39 31 -65 29Z M51 4Q41 15 22 14Q39 31 65 29Z','#baa8ff77');
-        this.line('M-60 -6Q0 20 60 -6','#4e2581',14);
-        this.line('M-60 -6Q0 20 60 -6',this.linear(-7,9,'#fff9c9','#ffbe40','#f48c0f'),9);
-        this.shape('M0 -5L16 13L0 33L-16 13Z',gold,'#784015',2);
-        this.shape('M0 0L11 13L0 27L-11 13Z',this.radial(-4,7,17,'#fcffff','#30edff','#1461cb','#5226ab'),'#a45932');
-        for(const s of sides) { this.shine(49*s,19,7,'#ffe887'); this.shine(34*s,29,3); }
-      } else if(this.clothes==='bell') {
-        this.shape('M-57 -7Q0 7 57 -7Q71 13 58 41L14 55L0 44L-14 55L-58 41Q-71 13 -57 -7Z',
-          this.radial(-32,-10,76,'#8ffde2','#11ac9c','#0f7c8c','#20446a'),'#254769',2.8);
-        this.line('M-55 35L-16 48L-4 38M4 38L16 48L55 35',gold,4);
-        this.shape('M-54 -10L0 2L54 -10L28 16L0 8L-28 16Z',this.linear(-9,15,'#fffffc','#ffe6af'),'#aa692c');
-        this.oval(0,21,16,16,this.radial(-6,13,24,'#fff','#ffdd45','#ff9a0a'),'#804311',2.4);
-        this.line('M-14 23Q0 26 14 23M0 29V35','#933c10',2.4);
-        this.oval(0,29,3.6,3.6,'#803111');
-        this.shine(-6,14,6);
-      }
-    }),size);
-  }
-
-  private leafEar() {
-    this.layer('leaf-ear',-16,-78,89,98,()=>{
-      this.shape('M-5 7C-22 -36 16 -51 58 -73Q59 -39 66 -27L57 -26L59 -12L51 -11C53 21 7 18 -5 7Z',
-        this.radial(28,-55,67,'#f1ff88','#87e147','#32ae53','#217e42'),'#225937',2.6);
-      this.shape('M-1 6Q35 -13 54 -59C59 -10 33 11 -1 6',this.linear(-57,6,'#bbff69','#6ce343','#198e55'));
-      this.line('M0 8Q36 -17 53 -55M29 -17L27 -36M41 -33L49 -33','#257940',2);
-      this.line('M-6 -8Q0 -43 52 -64M38 -8L48 -17','#dcff91',2);
-      this.oval(14,-28,8,4,'#f6ffea',undefined,0,-.73);
-      this.oval(6,-20,2.8,2.4,'#fff');
-    });
-  }
-
-  private bud(p:Pose) {
-    const bloom=this.radial(-4,-13,40,'#fff9d0','#ffacaf','#ff689b','#e34568');
-    this.at(1,-63,.18*p.sway-.47*p.run,()=>{
-      this.line('M0 0Q3 -22 -6 -32','#2a7033',9);
-      this.line('M0 0Q3 -22 -6 -32','#a8ed3c',5);
-      this.at(-7,-39,.12*p.breath,()=>{
-        for(let i=0;i<5;i++) this.at(0,0,tau*i/5,()=>{
-          this.oval(0,-11,10,15,bloom,'#a22c4c',1.9);
-          this.oval(-3,-20,2.6,3.5,'#ffe6c6');
-        });
-        this.oval(0,0,10,10,this.radial(-4,-5,15,'#fffeb2','#ffc334','#ff7300'),'#a65113');
-      });
-    });
-    for(const s of sides) this.at(45*s,-32,s*(.06*p.sway+.37*p.sleep)-.25*p.run,()=>this.leafEar(),s,1);
-    this.layer('bud',-111,-79,222,161,()=>{
-      this.shape('M0 -61C57 -80 89 -40 86 1L103 9L94 16L102 27L84 33C78 86 -72 86 -84 33L-102 27L-94 16L-103 9L-86 1C-89 -40 -57 -80 0 -61Z',
-        this.radial(-21,-50,126,'#feffce','#aef344','#52be39','#20845c'),'#1b6130',3);
-      this.shape('M0 -27Q44 -58 64 -12Q66 6 84 18L72 23L78 29C60 71 -60 71 -78 29L-72 23L-84 18Q-66 6 -64 -12Q-44 -58 0 -27Z',
-        this.linear(-39,59,'#fffffd','#fffec5','#ffca76'));
-      this.shape('M-40 -51Q-18 -59 0 -47Q24 -63 40 -51Q20 -53 0 -30Q-14 -49 -40 -51Z','#50ac37');
-      this.line('M-64 -33Q-48 -52 -29 -54M20 -56Q42 -58 52 -47','#fcffcf',3);
-      for (const s of sides) this.at(57*s,-33,s*.55,()=>this.oval(0,0,5,4,'#fff'));
-    });
   }
 
   private emberAnt(p:Pose) {
@@ -623,6 +625,7 @@ export class PetPainter {
     const fur=water?['#c3fcff','#30d6fb','#5066d9']:ant?['#cc9deb','#694296','#3a2669']:chick?['#ffffb2','#ffe132','#ff9a15']:['#edff7a','#7ad338','#2b9048'];
     const edge=water?'#3e4eb4':ant?'#3c194b':chick?'#8d3318':'#255631';
     this.at(x,y,-.045+.044*sway+.12*run+.11*cuddle-.15*sleep,()=>{
+      this.evolution(p);
       this.layer('tummy',-76,20,152,88,()=>{
         this.oval(0,58,63,43,this.radial(-8,44,67,...fur),edge,2.6);
         this.oval(0,66,46,28,this.linear(35,87,'#fff','#fff9bc','#ffc876'));
@@ -636,9 +639,8 @@ export class PetPainter {
       }
       if(water) this.tide(p);
       else if(ant) this.emberAnt(p);
-      else if(chick) this.chick(p);
-      else this.bud(p);
-      this.costume(0,35,.99);
+      else this.chick(p);
+
       this.at(16*run+3*sway,1+2*sleep+4*bite,.04*sway,()=>{
         this.face(p);
         this.fruit(p);
@@ -667,17 +669,6 @@ export class PetPainter {
         });
       },1.04);
     }
-  }
-
-  private verdant(p:Pose,image:HTMLImageElement) {
-    const scale=min(264/image.naturalWidth,254/image.naturalHeight);
-    const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
-    const x=160+8*p.sway*p.run+5*p.cuddle;
-    const y=280-h/2-16*p.lift-9*abs(p.cuddle)+p.bite*4+2*p.breath;
-    this.at(x,y,.045*p.run*cos(p.step)+.055*p.cuddle-.035*p.bite,()=>{
-      this.c.drawImage(image,-w/2,-h/2,w,h);
-      if(p.eat) this.at(-w*.32,h*.13,0,()=>this.fruit(p),.83);
-    });
   }
 
   private accents(p: Pose) {
@@ -740,10 +731,17 @@ export class PetPainter {
       this.oval(0, 0, 118, 118, this.radial(0, 0, 118, '#83430b8a', '#9d510b45', '#c0751600'));
     }, 1 - .17 * p.lift, .14);
     if (!portrait && !p.play) this.accents(p);
-    if(this.sprite?.naturalWidth) this.verdant(p,this.sprite);
+    c.save();
+    // Leave space for fully extended wings/feathers at the peak of a jump.
+    if(this.stage>1) {
+      const fit=this.id==='03'? .975 : .92;
+      c.translate(160,169); c.scale(fit,fit); c.translate(-160,-169);
+    }
+    if(this.id==='03') monkeyKing(c,this.stage,p);
     else if (this.id === '02') this.star(p);
     else if (this.id==='01') this.moss(p);
     else this.companion(p);
+    c.restore();
     if (!portrait && p.play) this.accents(p);
     c.restore();
     return p.action;
@@ -758,26 +756,34 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = side * qualityScale();
       this.replaceChildren(canvas);
-      const sprite=this.dataset.id==='03'?new Image():undefined;
-      const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!, this.dataset.clothes,sprite);
+      const painter = new PetPainter(canvas.getContext('2d')!,this.dataset.id!,Number(this.dataset.level));
       const gate = new FrameGate();
-      const start = performance.now() - (this.dataset.eating==='true'?duration*4:0);
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let action=this.dataset.eating==='true'?4:0;
+      let start=performance.now()-action*duration;
       const tick = (now: number) => {
         if (!this.isConnected || canvas.parentNode !== this) return;
         this.frame = requestAnimationFrame(tick);
         if (!gate.due(now)) return;
-        const action = painter.draw(max(0, now - start));
-        if (this.dataset.action !== action) this.dataset.action = action;
+        const elapsed=max(0,now-start);
+        action=Math.floor(elapsed/duration)%actions.length;
+        painter.draw(elapsed);
       };
-      const startMotion=()=>{
-        if(!this.isConnected || canvas.parentNode!==this) return;
-        if(matchMedia('(prefers-reduced-motion: reduce)').matches) painter.draw(0);
-        else tick(performance.now());
-      };
-      if(sprite) {
-        sprite.onload=sprite.onerror=startMotion;
-        sprite.src='/game-art/'+petArt({pet:'03',petLevel:Number(this.dataset.level),petClothes:this.dataset.clothes})+'.webp';
-      } else startMotion();
+      // On an enclosing button (farm, lobby or album), let the parent handle the click.
+      if(this.closest('.pn-portrait,.fm-companion')) {
+        this.tabIndex=0;
+        this.setAttribute('role','button');
+        this.onclick=()=>{
+          action=(action+1)%actions.length;
+          start=performance.now()-duration*(action+.13);
+          if(reduced) painter.draw(duration*(action+.38));
+        };
+        this.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' ') {e.preventDefault();this.click()}
+        };
+      }
+      if(reduced) painter.draw(action===4?duration*4.38:0);
+      else tick(performance.now());
     }
 
     disconnectedCallback() {

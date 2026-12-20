@@ -64,23 +64,24 @@ const smithMaterials=[
   {id:'shell',name:'玄武石',description:'在铁匠铺合成，提升防御。',quality:'精良',price:30,source:'boss'},
   {id:'dragon',name:'青龙石',description:'在铁匠铺合成，提升敏捷。',quality:'精良',price:30,source:'boss'},
   {id:'tiger',name:'白虎石',description:'在铁匠铺合成，提升幸运。',quality:'精良',price:30,source:'boss'},
-  {id:'blessing',name:'祝福宝珠',description:'30 级后可在铁匠铺为武器、衣服或帽子永久镀金。',quality:'卓越',price:80,source:'advanced'},
+  {id:'blessing',name:'祝福宝珠',description:'30 级后可在铁匠铺为强化至 +12 的武器、衣服或帽子永久镀金。',quality:'卓越',price:80,source:'advanced'},
   {id:'soul',name:'灵魂石',description:'40 级后可在铁匠铺为戒指、手镯或婚戒附魔。',quality:'史诗',price:50,source:'advanced'},
   {id:'spirit',name:'启灵珠',description:'50 级后可在铁匠铺的奇灵页提升装备部位的启灵等级。',quality:'卓越',price:60,source:'advanced'},
   {id:'ore',name:'星辉矿砂',description:'铁匠铺分解所得，可合成四象石、祝福宝珠、灵魂石或启灵珠。',quality:'优秀',price:0,source:'salvage'},
 ] as const;
 const supplyKeys=new Set([
+  'petPill',
   ...cardPackIds.map(id=>'cardPack:'+id), ...smithMaterials.map(it=>'smith:'+it.id),
 ]);
 export function validateSupplies(trade:TradeState) {
   const {supplies,bound}=trade;
   if(supplies!==undefined && (!supplies || typeof supplies!=='object' || Array.isArray(supplies)
     || Object.entries(supplies).some(([key,n])=>!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0))) {
-    throw Error('卡盒或铁匠铺材料存档无效');
+    throw Error('卡盒、铁匠铺材料或洗髓丹存档无效');
   }
-  for(const [key,n] of Object.entries(bound)) if(/^(cardPack|smith):/.test(key)) {
+  for(const [key,n] of Object.entries(bound)) if(key==='petPill' || /^(cardPack|smith):/.test(key)) {
     if(!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0 || n>(supplies?.[key]??0))
-      throw Error('卡盒或铁匠铺材料绑定数量无效');
+      throw Error('卡盒、铁匠铺材料或洗髓丹绑定数量无效');
   }
 }
 
@@ -143,6 +144,7 @@ export function defaultCatalog():CatalogData {
   add('trainingPotion','修炼药水','market/training-potion',
     `角色 ${trainingUnlock} 级后可在背包的修炼页使用，每瓶为所选属性增加 ${trainingXp} 点修炼经验。`,
     '普通','道具',50,'pollen',0,{stack:true});
+  add('petPill','洗髓丹','market/pet-pill','在宠物页消耗一颗，重新随机五项基础属性。查看结果后可保留原属性或替换。农场也可用 8 份玉米兑换。','精良','道具',250,'gold',0,{stack:true});
   for(const id of cardPackIds) {
     const pool=id==='any'?'全部套牌':'「'+cardDecks.find(deck=>deck.id===id)!.name+'」套牌';
     add('cardPack:'+id,cardPacks[id],'market/cardPack-'+id,
@@ -162,7 +164,7 @@ export function defaultCatalog():CatalogData {
     for(const suffix of ['','-4']) {
       const id=p.id+suffix;
       add('egg:'+id,p.name+(suffix?'四星':'一星')+'宠物蛋','market/egg'+id,
-        '在背包或宠物页孵化。同种保留较高星级和当前成长，较低星每星转成 5 枚绑定碎片。',suffix?'卓越':q,
+        '在背包的道具栏孵化。同种保留较高星级和当前成长，较低星每星转成 5 枚绑定碎片。',suffix?'卓越':q,
         '宠物蛋',p.price,'gold',0,{stack:true,listed:false,shop:false});
     }
     add('shard:'+p.id,p.name+'碎片','pet/'+p.id,'可在宠物页给'+p.name+'升星。','优秀','道具',0,'gold',3,{stack:true,shop:true});
@@ -191,7 +193,7 @@ export function owned(p:Profile,key:string):number {
     case 'renameCard': return p.trade.renameCards??0;
     case 'genderCard': return p.trade.genderCards??0;
     case 'trainingPotion': return p.trade.trainingPotions??0;
-    case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;
+    case 'petPill': case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;
     case 'orb': return p.trade.jewels;
     case 'legacy': return p.pack.xpPotions;
     case 'potion': return p.trade.potions[+id-1]??0;

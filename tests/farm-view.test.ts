@@ -64,5 +64,6 @@ test('奖池按配置展示数量和概率，十连显示总价，余额不足�
   }});
   assert.match(egg,/data-rare="true"/);
   assert.match(egg,/egg03-4.webp/);
-  assert.match(egg,/宠物 → 孵化/);
+  assert.match(egg,/背包 → 道具/);
+  assert.doesNotMatch(egg,/宠物 → 孵化/);
 });

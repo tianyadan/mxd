@@ -1,3 +1,4 @@
+import { petRises } from '../web/pet-effects';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
@@ -6,9 +7,9 @@ import { PetPainter, petMotion, petPose } from '../web/pet-motion';
 
 const cycle = ['待机', '奔跑', '撒娇', '睡觉', '进食'];
 const duration = 3600;
-const species = [['01', '苔团'], ['02', '星萤'], ['03', '绿芽'], ['04', '蚂蚁'], ['05', '波谷'], ['06', '小鸡']] as const;
+const species = [['01', '苔团'], ['02', '星萤'], ['03', '齐天大圣'], ['04', '蚂蚁'], ['05', '波谷'], ['06', '小鸡']] as const;
 
-test('未获得宠物也能预览，动作依次轮播并回到起始姿势', () => {
+test('图鉴能预览所有伙伴，动作依次轮播并回到起始姿势', () => {
   for (const [id, name] of species) {
     const markup = petMotion(id);
     assert.ok(markup.includes(`data-id="${id}"`));
@@ -29,7 +30,7 @@ test('六只伙伴的五组动画逐帧变化，切换动作不残留前帧或�
   const c = canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
   const seen = new Set<string>();
   for (const [id] of species) {
-    const painter = new PetPainter(c, id);
+    let painter = new PetPainter(c, id);
     const frame = (ms: number) => {
       const action = painter.draw(ms);
       assert.equal(action, cycle[Math.floor(ms / duration) % cycle.length]);
@@ -54,12 +55,21 @@ test('六只伙伴的五组动画逐帧变化，切换动作不残留前帧或�
       }
     });
     assert.equal(frame(duration * cycle.length), first);
-    const styles = new Set([first]);
-    for (const outfit of ['scarf', 'cape', 'bell']) {
-      assert.ok(petMotion(id, false, outfit).includes(`data-clothes="${outfit}"`));
-      new PetPainter(c, id, outfit).draw(0);
-      styles.add(createHash('sha256').update(c.getImageData(0, 0, 320, 320).data).digest('hex'));
+    const stages=new Set([first]);
+    for(const level of [20,40]) {
+      painter=new PetPainter(c,id,level);
+      stages.add(frame(0));
+      // Staff tip at full stride, cheek rub with plumes, and folded wings.
+      for(const ms of [4140,5750,8050,10350,11960]) frame(ms);
     }
-    assert.equal(styles.size, 4, id + ' 的三套服饰应与原样和彼此有区别');
+    assert.equal(stages.size,3,id+' 应有三种形态');
+    for(const outfit of ['scarf','cape','bell']) assert.equal(petMotion(id,false,outfit),petMotion(id));
   }
+});
+
+test('首次获得及重复快照不播升级，跨两次进化保留中间形态，普通连升只播一次',()=>{
+  assert.deepEqual(petRises({'01':1},{'01':1,'02':1}),[]);
+  assert.deepEqual(petRises({'03':19,'02':40},{'03':41,'02':49}),[
+    {id:'03',from:19,to:20},{id:'03',from:20,to:41},{id:'02',from:40,to:49}
+  ]);
 });

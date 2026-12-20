@@ -1,15 +1,64 @@
-import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
+import { createCanvas, Path2D } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { mkdir, rename, writeFile, readdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 const { PetPainter } = require('../web/pet-motion.ts',import.meta.url);
 
+function petPill() {
+  const cv=createCanvas(256,256), c=cv.getContext('2d');
+  c.lineJoin='round';
+  const paint=(d,fill,edge,width=4)=>{
+    const shape=new Path2D(d);
+    c.fillStyle=fill; c.fill(shape);
+    if(edge) {c.lineWidth=width; c.strokeStyle=edge; c.stroke(shape)}
+  };
+  const oval=(x,y,w,h,fill,angle=0)=>{
+    c.beginPath(); c.ellipse(x,y,w,h,angle,0,Math.PI*2); c.fillStyle=fill; c.fill();
+  };
+  const jade=c.createRadialGradient(98,68,8,118,109,100);
+  jade.addColorStop(0,'#d2fff0'); jade.addColorStop(.42,'#40f5da');
+  jade.addColorStop(.8,'#00b8b0'); jade.addColorStop(1,'#316fbb');
+  const gold=c.createLinearGradient(0,123,0,236);
+  gold.addColorStop(0,'#fffec6'); gold.addColorStop(.36,'#ffc032');
+  gold.addColorStop(.68,'#ffeb75'); gold.addColorStop(1,'#ff7619');
+  oval(128,120,95,95,'#21496b');
+  oval(128,120,89,89,jade);
+  paint('M52 98Q63 46 118 40Q77 50 52 98Z','#efffff');
+  // The paw print remains legible even in a 54 px inventory row.
+  c.save(); c.translate(128,111); c.rotate(-.18);
+  for(const [offset,ink] of [[5,'#067d8d'],[0,'#fffcd3']]) {
+    c.save(); c.translate(0,offset);
+    paint('M-34 23Q-17-9 0-9Q17-9 34 23C44 53 13 40 0 39C-13 40-44 53-34 23',ink);
+    for(const sign of [-1,1]) {
+      oval(17*sign,-31,12,16,ink,sign*.22);
+      oval(43*sign,-10,10,14,ink,sign*.48);
+    }
+    c.restore();
+  }
+  c.restore();
+  for(const sign of [-1,1]) {
+    c.save(); c.translate(128,0); c.scale(sign,1);
+    paint('M2 205Q40 178 109 125Q113 207 16 218Z',gold,'#9f4d20');
+    paint('M0 215Q53 182 112 194Q55 243 0 218Z',gold,'#9f4d20');
+    paint('M6 220Q67 216 65 153Q34 161 6 220Z',gold,'#9f4d20');
+    paint('M26 195 56 163Q52 180 26 195Z','#fffcbd');
+    c.restore();
+  }
+  paint('M128 164Q183 203 128 239Q73 203 128 164Z',gold,'#9f4d20');
+  paint('M128 183 142 202 128 221 114 202Z','#ff648d','#ad3442',3);
+  for(const [x,y,s] of [[48,57,.92],[204,40,.74],[229,91,.56]]) {
+    c.save(); c.translate(x,y); c.scale(s,s);
+    paint('M0-29Q3-2 23 0Q3 3 0 28Q-3 3-23 0Q-3-2 0-29Z','#ffffd2','#e79321');
+    c.restore();
+  }
+  return cv;
+}
+
 function egg(id,portrait,rare) {
   const palette={
     '01':['#e5ffac','#89d232','#47841b'],'02':['#ffff94','#ffc639','#c67110'],
-    '03':['#80ffcb','#48d270','#187351'],'04':['#ff9686','#d3415a','#792142'],
+    '03':['#ffea9e','#f18120','#932131'],'04':['#ff9686','#d3415a','#792142'],
     '05':['#a8fffe','#64c0ff','#6542ad'],'06':['#fff777','#ffb31e','#e46f0f'],
   };
   const [light,mid,edge]=palette[id], cv=createCanvas(256,256), c=cv.getContext('2d');
@@ -61,9 +110,9 @@ function egg(id,portrait,rare) {
 
 // Bake the same jointed artwork used by the character and farm views. Trim
 // transparent borders so the in-battle sprite keeps the old footprint.
-function portrait(id,clothes) {
+function portrait(id,level) {
   const master=createCanvas(640,640), c=master.getContext('2d');
-  new PetPainter(c,id,clothes).draw(0,true);
+  new PetPainter(c,id,level).draw(0,true);
   const rgba=c.getImageData(0,0,640,640).data;
   let l=640,t=640,r=0,b=0;
   for(let i=0;i<640*640;i++) if(rgba[4*i+3]>10) {
@@ -77,44 +126,14 @@ function portrait(id,clothes) {
   return cv;
 }
 
-// One atlas, three growth stages. The chest anchors follow each illustration;
-// accessories stay consistent with the outfits worn by the other companions.
-async function verdant(save) {
-  const sheet=await loadImage(fileURLToPath(new URL('../art-source/pet/verdant.png',import.meta.url)));
-  const anchors=[[136,229,.78],[98,213,.94],[119,209,1.02]];
-  for(const [i,[x,y,size]] of anchors.entries()) {
-    const key='pet/03'+(i?'-'+(i+1):'');
-    const sprite=(row,clothes='')=>{
-      const cv=createCanvas(512,512), c=cv.getContext('2d');
-      c.drawImage(sheet,512*i,512*row,512,512,0,0,512,512);
-      // Suppress the atlas's faint alpha floor in the empty gutters.
-      const source=c.getImageData(0,0,512,512);
-      for(let k=3;k<source.data.length;k+=4) {
-        const a=source.data[k];
-        source.data[k]=row ? (a-6)*1.04 : (a-38)*1.24;
-      }
-      c.putImageData(source,0,0);
-      if(clothes) {
-        c.translate(x,y);
-        c.rotate(-.18);
-        c.lineJoin=c.lineCap='round';
-        new PetPainter(c,'03',clothes).costume(0,0,size);
-      }
-      return cv;
-    };
-    const bare=sprite(0);
-    await save(key,bare);
-    for(const clothes of ['scarf','cape','bell']) await save(key+'-'+clothes,sprite(0,clothes));
-    await save('pet/03-skill'+(i+1),sprite(1));
-    if(i===0) {
-      await save('market/egg03',egg('03',bare,false));
-      await save('market/egg03-4',egg('03',bare,true));
-    }
-  }
-}
-
 export async function buildPets(output) {
   for(const dir of ['pet','market']) await mkdir(path.join(output,dir),{recursive:true});
+  // Clean retired overlays and spell icons from incremental builds, too.
+  for(const name of await readdir(path.join(output,'pet'))) {
+    if(/^(?:0[1-6](?:-[23])?-(?:bell|cape|scarf)|03-skill[123])\.webp$/.test(name)) {
+      await unlink(path.join(output,'pet',name));
+    }
+  }
   const save=async(name,cv)=>{
     const file=path.join(output,name+'.webp'), tmp=file+'.'+process.pid+'.tmp';
     await writeFile(tmp,await cv.encode('webp',94));
@@ -123,15 +142,13 @@ export async function buildPets(output) {
   const prev=globalThis.Path2D;
   try {
     globalThis.Path2D=Path2D;
-    await verdant(save);
-    for(const id of ['01','02','04','05','06']) {
-      const bare=portrait(id,'');
-      // The original two painted inventory icons are still used for bare pets.
-      if(id!=='01'&&id!=='02') {
-        await save('pet/'+id,bare);
-        await save('market/egg'+id,egg(id,bare,false));
-      }
-      for(const clothes of ['scarf','cape','bell']) await save('pet/'+id+'-'+clothes,portrait(id,clothes));
+    await save('market/pet-pill',petPill());
+    for(const id of ['01','02','03','04','05','06']) {
+      const bare=portrait(id,1);
+      await save('pet/'+id,bare);
+      await save('pet/'+id+'-2',portrait(id,20));
+      await save('pet/'+id+'-3',portrait(id,40));
+      await save('market/egg'+id,egg(id,bare,false));
       await save('market/egg'+id+'-4',egg(id,bare,true));
     }
   } finally {

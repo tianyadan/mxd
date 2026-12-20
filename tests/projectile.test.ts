@@ -1,13 +1,13 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCanvas, Path2D } from '@napi-rs/canvas';
+import { createCanvas, Path2D, loadImage } from '@napi-rs/canvas';
 import { act, createArena, type Bullet } from '../assets/scripts/online/arena';
 import { flightStride, recoveryMs, windupMs } from '../assets/scripts/online/flight-clock';
 import { FIXED_STEP } from '../assets/scripts/terrain/Trajectory';
 import { fighter, newProfile, weaponForm, weapons } from '../assets/scripts/online/progression';
 import { throwArm, throwFrame } from '../web/throw-motion';
 import { starterLook } from '../assets/scripts/online/look';
-import { BattleArt } from '../web/battle-art';
+import { BattleArt, type ArtCue } from '../web/battle-art';
 import { artKey, flightRibbon, impactMs, projectileStyle } from '../web/projectile';
 
 function player() {
@@ -231,9 +231,45 @@ test('前五名首领使用专属移动、施法和受击素材，技能在目�
     for(const kind of ['move','attack','hit'] as const){
       clear();
       art.enemy(a,boss,'0'+(n+1),{kind,t:kind==='attack'?.8:.42,to:{x:180,y:460}},1800,false);
-      assert.ok(requested.includes('boss/0'+(n+1)+'-'+kind),id+' '+kind);
+      const sprite=id==='mushroom-crossing' ? 'boss/02-night' : 'boss/0'+(n+1)+'-'+kind;
+      assert.ok(requested.includes(sprite),id+' '+kind);
       if(kind==='attack')assert.ok(c.getImageData(110,370,140,145).data.some((v,i)=>i%4===3&&v>70),id);
     }
     assert.deepEqual(a,snap);
   }
+});
+
+test('菇王左右脚交替落地，受击、暴怒和招式分别演出，低动态也显示命中范围',async t=>{
+  const {c,clear}=renderer(t);
+  const texture=await loadImage('art-source/ui-review/v15/gatekeeper.png');
+  const art=new BattleArt(c,()=>texture as unknown as HTMLImageElement);
+  const a=createArena('mushroom-crossing',2,[fighter(newProfile('小莓'),'a')]);
+  const boss=a.targets.find(t=>t.kind==='boss')!;
+  const saved=structuredClone(a);
+  function draw(cue:ArtCue,reduced=false) {
+    clear();
+    const head=art.enemy(a,boss,'02',cue,1800,reduced);
+    assert.ok(c.getTransform().isIdentity);
+    assert.equal(c.globalAlpha,1);
+    return head;
+  }
+  function foot(dx:number) {
+    return c.getImageData(boss.x+dx-12,501,24,7).data.some((v,i)=>i%4===3 && v>200);
+  }
+  draw({kind:'move',t:.25,walkBy:-150});
+  assert.ok(foot(-67) && !foot(67));
+  draw({kind:'move',t:.75,walkBy:-150});
+  assert.ok(!foot(-67) && foot(67));
+  const idle=draw({kind:'idle',t:0})!;
+  const hit=draw({kind:'hit',t:.25})!;
+  const angry=draw({kind:'phase',t:.5})!;
+  assert.ok(hit.x>idle.x+25 && angry.y<idle.y);
+  for(const spell of ['碎轨重锤','爆裂孢子','追踪毒菇','震地冲击']) {
+    const to=spell==='碎轨重锤'?{x:379,y:344}:{x:a.players[0]!.x,y:462};
+    for(const reduced of [false,true]) {
+      draw({kind:'attack',t:.83,to,spell},reduced);
+      assert.ok(c.getImageData(to.x-42,to.y-49,84,106).data.some((v,i)=>i%4===3 && v>95),spell);
+    }
+  }
+  assert.deepEqual(a,saved);
 });

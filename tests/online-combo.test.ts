@@ -205,16 +205,28 @@ test('旧版 36 种基础组合的伤害、次数与扣费一致', () => {
   }
 });
 
-test('三叉侧路撞到桥铃不会开桥，只有命中敌人的六枚参与伤害', () => {
+test('三叉分路命中啃车芽灵与石壳菇，各自结算命中枚数', () => {
   const a = createArena('mushroom-crossing', 2, [hero, ally]);
-  act(a, hero.id, { type: 'shoot', power: 37, direction: 1, angle: 48, combo: nine });
+  act(a, hero.id, { type: 'shoot', power: 30, direction: 1, angle: 30, combo: nine });
   const shot = a.lastShot!;
-  assert.equal(shot.bullets.filter(b => b.hit === 'bell').length, 3);
+  assert.equal(shot.bullets.filter(b => b.hit === 'mob0').length, 3);
   assert.equal(shot.bullets.filter(b => b.hit === 'mob2').length, 6);
-  assert.equal(shot.damage, 97);
+  assert.equal(shot.damage, 146);
+  assert.equal(a.targets.find(t=>t.id==='mob0')!.hp,Math.round(98*1.4)-49);
   assert.equal(a.targets.find(t=>t.id==='mob2')!.hp,Math.round(158*1.4)-97);
   assert.equal(a.waiting, false);
   assert.ok(!a.events.some(e => e.kind === 'mechanism'));
+});
+
+test('三叉侧路碰到冰笼不解锁机关，正路击中受保护的领主不扣血', () => {
+  const a = createArena('snow-observatory', 2, [hero, ally]);
+  act(a, hero.id, { type:'shoot',power:38,direction:1,angle:30,combo:nine });
+  const shot = a.lastShot!;
+  assert.equal(shot.bullets.filter(b => b.hit === 'left').length, 3);
+  assert.equal(shot.bullets.filter(b => b.hit === 'boss').length, 6);
+  assert.equal(shot.damage, 0);
+  assert.equal(a.flags[0],0);
+  assert.ok(!a.events.some(e => e.kind==='mechanism'));
 });
 
 test('体力耗尽仍可免费普通投射或必杀，无法支付组合体力', () => {

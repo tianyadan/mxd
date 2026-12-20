@@ -3,6 +3,7 @@ import { ground, aim } from './arena-aim';
 import { emit } from './arena';
 import type { Arena, Target } from './arena';
 import { formations, guardCount, guards, guardWave } from './meadow';
+import { mushroomHint } from './mushroom';
 import { twilightTargets, hitTwilight } from './twilight';
 import { twilight, isMeadow, dungeonFor } from './arena-data';
 import { cancel, finish, inDanger, mob, plates, projectedLoss, scaledDamage, target } from './arena-enemies';
@@ -27,9 +28,6 @@ function powered(a: Arena): boolean {
 }
 function side(id: string): string { return id === 'left' ? '左' : '右'; }
 function opposite(id: string): string { return id === 'left' ? 'right' : 'left'; }
-function bellHint(a: Arena): string {
-  return '钟舌朝' + (a.round % 2 ? '右' : '左') + '，敲同侧真铃';
-}
 
 function warning(a: Arena): string {
   const danger=a.players.filter(p=>p.hp>0 && inDanger(a,p.x));
@@ -122,17 +120,7 @@ export function refresh(a: Arena): void {
         add('right', '尖帽筐', a.flags[0] ? 550 : 960);
         prompt('装车 ' + n + '/3', '圆 → 尖 → 圆，投' + (n === 1 ? '尖' : '圆') + '帽筐。压制可停换位', bells[n]);
       } else {
-        const night = hard && n === 2;
-        if (!a.waiting) {
-          if (night) {
-            add('bell', odd ? '右铃' : '左铃', odd ? 1030 : 760, 260);
-            add('decoy', odd ? '左铃' : '右铃', odd ? 760 : 1030, 260);
-          } else add('bell', '桥铃' + (n + 1), 560 + 245 * n, 295);
-        }
-        const gnaw = a.intents.find(i => i.target === 'cart')?.source;
-        prompt('护送 ' + n + '/3 · 耐久 ' + a.durability + '/90',
-          a.waiting ? '轮末过桥，可清怪或跳过' : night ? bellHint(a) : '敲桥铃开路，打菇王腰铃可止锤',
-          a.waiting ? gnaw ?? mobs[0]?.id : 'bell');
+        prompt('击败菇王 · 车耐久 '+a.durability+'/90',mushroomHint(a),'boss');
       }
       break;
     case 'twilight-warden':
@@ -246,7 +234,7 @@ export function refresh(a: Arena): void {
   }
   // A breakable ridge blocks low arcs. Keep it clear of other interaction points.
   const d=dungeonFor(a.dungeonId);
-  if (!a.broken && (d.route || hard || (d.level>=4 && a.difficulty==='normal'))) {
+  if (!(d.id==='mushroom-crossing' && a.stage===2) && !a.broken && (d.route || hard || (d.level>=4 && a.difficulty==='normal'))) {
     const radius = 40 + (Number(d.art)%3)*8;
     // The ridge follows the encounter origin. It never follows a patrolling unit.
     if(a.ridgeX===undefined) {
@@ -275,7 +263,7 @@ export function useRelic(a: Arena, requested?: string): void {
   if (requested !== undefined && typeof requested !== 'string') throw new Error('道具目标无效');
   let id = requested, text = '';
   if (a.relic === '缚藤夹') {
-    id ??= a.intents.find(i => i.target === 'cart')?.source;
+    id ??= a.intents.find(i => i.target === 'cart' && i.source !== 'boss')?.source;
     if (!id || (id !== 'mob0' && id !== 'mob1') || !a.intents.some(i => i.source === id)) {
       throw new Error('请选择能啃车的芽灵，首领免疫');
     }
@@ -324,8 +312,7 @@ export function hitMechanism(a: Arena, t: Target): void {
     if (first) {
       a.interrupt = a.threat = '';
       cancel(a, id, t.name + '已压制', rule === 'sky-harbor' ? '哎，松手！' : undefined);
-    } else if (rule === 'mushroom-crossing') stop('腰铃碎响，菇王停手');
-    else a.message = '请攻击发亮的机关';
+    } else a.message = '请攻击发亮的机关';
     return;
   }
   switch (rule) {
@@ -349,12 +336,7 @@ export function hitMechanism(a: Arena, t: Target): void {
       }
       break;
     case 'mushroom-crossing':
-      if (first) {
-        if (id === bells[n]) advance(3, '蘑菇装车');
-      } else if (id === 'bell') {
-        a.waiting = true;
-        stop('桥已开，轮末通车');
-      } else a.message = '假铃，继续看钟舌方向';
+      if (first && id === bells[n]) advance(3, '蘑菇装车');
       break;
     case 'twilight-warden':
       if (first) {

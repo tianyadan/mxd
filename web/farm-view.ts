@@ -1,6 +1,7 @@
 import { care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land,
   pickable, production, thresholds, type FarmBoard, type Plot } from '../assets/scripts/online/farm';
-import { limits, pets } from '../assets/scripts/online/progression-data';
+import { petXpNeeded, petXpRoom } from '../assets/scripts/online/pet-growth';
+import { pets } from '../assets/scripts/online/progression-data';
 import type { Profile } from '../assets/scripts/online/progression';
 import { farmAvatar } from './farm-avatar';
 import { plotCenter } from './farm-layout';
@@ -119,7 +120,7 @@ export function fieldView(board:FarmBoard,s:Selection,now:number,profile:Profile
     ${h?action('shop','种子商店','fm-place fm-stall')+action('stock','农场仓库','fm-place fm-house'):''}
     ${h?action('gacha',art('machine')+'<b>丰收扭蛋机</b>','fm-machine'):''}
     ${buddy?`<button class="fm-animal" ${h?'data-farm="pets"':'inert'}>
-      ${petMotion(buddy.id,false,board.buddyClothes??h?.pets[buddy.id]?.clothes,board.buddyLevel??h?.pets[buddy.id]?.level)}<b>${buddy.name}</b></button>`:''}
+      ${petMotion(buddy.id,false,'',board.buddyLevel??h?.pets[buddy.id]?.level)}<b>${buddy.name}</b></button>`:''}
     </div>
     <div class="fm-top">
       ${action('help',`${art('sprout')}<span>农场 Lv.${level}<i><u style="width:${goal?100*(board.xp-base)/(goal-base):100}%"></u>
@@ -194,12 +195,12 @@ function petsPanel(b:FarmBoard,s:Selection) {
   const h=b.home!,pet=h.pets[s.pet], active=h.active===s.pet;
   if(!pet) return empty('还没有伙伴');
   const c=crops[s.item]!,n=h.stock[c.id]!;
-  const left=(limits.petLevel-pet.level)*limits.petXp-pet.xp;
+  const left=petXpRoom(pet);
   const max=Math.min(n,Math.ceil(left/c.food));
   const portrait=`<aside class="fm-companion">
     <div class="fm-tabs">${pets.filter(p=>h.pets[p.id]).map(p=>action('pet:'+p.id,p.name,p.id===s.pet?'on':'')).join('')}</div>
-    ${petMotion(s.pet,s.eating,pet.clothes,pet.level)}
-    <b>Lv.${pet.level}　${left?'经验 '+pet.xp+' / '+limits.petXp:'已满级'}</b>
+    ${petMotion(s.pet,s.eating,'',pet.level)}
+    <b>Lv.${pet.level}　${left?'经验 '+pet.xp+' / '+petXpNeeded(pet.level):'已满级'}</b>
     ${cta('follow',active?'休息':'设为出战',false,true)}</aside>`;
   const food=crops.filter(k=>h.stock[k.id]).map(k=>picker(k.id,fruit(k.id),k.name+' × '+h.stock[k.id],
     '经验 +'+k.food,s.item));
@@ -217,7 +218,7 @@ function instructions(b:FarmBoard) {
     <p>点击草地自动绕田行走，也能用方向键或 WASD 移动。点田块查看信息，再选择开垦、播种或收获。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
     <p>每茬可免费浇水一次、用肥料一次，分别减去地块生长时间的 15% 和 25%。离线照常生长，最长 24 小时。</p>
     <p>空闲的沃土可以升为红土或黑土。红土每茬多 2 份、缩时 10%，黑土多 5 份、缩时 20%。</p>
-    <h3>丰收扭蛋机</h3><p>自家每收获 1 份作物得 1 枚农场币。可用农场币或钻石扭蛋。钻石每抽 10 次必得一枚四星宠物蛋，可在宠物页孵化。果蔬可喂养伙伴。</p>
+    <h3>丰收扭蛋机</h3><p>自家每收获 1 份作物得 1 枚农场币。可用农场币或钻石扭蛋。钻石每抽 10 次必得一枚四星宠物蛋，可在「背包 → 道具」中孵化。果蔬可喂养伙伴。</p>
     <p>拜访好友时可偷菜，每人每块地每茬 1 份，合计不超过产量的三分之一。拖动地图可查看四周。</p></article>
     <aside><h3>等级与解锁 · 累计 ${b.xp} 经验</h3>
     ${thresholds.map((goal,i)=>`<div class="${b.xp>=goal?'met':''}"><b>Lv.${i+1}</b><span>${goal}</span>

@@ -101,7 +101,7 @@
   gap: 18px;
   grid-template-columns: 460px minmax(0,1fr);
 }
-.inventory .inv-lead, .inventory .inv-panel, .inventory .inv-pedestal {
+.inventory .inv-lead, .inventory .inv-panel {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -217,7 +217,7 @@
   text-shadow: 0 0 2px #cf7a17, 0 0 6px #ffaa00, 0 0 12px #ff9000; font-size: 44px;
 }
 .inventory .inv-halo::after { top: auto; bottom: -31px; }
-.inventory .inv-hero, .inventory .inv-pet-art, .inventory .inv-product-art {
+.inventory .inv-hero, .inventory .inv-product-art {
   position: absolute; left: 50%; top: 50%; width: 320px; height: 100%;
   transform: translate(-50%, -50%); filter: drop-shadow(0 8px 4px #92451942);
 }
@@ -378,25 +378,9 @@
 .inventory .inv-cost b { color: #1c7615; }
 .inventory .inv-cost.inv-short b { color: #bf2718; }
 .inventory .inv-product-art { height: 96%; }
-.inventory .inv-pet-lead { display: grid; grid-template-columns: 132px 1fr; gap: 20px; }
-.inventory .inv-pedestal { padding: 10px 0 5px; }
-.inventory .inv-pedestal .inv-info { text-align:center; font-size:19px; color:#914b13; }
 .inventory .inv-stars { align-self: center; }
 .inventory .inv-stars img { width: 46px; height: 46px; }
 .inventory .inv-faded { filter: grayscale(1); opacity: .44; }
-.inventory .inv-pet-art { width: 82%; height: 90%; }
-.inventory .inv-pedestal .inv-halo { width: 286px; height: 286px; }
-.inventory .inv-species-list { display: flex; flex-direction: column; justify-content: center; gap: 20px; }
-.inventory .inv-species { padding: 15px 3px; gap: 6px; font-size: 23px; }
-.inventory .inv-species img { width: 108px; height: 115px; }
-.inventory .inv-pet-data { flex: 1; display: grid; grid-template-columns: 1.13fr 1fr; gap: 12px; }
-.inventory .inv-table, .inventory button.inv-skills { display: grid; align-items: center; font-size: 19px; border-radius: 15px; background: #fff7e1; padding: 8px; border: 1px solid #e0a75b; }
-.inventory .inv-table > div { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
-.inventory .inv-table > div:nth-child(odd) { border-radius: 16px; background: #ffe8b6; }
-.inventory .inv-table strong { color: #16700e; }
-.inventory button.inv-skills { padding: 10px 12px; text-align: left; }
-.inventory button.inv-skills span { font-size: 17px; }
-.inventory .inv-pet .inv-info { min-height: 85px; }
 .inventory .inv-vip {
   position: relative;
   grid-column: 1 / -1;

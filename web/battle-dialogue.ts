@@ -33,9 +33,10 @@ function warningLines(a: Arena, npc: Target, intent: Intent): string[] {
         if (npc.id === 'mob2') return ['石壳开路！', '桥头归石壳菇管！'];
         return ['别靠近那张星图！', '看我往轨道上撒籽！'];
       }
-      return a.progress < 3 ?
-        ['谁敢敲我的桥铃？', '一锤下去，矿桥就断！', '交出车上的星图！'] :
-        ['车过去了，星图留下！', '桥铃没了，还有锤子！', '矿谷可还有回声！'];
+      if (skill === '爆裂孢子') return ['孢子落在你脚下！', '站稳了，别躲！', '红圈里要开花啦！'];
+      if (skill === '碎轨重锤') return ['车长，接住这把锤！', '一锤砸断你们的车轴！'];
+      if (skill === '震地冲击') return ['整座矿谷都得抖三抖！', '都给我跳起来！'];
+      return ['毒菇认得你的气味！', '让我看看你藏在哪儿！'];
     case 'twilight-warden':
       switch(twilight(a)) {
         case 'firefly': return ['别让引路萤飞上钟楼！','灯亮了，我可看不清！','把那盏灯留给我！'];
@@ -91,6 +92,8 @@ export function npcWarning(a: Arena, camera: number): NpcCue | undefined {
     const npc = speaker(a, i.source);
     return npc && npc.x >= camera && npc.x <= camera + 1280;
   });
+  const king = a.dungeonId==='mushroom-crossing' && available.find(i=>i.source==='boss');
+  if (king) return {id:king.source, lines:warningLines(a,speaker(a,king.source)!,king)};
   const area = available.filter(i => i.all || i.radius > 0);
   // All four meadow guards have different roles, including the melee guard.
   const pool = a.dungeonId === 'first-seed' && a.stage === 2 ?
@@ -115,9 +118,9 @@ const reactions: Record<string,{ scout: string[]; boss: string[]; miss: string[]
   },
   'mushroom-crossing': {
     scout:['两筐都搬不动了！', '孢子撒了我一脸！'],
-    boss:['腰铃震得手都麻了！', '我的腰铃裂了！'],
+    boss:['车长，算你走运！', '手都震麻了！'],
     miss:['孢子都飘进矿洞了！', '满车都是飞孢！'],
-    bossMiss:['锤子卡在枕木里了！', '哪节车厢跑得这么快？'],
+    bossMiss:['孢子炸了个空！', '又躲开了？'],
     close:['矿桥边上，吃我一锤！'],
   },
   firefly:{scout:['萤灯晃得我睁不开眼！'],boss:[],miss:['灯影一闪，人去哪了？'],bossMiss:[],close:[]},
@@ -160,15 +163,13 @@ export function npcReaction(a:Arena,e:BattleEvent):NpcCue|undefined {
     if (npc.kind !== 'boss') return {id,lines:script.scout};
     if (a.dungeonId === 'first-seed' && e.text?.includes('践踏'))
       return {id,lines:['角上的光熄了！', '蹄子突然抬不起来了！']};
-    if (a.dungeonId === 'mushroom-crossing' && e.text?.includes('桥已开'))
-      return {id,lines:['车长，谁让你放行的？', '桥铃竟为你们响了！']};
     return {id,lines:script.boss};
   }
   if (e.kind === 'phase' && npc.kind === 'boss') {
     const lines:Record<string,string[]> = {
       '花苞保护 −1': e.after ? ['左角开花了！'] : ['两朵都开了！花芽卫！'],
       '藤圈收紧，下轮反击':['角上的藤……越缠越紧！'], '藤圈消散':['终于能看清那颗种子了！'],
-      '菇王发令':['车长，拿星图抵路费！'],
+      '菇王暴怒':['我的王冠！这下我真生气了！'],
       '月蚀合拢，下轮反击':['双翼之下，月光不再！'],'月影消散':['钟面……裂开了！'],
       '烬冠燃起，下轮反击':['龙心跳动，烬火不息！'],'烬冠碎裂':['最后一颗也熄了……'],
       '树皮护盾，下轮反击':['叶钥，藏进年轮里！'], '树皮护盾破裂':['树心的叶钥露出来了！'],

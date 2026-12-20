@@ -36,6 +36,7 @@ export const exchanges = [
   {crop:2,count:12,key:'material:stones'},
   {crop:4,count:5,key:'potion:2'},
   {crop:7,count:6,key:'potion:3'},
+  {crop:3,count:8,key:'petPill'},
 ];
 export type GachaCurrency = 'coins'|'diamonds';
 export interface GachaPrize {
@@ -86,7 +87,7 @@ export interface Barn {
 }
 export interface FarmBoard {
   owner:string; name:string; revision:number; now:number; xp:number;
-  plots:Plot[]; buddy:string; buddyLevel?:number; buddyClothes?:string;
+  plots:Plot[]; buddy:string; buddyLevel?:number;
   home?:Barn & {gold:number;diamonds:number;gacha:GachaConfig;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
   draw?:GachaDraw;
   message?:string;

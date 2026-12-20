@@ -218,7 +218,7 @@ test('旧礼盒、合成保持绑定，宠物蛋兑换关闭，翻卡和购买�
   store.save(a,bag);
   assert.equal(giftable(profile(),items).find(r=>r.key==='material:sand')!.count,4);
   assert.throws(()=>give([{key:'egg:01',count:2,bound:true}]),/无效/);
-  assert.throws(()=>edit({type:'use',id:'egg01'}),/开放/);
+  assert.throws(()=>edit({type:'use',id:'egg01'}),/背包道具栏/);
   assert.equal(profile().pack.eggs['01'],1);
   const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]});
   const withHat=buy('piece:hat:17'), suit=items.find(r=>r.key==='outfit:17')!;
@@ -264,7 +264,9 @@ for(const [id,name,gender,dye] of [
     assert.deepEqual(worn.look,presetLook(id));
     assert.equal(worn.look.hairColor,dye);
     assert.deepEqual(fighter(profile(buyer),buyer).look,worn.look);
-    assert.deepEqual(stats(worn),stats(complete));
+    const after=stats(worn), prior=stats(complete);
+    assert.equal(after.armor,100);
+    for(const stat of ['attack','defense','agility','luck'] as const) assert.equal(after[stat]-prior[stat],20);
     assert(parts.every(p=>boundCount(worn,'piece:'+p.key)===1));
     give([{key:suit.key,count:1,bound:false}],other);
     post({type:'claimAll'},other);

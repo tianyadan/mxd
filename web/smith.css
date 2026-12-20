@@ -100,6 +100,14 @@
     radial-gradient(ellipse at 50% 53%,var(--halo) 2%,var(--light) 39%,transparent 68%),
     repeating-conic-gradient(from -3deg at 50% 54%,#ffe7af17 0deg 6deg,transparent 6deg 15deg),var(--edges);
 }
+.sm-armor .sm-display {--edges:#213e56;--light:#188f9e;--halo:#c1fff0}
+.sm-armor .sm-armor-model {position:absolute;inset:37px 0 48px;margin:auto;width:100%;height:calc(100% - 85px)}
+.sm-armor .sm-armor-model canvas {height:100%;width:100%;object-fit:contain}
+.sm-armor .sm-price {font-size:17px;gap:8px}
+.sm-armor .sm-price span {display:flex;align-items:center;gap:4px}
+.sm-armor .sm-price img {width:32px;height:32px}
+.sm-armor .sm-price b {margin-left:0}
+.inventory .sm-right .sm-gilt-link {flex:none}
 .sm-bench[data-page=awaken] .sm-display {--edges:#202060;--light:#6559ce;--halo:#79f5fc}
 .sm-bench[data-page=enchant] .sm-display {--edges:#411d60;--light:#ad43ba;--halo:#ffc9f2}
 .sm-bench[data-page=inlay] .sm-display {--edges:#2c3454;--light:#177e91;--halo:#c1ffe2}

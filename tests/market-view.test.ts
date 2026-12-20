@@ -10,9 +10,9 @@ test('商城只取当前页的六件商品，尾页不重复，目录缩减后�
   const filter = { category:'道具' };
   const first = marketPage(items,filter);
   assert.deepEqual(first.items.map(g=>g.key),['renameCard','genderCard','potion:1','potion:2','potion:3','potion:4']);
-  assert.deepEqual([first.page,first.pages,first.total],[1,4,24]);
+  assert.deepEqual([first.page,first.pages,first.total],[1,5,25]);
   const pages = Array.from({length:first.pages},(_,i)=>marketPage(items,filter,i+1));
-  assert.deepEqual(pages.map(page=>page.items.length),[6,6,6,6]);
+  assert.deepEqual(pages.map(page=>page.items.length),[6,6,6,6,1]);
   assert.deepEqual(pages.flatMap(page=>page.items),items.filter(g=>g.category===filter.category));
   const fewer = marketPage(items.filter(g=>g.kind==='genderCard' || g.kind==='potion'),filter,4);
   assert.deepEqual([fewer.page,fewer.pages,fewer.items.length],[1,1,6]);
@@ -34,6 +34,7 @@ test('搜索跨分类，品质、性别和子类先于分页生效，没有匹�
   const category = '服饰';
   const potions = marketPage(items,{category,query:'经验药水'});
   assert.deepEqual(potions.items.map(g=>g.key),['potion:1','potion:2','potion:3','potion:4','potion:5']);
+  assert.deepEqual(marketPage(items,{category:'道具',filter:'洗髓丹'}).items.map(g=>g.key),['petPill']);
   assert.deepEqual(marketPage(items,{category:'道具',filter:'修炼药水'}).items.map(g=>g.key),['trainingPotion']);
   for(const [filter,kind] of [['卡盒','cardPack'],['铁匠铺','smith']] as const) {
     const first=marketPage(items,{category:'道具',filter});
@@ -116,5 +117,5 @@ test('搜索时装不混合性别，也不影响跨分类的道具结果', () =>
   assert.ok(results.every(g=>g.category!=='服饰' || !g.gender || g.gender==='male'));
   const tools = marketPage(catalog,{category:'道具',wearer:'female'});
   assert.equal(tools.hasGender,false);
-  assert.equal(tools.total,24);
+  assert.equal(tools.total,25);
 });

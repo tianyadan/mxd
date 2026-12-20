@@ -1,26 +1,29 @@
-import type { Arena, Player } from '../assets/scripts/online/arena';
+import type { Player } from '../assets/scripts/online/arena';
 import { petAttackState } from '../assets/scripts/online/pet-attack';
+import { petShell, petSkillCost } from '../assets/scripts/online/pets';
+import { petArt } from './pet-art';
 
-const shortcuts=['F','G'] as const;
-export const petButtons=`<div class="mb-pet-attacks" role="group" aria-label="宠物技能">${shortcuts.map((key,i)=>
-  `<button hidden data-pet-slot="${i}" aria-keyshortcuts="${key}"><img alt=""><b>${key}</b><i></i><span></span></button>`
-).join('')}</div>`;
+export const petButtons=`<div class="mb-pet-attacks">
+  <button hidden class="mb-pet-shell" aria-keyshortcuts="F" aria-label="宠物炮弹，按住蓄力，松开发射">
+    <img alt=""><b>F</b><i></i><span>${petShell.name}</span>
+  </button>
+</div>`;
 
-export function syncPetButtons(row:HTMLElement,a:Arena,p:Player) {
-  row.querySelectorAll<HTMLButtonElement>('button').forEach((button,i)=>{
-    const state=petAttackState(a,p,i);
-    button.hidden=!state;
-    if(!state) return;
-    const {skill,reason,cooldown,power}=state;
-    const icon=button.querySelector('img')!;
-    if(icon.dataset.skill!==skill.skill) {
-      icon.dataset.skill=skill.skill;
-      icon.src='/game-art/'+skill.art+'.webp';
-      button.querySelector('span')!.textContent=skill.name;
-      button.setAttribute('aria-label','宠物技能 '+skill.name);
-    }
-    button.querySelector('i')!.textContent=cooldown?cooldown+' 回合':p.petUsed===p.turns?'已用':'';
-    button.classList.toggle('dim',!!reason);
-    button.title=skill.name+' ('+shortcuts[i]+') · '+(reason||skill.target+' · 普攻伤害的 '+power+'% · 冷却 '+skill.cooldown+' 回合');
-  });
+export function syncPetButtons(row:HTMLElement,p:Player,holding:boolean) {
+  const button=row.querySelector('button')!;
+  const state=petAttackState(p);
+  button.hidden=!state;
+  if(!state) return;
+  const icon=button.querySelector('img')!;
+  const art=petArt(p);
+  if(icon.dataset.art!==art) {
+    icon.dataset.art=art;
+    icon.src='/game-art/'+art+'.webp';
+  }
+  button.querySelector('span')!.textContent=holding?'松开发射':petShell.name;
+  button.querySelector('i')!.textContent=state.reason?p.petEnergy+'/'+petSkillCost:'';
+  button.classList.toggle('dim',!!state.reason);
+  button.classList.toggle('chosen',holding);
+  button.setAttribute('aria-disabled',String(!!state.reason));
+  button.title=state.reason||petShell.name+' (F) · 按住蓄力，松开发射 · '+petShell.amount+'% 暴击 · 消耗 '+petSkillCost+' 能量';
 }

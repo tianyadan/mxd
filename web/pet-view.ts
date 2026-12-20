@@ -1,222 +1,210 @@
-import { petClothes, petSkills, petSkillCost, eggInfo, type PetAction } from '../assets/scripts/online/pets';
-import { limits, pets, petStats, starCost, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
+import { petClothes, petSkills, eggInfo, type PetAction } from '../assets/scripts/online/pets';
+import { limits, pets, petStats, starCost, type PetState, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
+import { qualityColors, type Quality } from '../assets/scripts/online/progression-data';
 import { agilityScale } from '../assets/scripts/online/combat';
-import type { StockRow } from '../assets/scripts/online/market';
-import { petSlots, sproutForm, sproutForms, sproutPower } from '../assets/scripts/online/sprout';
+import { owned, type StockRow } from '../assets/scripts/online/market';
+import {
+  petBase, petGear, petGearNames, petGearSlots, petQuality, petRanges, petStage, petXpNeeded,
+  type PetGearSlot,
+} from '../assets/scripts/online/pet-growth';
 import { petMotion } from './pet-motion';
 import { petArt } from './pet-art';
 
 interface PetUI {
-  button:(content:string,action:()=>void,css:string,label?:string,disabled?:boolean,selected?:boolean)=>string;
+  button:(content:string,action:()=>void,css:string,label?:string,disabled?:boolean,selected?:boolean,grade?:{quality:Quality})=>string;
   order:(title:string,description:string,action:ProfileAction,charges:[string,number,number][])=>void;
   perform:(action:ProfileAction)=>void;
   refresh:()=>void;
 }
 const statNames={attack:'攻击',defense:'防御',agility:'敏捷',luck:'幸运',hp:'生命'};
-const tabs={growth:'养成',skills:'技能',clothes:'服饰',eggs:'孵化'};
+const tabs={growth:'养成',star:'升星',skills:'技能',gear:'装备'};
 const art=(path:string)=>`<img alt="" draggable="false" src="/game-art/${path}.webp">`;
-const farm=`<button type="button" data-go="farm" class="inv-action inv-teal">宠物农场</button>`;
-const portrait=(id:string,clothes='',level=1)=>art(petArt({pet:id,petClothes:clothes,petLevel:level}));
+const portrait=(id:string,level:number)=>art(petArt({pet:id,petLevel:level}));
 const species=(id:string)=>pets.find(p=>p.id===id)!;
 const keys=<T extends object>(dict:T)=>Object.keys(dict) as (keyof T)[];
 const rank=(n:number)=>`<span class="pn-stars" aria-label="${n}星">${Array.from({length:limits.stars},(_,i)=>
   `<i class="${i<n?'':'inv-faded'}">${art('ui/star')}</i>`).join('')}</span>`;
+const grade=(quality:Quality)=>`<span class="inv-grade" style="--inv-grade:${qualityColors[quality]}">${quality}</span>`;
+const difference=(n:number)=>n?`<b class="${n>0?'inv-green':'inv-short'}">${n>0?'+':''}${n}</b>`:'—';
 const skillIcons={heal:'market/xp1',damage:'market/smith-bird',ward:'market/smith-shell',
-  rage:'market/smith-tiger',cleanse:'market/smith-spirit'};
+  rage:'market/smith-tiger',cleanse:'market/smith-spirit',ram:'market/smith-dragon'};
 
 export class PetView {
   private id='';
   private tab:keyof typeof tabs='growth';
   private preview=0;
-  private formPreview=0;
-  private slot=0;
-  private dress?:string;
-  private egg?:string;
+  private slot:PetGearSlot='hat';
 
-  select(id:string) {
+  select(id:string,tab=this.tab) {
     this.id=id;
+    this.tab=tab;
     this.preview=0;
-    this.formPreview=0;
-    this.slot=0;
-    this.dress=undefined;
   }
 
   success(p:Profile,before:Profile,action:PetAction) {
-    if(action.op==='slots') return '已保存出战技能 · 副本与竞技共用';
-    if(action.op==='hatch') {
-      const info=eggInfo(action.id), previous=before.pets[info.pet];
-      this.select(info.pet);
-      this.tab='growth';
-      this.egg=undefined;
-      const name=species(info.pet).name;
-      return previous?`${name} · ${p.pets[info.pet]!.stars} 星　获得碎片 × ${5*Math.min(previous.stars,info.stars)}`
-        :`孵化成功 · ${name} ${info.stars} 星`;
+    switch(action.op) {
+      case 'hatch': {
+        const info=eggInfo(action.id), previous=before.pets[info.pet];
+        this.select(info.pet,'growth');
+        const name=species(info.pet).name;
+        return previous?`${name} · ${p.pets[info.pet]!.stars} 星　获得碎片 × ${5*Math.min(previous.stars,info.stars)}`
+          :`孵化成功 · ${name} ${info.stars} 星`;
+      }
+      case 'wash': return '洗髓完成，请选择保留或替换';
+      case 'keep': return '已保留原属性';
+      case 'accept': return '已替换基础属性';
+      case 'buy': return '装备已解锁并嵌入';
+      case 'wear': return '装备已嵌入';
+      case 'remove': return '已取下装备';
     }
-    this.dress=undefined;
-    return action.op==='buy'?'服饰已解锁并穿戴':action.clothes?'宠物已换装':'已卸下服饰';
   }
 
   hatch(p:Profile,row:StockRow,order:PetUI['order']) {
     const id=row.key.slice(4), {pet,stars}=eggInfo(id), prev=p.pets[pet];
-    const message=prev?`保留 Lv.${prev.level}、${Math.max(prev.stars,stars)} 星的${species(pet).name}及已穿服饰，获得 ${5*Math.min(prev.stars,stars)} 枚绑定碎片。`
-      :'孵化后可在宠物页设置出战、培养和换装。';
+    const message=prev?`保留 Lv.${prev.level}、${Math.max(prev.stars,stars)} 星的${species(pet).name}及已有装备，获得 ${5*Math.min(prev.stars,stars)} 枚绑定碎片。`
+      :'孵化后可在宠物背包中培养伙伴、设置出战。';
     order('确认孵化',`消耗 1 枚 ${stars} 星${species(pet).name}宠物蛋。<br>${message}`,
       {type:'petCare',op:'hatch',id,bound:row.bound},[]);
   }
 
-  page(p:Profile,rows:StockRow[],ui:PetUI) {
-    const {button,refresh}=ui;
-    const eggs=rows.filter(r=>r.key.startsWith('egg:')).sort((a,b)=>Number(b.bound)-Number(a.bound));
-    if(!this.id) {
-      this.select(p.pet || Object.keys(p.pets)[0] || eggs[0]?.key.slice(4,6) || '01');
-      if(eggs.length&&!Object.keys(p.pets).length) this.tab='eggs';
+  page(p:Profile,ui:PetUI) {
+    const list=pets.filter(s=>p.pets[s.id]);
+    if(!list.length) {
+      return `<div class="pn-empty">${art('ui/star')}<h2>还没有宠物</h2>
+        <p>获得宠物蛋后，在「背包 · 道具」中使用即可孵化。</p></div>`;
     }
-    const id=this.id, pet=p.pets[id], item=species(id), active=p.pet===id;
-    const level=pet?.level??1, stars=pet?.stars??1;
-    const shelf=pets.map(s=>{
-      const owned=p.pets[s.id], ready=eggs.some(r=>r.key.slice(4,6)===s.id);
-      return button(`${portrait(s.id,owned?.clothes,owned?.level)}<span>${s.name}<small>${owned?'Lv.'+owned.level:ready?'可孵化':'未获得'}</small></span>
-        ${s.id===p.pet?'<i>战</i>':''}`,()=>{
-          this.select(s.id);
-          if(this.tab==='eggs' || !owned&&ready) {
-            this.tab='eggs';
-            this.egg=eggs.find(r=>r.key.slice(4,6)===s.id)?.key;
-          }
-          refresh();
-        },'pn-buddy',s.name,false,id===s.id);
+    if(!p.pets[this.id]) this.select(p.pet||list[0]!.id,'growth');
+    const {button,refresh}=ui, id=this.id, pet=p.pets[id]!, item=species(id), active=p.pet===id;
+    const shelf=list.map(s=>{
+      const buddy=p.pets[s.id]!, quality=petQuality(s.id,petBase(s.id,buddy));
+      return button(`${portrait(s.id,buddy.level)}<span>${s.name}<small>Lv.${buddy.level}</small></span>
+        ${s.id===p.pet?'<i>战</i>':''}${buddy.pendingBase?'<em>待选</em>':''}`,()=>{
+          this.select(s.id,buddy.pendingBase?'growth':this.tab);refresh();
+        },'pn-buddy',`${s.name}，${quality}，${buddy.level} 级${s.id===p.pet?'，出战中':''}${buddy.pendingBase?'，洗髓待选':''}`,false,id===s.id,{quality});
     }).join('');
-    const clothes=this.tab==='clothes'?this.dress??pet?.clothes:pet?.clothes;
-    const bar=level>=limits.petLevel?100:100*(pet?.xp??0)/limits.petXp;
+    const {level,stars,xp}=pet, needed=petXpNeeded(level), stage=petStage(level);
     const join=button(active?'休息':'出战',()=>ui.perform({type:'equip',kind:'pet',id:active?'':id}),
-      'inv-action inv-orange',active?'休息':'出战',!pet);
-    const total=eggs.reduce((n,r)=>n+r.count,0);
-    const nav=keys(tabs).map(k=>button(tabs[k]+(k==='eggs'&&total?' · '+total:''),()=>{
-      this.tab=k;this.preview=0;this.formPreview=0;this.dress=undefined;
-      if(k==='eggs' && eggs.length) {
-        const chosen=eggs.find(r=>r.key.slice(4,6)===id)??eggs[0]!;
-        this.egg=chosen.key;
-        this.select(chosen.key.slice(4,6));
-      }
-      refresh();
-    },'inv-sub',tabs[k],false,this.tab===k)).join('');
-    const content=this.tab==='growth'?this.growth(p,ui):
-      this.tab==='skills'?this.skills(p,ui):this.tab==='clothes'?this.clothing(p,ui):this.hatchery(p,ui,eggs);
-    const form=sproutForm(this.formPreview||level);
-    const preview=id==='03' && form!==sproutForm(level);
-    const heading=id==='03' ? `<div class="pn-forms" aria-label="形态预览">${sproutForms.map(stage=>
-      button(stage.form+' Lv.'+stage.level,()=>{this.formPreview=stage.level;refresh()},
-        'inv-sub','预览'+stage.form+'形态',false,stage===form)).join('')}</div>` : `<strong>${item.description}</strong>`;
+      'inv-action '+(active?'inv-teal':'inv-orange'));
+    const nav=keys(tabs).map(k=>button(tabs[k],()=>{this.tab=k;refresh()},
+      'inv-sub',tabs[k],false,this.tab===k)).join('');
+    const content=this.tab==='growth'?this.growth(p,ui):this.tab==='star'?this.star(p,ui):
+      this.tab==='skills'?this.skills(pet):this.equipment(p,ui);
     return `<div class="pn-left"><div class="pn-shelf">${shelf}</div>
       <div class="pn-stage">
-        <div class="inv-title">${item.name}${preview?' · 预览':''}</div>
-        ${heading}
-        <div class="pn-portrait">${petMotion(id,false,clothes,this.formPreview||level)}</div>
+        <div class="inv-title">${grade(petQuality(id,petBase(id,pet)))}${item.name}</div>
+        <strong>第 ${stage} 阶 · ${stage===3?'等级上限 Lv.'+limits.petLevel:'Lv.'+stage*20+' 进化'}</strong>
+        <div class="pn-portrait">${petMotion(id,false,'',level)}</div>
         ${rank(stars)}
-        <div class="pn-level"><span>Lv.${level}</span><div class="inv-meter"><i style="width:${bar}%"></i>
-          <b>${!pet?'属性预览':level===limits.petLevel?'已满级':'经验 '+pet.xp+' / '+limits.petXp}</b></div></div>
-        <div class="inv-actions">${join}${farm}</div>
+        <div class="pn-level"><span>Lv.${level}</span><div class="inv-meter"><i style="width:${needed?100*xp/needed:100}%"></i>
+          <b>${needed?'经验 '+xp+' / '+needed:'已满级'}</b></div></div>
+        <div class="inv-actions">${join}</div>
       </div></div>
       <div class="inv-panel pn-panel"><div class="inv-strip">${nav}</div>${content}</div>`;
   }
 
   private growth(p:Profile,ui:PetUI) {
-    const id=this.id, b=p.pets[id], item=species(id);
-    const stars=b?.stars??1, n=this.preview||stars;
-    const totals=petStats(id,{level:b?.level??1,stars:n});
-    const cost=starCost(stars), held=p.shards[id]??0, active=b?.active===stars;
+    const id=this.id, pet=p.pets[id]!, base=petBase(id,pet), next=pet.pendingBase;
+    if(next) {
+      const ranges=petRanges(id);
+      return `<div class="pn-rank"><b>洗髓预览</b>${grade(petQuality(id,base))} → ${grade(petQuality(id,next))}</div>
+        <div class="pn-stats"><div><b>属性</b><b>初始范围</b><b>原属性</b><b>新属性</b><b>变化</b></div>
+        ${keys(statNames).map(key=>`<div><span>${statNames[key]}</span><span>${ranges[key].join('～')}</span>
+          <b>${base[key]}</b><b>${next[key]}</b>${difference(next[key]-base[key])}</div>`).join('')}</div>
+        <div class="inv-info">替换后新属性和品质生效，保留原属性会放弃本次结果。</div>
+        <div class="inv-actions">
+          ${ui.button('保留原属性',()=>ui.perform({type:'petCare',op:'keep',id}),'inv-action inv-teal')}
+          ${ui.button('替换为新属性',()=>ui.perform({type:'petCare',op:'accept',id}),'inv-action inv-orange')}</div>`;
+    }
+    const totals=petStats(id,pet), gear=petGear(pet);
+    const equipped=petClothes.filter(c=>gear[c.slot]===c.id);
+    const pills=owned(p,'petPill');
+    const wash=ui.button('洗髓',()=>ui.order('确认洗髓',
+      `为${species(id).name}重新随机初始属性。可对比新旧属性后决定是否替换，保留原属性也会消耗洗髓丹。`,
+      {type:'petCare',op:'wash',id},[['洗髓丹',pills,1]]),'inv-action inv-orange','洗髓',!pills);
+    return `<div class="pn-rank"><b>当前属性</b>${species(id).description}</div>
+      <div class="pn-stats"><div><b>属性</b><b>初始</b><b>当前</b><b>装备</b><b>出战加成</b></div>
+      ${keys(statNames).map(key=>{
+        const bonus=equipped.reduce((n,c)=>n+(c.stats[key]??0),0);
+        return `<div><span>${statNames[key]}</span><span>${base[key]}</span><b>${totals[key]}</b>
+          <span>+${bonus}</span><strong>+${(Math.floor(totals[key]/5)+bonus)*(key==='agility'?agilityScale:1)}</strong></div>`;
+      }).join('')}</div>
+      <div class="inv-info">出战加成 = 当前属性 × 20%（向下取整）+ 装备加成。<br>敏捷按角色面板数值显示。</div>
+      <div class="pn-row">${art('market/pet-pill')}<span><b>洗髓丹 × ${pills}</b>
+        <small>${pills?'每次消耗 1 颗，可预览新属性再决定':'可在农场兑换或商城购买'}</small></span>${wash}</div>`;
+  }
+
+  private star(p:Profile,ui:PetUI) {
+    const id=this.id, pet=p.pets[id]!, item=species(id);
+    const stars=pet.stars, n=this.preview||Math.min(stars+1,limits.stars);
+    const totals=petStats(id,pet), preview=petStats(id,{...pet,stars:n});
+    const cost=starCost(stars), held=p.shards[id]??0, active=pet.active===stars;
     const craft=ui.button(!cost.shards?'已满星':'升至 '+(stars+1)+' 星',()=>ui.order('确认升星',
       item.name+'　'+stars+' 星 → '+(stars+1)+' 星。升星后可激活新的图鉴加成。',
       {type:'star',id},[[item.name+'碎片',held,cost.shards],['金币',p.gold,cost.gold]]),
-      'inv-action inv-orange','升星',!b||!cost.shards||p.gold<cost.gold||held<cost.shards);
+      'inv-action inv-orange','',!cost.shards||p.gold<cost.gold||held<cost.shards);
     const activate=ui.button(active?'已激活':'激活图鉴',()=>ui.perform({type:'activate',kind:'pet',id}),
-      'inv-action inv-teal','激活图鉴',!b||active);
+      'inv-action inv-teal','',active);
     return `<div class="pn-rank"><b>星级预览</b>${Array.from({length:limits.stars},(_,i)=>ui.button((i+1)+' 星',()=>{
       this.preview=i+1;ui.refresh();
     },'inv-sub','预览'+(i+1)+'星',false,i+1===n)).join('')}</div>
-      <div class="pn-stats"><div><b>属性</b><b>总值</b><b>资质</b><b>出战带入</b></div>
-        ${keys(totals).map(key=>`<div><span>${statNames[key]}</span><b>${totals[key]}</b>
-        <span>${(item.growth[key]*(9+n)/10).toFixed(2)}</span>
-        <strong>+${Math.floor(totals[key]/5)*(key==='agility'?agilityScale:1)}</strong></div>`).join('')}</div>
-      <div class="pn-row"><span><b>图鉴 · 已激活 ${b?.active??0} 星</b><small>${item.bonus}</small></span>${activate}</div>
+      <div class="pn-stats"><div><b>属性</b><b>当前值</b><b>${n} 星预览</b><b>变化</b><b>每级成长</b></div>
+        ${keys(statNames).map(key=>`<div><span>${statNames[key]}</span><span>${totals[key]}</span><b>${preview[key]}</b>
+          ${difference(preview[key]-totals[key])}<span>${(item.growth[key]*(9+n)/10).toFixed(2)}</span></div>`).join('')}</div>
+      <div class="pn-row"><span><b>图鉴 · 已激活 ${pet.active} 星</b><small>${item.bonus}</small></span>${activate}</div>
       <div class="pn-row"><span><b>${item.name}碎片　${held}${cost.shards?' / '+cost.shards:''}</b>
-        <small>${!b?'钻石扭蛋可获得宠物蛋':!cost.shards?'已达到最高星级':'升星消耗 '+cost.gold+' 金币 · 重复孵化可得碎片'}</small></span>${craft}</div>`;
+        <small>${!cost.shards?'已达到最高星级':'升星消耗 '+cost.gold+' 金币 · 重复孵化可得碎片'}</small></span>${craft}</div>`;
   }
 
-  private skills(p:Profile,ui:PetUI) {
-    const b=p.pets[this.id],level=b?.level??1;
-    const talents=petSkills(this.id,level,b?.stars??1);
-    if(this.id==='03') {
-      const slots=b?petSlots(level,b.slots):[];
-      const count=level>=sproutForms[1].level?2:1;
-      const selected=Math.min(this.slot,slots.length,count-1);
-      const buttons=[0,1].map(index=>{
-        const skill=sproutForms.find(s=>s.skill===slots[index]);
-        const label=index>=count?'Lv.5 开启':skill?.name??'空槽';
-        return ui.button(`<b>${index+1}</b>${skill?art(skill.art):''}${label}`,
-          ()=>{this.slot=index;ui.refresh()},'pn-slot','技能槽 '+(index+1)+' '+label,
-          !b||index>=count||index>slots.length,index===selected);
-      }).join('');
-      const rows=sproutForms.map((skill,i)=>{
-        const unlocked=b && level>=skill.level;
-        const equipped=slots.indexOf(skill.skill);
-        const choice=equipped>=0?'卸下':(slots[selected]?'替换':'装入')+'槽 '+(selected+1);
-        const power=sproutPower(skill,Math.max(skill.level,level),b?.stars??1);
-        const change=()=>{
-          const next=slots.slice();
-          if(equipped>=0) next.splice(equipped,1);
-          else next[selected]=skill.skill;
-          this.slot=Math.min(next.length,count-1);
-          ui.perform({type:'petCare',op:'slots',id:this.id,slots:next});
-        };
-        return `<div class="pn-row pn-skill pn-attack ${unlocked?'':'sealed'}">${art(skill.art)}
-          <span><b>${skill.name}</b> <em>Lv.${skill.level} · 冷却 ${skill.cooldown} 回合</em>
-          <small>${skill.target} · 普攻伤害的 ${power}%</small>
-          <small>被动 · ${talents[i]!.description}</small></span>
-          ${ui.button(unlocked?choice:b?'Lv.'+skill.level+' 解锁':'未孵化',change,
-            'inv-action '+(equipped>=0?'inv-teal':'inv-orange'),choice+' '+skill.name,!unlocked)}</div>`;
-      }).join('');
-      return `<div class="pn-slots"><b>出战技能</b>${buttons}</div>${rows}
-        <div class="inv-info pn-rules">选槽更换技能。副本与竞技每回合可主动攻击一次，之后仍可投射。每回合回复 10 点能量，携带的被动技能共耗 ${petSkillCost} 点能量自动释放。</div>`;
-    }
-    return talents.map(skill=>{
-      const unlocked=b&&level>=skill.level;
-      return `<div class="pn-row pn-skill ${unlocked?'':'sealed'}">${art(skillIcons[skill.effect])}
-        <span><b>${skill.name}</b><small>${skill.description}</small></span>
+  private skills(pet:PetState) {
+    const {level,stars}=pet;
+    return petSkills(this.id,level,stars).map(skill=>{
+      const {effect}=skill, unlocked=level>=skill.level, active=effect==='shell';
+      return `<div class="pn-row pn-skill ${unlocked?'':'sealed'}">
+        ${active?portrait(this.id,level):art(skillIcons[effect])}
+        <span><b>${skill.name}</b><em>${active?'主动':'被动'}</em>
+          <small>${skill.description}</small></span>
         <em>${unlocked?'已解锁':'Lv.'+skill.level+' 解锁'}</em></div>`;
-    }).join('')+`<div class="inv-info">出战后，每次轮到你行动时，伙伴有 ${petSkillCost} 点能量即可自动释放已解锁的技能。前往农场喂食果蔬提升伙伴等级。</div>`;
+    }).join('');
   }
 
-  private clothing(p:Profile,ui:PetUI) {
-    const id=this.id, b=p.pets[id], selected=this.dress??b?.clothes??'';
-    const outfit=petClothes.find(c=>c.id===selected), owned=!!p.petClothes?.includes(selected);
-    const current=(b?.clothes??'')===selected;
-    const fit=()=> {
-      if(!outfit||owned) return ui.perform({type:'petCare',op:'wear',id,clothes:selected});
-      ui.order('购买并穿戴',outfit.name+' · '+outfit.bonus+'。所有伙伴共享，永久有效。',
-        {type:'petCare',op:'buy',id,clothes:selected},[['金币',p.gold,outfit.price]]);
-    };
-    const label=!b?'请先孵化':current?'已穿戴':!outfit?'卸下':owned?'穿戴':'购买并穿戴';
-    const list=[{id:'',name:'原本模样',bonus:'无加成',price:0},...petClothes].map(c=>
-      ui.button(`${portrait(id,c.id,b?.level)}<span><b>${c.name}</b><small>${c.bonus}</small>
-      <em>${(b?.clothes??'')===c.id&&b?'穿戴中':!c.id||p.petClothes?.includes(c.id)?'已拥有':c.price+' 金币'}</em></span>`,
-      ()=>{this.dress=c.id;ui.refresh()},'pn-fit',c.name,false,selected===c.id)).join('');
-    return `<div class="pn-wardrobe">${list}</div>
-      <div class="pn-row"><span><b>${outfit?.name??'原本模样'}　${!current?'试穿':''}</b>
-      <small>服饰永久共享，仅出战伙伴提供加成。</small></span>
-      ${ui.button(label,fit,'inv-action inv-orange',label,!b||current)}</div>`;
+  private equipment(p:Profile,ui:PetUI) {
+    const id=this.id, gear=petGear(p.pets[id]!);
+    const slots=petGearSlots.map(slot=>{
+      const worn=petClothes.find(c=>c.id===gear[slot]);
+      return ui.button(`${gearIcon(slot)}<span><b>${petGearNames[slot]}</b>
+        <small>${worn?.name??'未嵌入'}</small>${worn?`<strong>${worn.bonus}</strong>`:''}</span>`,
+        ()=>{this.slot=slot;ui.refresh()},'pn-fit',petGearNames[slot],false,this.slot===slot);
+    }).join('');
+    const choices=petClothes.filter(c=>c.slot===this.slot).map(c=>{
+      const worn=gear[this.slot]===c.id, unlocked=p.petClothes?.includes(c.id);
+      const fit=()=> {
+        if(worn) return ui.perform({type:'petCare',op:'remove',id,slot:c.slot});
+        if(unlocked) return ui.perform({type:'petCare',op:'wear',id,clothes:c.id});
+        ui.order('购买并嵌入',c.name+' · '+c.bonus+'。所有宠物共享，永久有效。',
+          {type:'petCare',op:'buy',id,clothes:c.id},[['金币',p.gold,c.price]]);
+      };
+      const label=worn?'取下':!unlocked?'购买并嵌入':gear[c.slot]?'替换':'嵌入';
+      return `<div class="pn-row"><span><b>${c.name}</b>　${c.bonus}</span>
+        <small>${worn?'已嵌入':unlocked?'已拥有':c.price+' 金币'}</small>
+        ${ui.button(label,fit,'inv-action '+(worn?'inv-teal':'inv-orange'),label+c.name)}</div>`;
+    }).join('');
+    return `<div class="pn-wardrobe">${slots}</div>${choices}
+      <div class="inv-info">装备永久共享，出战时提供属性加成，不改变宠物外观。</div>`;
   }
+}
 
-  private hatchery(p:Profile,ui:PetUI,rows:StockRow[]) {
-    const inventory=new Map<string,number>();
-    for(const r of rows) inventory.set(r.key,(inventory.get(r.key)??0)+r.count);
-    const tiles=pets.flatMap(s=>['-4',''].map(suffix=>{
-      const key='egg:'+s.id+suffix, n=inventory.get(key)??0;
-      return ui.button(`${art('market/egg'+s.id+suffix)}${s.name} · ${suffix?4:1} 星<b>×${n}</b>`,
-        ()=>{this.select(s.id);this.egg=key;ui.refresh()},'pn-egg',s.name+(suffix?'四星':'一星')+'宠物蛋',!n,key===this.egg);
-    })).join('');
-    const row=rows.find(r=>r.key===this.egg);
-    return `<div class="pn-eggs">${tiles}</div>
-      <div class="pn-row"><span><b>钻石扭蛋每 10 次必得一枚四星蛋</b><small>重复孵化保留较高星级，较低星级转为碎片。</small></span>
-      ${ui.button('孵化 1 枚',()=>this.hatch(p,row!,ui.order),'inv-action inv-orange','孵化 1 枚',!row)}</div>`;
-  }
+// Slot emblems stay the same when replacing equipment, just like the pet's portrait.
+function gearIcon(slot:PetGearSlot) {
+  const paths={
+    hat:`<path fill="#f7ac35" d="M11 48 5 18l16 12 11-20 11 20 16-12-6 30Z"/>
+      <path fill="#ffea7e" d="M10 43h44v9H10z"/><path fill="#5ae6e1" d="m32 23 7 8-7 9-7-9Z"/>`,
+    clothes:`<path fill="#48c2b6" d="M20 9q12 15 24 0l15 12-8 13-6-4v24H19V30l-6 4-8-13Z"/>
+      <path d="M20 9q12 28 24 0M19 46h26" fill="none"/><circle cx="32" cy="32" r="5" fill="#ffdd77"/>`,
+    weapon:`<g transform="rotate(45 32 32)"><rect x="26" y="4" width="12" height="56" rx="4" fill="#f3663a"/>
+      <path fill="#ffdf70" d="M24 2h16v13H24zM24 49h16v13H24z"/><path d="M26 21h12M26 43h12"/></g>`,
+    necklace:`<path d="M7 12q3 28 25 28t25-28" fill="none" stroke-width="6"/>
+      <path d="M7 12q3 28 25 28t25-28" fill="none" stroke="#ffd24a" stroke-width="3"/>
+      <path fill="#ffe183" d="m32 28 14 14-14 16-14-16Z"/><path fill="#ff6886" d="m32 36 6 6-6 7-6-7Z"/>`,
+  };
+  return `<svg aria-hidden="true" viewBox="0 0 64 64" stroke="#773f20" stroke-width="3" stroke-linejoin="round">${paths[slot]}</svg>`;
 }

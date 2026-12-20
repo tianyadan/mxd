@@ -1,3 +1,4 @@
+import { rollPetBase } from '../assets/scripts/online/pet-growth';
 import { equipPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
 import { editCards } from '../assets/scripts/online/cards';
@@ -12,7 +13,7 @@ import { addOrnament, recipes, supply, accessories, type Fragment } from '../ass
 import { genderForSet, pairedHairIds, pairedHairPartKeys, pieces, presetLook, setPrice } from '../assets/scripts/online/look';
 import { editProfile, nicknameOf, updateCharacterGender, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
 import { awardXp } from '../assets/scripts/online/experience';
-import { currencies, limits } from '../assets/scripts/online/progression-data';
+import { currencies, limits, pets } from '../assets/scripts/online/progression-data';
 import { amount, catalogFor, check, fields } from './catalog';
 
 export function bindStarter(p:Profile):Profile {
@@ -39,7 +40,7 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'renameCard': p.trade.renameCards=next; break;
     case 'genderCard': p.trade.genderCards=next; break;
     case 'trainingPotion': p.trade.trainingPotions=next; break;
-    case 'cardPack': case 'smith':
+    case 'petPill': case 'cardPack': case 'smith':
       if(next) (p.trade.supplies??={})[key]=next;
       else if(p.trade.supplies) delete p.trade.supplies[key];
       break;
@@ -253,7 +254,7 @@ function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:
 // Use bound materials first and keep crafted products from laundering a binding.
 function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachment[]) {
   if(action.type==='use') {
-    check(action.id==='gift','旧版孵化入口未开放，请在宠物界面孵化');
+    check(action.id==='gift','请在背包道具栏选择宠物蛋孵化');
     check(p.pack.gift===1,'未持有礼盒');
     p.pack.gift=0;
     for(const a of accessories) if(a.id!=='pendant'&&!p.pack.owned.includes(a.id))
@@ -309,7 +310,25 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
     case 'petCare': {
-      if(a.op!=='hatch') return equipPet(p,a);
+      if(a.op==='buy' || a.op==='wear' || a.op==='remove') return equipPet(p,a);
+      if(a.op==='wash' || a.op==='accept' || a.op==='keep') {
+        check(fields(a,['type','op','id']) && pets.some(x=>x.id===a.id),'请选择宠物');
+        const pet=p.pets[a.id];
+        check(pet,'请先孵化宠物');
+        if(a.op==='wash') {
+          check(!pet.pendingBase,'请先选择保留或替换上次的洗髓结果');
+          check(owned(p,'petPill')>0,'洗髓丹不足');
+          const next=rollPetBase(a.id,randomInt);
+          change(p,'petPill',-1,boundCount(p,'petPill')>0);
+          pet.pendingBase=next;
+        } else {
+          check(pet.pendingBase,'没有待确认的洗髓结果');
+          if(a.op==='accept') pet.base=pet.pendingBase;
+          delete pet.pendingBase;
+        }
+        return;
+      }
+      check(a.op==='hatch','宠物操作无效');
       check(fields(a,['type','op','id','bound']) && typeof a.bound==='boolean','请选择一枚宠物蛋');
       const egg=eggInfo(a.id);
       change(p,'egg:'+a.id,-1,a.bound);

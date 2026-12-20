@@ -1,3 +1,6 @@
+import { petStage } from '../assets/scripts/online/pet-growth';
+import { petPose } from './pet-motion';
+import { monkeyKing } from './monkey-king';
 import { petArt } from './pet-art';
 import { classicFury } from './classic-fury';
 import { branchFrame } from './flight-fx';
@@ -6,6 +9,7 @@ import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease
 import { litTorch, torchVolley } from './torch-fx';
 import { twilightCast } from './twilight-fx';
 import { hasBossFrames, bossSpell, bossPose } from './boss-fx';
+import { mushroomKing } from './mushroom-king';
 import { guardArt, guards } from '../assets/scripts/online/meadow';
 import { qualityColors, weapons } from '../assets/scripts/online/progression-data';
 import { prefs, effectScale } from './preferences';
@@ -26,6 +30,8 @@ export type ArtCue = {
   proximity?: boolean;
   spell?: string;
   party?: boolean;
+  walkBy?: number;
+  recoil?: number;
 };
 
 const tau = Math.PI * 2;
@@ -69,10 +75,6 @@ function pose(id: string, beat: number, flap: number, windup: number, swing: num
     ];
     case 'boss/02': return [
       ['M0 0H100V40H79Q55 57 28 43H0Z', 51, 44, nod * .65],
-    ];
-    case 'boss/02-night': return [
-      ['M58 0H100V62H75L64 48L71 39L70 34L61.8 28L59.8 24L58 20Z', 71, 52, arm],
-      ['M27 82Q27 65 39 63Q52 63 53 82L44 83L48 100H33L36 83Z', 40, 74, .09 * beat + .2 * swing],
     ];
     case 'boss/03': return [
       ['M0 50H12Q17 56 24 59L29 66L25 73L28 78L17 94H0Z', 19, 58, arm * .55, 1 + .13 * swing],
@@ -270,10 +272,10 @@ export class BattleArt {
 
   enemy(a: Arena, t: Target, art: string, cue: ArtCue, now: number, reduced: boolean) {
     const c = this.c, cart = t.name.includes('蒸汽车长');
-    const boss = t.kind === 'boss', king = t.name.includes('拦路菇王');
+    const boss = t.kind === 'boss';
     const family = t.name.includes('芽灵') ? '01' : art;
     const striking=cue.kind==='attack' || cue.kind==='cast';
-    const id = t.guard ? guardArt(t.guard,striking && cue.t>.2 && cue.t<.86) : king ? 'boss/02-night' : cart ? 'boss/02' : (boss ? 'boss/' : 'mob/') + family;
+    const id = t.guard ? guardArt(t.guard,striking && cue.t>.2 && cue.t<.86) : cart ? 'boss/02' : (boss ? 'boss/' : 'mob/') + family;
     const size = t.guard ? (t.guard==='sun'?116:107) : cart ? 146 : boss ? (t.stance === undefined ? 280 : 188) : 103;
     const color = t.guard ? guards[t.guard].color : enemyColors[family] ?? '#ffd84f';
     const time = unit(cue.t), action = cue.kind;
@@ -281,6 +283,7 @@ export class BattleArt {
     const hit = action === 'hit' || action === 'interrupt';
     const warn = action === 'warn', dying = action === 'dead';
     if (t.maxHp && t.hp <= 0 && !dying && !hit) return;
+    if (boss && family === '02') return mushroomKing(c,this.image('boss/02-night'),a,t,cue,now,reduced);
 
     // An id is stable through server snapshots, object identity is not.
     const stage = a.dungeonId + '/' + a.stage;
@@ -362,9 +365,9 @@ export class BattleArt {
       const puff = clock % 1;
       this.oval(-size * .327 - puff * 21, -height * .43 - puff * 23, 3 + puff * 6, 2 + puff * 5, '#fdf1ff96');
     }
-    // Emission follows the heart, hourglass, bridge bell or hands, not the nametag.
-    const sourceX = t.guard ? -.37 : king ? -.09 : boss && family === '01' ? -.14 : 0;
-    const sourceY = king ? .255 : boss && family === '03' ? .42 : boss && family === '08' ? .55 : .57;
+    // Emission follows the heart, hourglass or hands.
+    const sourceX = t.guard ? -.37 : boss && family === '01' ? -.14 : 0;
+    const sourceY = boss && family === '03' ? .42 : boss && family === '08' ? .55 : .57;
     const strength = windup || swing || phase || (a.phase >= 3 && boss ? .4 : 0);
     if (strength) {
       this.glow(sourceX * size, -height * sourceY, size * (.06 + .12 * strength), color);
@@ -534,9 +537,13 @@ export class BattleArt {
       this.glow(cx, cy, size * (.6 + .35 * spell), leaf ? '#bcf451' : '#68e7ff');
     }
     c.save();
-    c.translate(cx, cy); c.scale((p.pet==='03'?-dir:dir) * (1 + land), 1 - land);
+    c.translate(cx, cy); c.scale(dir * (1 + land), 1 - land);
     c.rotate(-spell * (leaf ? .12 : .49));
-    this.sprite(art, 0, 0, size, reduced ? undefined : pose(art, beat, flap, 0, spell - leap * .65, leap));
+    if(p.pet==='03' && alive && !reduced && typeof Path2D!=='undefined') {
+      c.lineJoin=c.lineCap='round';
+      c.scale(size/270,size/270);c.translate(-153,-156);
+      monkeyKing(c,petStage(p.display?.petLevel??1),petPose(moving ? 3600+t*3500 : (now+p.x*3)%3600));
+    } else this.sprite(art, 0, 0, size, reduced ? undefined : pose(art, beat, flap, 0, spell - leap * .65, leap));
     c.restore();
     if (leaf && root) this.lastRooted.set(p.id, now);
     const retract = alive && !reduced ? 1 - rise(now - (this.lastRooted.get(p.id) ?? -Infinity), 0, 260) : 0;

@@ -1,7 +1,9 @@
-import { drawPetCast, drawPetStrike, type PetStrike } from './pet-cast';
+import { cartX } from '../assets/scripts/online/mushroom';
+import { drawPetCast, drawPetShell, drawPetStrike, type PetStrike } from './pet-cast';
 import { petButtons, syncPetButtons } from './pet-battle';
 import { petAttackState } from '../assets/scripts/online/pet-attack';
-import { petArt, sproutPosition } from './pet-art';
+import { petShell, petSkillCost } from '../assets/scripts/online/pets';
+import { petArt, petPosition } from './pet-art';
 import { sameTeam, duelWon } from '../assets/scripts/online/duel';
 import { throwFrame } from './throw-motion';
 import { arrivalMs, flightProgress, type TimedFlight } from '../assets/scripts/online/flight-clock';
@@ -62,7 +64,7 @@ type FieldGesture = {
   role: 'field'; id: number; x: number; y: number; camera: number; canAim: boolean; drag?: 'pan' | 'aim';
 };
 type Gesture = FieldGesture | { role:'dial'; id:number }
-  | { role:'charge'; id:number | 'space'; started:number; frozen:number; dial?:number };
+  | { role:'charge'; id:number | 'space' | 'pet'; pet?:boolean; started:number; frozen:number; dial?:number };
 type Crawl = { fromY?:number; toY?:number; duration: number; id: string; from: number; to: number; start: number };
 const crawlProgress = (move: Crawl, now: number) => clamp((now - move.start) / move.duration);
 const crawlX = (move: Crawl, t: number) => move.from + t * (move.to - move.from);
@@ -87,7 +89,7 @@ function background(a: Arena, region: number) {
 const radians = Math.PI / 180;
 const chargeKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const equipmentKeys = ['Z', 'X', 'C', 'V'] as const;
-const keys = [...chargeKeys, 'KeyF', 'KeyG', 'Space', 'KeyP', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyB', 'Backspace',
+const keys = [...chargeKeys, 'KeyF', 'Space', 'KeyP', 'Escape', 'Enter', 'KeyT', 'KeyQ', 'KeyE', 'KeyB', 'Backspace',
   ...cards.map(([,key])=>'Digit'+key), ...equipmentKeys.map(key=>'Key'+key)];
 
 // The DOM owns the stable control targets; polling must never replace a held button.
@@ -662,9 +664,6 @@ export class BattleView {
     }
 
     this.hud.equip(this.self,equipmentKeys,id=>this.useTactic(id));
-    this.root.querySelectorAll<HTMLButtonElement>('[data-pet-slot]').forEach(button=>{
-      button.onclick=()=>this.castPet(button.dataset.petSlot==='0'?0:1);
-    });
     const row = this.el('.mb-actions');
     row.replaceChildren();
     if(this.self.offhand) {
@@ -711,6 +710,7 @@ export class BattleView {
         if (shooter) {
           // The canvas clips the sprite, never the world trajectory. The
           // same unmodified samples drive the art, camera and minimap.
+          if(shot.skill==='pet') this.active.petEnergy=Math.max(0,this.active.petEnergy-petSkillCost);
           const bullets=shot.bullets;
           const focus=bullets.find(b=>b.damage)??bullets.find(b=>!b.offMap)??bullets[0]!;
           this.replay={ shot, player:shooter, track:focus.path, start:from, impact:cursor,
@@ -734,6 +734,14 @@ export class BattleView {
           for(let i=0;i<count;i++) cuts.push(cursor);
         }
       }
+      if(e.petStrike==='ram' && e.from && e.to) {
+        const owner=previous.players.find(p=>p.id===e.source);
+        if(owner) {
+          const dir=shot?.direction??owner.facing;
+          const home=petPosition(e.from.x,e.from.y,dir,previous.width);
+          this.petStrikes.push({owner,from:home,to:e.to,start:from,impact:cursor});
+        }
+      }
       let at = e.kind==='fall'?from:cursor;
       if(e.bullet!==undefined && concealed?.[e.bullet]) at=concealed[e.bullet]!;
       if (this.replay && this.replay.shot.turn === e.turn && e.bullet !== undefined) {
@@ -754,12 +762,12 @@ export class BattleView {
 
   // The escort travels on a raised, foreshortened track. Draw its losses and
   // attack target on that same track rather than over the first player's face.
-  private cartX(step: number) { return this.arena.origin + 379 + 223 * step; }
+  private cartX() { return this.arena.origin + cartX; }
 
   private pointFor(id: string): Point | undefined {
     const p = this.arena.players.find(p => p.id === id);
     if (p) return { x: p.x, y: (p.y??ground) - 55 };
-    if (id === 'cart') return { x: this.cartX(this.arena.progress), y: ground - 166 };
+    if (id === 'cart') return { x: this.cartX(), y: ground - 166 };
     if (id === 'ship') return { x: this.arena.origin + 535, y: ground - 145 };
     return this.arena.targets.find(t => t.id === id) ?? this.latest.targets.find(t => t.id === id);
   }
@@ -797,16 +805,12 @@ export class BattleView {
     if (!e.petSkill) return;
     // Multiple skills resolving together share one pulse at each recipient.
     this.petCasts ??= new Map();
-    this.petCasts.set(e.target,{start:now,species:e.petStrike??e.petSkill});
+    this.petCasts.set(e.target,{start:now,species:e.petSkill});
   }
 
   private effect(e: BattleEvent, now: number) {
     this.petPulse(e,now);
-    if(e.petStrike && e.kind!=='skill' && e.from && e.to) {
-      const dir=e.source===this.selfId ? this.aim.direction : this.arena.players.find(q=>q.id===e.source)?.facing??1;
-      const from=sproutPosition(e.from.x,e.from.y,dir,this.arena.width);
-      this.petStrikes.push({skill:e.petStrike,from,to:e.to,start:now});
-    }
+    if(e.petStrike==='ram') gameAudio.chime(340,94,.16);
     const p = this.arena.players.find(p => p.id === e.target);
     const t = this.arena.targets.find(t => t.id === e.target);
     if (t && e.kind === 'move' && e.to) {
@@ -910,14 +914,17 @@ export class BattleView {
         e.kind === 'phase' || e.kind === 'summon' ? e.kind : e.kind === 'block' ? 'interrupt' : e.kind === 'move' ? 'move' : 'cast';
       // An immediate counterattack must not hide the final impact.
       const reaction=this.effects.get(id);
-      if(id==='boss' && kind==='attack' && reaction?.cue.kind==='hit' && now-reaction.start<150)
+      const hit = id==='boss' && reaction?.cue.kind==='hit' && now-reaction.start<150;
+      if(hit && kind==='attack' && this.art!=='02')
         return {kind:'hit',t:(now-reaction.start)/160};
-      return { kind, spell:e.text, proximity:e.cast==='proximity', party:e.target==='all', t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
+      const recoil=hit && this.art==='02' ? Math.sin(Math.PI*(now-reaction.start)/150) : undefined;
+      const walkBy=kind==='move' && e.from && e.to ? e.to.x-e.from.x : undefined;
+      return { kind, recoil, walkBy, spell:e.text, proximity:e.cast==='proximity', party:e.target==='all', t: clamp((now - t.start) / (t.end - t.start)), to: e.target === 'cart' ? this.pointFor('cart') : e.to ?? this.pointFor(e.target) };
     }
     const fx = this.effects.get(id);
     if (fx && now < fx.end) return { ...fx.cue, t: clamp((now - fx.start) / (fx.end - fx.start)) };
     const intent = this.arena.intents.find(i => i.source === id);
-    if (intent && !this.playback) return { kind: 'warn', t: (now % 1800) / 1800,
+    if (intent && !this.playback) return { kind: 'warn', spell:intent.text, t: (now % 1800) / 1800,
       to: intent.target === 'cart' ? this.pointFor('cart') : { x: intent.x, y: ground - 48 } };
     return { kind: 'idle', t: 0 };
   }
@@ -1087,7 +1094,7 @@ export class BattleView {
     window.addEventListener('keydown', e => this.key(e), opts);
     window.addEventListener('keyup', e => {
       if (this.hold?.owner === e.code) this.hold = undefined;
-      if (e.code === 'Space' && this.gesture?.id === 'space') {
+      if ((e.code === 'Space' && this.gesture?.id === 'space') || (e.code==='KeyF' && this.gesture?.id==='pet')) {
         e.preventDefault();
         this.release();
       }
@@ -1151,14 +1158,16 @@ export class BattleView {
     if (comboCard) return this.changeCombo(comboCard[0]);
     switch (e.code) {
       case 'KeyP': this.skipTurn(); break;
-      case 'Space': if (!this.instant) this.start('space'); break;
+      case 'Space':
+        if(e.target instanceof HTMLElement && e.target.tagName==='BUTTON' && e.target.classList.contains('mb-pet-shell')) this.castPet('space');
+        else if (!this.instant) this.start('space');
+        break;
       case 'Enter': if (this.instant) this.cast(); break;
       case 'ArrowUp': case 'KeyW': this.adjust(1); break;
       case 'ArrowDown': case 'KeyS': this.adjust(-1); break;
       case 'KeyA': this.adjust(0, -1); break;
       case 'KeyD': this.adjust(0, 1); break;
-      case 'KeyF': this.castPet(0); break;
-      case 'KeyG': this.castPet(1); break;
+      case 'KeyF': this.castPet('pet'); break;
       case 'KeyB': this.select('ultimate'); break;
       case 'Backspace': this.changeCombo('clear'); break;
       case 'KeyT': {
@@ -1179,6 +1188,10 @@ export class BattleView {
   }
 
   private inside(e: PointerEvent) {
+    if(this.gesture?.role==='charge' && this.gesture.pet) {
+      const r=this.el('.mb-pet-shell').getBoundingClientRect();
+      return e.clientX>=r.left-9 && e.clientX<=r.right+9 && e.clientY>=r.top-9 && e.clientY<=r.bottom+9;
+    }
     const b = this.fire.getBoundingClientRect();
     return Math.hypot((e.clientX - b.left) / b.width - .5, (e.clientY - b.top) / b.height - .5) <= .5;
   }
@@ -1213,6 +1226,13 @@ export class BattleView {
       return;
     }
     if (!this.ready && !(knob && this.canAimDial)) return;
+    const pet=e.target.closest('.mb-pet-shell');
+    if(pet) {
+      e.preventDefault();
+      pet.setPointerCapture(e.pointerId);
+      this.castPet(e.pointerId);
+      return;
+    }
     if (e.target.closest('.mb-shoot')) {
       if (!this.inside(e)) return;
       e.preventDefault();
@@ -1470,13 +1490,18 @@ export class BattleView {
     this.refresh();
   }
 
-  private castPet(slot:0|1) {
+  private castPet(id:Gesture['id']) {
     if(!this.ready) return;
-    const state=petAttackState(this.arena,this.self,slot);
+    const state=petAttackState(this.self);
     if(!state) return;
     if(state.reason) return this.notice(state.reason);
+    this.flying=false;
+    this.mode='basic';
+    this.combo=clearCombo();
+    this.prediction='';
+    if(this.target) this.choose(this.target,false);
     gameAudio.chime(630,1210,.19);
-    this.commit({type:'petSkill',slot});
+    this.start(id,true);
   }
 
   private select(key: Move) {
@@ -1549,13 +1574,14 @@ export class BattleView {
     const fired = this.room?.volley?.shot ?? (this.playback && this.latest.lastShot?.turn === a.turn ? this.latest.lastShot : undefined);
     const c = fired?.combo ?? (spectator && this.room?.chargingCombo ? this.room.chargingCombo : this.combo);
     const plane = this.flying || (spectator && this.room?.chargingPlane) || this.playback?.actions.some(t => t.action.flight);
-    const skill = fired?.skill ?? (spectator ? this.room?.chargingSkill : this.playback ? undefined : this.mode);
+    const local=this.gesture?.role==='charge' && this.gesture.pet ? 'pet' : this.mode;
+    const skill = fired?.skill ?? (spectator ? this.room?.chargingSkill : this.playback ? undefined : local);
     const used = this.el('.mb-used');
     const extras = comboPicks(c.extra), boosts = comboPicks(c.boost);
     const badges = [skill==='ultimate' && '必杀', this.active.hidden && '隐身', plane && '飞行',
       this.active.noPit && '免坑 '+this.active.noPit, this.active.weaken && '弱化 −'+this.active.weaken+'%',
       ...extras.map(n => '+' + n), c.fork && '三叉', ...boosts.map(n => n + '%'),
-      skill && skill !== 'basic' && skill !== 'ultimate' && skills[skill]];
+      skill==='pet'?petShell.name:skill==='offhand'&&skills.offhand];
     const cast = this.playback?.actions.find(t => t.action.source === this.active.id && t.action.cast)?.action.cast;
     if (cast && !badges.includes(cast)) badges.push(cast);
     used.replaceChildren();
@@ -1671,21 +1697,21 @@ export class BattleView {
     this.commit({ type: 'assist', skill: this.aid, target: this.active.id });
   }
 
-  private start(id: Gesture['id']) {
+  private start(id: Gesture['id'], pet=false) {
     if (!this.ready || this.instant) return;
     if (comboCost(this.combo) > this.self.stamina) {
       return this.notice('体力还差 ' + (comboCost(this.combo) - this.self.stamina) + ' 点，请调整组合');
     }
     this.hud.showConditions(false);
     const originalDeadline = this.deadline, started = performance.now();
-    const hold: Gesture = { role:'charge', id, started, frozen:originalDeadline-started };
+    const hold: Gesture = { role:'charge', id, pet, started, frozen:originalDeadline-started };
     this.gesture = hold;
     // A release near the end of the ten-second window may precede the charge acknowledgement.
     this.deadline=hold.started+chargeCycleMs;
     this.currentPower = 0;
     gameAudio.charge(0);
     this.refresh();
-    const skill = this.mode === 'ultimate' ? this.mode : 'basic';
+    const skill = pet?'pet':this.mode === 'ultimate' ? this.mode : 'basic';
     void this.send(this.flying ? { type:'charge', plane:true } : { type: 'charge', skill, combo: this.combo }).catch(error => {
       if (this.disposed || hold !== this.gesture) return;
       gameAudio.charge(null);
@@ -1716,7 +1742,7 @@ export class BattleView {
 
   private release() {
     if (this.gesture?.role !== 'charge') return;
-    const skill = this.mode;
+    const skill = this.gesture.pet?'pet':this.mode;
     gameAudio.charge(null);
     this.currentPower = this.power;
     this.gesture = undefined;
@@ -1724,8 +1750,8 @@ export class BattleView {
       this.commit({type:'fly',angle:this.aim.angle,direction:this.aim.direction,power:this.currentPower});
       return;
     }
-    if (this.mine && (skill === 'basic' || skill === 'ultimate')) {
-      this.releasingVolley=true;
+    if (this.mine && skill!=='offhand') {
+      this.releasingVolley=skill!=='pet';
       this.commit({ type: 'shoot', ...this.aim, power: this.currentPower, skill, combo: this.combo, live:true });
     }
   }
@@ -1806,7 +1832,7 @@ export class BattleView {
     const walker = this.predictedWalk?.projected ?? p;
     const stamina = Math.max(0, walker.stamina - this.reserved);
     const canWalk = availableWalk(walker, this.reserved) > 0;
-    syncPetButtons(this.el('.mb-pet-attacks'),a,p);
+    syncPetButtons(this.el('.mb-pet-attacks'),p,this.gesture?.role==='charge' && !!this.gesture.pet);
     this.el('.mb-v2').hidden=!p.pet;
     [p.hp, stamina, p.petEnergy].forEach((v, i) => {
       const max = [p.maxHp, p.maxStamina, 60][i]!;
@@ -1928,8 +1954,8 @@ export class BattleView {
       }
     }
     if(this.petStrikes.length) {
-      this.petStrikes=this.petStrikes.filter(fx=>now-fx.start<820);
-      for(const fx of this.petStrikes) drawPetStrike(c,fx,now,this.reduced);
+      this.petStrikes=this.petStrikes.filter(fx=>now-fx.impact<360);
+      for(const fx of this.petStrikes) drawPetStrike(c,fx,this.image(petArt(fx.owner)),now,this.reduced);
     }
     if (this.replay) this.drawShot(this.replay, now);
     const pending=this.liveVolley;
@@ -2023,7 +2049,7 @@ export class BattleView {
     const boss=a.targets.find(t=>t.kind==='boss'&&t.hp>0);
     if(boss){
       const urgent=!!this.self.hp && inDanger(a,this.self.x);
-      dangerZone(c,boss.x,pulse,urgent);
+      dangerZone(c,this.walkingTarget(boss,now).x,pulse,urgent);
       if(urgent && !this.playback){
         const x=clamp(this.self.x,113,a.width-113),y=ground-236;
         c.save();
@@ -2066,13 +2092,6 @@ export class BattleView {
       c.fillStyle = '#ff5030';
       c.fillRect(x, ground - 2, width, 6);
       for (let dx = 0; dx < width - 8; dx += 15) c.fillRect(x + dx, ground + 4, 8, 4);
-      c.strokeStyle = '#ff4d22'; c.lineWidth = 3;
-      c.beginPath();
-      for (const edge of [x, x + width]) {
-        c.moveTo(edge, ground); c.lineTo(edge, ground - 66);
-        c.lineTo(edge - 7, ground - 55); c.moveTo(edge, ground - 66); c.lineTo(edge + 7, ground - 55);
-      }
-      c.stroke();
     }
     if (a.stage === 1 && this.art === '01' && a.progress) this.sprite('skill/03', a.origin + 525, ground, 58, 58);
     const route = dungeons[this.region]!.route;
@@ -2086,11 +2105,9 @@ export class BattleView {
       this.sprite('offhand/02',a.origin+350,ground-60,90,90);
       this.label('星舟 '+a.durability,a.origin+350,ground-48,18,'#a2f8ff');
     }
-    if (a.stage === 2 && this.art === '02' && a.progress<3) {
-      const cart: Target = { id: 'cart', name: '蒸汽车长', x: this.cartX(a.progress), y: ground - 68,
+    if (a.stage === 2 && this.art === '02') {
+      const cart: Target = { id: 'cart', name: '蒸汽车长', x: this.cartX(), y: ground - 68,
         kind: 'enemy', hp: a.durability, maxHp: 90, lit: false, radius: 55, burn: 0 };
-      const moving = this.playback?.actions.find(t => t.action.kind === 'mechanism' && t.action.source === 'cart' && now >= t.start && now < t.end);
-      if (moving) cart.x += 223 * clamp((now - moving.start) / moving.action.duration);
       const x = cart.x - this.camera;
       this.cartZone = {left:x-80,top:ground-263,right:x+80,bottom:ground-90};
       // The rails are on the raised rear platform. Separate the cart and the
@@ -2142,12 +2159,17 @@ export class BattleView {
     c.restore();
   }
 
-  private drawTarget(t: Target, now: number) {
+  private walkingTarget(t: Target, now: number) {
     const walk = this.playback?.actions.find(e=>e.action.kind==='move' && e.action.source===t.id && now>=e.start && now<e.end);
     if (walk?.action.from && walk.action.to) {
       const {from,to} = walk.action;
-      t = {...t, x:from.x+(to.x-from.x)*clamp((now-walk.start)/(walk.end-walk.start))};
+      return {...t, x:from.x+(to.x-from.x)*clamp((now-walk.start)/(walk.end-walk.start))};
     }
+    return t;
+  }
+
+  private drawTarget(unitAtRest: Target, now: number) {
+    const t=this.walkingTarget(unitAtRest,now);
     const c = this.ctx;
     const selected = t.id === this.target;
     const pulse = this.reduced ? 0 : Math.sin(now / 220);
@@ -2357,13 +2379,14 @@ export class BattleView {
     }
     const strength = this.gesture?.role === 'charge' ? this.power / 100 : chargePower(now - this.chargeStart) / 100;
     if (!actor && this.arena.players.some(o => o.id === this.active.id && Math.abs(o.x - x) < 35)) c.globalAlpha *= .62;
-    if (p.pet) {
+    const away=p.pet && (replay?.shot.skill==='pet' && now>=replay.start && now<replay.impact ||
+      this.petStrikes.some(fx=>fx.owner.id===p.id && now>=fx.start && now<fx.impact));
+    if (p.pet && !away) {
       const petCue: ArtCue = pulse && now-pulse.start<640 ? {kind:'cast',t:(now-pulse.start)/640} :
         cue.kind === 'hit' || cue.kind === 'heal' ? cue :
         step < 1 ? { kind: 'move', t: step } : { kind: 'idle', t: 0 };
-      const position=p.pet==='03'?sproutPosition(x,y,dir,this.arena.width):
-        {x:clamp(x-dir*83,34,this.arena.width-34),y:y-115};
-      this.artboard.pet(p,position.x,position.y,dir,p.pet==='03'?(actor?82:54):(actor?60:39),petCue,now,this.reduced);
+      const position=petPosition(x,y,dir,this.arena.width);
+      this.artboard.pet(p,position.x,position.y,dir,actor?82:54,petCue,now,this.reduced);
     }
     const weapon: ArtCue = charge ? { kind: 'charge', t: strength } :
       cast && cast.t<0 ? {kind:'charge',t:cast.coil} :
@@ -2423,7 +2446,9 @@ export class BattleView {
     if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const elapsed=now-start, fallback=fallbackMs(replay);
-    this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
+    if(shot.skill==='pet') {
+      drawPetShell(this.ctx,player,shot,this.image(petArt(player)),elapsed,fallback,this.arena.width,this.reduced);
+    } else this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
     const wave=currentWave(replay,now);
     if(wave.elapsed>=0 && replay.launched!==wave.index) {
       replay.launched=wave.index;
@@ -2471,6 +2496,11 @@ export class BattleView {
       x=point.x;
       if(now<flight.end) live.push(point);
       tracking = true;
+    }
+    const ram=this.petStrikes?.find(fx=>now>=fx.start && now<fx.impact+160);
+    if(ram) {
+      x=ram.to.x;
+      tracking=true;
     }
     // An invisible shooter's trajectory cannot guide the camera. Follow
     // visible drops instead, and hold on any breach until the fall ends.

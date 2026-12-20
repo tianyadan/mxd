@@ -1,6 +1,7 @@
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { DuelHall, Room, Seat, Snapshot } from '../assets/scripts/online/protocol';
 import { weaponForm, weapons, pets } from '../assets/scripts/online/progression';
+import { fashionGlow } from '../assets/scripts/online/smith';
 import { visibleLook } from '../assets/scripts/online/suits';
 import { avatarHtml } from './avatar';
 import { fieldKit } from './field-kit';
@@ -21,10 +22,10 @@ const top=(title:string,action:string,extra:string)=>`<header class="ct-top">
 const nameplate=(m:Pick<Seat,'name'|'gender'|'level'>)=>
   `<span class="ct-name">${levelBadge(m.level)}<strong>${safe(m.name)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
 
-type Display = Pick<Seat,'look'|'weapon'|'form'|'weaponLevel'|'pet'|'petClothes'|'petLevel'>;
+type Display = Pick<Seat,'look'|'fashionGlow'|'weapon'|'form'|'weaponLevel'|'pet'|'petClothes'|'petLevel'>;
 function figure(m:Display) {
   return `<div class="ct-figure">
-    ${profileHalo(m)}${avatarHtml(m.look,'stand','ct-avatar','idle')}
+    ${profileHalo(m)}${avatarHtml(m.look,'stand','ct-avatar','idle',undefined,m.fashionGlow)}
     ${pic('weapon/'+weaponKey(m.weapon,m.form),'ct-gun')}
     ${m.pet?pic(petArt(m),'ct-companion'):''}
   </div>`;
@@ -44,7 +45,7 @@ export function contestHall(s:Snapshot) {
       </article>
       <article class="ct-paper ct-mine">
         ${nameplate(p)}
-        ${figure({...p,look:visibleLook(p),form:weaponForm(gun),weaponLevel:gun.level,petClothes:pet?.clothes,petLevel:pet?.level})}
+        ${figure({...p,look:visibleLook(p),fashionGlow:fashionGlow(p),form:weaponForm(gun),weaponLevel:gun.level,petClothes:pet?.clothes,petLevel:pet?.level})}
         <div class="ct-equip"><b>${safe(weapons.find(w=>w.id===p.weapon)?.name??'武器')} +${gun.level}</b>
           <b>${safe(pets.find(v=>v.id===p.pet)?.name??'未携带宠物')}${pet?' Lv.'+pet.level:''}</b></div>
       </article>

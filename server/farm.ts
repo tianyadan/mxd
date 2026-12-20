@@ -2,8 +2,9 @@ import {
   care, crops, exchanges, farmLevel, fertilizerPrice, growthTime, land, pickable,
   production, type Barn, type FarmAction, type FarmBoard, type FarmRequest, type Plant, type Plot,
 } from '../assets/scripts/online/farm';
-import { sproutForm } from '../assets/scripts/online/sprout';
-import { editProfile, limits, pets, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
+import { petSkills } from '../assets/scripts/online/pets';
+import { awardPetXp, petXpRoom, petStage } from '../assets/scripts/online/pet-growth';
+import { editProfile, pets, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
 import type { Attachment } from '../assets/scripts/online/market';
 import { amount, catalogFor, check, fields } from './catalog';
 import { drawGacha, gachaConfig } from './farm-gacha';
@@ -194,17 +195,16 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
         return species?species.name+' 已出战':'伙伴已休息';
       }
       check(pet,'尚未拥有这只宠物');
-      const room=(limits.petLevel-pet.level)*limits.petXp-pet.xp;
+      const room=petXpRoom(pet);
       check(room>0,'宠物已满级');
       const c=take(f,a.crop,a.count);
       check(a.count<=Math.ceil(room/c.food),'请选择更少的作物，避免浪费');
-      const xp=Math.min(room,a.count*c.food), before=pet.level;
-      pet.xp+=xp;
-      pet.level+=Math.floor(pet.xp/limits.petXp);
-      pet.xp%=limits.petXp;
-      const evolution=a.pet==='03' && sproutForm(before)!==sproutForm(pet.level) ? sproutForm(pet.level) : undefined;
-      return species!.name+' 经验 +'+xp+(before<pet.level?'，升至 '+pet.level+' 级！':'')+
-        (evolution?'进化为'+evolution.form+'形态，解锁'+evolution.name+'！':'');
+      const before=pet.level, xp=awardPetXp(pet,a.count*c.food);
+      const stage=petStage(pet.level);
+      const message=species!.name+' 经验 +'+xp+(before<pet.level?'，升至 '+pet.level+' 级！':'');
+      if(stage===petStage(before)) return message;
+      const learned=petSkills(a.pet,pet.level,pet.stars).filter(s=>s.level>before && s.level<=pet.level);
+      return message+'进化为第'+(stage===2?'二':'三')+'形态，解锁'+learned.map(s=>s.name).join('、')+'！';
     }
     default: throw Error('无效农场操作');
   }
@@ -279,7 +279,7 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
     }
     const buddy=host.pet||Object.keys(host.pets)[0]||'';
     return {owner,name:host.name,now,revision:f.revision,xp:f.xp,plots:f.plots.map(x=>visible(x,id)),
-      buddy,buddyLevel:host.pets[buddy]?.level,buddyClothes:host.pets[buddy]?.clothes,message,draw,
+      buddy,buddyLevel:host.pets[buddy]?.level,message,draw,
       home:visiting?undefined:{eggDraws:f.eggDraws??0,gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
         active:p.pet,seeds:f.seeds,stock:f.stock,fertilizer:f.fertilizer,log:f.log,
         pets:p.pets,friends:friends(store,id,now)}};

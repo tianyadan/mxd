@@ -707,7 +707,7 @@
 .fk-item[data-kit=enrage],.mb-tactic.mb-enrage {--glint:#ffbf32;--deep:#c43712}
 .fk-item[data-kit=cleanse],.mb-tactic.mb-cleanse {--glint:#6adeff;--deep:#026184}
 
-.mb-pet-attacks {position:absolute;left:564px;top:39px;display:flex;gap:17px}
+.mb-pet-attacks {position:absolute;left:564px;top:39px;display:flex}
 .mb .mb-pet-attacks button {
   height:63px;width:63px;border-radius:10px;color:#fff8d4;background:radial-gradient(#f5ffa7,#30ab80 67%,#155748);
   border:2px solid #ffe380;box-shadow:0 2px 4px #241906b0,inset 0 0 0 2px #278151;
@@ -719,6 +719,7 @@
 .mb-pet-attacks b {top:-5px;left:-5px;width:20px;color:#1c5141;background:#dbff96}
 .mb-pet-attacks span {bottom:-6px;left:-6px;width:71px;background:#133e31ed;text-shadow:0 1px #123521}
 .mb-pet-attacks i:not(:empty) {left:-1px;top:16px;width:60px;font-style:normal;background:#171226db}
-.bp-window .bp-detail.bp-sprout {gap:30px;padding:28px 48px}
-.bp-sprout p {display:flex;align-items:center;gap:10px;font-size:18px;line-height:1.4}
-.bp-sprout p img {width:80px;height:80px;padding:0}
+.mb .mb-pet-shell.chosen {box-shadow:0 0 0 3px #fffac1,0 0 0 5px #ffb900,0 0 18px 6px #ffbd16}
+.bp-window .bp-detail.bp-pet {gap:26px;padding:28px 38px}
+.bp-pet p {font-size:18px;line-height:1.4;margin:12px 0}
+.bp-pet p b {color:#8e420a}

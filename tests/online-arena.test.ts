@@ -1,3 +1,4 @@
+import { closeRange, inDanger } from '../assets/scripts/online/arena-enemies';
 import { stageOrder } from '../assets/scripts/online/arena-data';
 import { editProfile, fighter, newProfile } from '../assets/scripts/online/progression';
 import { test } from 'node:test';
@@ -188,13 +189,7 @@ test('终夜钟庭双封印强制执行，转阶段当轮不开逆潮', () => {
   assert.equal(a.status, 'won');
 });
 
-test('车与船先受损再结算，全程守满六轮才起飞', () => {
-  const a = createArena('mushroom-crossing', 2, team());
-  for (let i = 0; i < 3; i++) shot(a);
-  assert.equal(a.durability, 54);
-  assert.equal(a.round, 4);
-  assert.equal(a.status, 'playing');
-  assert.equal(a.recommended, 'boss');
+test('飞船先受损再结算，全程守满六轮才起飞', () => {
   const b = createArena('sky-harbor', 2, team().map(p => ({ ...p, hp: 400 })));
   for (let i = 1; i <= 6; i++) {
     assert.equal(b.status, 'playing');
@@ -339,7 +334,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 9);
+  assert.equal(grove.version, 10);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -455,51 +450,88 @@ test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () =>
   assert.equal(a.status, 'won');
 });
 
-test('车长首轮完整回放、三档伤害缩放与离场不改点名', () => {
-  const a = createArena('mushroom-crossing', 2, team());
-  skip(a);
-  assert.deepEqual(a.events.filter(e => e.kind === 'hit').map(e => [e.source, e.target, e.before, e.after]), [
-    ['mob0', 'cart', 90, 78], ['mob1', '1', 160, 147],
-  ]);
-  assert.equal(a.intents.find(i => i.source === 'boss')!.amount, 22);
-  shot(a, 'boss');
-  assert.equal(a.players[0]!.hp, 134);
-  assert.equal(a.progress, 0);
-  assert.equal(a.durability, 66);
+test('被点名的队员离场不会转移攻击', () => {
   const teamArena = createArena('twilight-warden', 2, team(2));
   abandon(teamArena, '1');
   assert.equal(teamArena.intents.length, 0);
   skip(teamArena);
   assert.equal(teamArena.players[0]!.hp, 160);
-  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
-    const b = createArena('mushroom-crossing', 2, team(), 1, difficulty);
-    skip(b);
-    assert.equal(b.durability, 78);
-    assert.equal(b.players[0]!.hp, { easy: 147, normal: 145, hard: 144 }[difficulty]);
+});
+
+test('三档菇王均可开场直击，首次走位后重新瞄准，孢子只攻击轮首的落点', () => {
+  for (const difficulty of difficulties) {
+    const a = createArena('mushroom-crossing', 2, team(), 1, difficulty);
+    assert.equal(a.recommended,'boss');
+    assert.ok(a.targets.every(t => t.hp>0 && !t.guarded));
+    const king = a.targets.find(t=>t.id==='boss')!;
+    const start = king.x;
+    const spore = a.intents.find(i=>i.source==='boss')!;
+    const p = a.players[0]!;
+    assert.equal(spore.text,'爆裂孢子');
+    assert.equal(spore.x,p.x);
+    act(a,p.id,{type:'move',dx:-60});
+    assert.ok(Math.abs(spore.x-p.x)>spore.radius);
+    shot(a);
+    assert.ok(king.hp<king.maxHp);
+    assert.equal(a.lastShot!.damage,king.maxHp-king.hp);
+    assert.ok(king.x<start);
+    const move=a.events.find(e=>e.kind==='move' && e.source==='boss')!;
+    assert.equal(move.from!.x,start);
+    assert.equal(move.to!.x,king.x);
+    const cast=a.events.find(e=>e.kind==='attack' && e.source==='boss')!;
+    assert.equal(cast.from!.x,king.x);
+    assert.equal(cast.to!.x,spore.x);
+    assert.equal(p.hp,p.maxHp);
+    assert.ok(a.events.some(e=>e.kind==='miss' && e.source==='boss'));
+    assert.ok(aim(a,'boss'));
+    const still = createArena('mushroom-crossing', 2, team(), 1, difficulty);
+    skip(still);
+    assert.equal(still.players[0]!.hp,{easy:140,normal:138,hard:136}[difficulty]);
   }
 });
 
-test('夜班车假铃不误开桥，同轮队友能修正，缚藤夹全队共享且不占行动', () => {
-  const a = createArena('mushroom-crossing', 2, team(2), 2, 'hard');
+test('菇王进逼时停在玩家安全距离之外，主动踏入红圈仍会触发近身绝击', () => {
+  const a=createArena('mushroom-crossing',2,team());
+  const boss=a.targets.find(t=>t.kind==='boss')!;
+  const start=boss.x;
+  act(a,a.active,{type:'fly',angle:45,power:31,direction:1});
+  const p=a.players[0]!;
+  assert.ok(boss.x<start && boss.x-p.x>closeRange);
+  assert.equal(inDanger(a,p.x),false);
+  act(a,a.active,{type:'move',dx:10});
+  assert.equal(inDanger(a,p.x),true);
+  skip(a);
+  assert.equal(a.status,'lost');
+  assert.match(a.message,/近身绝击/);
+});
+
+test('碎轨重锤按本轮实际掉血累计打断，换席、移动和重连保留缺口，缚藤夹全队共享', () => {
+  let a = createArena('mushroom-crossing', 2, team(2).map(p=>({...p,damage:135})), 2, 'hard');
   assert.throws(() => act(a, '1', { type: 'item', target: 'boss' }), /首领/);
   assert.equal(a.relicUsed, false);
   act(a, '1', { type: 'item' });
   assert.equal(a.turn, 1);
   assert.equal(a.active, '1');
-  shot(a, 'bell');
+  skip(a);
   assert.throws(() => act(a, '2', { type: 'item' }), /道具/);
   skip(a);
   assert.equal(a.durability, 90);
-  shot(a, 'bell'); skip(a);
-  assert.equal(a.progress, 2);
-  assert.match(a.hint, /钟舌/);
-  shot(a, 'decoy');
-  assert.equal(a.waiting, false);
-  shot(a, 'bell');
-  assert.equal(a.status, 'playing');
-  assert.equal(a.recommended,'boss');
-  assert.equal(a.targets.find(t=>t.id==='boss')!.guarded,false);
-  assert.equal(a.durability, 66);
+  const hammer=a.intents.find(i=>i.text==='碎轨重锤' && i.target==='cart')!;
+  assert.equal(hammer.breakDamage,169);
+  const hint=a.hint;
+  shot(a);
+  assert.notEqual(a.hint,hint);
+  assert.equal(hammer.breakDamage,169-a.lastShot!.damage);
+  assert.ok(a.hint.includes(String(hammer.breakDamage)));
+  assert.match(a.hint,/打断/);
+  const partial=a.hint;
+  a=JSON.parse(JSON.stringify(a));
+  act(a,a.active,{type:'move',dx:-10});
+  assert.equal(a.hint,partial);
+  shot(a);
+  assert.equal(a.events.filter(e=>e.kind==='block' && e.target==='boss').length,1);
+  assert.ok(!a.events.some(e=>e.kind==='attack' && e.text==='碎轨重锤'));
+  assert.equal(a.durability,82);
 });
 
 test('四人高伤不能跳过完整反击轮，双月印可提前破，退出不改初始人数', () => {
@@ -593,19 +625,36 @@ test('新号首个副本，神风和原始橡果单发均能过简单档', () =>
   }
 });
 
-test('夜班车清掉两只芽灵后仍需逐站敲铃，无道具也能拿满耐久', () => {
-  const a = createArena('mushroom-crossing', 2, team(), 1, 'hard');
-  for (const id of ['mob0', 'mob1']) {
-    const fire = aim(a, id)!;
-    act(a, '1', { type: 'shoot', ...fire, combo: { extra: 2, fork: false, boost: 50 } });
+test('夜班车不打断重锤会被砸毁，清掉芽灵后集火能满耐久通关，暴怒不锁血', () => {
+  const roster=team().map(p=>({...p,damage:180,hp:1000}));
+  const idle = createArena('mushroom-crossing',2,roster,1,'hard');
+  while(idle.status==='playing') skip(idle);
+  assert.equal(idle.message,'蘑菇车损毁');
+  const a = createArena('mushroom-crossing',2,roster,1,'hard');
+  const boss=a.targets.find(t=>t.kind==='boss')!;
+  const spells:string[]=[], places=new Set<number>();
+  let enrages=0;
+  while(a.status==='playing') {
+    assert.equal(boss.guarded,false);
+    const intent=a.intents.find(i=>i.source==='boss')!;
+    spells.push(intent.text);
+    places.add(boss.x);
+    if(intent.text==='追踪毒菇') act(a,'1',{type:'hide'});
+    const seq=a.seq;
+    const hp=boss.hp;
+    shot(a,a.round===1?'mob0':'boss');
+    if(hp>boss.maxHp/2 && boss.hp<=boss.maxHp/2) assert.ok(boss.hp<boss.maxHp/2);
+    const events=a.events.filter(e=>e.seq>seq);
+    if(intent.text==='追踪毒菇') assert.ok(!events.some(e=>e.kind==='hit' && e.source==='boss'));
+    if(intent.all) assert.ok(events.some(e=>e.kind==='hit' && e.text==='震地冲击'));
+    enrages+=events.filter(e=>e.kind==='phase' && e.text==='菇王暴怒').length;
   }
-  assert.equal(a.progress, 0);
-  for (let i = 0; i < 3; i++) shot(a, 'bell');
-  assert.equal(a.status, 'playing');
-  assert.equal(a.recommended,'boss');
-  assert.equal(a.targets.find(t=>t.id==='boss')!.guarded,false);
-  assert.equal(a.durability, 90);
-  assert.equal(a.relicUsed, false);
+  assert.deepEqual(spells.slice(0,4),['爆裂孢子','碎轨重锤','震地冲击','追踪毒菇']);
+  assert.ok(places.size>=3);
+  assert.equal(enrages,1);
+  assert.equal(a.status,'won');
+  assert.equal(a.durability,90);
+  assert.equal(a.relicUsed,false);
 });
 
 test('风暴浪伤不重复，困难假鳍不消浪，真正打断仍结算蟹伤', () => {

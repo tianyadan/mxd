@@ -4,7 +4,7 @@ import { dungeonFor, dungeons, stageOrder } from '../assets/scripts/online/arena
 import { newProfile } from '../assets/scripts/online/progression';
 import type { Room, Seat, Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatMessage } from '../assets/scripts/online/social';
-import { arrival, atlas, goal, team } from '../web/views';
+import { arrival, atlas, goal, team, prizeDetails, prizeList } from '../web/views';
 import { roomSpeech } from '../web/social';
 
 function lobby(): Snapshot {
@@ -64,4 +64,13 @@ test('同一队员仅显示最新房间发言，五秒消失，其他频道及�
   assert.ok(roomSpeech(messages,6499).has('b'));
   assert.ok(!roomSpeech(messages,6500).has('b'));
   assert.equal(roomSpeech(messages,7000).size,0);
+});
+
+test('首领掉落用道具标识查询，宝珠和戒指即使同图也能打开不同详情',()=>{
+  const ring={key:'accessory:ruby',name:'绯红戒指',art:'pack/ruby',count:1,chance:.016};
+  const gem={...ring,key:'orb',name:'<赤焰>',count:3};
+  assert.match(prizeList([[],[ring,gem]]),/button[^>]+data-prize="1"/);
+  assert.match(prizeDetails(ring),/攻击 <b>\+2/);
+  assert.match(prizeDetails(gem),/&lt;赤焰&gt; ×3/);
+  assert.doesNotMatch(prizeDetails(gem),/0\.016|1\.6%|攻击 <b>\+2/);
 });

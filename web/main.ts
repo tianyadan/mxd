@@ -1,10 +1,10 @@
 import { contestHall, contestRoom, contestLoading, followContest, paintProgress } from './contest';
 import { fieldKit, bindFieldKit } from './field-kit';
 import { Hall } from './hall';
+import { PetEffects } from './pet-effects';
 import { LevelEffects } from './level-effects';
 import { Coach } from './coach';
 import { petArt } from './pet-art';
-import { sproutForms } from '../assets/scripts/online/sprout';
 import { duelWon } from '../assets/scripts/online/duel';
 import { inviteFriends, invitationPanel } from './duel-invite';
 import { openDuelAtlas } from './duel-atlas';
@@ -52,11 +52,12 @@ import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { bindPlaza } from './plaza';
 import { EquipmentDialog, type EquipmentTarget } from './inventory';
-import { prizeList, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
+import { prizeList, prizeDetails, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
 import { duelVerdictMarkup, lockDuelPick, renderCards, renderDuelCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
 const levelEffects=new LevelEffects(host);
+const petEffects=new PetEffects(host);
 const coach=new Coach(host);
 // Capture before controls take the pointer. Stay outside the scaled playfield.
 const rippleLayer = document.createElement('div');
@@ -276,6 +277,7 @@ function reset(name?:string) {
   inContest=false;
   coach.reset();
   levelEffects.reset();
+  petEffects.reset();
   gameAudio.town(false);
   stopTown?.();
   stopTown = undefined;
@@ -345,6 +347,15 @@ function show(markup: string) {
       if(!panel.isConnected) return;
       panel.innerHTML=prizeList(groups);
       panel.onclick=e=>{
+        const prize=(e.target as Element).closest<HTMLElement>('[data-prize]');
+        if(prize) {
+          const reward=groups[1]?.[Number(prize.dataset.prize)];
+          if(reward) {
+            popup('物品详情',prizeDetails(reward),'loot-detail');
+            dialog.querySelector<HTMLButtonElement>('.pop-close')?.focus({preventScroll:true});
+          }
+          return;
+        }
         const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
         if(slide) {
           const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
@@ -384,7 +395,6 @@ function stageResources(r:Room) {
     ...(boss ? ['boss/'+family,...bossFrames(family)] : []),
     ...(key==='02' && boss ? ['boss/02-night'] : []),
   ];
-  if(r.seats.some(m=>m.pet==='03')) paths.push(...sproutForms.map(f=>f.art));
   for(const m of r.seats) {
     if(m.pet)paths.push(petArt(m));
     if(m.weapon==='11')paths.push('vfx/torch-embers');
@@ -451,6 +461,7 @@ function render() {
   if(!session) return;
   const r=session.room;
   levelEffects.update(session,!!battle);
+  petEffects.update(session.self,session.profile.pets,!!battle || !!r && r.phase!=='lobby');
   coach.update(session,battle);
   social??=new SocialView(socialHost,toast,refresh,(code,inviter)=>{
     void send({type:'join',code,password:'',duel:true,inviter}).catch(failure);

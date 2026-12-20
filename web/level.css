@@ -197,3 +197,52 @@
   .lv-crest,.lv-crest * {animation:none}
   .lv-rays,.lv-stars,.lv-flare {display:none}
 }
+
+/* Pet milestones share the town overlay, including while feeding in the farm. */
+.pn-rise {
+  position:absolute;pointer-events:none;z-index:20;left:50%;top:48%;width:360px;height:350px;
+  transform:translate(-50%,-50%);isolation:isolate;display:grid;justify-items:center;
+  color:#fff5c3;text-align:center;font-weight:900;animation:pn-arrival 1.9s both;
+}
+.pn-rise .pn-form-before,.pn-rise .pn-form-after {position:absolute;width:258px;height:258px;top:0}
+.pn-rise moss-pet,.pn-rise canvas {display:block;width:100%;height:100%}
+.pn-rise .pn-halo {position:absolute;top:-93px;width:456px;height:456px;z-index:-1;
+  background:radial-gradient(closest-side,#fffef4 27%,#fff396 48%,#ffc333ac 56%,#ffb33c00 98%)}
+.pn-rise .pn-halo::after {
+  content:"";position:absolute;inset:85px;border:5px double #fffdee;border-radius:50%;
+  box-shadow:0 0 17px #ff9716,inset 0 0 29px #ff9716;animation:pn-pulse 1.05s ease-out infinite;
+}
+.pn-rise strong,.pn-rise b {position:absolute;text-shadow:1px 2px 2px #6c2609,0 -1px #93410b}
+.pn-rise strong {bottom:63px;width:350px;line-height:52px;font-size:29px;letter-spacing:2px;
+  color:#fff9d6;background:linear-gradient(90deg,transparent,#b03312 18%,#ef6b1a 50%,#b03312 82%,transparent)}
+.pn-rise b {bottom:21px;line-height:42px;width:204px;font-size:24px;background:#5b2612eb;border:2px solid #ffe668;border-radius:0 0 25px 25px}
+.pn-rise b span {color:#ffde53}
+.pn-sparks {position:absolute;inset:129px 180px auto;animation:pn-orbit 3s linear infinite}
+.pn-sparks i {position:absolute;transform:rotate(var(--angle,0deg)) translate(159px)}
+.pn-sparks i::after {
+  display:block;content:"";width:18px;height:32px;background:#ffffed;
+  clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%);
+}
+.pn-sparks i:nth-child(2){--angle:45deg}
+.pn-sparks i:nth-child(3){--angle:90deg}
+.pn-sparks i:nth-child(4){--angle:135deg}
+.pn-sparks i:nth-child(5){--angle:180deg}
+.pn-sparks i:nth-child(6){--angle:225deg}
+.pn-sparks i:nth-child(7){--angle:270deg}
+.pn-sparks i:nth-child(8){--angle:315deg}
+.pn-evolution {animation-duration:2.6s}
+.pn-evolution .pn-form-before {animation:pn-fade-form 1s ease-in both}
+.pn-evolution .pn-form-after {animation:pn-unveil .52s .9s ease-out both}
+@keyframes pn-arrival {
+  0% {opacity:0;transform:translate(-50%,-36%) scale(.64)}
+  16%,84% {opacity:1;transform:translate(-50%,-50%)}
+  100% {opacity:0;transform:translate(-50%,-61%)}
+}
+@keyframes pn-pulse {from{transform:scale(.35)}to{transform:scale(1.55);opacity:0}}
+@keyframes pn-orbit {to{transform:rotate(90deg)}}
+@keyframes pn-fade-form {60%{filter:brightness(1.2)}to{opacity:0;filter:brightness(4);transform:scale(.5)}}
+@keyframes pn-unveil {0%{opacity:0;transform:scale(.48);filter:brightness(3)}68%{transform:scale(1.11)}}
+@media(prefers-reduced-motion:reduce) {
+  .pn-rise,.pn-rise *,.pn-rise .pn-halo::after {animation:none!important}
+  .pn-rise .pn-form-before {display:none}
+}

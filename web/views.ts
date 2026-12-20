@@ -1,7 +1,9 @@
+import { accessories as rewardAccessories } from '../assets/scripts/online/pack';
+import { goods as rewardGoods } from './catalog';
 import { visibleLook } from '../assets/scripts/online/suits';
 import { petArt } from './pet-art';
 import { petMotion } from './pet-motion';
-import { smithGilded } from '../assets/scripts/online/smith';
+import { fashionGlow, smithGilded } from '../assets/scripts/online/smith';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
 import { tile } from './skill-art';
@@ -47,7 +49,7 @@ function featuredStage(d:Dungeon,stage:Stage) {
 }
 export const story: Record<string, string[]> = {
   'first-seed': ['避开芽灵，先近后远播种', '击退三波共 12 名芽灵', '接露破角，避开藤圈，击败鹿王'],
-  'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '护车到站，击败拦路菇王'],
+  'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '直击菇王，打断重锤保住矿车'],
   'twilight-warden': ['听果铃回声，按叶、月、叶点亮', '打断落枝，破除树皮护盾'],
   'sand-workshop': ['看风向，依次击中三片迎风叶', '平衡沙漏两轮，击败风驼王'],
   'snow-observatory': ['趁灯光未熄，连续点亮两盏冰灯', '先救出两人，再击败霜羽领主'],
@@ -162,9 +164,9 @@ export function town(state: Snapshot) {
     <button class="place hall-pin" aria-label="名人堂" data-go="hall"><i></i><b>名人堂</b></button>
     <div class="plaza-cast">
       <div class="my-weapon" data-gilt="${gild.weapon}">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
-      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(visibleLook(p),'stand','',useMaplePainting(visibleLook(p))?'maple-letter':'idle')}</button>
+      <button class="your-hero" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(visibleLook(p),'stand','',useMaplePainting(visibleLook(p))?'maple-letter':'idle',undefined,fashionGlow(p))}</button>
       <button class="plaza-pet" data-go="pet" aria-label="${p.pet?'查看宠物':'选择出战宠物'}">
-        ${p.pet?petMotion(p.pet,false,p.pets[p.pet]?.clothes,p.pets[p.pet]?.level):
+        ${p.pet?petMotion(p.pet,false,'',p.pets[p.pet]?.level):
           '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><ellipse cx="12" cy="27" rx="6" ry="8"/><ellipse cx="25" cy="15" rx="6" ry="9"/><ellipse cx="39" cy="15" rx="6" ry="9"/><ellipse cx="52" cy="27" rx="6" ry="8"/><path d="M15 46 Q32 10 49 46 Q54 63 32 54 Q10 63 15 46"/></g></svg><b>+</b>'}
       </button>
       <nav class="hero-menu" aria-label="角色功能" hidden>
@@ -183,14 +185,32 @@ export function prizeIcon(path:string, cls='') {
   const w=path.startsWith('weapon/') && weapons.find(w=>w.id===path.slice(7,9));
   return w ? `<img class="quality-edge ${cls}" style="--edge:${qualityColors[w.quality]}" src="${art(path)}" alt="${w.quality}">` : pic(path,cls);
 }
+// Match by catalog key. A gem and a ring can share an icon but have different effects.
+export function prizeDetails(prize:DropPreview) {
+  const item=prize.key && rewardGoods(prize.key) || undefined;
+  const grade=item?.quality??'普通';
+  const part=rewardAccessories.find(a=>'accessory:'+a.id===prize.key);
+  const values=part?.bonus??(item?.weapon?{
+    damage:item.weapon.damage,attack:item.weapon.base[0],defense:item.weapon.base[1],
+    agility:item.weapon.base[2],luck:item.weapon.base[3]
+  }:undefined);
+  const titles:Record<string,string>={damage:'伤害',hp:'生命',attack:'攻击',defense:'防御',agility:'敏捷',luck:'幸运'};
+  const stats=Object.entries(values??{}).map(([key,n])=>
+    `<span>${titles[key]} <b>+${n}</b></span>`).join('');
+  return `<section class="loot-info"><header><i style="--grade:${qualityColors[grade]}">${pic(prize.art)}</i>
+    <div><h3>${safe(prize.name)} ×${prize.count}</h3>
+    <strong>${safe(grade)}　·　${safe(item?.category||'首领掉落')}</strong></div></header>
+    <p>${safe(item?.description||'挑战副本首领时有机会获得。')}</p>
+    ${stats?'<div class="loot-values">'+stats+'</div>':''}</section>`;
+}
 export function prizeList(groups:DropPreview[][]) {
   const boss=groups[1]!;
   return `<button class="loot-page" data-slide="-1" aria-label="上一组奖励">‹</button>
-    <div class="prize-scroll" aria-label="首领掉落">${boss.map(prize=>{
+    <div class="prize-scroll" aria-label="首领掉落">${boss.map((prize,index)=>{
       const name=safe(prize.name);
-      return `<div class="preview-loot ${prize.rare?'special':''}" title="${name} ×${prize.count}">
+      return `<button type="button" data-prize="${index}" aria-haspopup="dialog" class="preview-loot ${prize.rare?'special':''}" title="${name} ×${prize.count}">
         ${prizeIcon(prize.art)}${prize.count>1?'<b>×'+prize.count+'</b>':''}
-        <span>${name}</span></div>`;
+        <span>${name}</span></button>`;
     }).join('')}</div>
     <button class="loot-page" data-slide="1" aria-label="下一组奖励">›</button>`;
 }
@@ -275,7 +295,7 @@ export function team(s: Snapshot) {
       <div class="seat-name">${levelBadge(m.level)}<strong title="${safe(m.name)}">${safe(m.name)}</strong>${m.gender ? genderIcon(m.gender) : ''}</div>
       ${host ? roomCrown : ''}
       ${status ? `<span data-skin="${m.bubble ?? ''}" class="${m.ready && m.online && m.eligible ? 'ready' : ''}">${status}</span>` : ''}
-      ${profileHalo(m)}${avatarHtml(m.look, 'stand', 'member seat-' + i)}${m.pet ? pic(petArt(m), 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
+      ${profileHalo(m)}${avatarHtml(m.look, 'stand', 'member seat-' + i,'idle',undefined,m.fashionGlow)}${m.pet ? pic(petArt(m), 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}
       <div class="room-speech" data-room-speaker="${safe(m.id)}" data-skin="${m.bubble ?? ''}" role="status" hidden><span></span></div>
       ${owner && m.id !== s.self ? `<button data-go="manage:${m.id}">管理</button>` : ''}</div>`;
   };
@@ -301,7 +321,7 @@ export function arrival(r: Room) {
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
-    <p>${r.duel?(r.seats.length===4?'2 对 2':'1 对 1')+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <p>${r.duel?(r.seats.length===4?'2 对 2':'1 对 1')+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {
@@ -316,7 +336,7 @@ export function result(r: Room, owner: boolean) {
   </section>`;
   return `<section class="arrival defeat" style="background-image:url(${scene})">
     <div class="finish-party">${r.seats.map((m,i)=>`<figure>
-      ${avatarHtml(m.look,'stand','finish-'+i,'idle')}<figcaption>${safe(m.name)}</figcaption></figure>`).join('')}</div>
+      ${avatarHtml(m.look,'stand','finish-'+i,'idle',undefined,m.fashionGlow)}<figcaption>${safe(m.name)}</figcaption></figure>`).join('')}</div>
     <div class="paper conclusion">${banner('挑战未完成')}
       <h2>${title}　·　第 ${a.stage} 关</h2>
       <p>${safe(a.message)}　·　${a.round} 回合</p>

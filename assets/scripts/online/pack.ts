@@ -270,7 +270,7 @@ export function editPack(p:Profile, action:PackAction) {
         awardFragments(b,supply);
         return;
       }
-      throw Error('旧版道具入口未开放，请在宠物界面孵化');
+      throw Error('请在背包道具栏选择宠物蛋孵化');
     }
   }
 }

@@ -2,7 +2,8 @@ import { defaultCatalog, qualities, validTune, type Goods, type WeaponTemplate }
 import type { Store } from './store';
 
 const defaults=defaultCatalog();
-const formerNames:Record<string,string>={'weapon:07':'爱心回力标','weapon:08':'远古竹枪','weapon:09':'牛头怪','weapon:10':'疯狂小鸡'};
+const formerNames:Record<string,string>={'weapon:07':'爱心回力标','weapon:08':'远古竹枪','weapon:09':'牛头怪','weapon:10':'疯狂小鸡',
+  'egg:03':'绿芽一星宠物蛋','egg:03-4':'绿芽四星宠物蛋','shard:03':'绿芽碎片'};
 const cache=new WeakMap<Store,ReturnType<typeof load>>();
 function load(store:Store,revision:number) {
   const items=defaults.items.map(item=>({...item}));
