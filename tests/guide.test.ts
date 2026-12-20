@@ -7,6 +7,7 @@ import { loadRig } from '../web/starter-fit';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { isMapleSet } from '../assets/scripts/online/fashion';
 import { defaultCatalog } from '../assets/scripts/online/market';
 import { changePart, presetLook, starterLook, genderForSet } from '../assets/scripts/online/look';
 import { newProfile, offhands, outfits, pets, weapons, weaponStats } from '../assets/scripts/online/progression';
@@ -128,6 +129,7 @@ test('八套专属发型独立染色，混搭后恢复单件渲染并保留隐�
 test('时装原画的各个图集区有有效像素，挥手、鞋和趴姿使用独立部件',async () => {
   const c=createCanvas(896,690).getContext('2d');
   for(const {id} of outfits) {
+    if(isMapleSet(id)) continue; // Maple uses its own painted poses, not legacy rig slices.
     const sheet=await loadImage('art-source/wardrobe/'+id+'.webp');
     c.clearRect(0,0,896,690);
     c.drawImage(sheet,0,0);
@@ -150,6 +152,19 @@ test('时装原画的各个图集区有有效像素，挥手、鞋和趴姿使�
         assert.ok(!use('prone'));
       } else assert.ok(use('prone') && use('heel'));
     }
+  }
+});
+
+test('枫糖书信趴战图集包含九格可绘制动作，而不是旧式散件图集', async () => {
+  const sheet=await loadImage('art-source/wardrobe/maple-letter/maple-prone.webp');
+  assert.deepEqual([sheet.width,sheet.height],[1794,1134]);
+  const c=createCanvas(sheet.width,sheet.height).getContext('2d');
+  c.drawImage(sheet,0,0);
+  for(let tile=0;tile<9;tile++) {
+    const pixels=c.getImageData(tile%3*598,Math.floor(tile/3)*378,598,378).data;
+    let ink=0;
+    for(let i=3;i<pixels.length;i+=4) if(pixels[i]!>150) ink++;
+    assert.ok(ink>598*378*.06,'枫糖书信图集第 '+tile+' 格为空');
   }
 });
 

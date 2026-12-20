@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { type Command, type Envelope } from '../assets/scripts/online/protocol';
 import { Camp } from '../server/camp';
 import { Store } from '../server/store';
+import { isMapleSet } from '../assets/scripts/online/fashion';
 import { defaultCatalog, giftable, stock } from '../assets/scripts/online/market';
 import { isOutfitOnlyPart,
   baseParts, starterLook, applyPreset, canWearLook, changePart, genderForSet, missingPieces, ownedPieces, pieces,
@@ -54,19 +55,19 @@ test('v2 展开旧套装为散件和第一方案，保留钱包和装备进度�
 test('前后发、脸型和衣装组合分别校验归属与性别，分装、锁定与显隐可逆', () => {
   const owned = ownedPieces(outfits.map(set => set.id));
   const styles = (part: string) => pieces.filter(piece => piece.part === part);
-  assert.deepEqual(['frontHair','backHair','faceType'].map(part => styles(part).length), [14,14,14]);
+  assert.deepEqual(['frontHair','backHair','faceType'].map(part => styles(part).length), [15,15,15]);
   let count = 0;
   for (const { id } of outfits) for (const front of styles('frontHair'))
     for (const back of styles('backHair')) for (const faceType of styles('faceType')) {
     const look = { ...presetLook(id), frontHair: front.id, backHair: back.id, faceType: faceType.id };
     assert.deepEqual(missingPieces(look, owned), []);
     const gender = genderForSet(id)!;
-    const hair = gender==='male' ? ['01','03','29','30','33'] : ['02','04','05','06','27','28','31','32','34'];
-    const faces = gender==='male' ? ['02','03','29','30','33'] : ['01','04','05','06','27','28','31','32','34'];
+    const hair = gender==='male' ? ['01','03','29','30','33'] : ['02','04','05','06','27','28','31','32','34','37'];
+    const faces = gender==='male' ? ['02','03','29','30','33'] : ['01','04','05','06','27','28','31','32','34','37'];
     assert.equal(canWearLook(look,gender),hair.includes(front.id) && hair.includes(back.id) && faces.includes(faceType.id));
     count++;
   }
-  assert.equal(count, 14 ** 3 * outfits.length);
+  assert.equal(count, 15 ** 3 * outfits.length);
   const base = changePart(presetLook('18'), 'top', '23');
   const dress = changePart(base, 'dress', '04');
   assert.deepEqual(changePart(dress, 'dress', ''), base);
@@ -89,6 +90,15 @@ test('仍在售的散件可抵扣整套，退役散件与重复购买均不扣�
     assert.equal(setPrice(p.wardrobe, outfit.id), outfit.price);
     assert.equal(all.reduce((sum, piece) => sum + piece.price, 0), outfit.price);
     if (outfit.price === 0) continue;
+    if (isMapleSet(outfit.id)) {
+      const before=p.pollen;
+      for(const piece of all) assert.throws(()=>editProfile(p,{type:'buyPart',part:piece.part,id:piece.id}),/下架/);
+      assert.equal(p.pollen,before);
+      editProfile(p,{type:'buy',kind:'outfit',id:outfit.id});
+      assert.equal(p.pollen,before-outfit.price);
+      assert.deepEqual(missingPieces(presetLook(outfit.id),p.wardrobe),[]);
+      continue;
+    }
     const first = all.find(piece=>!isOutfitOnlyPart(piece.part))!;
     const start = p.pollen;
     const buy = { type: 'buyPart', part: first.part, id: first.id } as const;
