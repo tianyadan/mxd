@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapleLook, mapleMotion, mapleKey, paintMaple, mapleHeldPoint } from '../web/maple-visual.ts';
+import { mapleLook, mapleMotion, mapleKey, paintMaple, mapleHeldPoint } from '../web/maple-visual';
 
 const look={top:'37',bottom:'37',shoes:'37',dress:'',coat:'',frontHair:'37'};
 test('Maple is a whole visual; outfit preview, lobby and battle use separate assets',()=>{
   assert.ok(mapleLook(look));
   assert.equal(mapleLook({...look,bottom:'11'}),false);
-  assert.ok(mapleLook({...look,frontHair:'01'}));
+  const restyled={...look,frontHair:'01'};
+  assert.ok(mapleLook(restyled));
   assert.equal(mapleKey('stand'),'maple-stand');
   assert.equal(mapleKey('stand','maple-letter'),'maple-lobby');
   assert.equal(mapleKey('prone','maple-letter'),'maple-prone');
