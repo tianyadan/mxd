@@ -1,6 +1,6 @@
 import { originalHead, paintStarHead } from './star-stage';
 import { designs, sorbetId, starIds, summerIds } from '../assets/scripts/online/fashion';
-import type { Look } from '../assets/scripts/online/look';
+import { defaultIds, isDefaultId, type Look } from '../assets/scripts/online/look';
 import type { Pose } from './avatar-art';
 import type { ImageLookup } from './wardrobe-art';
 
@@ -10,7 +10,9 @@ type Box = [number,number,number,number];
 // Each layered cut has a full back layer, including the short cuts on the
 // male rig. Use the same jaw-relative boxes with a mixed face or hairstyle.
 export const layeredFace:Box=[-102,-249,244,252];
+const baseHair={fringe:[-178,-310,392,360] as Box,rear:[-178,-310,392,360] as Box};
 export const layeredHair:Record<string,{fringe:Box; rear:Box}>={
+  [defaultIds.male]:baseHair, [defaultIds.female]:baseHair, '37':baseHair,
   [starIds.prince]: {fringe:[-183,-308,338,235], rear:[-146,-275,294,249]},
   [starIds.singer]: {fringe:[-168,-296,334,351], rear:[-154,-329,349,304]},
   [summerIds.berry]: {fringe:[-165,-292,350,260], rear:[-141,-268,313,244]},
@@ -28,7 +30,7 @@ export function rearBox(id:string,pose:Pose):Box|undefined {
 // space so the braid swings at its tie instead of orbiting the neck.
 export function salonLayers(o:Look) {
   const id=o.frontHair;
-  if(!designs[id]?.salon || o.backHair!==id || o.faceType!==id) return;
+  if((!isDefaultId(id) && !designs[id]?.salon) || o.backHair!==id || o.faceType!==id) return;
   const images={
     face:'portraits-'+id+'-'+o.skin, blink:'portraits-blink-'+id+'-'+o.skin,
     smile:'portraits-aim-'+id+'-'+o.skin,

@@ -15,7 +15,7 @@ import { equippedTraits, ornament, accessories, type Pack, type PackAction, newP
 import { dungeons, type Difficulty, type Fighter } from './arena';
 import { isMapleSet } from './fashion';
 import { isOutfitOnlyPart,
-  type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
+  type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook, defaultLook,
   sameLook, setPrice, wearsPreset,
 } from './look';
 import {
@@ -162,7 +162,7 @@ export function walletSnapshot(profile: Profile): Wallet {
 }
 
 function wardrobeState(id: string | null, sets: string[], gender: Gender | null = null): Pick<Profile, 'look' | 'looks' | 'activeLook' | 'wardrobe' | 'records'> {
-  const look = id === null ? starterLook(gender) : presetLook(id);
+  const look = id !== null ? presetLook(id) : gender ? defaultLook(gender) : starterLook();
   return { look, looks: [{ ...look }, null, null], activeLook: 0, wardrobe: ownedPieces(sets), records: { normal: {}, hard: {} } };
 }
 

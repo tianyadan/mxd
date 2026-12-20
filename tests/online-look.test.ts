@@ -7,7 +7,7 @@ import { Store } from '../server/store';
 import { isMapleSet } from '../assets/scripts/online/fashion';
 import { defaultCatalog, giftable, stock } from '../assets/scripts/online/market';
 import { isOutfitOnlyPart,
-  baseParts, starterLook, applyPreset, canWearLook, changePart, genderForSet, missingPieces, ownedPieces, pieces,
+  baseParts, defaultLook, starterLook, applyPreset, canWearLook, changePart, genderForSet, missingPieces, ownedPieces, pieces,
   presetLook, setPrice, type Look,
 } from '../assets/scripts/online/look';
 import {
@@ -236,7 +236,7 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
   assert.equal(paid.profile.pollen, camp.execute(guest, purchase).profile.pollen);
   assert(paid.profile.pollen < joined.profile.pollen);
   send(guest, { type: 'ready', ready: true });
-  assert.equal(camp.state(host).room!.seats[1]?.look.faceType, '01');
+  assert.equal(camp.state(host).room!.seats[1]?.look.faceType, defaultLook('female').faceType);
   const look = changePart(paid.profile.look, 'faceType', '05');
   const save = { type: 'saveLook', slot: 1, look } as const;
   assert.throws(() => send(guest, { type: 'edit', profileKey: joined.profileKey, action: save }), /资料已变更/);
@@ -257,6 +257,8 @@ test('房间只同步已保存的外观，重发不重复扣费，换装取消�
 
 test('初始款仅开放五个基础部位，老角色可免费另存同性别的初始形象并保留原搭配', () => {
   const p = newProfile('橘花','female');
+  // Load the free starter outfit explicitly, just like an existing save.
+  editProfile(p,{type:'saveLook', slot:0, look:starterLook()});
   assert.deepEqual(p.look, starterLook());
   assert.equal(p.look.hat + p.look.coat + p.look.back, '');
   assert.deepEqual(missingPieces(p.look, p.wardrobe), []);
@@ -322,11 +324,11 @@ test('v8 仅修复各方案中性别不符的散件，保留所有权和有效�
   assert.throws(()=>upgradeProfile({...profile,looks:[profile.looks[0],mixed,profile.look]}));
 });
 
-test('新角色穿戴神风，保留原初始武器、形象和一万金币，重登不补发', () => {
+test('新角色穿戴神风和默认衣服，保留原初始武器和一万金币，重登不补发', () => {
   const a = newProfile('甲','male'), b = newProfile('乙','female');
   assert.deepEqual(stats(a),stats(b));
   for (const p of [a,b]) {
-    assert.deepEqual(p.look, starterLook(p.gender));
+    assert.deepEqual(p.look, defaultLook(p.gender!));
     assert.deepEqual(p.looks, [p.look,null,null]);
     assert.deepEqual(walletSnapshot(p),{gold:10000,pollen:0,diamonds:0,sand:0,stones:0});
     assert.deepEqual(Object.keys(p.weapons).sort(),['01','16']);

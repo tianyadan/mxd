@@ -41,7 +41,7 @@ export function wearingClothes(look: Look, clothes: Look): boolean {
   return clothingSlots(clothes).every(slot=>look[slot]===clothes[slot]);
 }
 export function ownsClothes(owned: string[], look: Look): boolean {
-  return clothingSlots(look).every(slot=>!look[slot] || look[slot]==='00' ||
+  return clothingSlots(look).every(slot=>!look[slot] || look[slot]==='00' || isDefaultId(look[slot]) ||
     owned.includes(slot+':'+look[slot]));
 }
 
@@ -72,7 +72,13 @@ export function genderForSet(id: string): Gender | undefined {
   return setGenders.get(id);
 }
 
+// Render-only identifiers. Never feed these through outfits, pieces, trade or the guide.
+export const defaultIds = {male:'90', female:'91'} as const;
+export const isDefaultId = (id:string) => id===defaultIds.male || id===defaultIds.female;
+const intrinsicSlots:readonly LookPart[]=[...baseParts,'faceType'];
+
 export function genderForPart(part: LookPart, id: string): Gender | undefined {
+  if (isDefaultId(id) && intrinsicSlots.includes(part)) return id===defaultIds.male?'male':'female';
   if (part === 'skin' || part === 'hairColor') return undefined;
   if (id === '00' && baseParts.includes(part)) return 'female';
   // The first two portraits predate the set ids and have the opposite numbering.
@@ -89,6 +95,20 @@ export function starterLook(gender: Gender | null = null): Look {
     top: style, bottom: style, dress: '', coat: '', shoes: style, back: '',
     hideHat: false, hideBack: false,
   };
+}
+
+// Unlike a starter outfit these layers do not need ownership or a stock slot.
+export function defaultLook(gender: Gender): Look {
+  const id=defaultIds[gender];
+  return {...starterLook(gender), frontHair:id, backHair:id, faceType:id, top:id, bottom:id, shoes:id};
+}
+
+export function unequipStyle(look:Look, gender:Gender, part:Exclude<WardrobePart,'suits'>): Look {
+  const next={...look}, base=defaultLook(gender);
+  for(const key of wardrobeSlots[part]) next[key]=base[key];
+  if(part==='hat') next.hideHat=false;
+  if(part==='back') next.hideBack=false;
+  return next;
 }
 
 // Accounts predating character selection keep the gender of their visible garment.
@@ -113,7 +133,7 @@ export function compatibleLook(look: Look, gender: Gender | null): Look {
   for (const part of lookParts) {
     const required = genderForPart(part, look[part]);
     if (!required || required === wearer) continue;
-    next[part] = starter[part];
+    next[part] = wearer && isDefaultId(look[part]) ? defaultIds[wearer] : starter[part];
     if (part === 'hat') next.hideHat = false;
     if (part === 'back') next.hideBack = false;
   }
@@ -228,6 +248,7 @@ export function missingPieces(look: Look, owned: string[]): Piece[] {
     const id = look[part];
     if (id === '' && removable.includes(part)) continue;
     if (id === '00' && baseParts.includes(part)) continue;
+    if (isDefaultId(id) && intrinsicSlots.includes(part)) continue;
     const item = pieces.find(piece => piece.part === part && piece.id === id);
     if (!item) throw new Error(lookLabels[part] + '款式无效');
     if (!owned.includes(item.key)) missing.push(item);

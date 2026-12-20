@@ -17,12 +17,12 @@ import { requiredLevel, sceneKey, stageOrder, type Stage, dungeonFor, encounterA
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { enemyRatings } from '../assets/scripts/online/combat';
 import { questButton } from './quests';
-import { starterLook, starterSets } from '../assets/scripts/online/look';
+import { defaultLook, starterSets } from '../assets/scripts/online/look';
 import { type Dungeon, dungeons } from '../assets/scripts/online/arena';
 import { canEnter, clearRecord, stats, weapons, weaponForm, clearGold } from '../assets/scripts/online/progression';
 import { difficultyNames, tactics, type Snapshot, type Selection, type Room, type Seat } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
-import { mapleLook } from './maple-visual';
+import { useMaplePainting } from './maple-visual';
 import { townLife } from './town-life';
 
 export const safe = (s: string) =>
@@ -64,12 +64,12 @@ export const genderIcon=(gender:'male'|'female')=>
   `<span role="img" class="gender-mark ${gender}" aria-label="${starterSets[gender].label}">${gender==='male'?'♂':'♀'}</span>`;
 function chooseCharacter() {
   const cards = (['male','female'] as const).map(gender => {
-    const { label, name } = starterSets[gender];
+    const { label } = starterSets[gender];
     return `<label class="newcomer ${gender}">
       <input type="radio" name="gender" value="${gender}" required aria-label="${label}角色">
       <span class="newcomer-card">
-        ${avatarHtml(starterLook(gender))}
-        <span><strong>${genderIcon(gender)}</strong><small>${name}</small></span>
+        ${avatarHtml(defaultLook(gender))}
+        <span><strong>${genderIcon(gender)}</strong><small>${label}角色</small></span>
         <i aria-hidden="true"></i>
       </span>
     </label>`;
@@ -166,7 +166,7 @@ export function town(state: Snapshot) {
     <button class="place hall-pin" aria-label="名人堂" data-go="hall"><i></i><b>名人堂</b></button>
     <div class="plaza-cast">
       <div class="my-weapon" data-gilt="${gild.weapon}">${pic('weapon/'+weaponKey(p.weapon,weaponForm(p.weapons[p.weapon]!)))}</div>
-      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(visibleLook(p),'stand','',mapleLook(visibleLook(p))?'maple-letter':'idle')}</button>
+      <button class="your-hero" data-gilt-body="${gild.body}" data-gilt-hat="${gild.hat}" data-plaza="hero" aria-expanded="false" aria-label="角色互动，动作、拍照和背包">${avatarHtml(visibleLook(p),'stand','',useMaplePainting(visibleLook(p))?'maple-letter':'idle')}</button>
       <button class="plaza-pet" data-go="pet" aria-label="${p.pet?'查看宠物':'选择出战宠物'}">
         ${p.pet?petMotion(p.pet,false,p.pets[p.pet]?.clothes):
           '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-10 32 32)"><ellipse cx="12" cy="27" rx="6" ry="8"/><ellipse cx="25" cy="15" rx="6" ry="9"/><ellipse cx="39" cy="15" rx="6" ry="9"/><ellipse cx="52" cy="27" rx="6" ry="8"/><path d="M15 46 Q32 10 49 46 Q54 63 32 54 Q10 63 15 46"/></g></svg><b>+</b>'}

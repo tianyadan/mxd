@@ -3,7 +3,7 @@ import { daisyId, sorbetId, starShelf, summerShelf, fashion as fashionSets } fro
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
 import {
-  type Gender, type LookPart, type Look, applyPreset, changePart, pieces, sameLook, starterLook, genderForPart, isGender, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys,
+  type Gender, type LookPart, type Look, wearClothes, changePart, pieces, sameLook, defaultLook, genderForPart, isGender, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys,
   presetLook, wardrobeCategories, type WardrobePart,
 } from '../assets/scripts/online/look';
 import { avatarHtml } from './avatar';
@@ -394,7 +394,8 @@ export class MarketView {
     if (hair) return hairIcon(hair.look);
     if (g.key.startsWith('piece:')) {
       const [,part,id] = g.key.split(':');
-      const base = this.forModel(g) ? starterLook(g.gender) : this.draft;
+      const gender = this.forModel(g);
+      const base = gender ? defaultLook(gender) : this.draft;
       return pieceIcon(part as LookPart,changePart(base,part as LookPart,id!));
     }
     return img(g.art);
@@ -457,7 +458,7 @@ export class MarketView {
       return;
     }
     const o = this.model?.look ?? this.draft;
-    const base = this.model ? starterLook(this.model.gender) : this.player.look;
+    const base = this.model ? defaultLook(this.model.gender) : this.player.look;
     const column = (list: Exclude<WardrobePart,'suits'>[])=>`<div class="mk-slots">${list.map(part=>{
       if (part==='hair') return `<button data-act="slot" data-val="hair" aria-label="选择发型"
         data-filled="true" data-changed="${o.frontHair!==base.frontHair || o.backHair!==base.backHair || o.hairColor!==base.hairColor}">
@@ -500,9 +501,9 @@ export class MarketView {
     const [type,part,id] = g.key.split(':');
     if (type==='outfit' || type==='piece' || isHair(g)) {
       const gender = this.forModel(g);
-      const base = gender ? (this.model?.gender===gender ? this.model.look : starterLook(gender)) : this.draft;
+      const base = gender ? (this.model?.gender===gender ? this.model.look : defaultLook(gender)) : this.draft;
       const hair = this.hairOffers.get(g.key)?.look;
-      const look = hair ? { ...base, frontHair:hair.frontHair, backHair:hair.backHair, hairColor:hair.hairColor } : type==='outfit' ? applyPreset(base,part!,new Set()) : changePart(base,part as LookPart,id!);
+      const look = hair ? { ...base, frontHair:hair.frontHair, backHair:hair.backHair, hairColor:hair.hairColor } : type==='outfit' ? wearClothes(base,presetLook(part!)) : changePart(base,part as LookPart,id!);
       // The display model never overwrites the player's in-progress outfit.
       this.model = gender ? { gender, look } : undefined;
       if (!gender) this.draft = look;

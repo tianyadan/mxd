@@ -1,16 +1,17 @@
+import { buildBasics } from './basics.mjs';
 import { buildSalon } from './salon.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
-import { copyFile, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const { daisyId, sorbetId, summerIds, starIds, mapleId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
-const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
+const { defaultLook, genderForSet, presetLook, starterLook, unequipStyle, wearClothes }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
 const { artwork }=require('../../web/avatar-art.ts',import.meta.url);
-const { paintAvatar }=require('../../web/avatar.ts',import.meta.url);
+const { keysFor, paintAvatar }=require('../../web/avatar.ts',import.meta.url);
 const { StarterRig }=require('../../web/starter-2d.ts',import.meta.url);
 const root=fileURLToPath(new URL('../../art-source/wardrobe/',import.meta.url));
 const levels=['01','02','03','04','05','06'];
@@ -166,6 +167,7 @@ export async function buildWardrobe(out) {
   for(const id of levels) for(const part of ['back','coat']) await copy(part+'-'+id,file(part+'-'+id));
   await heads(file);
   await buildSalon(file,dyeTable);
+  await buildBasics(file,dyeTable);
   await copy('00',file(textile('00')));
   for(const {id} of outfits) {
     if (id===mapleId) continue; // Authored whole outfit uses its own pose atlas.
@@ -196,6 +198,25 @@ export async function buildWardrobe(out) {
   }
   for(const {id} of outfits) if(id!==mapleId) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
   for(const gender of ['male','female']) await thumbnail(starterLook(gender),['costume/'+gender]);
+
+  // A whole-outfit thumbnail can hide missing layers until a player mixes
+  // two looks. Validate the same keys the mirror and combat preloaders use.
+  const files=new Set(await readdir(path.join(art,'doll')));
+  for(const gender of ['male','female']) {
+    const base=defaultLook(gender);
+    const looks=[base,starterLook(gender),...outfits.filter(o=>genderForSet(o.id)===gender).map(o=>presetLook(o.id))];
+    const check=look=>{
+      for(const pose of ['stand','face','prone']) {
+        for(const key of keysFor(artwork(look,pose),look,pose)) {
+          if(!files.has(key+'.webp')) throw Error('缺少换装资源 '+key+' ('+pose+')');
+        }
+      }
+    };
+    for(const look of looks) {
+      for(const garment of looks) check(wearClothes(look,garment));
+      for(const part of ['hair','faceType','hat']) check(unequipStyle(look,gender,part));
+    }
+  }
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)) await buildWardrobe(path.resolve('dist'));

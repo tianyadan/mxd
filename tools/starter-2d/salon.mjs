@@ -116,10 +116,10 @@ function face(img,frames,tone,expression) {
   return c;
 }
 
-async function buildPortrait(file,dyes,id,frames,head) {
+export async function buildPortrait(file,dyes,id,frames,head) {
   const source=new URL('../../art-source/wardrobe/'+id+'-head.webp',import.meta.url);
   const img=head ?? await loadImage(await readFile(source));
-  const natural=designs[id].hair[2];
+  const natural=designs[id]?.hair[2]??'01';
   const save=async(c,key)=>writeFile(file(key),await c.canvas.encode('webp',97));
   for(const [i,tone] of skinScale.entries()){
     const code='0'+(i+1);

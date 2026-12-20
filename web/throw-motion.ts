@@ -1,7 +1,7 @@
 import type { Point, Shot } from '../assets/scripts/online/arena';
 import { recoveryMs, windupMs } from '../assets/scripts/online/flight-clock';
 import { designs } from '../assets/scripts/online/fashion';
-import type { Look } from '../assets/scripts/online/look';
+import { defaultIds, isDefaultId, type Look } from '../assets/scripts/online/look';
 import { skin, sleeves } from './prone';
 
 function ease(t:number, from:number, to:number) {
@@ -53,7 +53,10 @@ export type ThrowFrame=NonNullable<ReturnType<typeof throwFrame>>;
 export function throwArm(c:CanvasRenderingContext2D, look:Look, f:ThrowFrame) {
   const [light,mid,shadow,ink]=skin[+look.skin-1]!;
   const id=look.dress||look.top;
-  const [rim,cloth,seam]=designs[id]?.dyes??sleeves[+id]??sleeves[0]!;
+  const tee=isDefaultId(id);
+  const [rim,cloth,seam]=tee ? (id===defaultIds.male
+    ? ['#9fbfff','#476dc7','#263d7b'] as const : ['#ffbbc1','#fa7c85','#ac404b'] as const)
+    : designs[id]?.dyes??sleeves[+id]??sleeves[0]!;
   const shoulder={x:-15-3*f.coil+4*f.extend,y:-13-3*f.coil-4*f.extend};
   const {wrist,open}=f;
   const dx=wrist.x-shoulder.x, dy=wrist.y-shoulder.y;
@@ -74,21 +77,25 @@ export function throwArm(c:CanvasRenderingContext2D, look:Look, f:ThrowFrame) {
   c.save();
   c.globalAlpha*=f.show;
   c.lineCap='round';
-  band(shoulder,elbow,11,seam,cloth,rim);
+  if(tee) band(shoulder,elbow,8,ink,mid,light);
+  const sleeve=tee ? {x:mix(shoulder.x,elbow.x,.54),y:mix(shoulder.y,elbow.y,.54)} : elbow;
+  band(shoulder,sleeve,11,seam,cloth,rim);
   // A puffed shoulder and sewn trim follow the upper arm, not the hand.
   const puff=c.createRadialGradient(shoulder.x-2,shoulder.y-3,1,shoulder.x,shoulder.y,7);
   puff.addColorStop(0,rim);puff.addColorStop(.55,cloth);puff.addColorStop(1,seam);
   c.beginPath();c.arc(shoulder.x,shoulder.y,6.7,0,Math.PI*2);
   c.fillStyle=puff;c.fill();
   band(elbow,wrist,7.4,ink,mid,light);
-  const cuff={x:mix(elbow.x,wrist.x,.42),y:mix(elbow.y,wrist.y,.42)};
-  band(elbow,cuff,10.5,seam,cloth,rim);
-  c.save();
-  c.translate(cuff.x,cuff.y);
-  c.rotate(Math.atan2(wrist.y-elbow.y,wrist.x-elbow.x));
-  stroke({x:0,y:-4},{x:0,y:4},2.2,'#a65420');
-  stroke({x:0,y:-4},{x:0,y:3.5},1.35,'#ffdf67');
-  c.restore();
+  if(!tee) {
+    const cuff={x:mix(elbow.x,wrist.x,.42),y:mix(elbow.y,wrist.y,.42)};
+    band(elbow,cuff,10.5,seam,cloth,rim);
+    c.save();
+    c.translate(cuff.x,cuff.y);
+    c.rotate(Math.atan2(wrist.y-elbow.y,wrist.x-elbow.x));
+    stroke({x:0,y:-4},{x:0,y:4},2.2,'#a65420');
+    stroke({x:0,y:-4},{x:0,y:3.5},1.35,'#ffdf67');
+    c.restore();
+  }
   c.translate(wrist.x,wrist.y);
   c.rotate(-.24*f.coil-.38*f.extend+.39*open);
   const palm=c.createRadialGradient(-1,-4,1,0,-2,6);

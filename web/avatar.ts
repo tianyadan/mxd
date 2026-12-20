@@ -1,10 +1,11 @@
 import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
+import { articulated, basicProne } from './basic-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
 import { rearBox, salonHead, layeredFace, layeredHair } from './salon';
 import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
-import { lookParts, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
+import { defaultLook, genderForPart, lookParts, unequipStyle, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
 import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, proneAnchor, pronePose, type ThrowPose } from './prone';
 
@@ -12,7 +13,7 @@ import { stance, type Stance } from './expressions';
 import { drawStage, paintStarHead } from './star-stage';
 import { stageParts, stageBody } from './star-tailoring';
 import { drawOveralls, farmStep } from './avatar-overalls';
-import { mapleLook, mapleKey, paintMaple } from './maple-visual';
+import { useMaplePainting, mapleKey, paintMaple } from './maple-visual';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory' | 'maple-letter';
 export interface AvatarOptions {
@@ -70,8 +71,8 @@ function load(key: string) {
 }
 
 type Layers = ReturnType<typeof artwork>;
-function keysFor(parts:Layers, look:Look, pose:Pose) {
-  if (mapleLook(look)) return new Set(pose==='stand' ? ['maple-stand','maple-lobby'] : [mapleKey(pose)]);
+export function keysFor(parts:Layers, look:Look, pose:Pose) {
+  if (useMaplePainting(look)) return new Set(pose==='stand' ? ['maple-stand','maple-lobby'] : [mapleKey(pose)]);
   const fit = fitting(look,pose);
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
   const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
@@ -230,7 +231,7 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
   source?: { rig:StarterRig; image:ImageLookup }) {
   const pose = opts.pose ?? 'stand';
-  if (mapleLook(o)) {
+  if (useMaplePainting(o)) {
     const key=mapleKey(pose,opts.action);
     if (paintMaple(c,source?.image(key)??textures.get(key),opts)) return;
   }
@@ -367,7 +368,9 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   if (step && opts.uniform) drawOveralls(c, opts.uniform, o.skin, step);
   const frontArms=!step && pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
   if (low && suit?.top) {
-    suit.paint('prone');
+    const body=fit && articulated(fit.blouse) && image('silk-'+fit.blouse);
+    if(body) basicProne(c,body,low,opts.cast?.show??0);
+    else suit.paint('prone');
     if (a.coat) sprite(c,a.coat,208,232,149,82);
   } else if (low) {
     drawProneBody(c,o,a,low,sprite);
@@ -450,7 +453,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   c.restore();
 }
 
-export const hasMapleBattleArt = (look:Look) => mapleLook(look) && textures.has('maple-prone');
+export const hasMapleBattleArt = (look:Look) => useMaplePainting(look) && textures.has('maple-prone');
 
 const battleParts = new WeakMap<Look, Partial<Record<Pose, Layers>>>();
 export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
@@ -466,7 +469,7 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
     }
   }
   const layers = parts[pose];
-  if (mapleLook(look)) return paintMaple(c,textures.get(mapleKey(pose)),opts);
+  if (useMaplePainting(look)) return paintMaple(c,textures.get(mapleKey(pose)),opts);
   const fit=fitting(look,pose);
   if (fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
   if (!fit?.head && !textures.has(layers.base)) return false;
@@ -497,7 +500,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
     }
     connectedCallback() {
       const values = this.dataset.look!.split('.');
-      const look: Look = {
+      let look: Look = {
         ...Object.fromEntries(lookParts.map((k,i)=>[k,values[i]!])) as Record<typeof lookParts[number],string>,
         hideHat: values[lookParts.length] === '1',
         hideBack: values[lookParts.length + 1] === '1',
@@ -505,7 +508,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       const pose = this.dataset.pose as Pose;
       const action = this.dataset.action as AvatarExpression;
       const uniform = this.dataset.uniform as Gender | undefined;
-      const layers = artwork(look,pose);
+      let layers = artwork(look,pose);
       const fit = fitting(look,pose);
       if (fit) {
         this.dataset.rig=fit.suit;
@@ -549,9 +552,33 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       };
       const loadLayers = () => {
         if (!this.isConnected || canvas.parentNode!==this) return;
-        this.keys = keysFor(layers,look,pose);
-        for (const k of this.keys) pinned.set(k,(pinned.get(k) ?? 0)+1);
-        this.ready=Promise.all(Array.from(this.keys,load)).then(()=>render(performance.now()));
+        const pin=(key:string)=>{
+          if(!this.keys.has(key)) {
+            this.keys.add(key);
+            pinned.set(key,(pinned.get(key) ?? 0)+1);
+          }
+          return load(key);
+        };
+        // A failed accessory download must not blank the dressing room. Only
+        // change this canvas's local copy, never the draft being saved.
+        const keys=[...keysFor(layers,look,pose)];
+        this.ready=Promise.allSettled(keys.map(pin)).then(async results=>{
+          if (!this.isConnected || canvas.parentNode!==this) return;
+          const missing=keys.filter((_,i)=>results[i]?.status==='rejected');
+          if(missing.length) {
+            const gender=genderForPart('frontHair',look.frontHair) ?? 'female';
+            for(const key of missing) {
+              const part=key===layers.hat?'hat':key===layers.glasses?'glasses':key===layers.mark?'face':
+                key===layers.back?'back':key===layers.fringe || key===layers.rear?'hair':
+                key.startsWith('portraits-')?'faceType':key.startsWith('silk-') || key===layers.coat?'clothes':null;
+              look=part?unequipStyle(look,gender,part):defaultLook(gender);
+            }
+            this.title='部分装扮加载失败，暂用默认外观';
+            layers=artwork(look,pose);
+            await Promise.all(Array.from(keysFor(layers,look,pose),pin));
+          }
+          render(performance.now());
+        });
         void this.ready.catch(console.error);
       };
       // Avoid pinning hundreds of individual bitmaps just to show the suit grid.

@@ -1,4 +1,5 @@
 import { daisyId, sorbetId, summerIds, isSummerSet, isStarSet, starIds } from '../assets/scripts/online/fashion';
+import { articulated, basicSlot } from './basic-art';
 import { stageCostume } from './star-stage';
 import { uniformSlot } from './daisy';
 import { salonLayers, drawSalonLayer } from './salon';
@@ -66,6 +67,7 @@ export function additionalTextures(fit:Fitting,pose:Pose):string[] {
 // x offset, top edge, width and height, in the levelled head's space.
 // A small mask clips to one temple, while a hood has to clear both ears.
 const millinery:Record<string,[number,number,number,number]>={
+  '37':[98,-158,41,34],
   '01':[5,-316,251,143], '02':[-8,-350,334,181], '03':[0,-309,270,198],
   '04':[13,-290,165,121], '05':[0,-293,330,228], '06':[1,-323,226,148],
   '07':[-5,-313,269,142], '08':[94,-272,121,123], '09':[-8,-336,356,187],
@@ -110,6 +112,7 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
   c.drawImage(source,0,0);
   const pixels=c.getImageData(0,0,sheet.width,sheet.height), p=pixels.data;
   const garment=key.startsWith('silk-');
+  const separated=garment && articulated(key.slice('silk-'.length));
   const school=key===textile(daisyId);
   const rainbow=key===textile(sorbetId);
   const shortSleeves=key===textile(summerIds.berry) || key===textile(summerIds.kitty);
@@ -122,7 +125,10 @@ export function garmentImage(source:HTMLImageElement | undefined, key:string, sk
     if (garment) {
       // Exclude the embroidered torso, hat, footwear and most of each sleeve.
       const x=(i/4)%sheet.width, y=Math.floor(i/4/sheet.width);
-      if (shortSleeves || beach) {
+      if (separated) {
+        // Hands and shins sit above the crawling cutout in the new atlas.
+        if (y<400 && x<184 && y>24 || y>=400 && x>417 && x<535) continue;
+      } else if (shortSleeves || beach) {
         // Exposed wrists, arms and waist, including the area above the
         // inflatable ring. Protect the clips, socks and sheer sleeves.
         if (x<322 && !(beach && y>118 && y<220 || sailor && y>124 && y<180)) continue;
@@ -178,6 +184,9 @@ export function costumeSlots(fit:Fitting,o:Look,pose:Pose,images:ImageLookup,tim
     let used=true;
     if (fit.salon && drawSalonLayer(ctx,fit.salon,pose,slot,attachment,images)) {
       // Each of the three salon items is a separate sprite.
+    } else if (!prone && basicSlot(ctx,slot,girl,articulated(blouse)?upper:undefined,
+        articulated(skirt)?lower:undefined,articulated(footwear)?boot:undefined,blouse==='37')) {
+      // The shirt and the two shoes use the same joints as the salon rigs.
     } else if (!prone && rainbow && sorbetSlot(ctx,slot,blouse===sorbetId?upper:undefined,
         skirt===sorbetId?lower:undefined,footwear===sorbetId?boot:undefined,time)) {
       // The bear stays with the sailor blouse, the streamers with the hem.
