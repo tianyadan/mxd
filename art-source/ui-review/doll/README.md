@@ -5,7 +5,9 @@
 | 原画 | 用途 |
 | --- | --- |
 | hair.png | 初始款 00 的前发、后发、橙裙和鞋子图标 |
-| bangs.png、rear.png、hats.png | 01 至 06 的前后发及独立帽饰。两层头发共用发色 |
+| bangs.png、rear.png | 01、03、05 的前后发 |
+| curls.png | 02 月光法师、04 樱糖、06 星潮乐师。上排为前发，下排为后发。构建时把樱糖花苞叠到刘海上，原色保留双色渐变，其余五色共用染色表 |
+| hats.png | 01 至 06 的独立帽饰 |
 | portraits.png、portraits-aim.png、portraits-blink.png | 眼睛分类使用的六种基础表情，有睁眼、半闭和闭眼原画。构建时保留旧方案需要的六种肤色 |
 | faces.png、blink.png | 历史拆分素材，保留供美术对照 |
 | body.png、ground.png | 00 至 05 的站姿、趴姿。上下装和鞋子按各自姿势裁切 |

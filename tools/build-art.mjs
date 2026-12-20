@@ -5,7 +5,7 @@ import { buildAtlas } from './build-atlas.mjs';
 import { buildBeasts } from './build-beasts.mjs';
 import { buildRelics } from './build-relics.mjs';
 import { buildDoll } from './build-doll.mjs';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { mkdir, rename, stat, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,10 +96,16 @@ function removePaper(pixels, width, height, ornament, shadowTop = Math.round(hei
   }
 }
 
-function sprite(image, { box, ornament, shadowTop }, matte) {
+function sprite(image, { box, ornament, shadowTop, outline }, matte) {
   const [x, y, w, h] = box.map(Math.round);
   const crop = createCanvas(w, h);
   const ctx = crop.getContext('2d');
+  if (outline) {
+    ctx.beginPath();
+    for (const [px, py] of outline) ctx.lineTo(px-x,py-y);
+    ctx.closePath();
+    ctx.clip();
+  }
   ctx.drawImage(image, x, y, w, h, 0, 0, w, h);
   const bitmap = ctx.getImageData(0, 0, w, h);
   if (matte) {
@@ -121,6 +127,23 @@ function sprite(image, { box, ornament, shadowTop }, matte) {
   return result;
 }
 
+// The braided knots sit on the temples, in front of the fringe. Register
+// them once on the fringe sprite so the icon, portrait and resting pose agree.
+function cherryKnots(fringe, board) {
+  const ctx = fringe.getContext('2d');
+  const knots = [
+    ['M530 483 H628 C654 491 666 512 653 540 Q658 562 635 573 C624 625 570 648 527 592Z', -527],
+    ['M981 482 H880 C857 488 845 509 855 537 Q850 560 873 575 C882 624 936 642 980 596Z', -576],
+  ];
+  for (const [shape,x] of knots) {
+    ctx.save();
+    ctx.translate(x,-466);
+    ctx.clip(new Path2D(shape));
+    ctx.drawImage(board,0,0);
+    ctx.restore();
+  }
+}
+
 async function modified(filename) {
   try {
     return (await stat(filename)).mtimeMs;
@@ -130,60 +153,84 @@ async function modified(filename) {
   }
 }
 
-export async function buildArt() {
+const dyes = [
+  ['2c111e','63232a','ac5135','ec9858','ffe6b2'],
+  ['331837','6d368b','b466d3','efa2fd','fff4ff'],
+  ['652318','af4521','f08a20','ffd563','fffbdc'],
+  ['442742','91738d','cebfd3','f7f6ff','ffffff'],
+  ['23204c','4a5198','74a1e1','b1e4ff','faffff'],
+  ['180e34','341e6b','5c43a0','946dda','eee3ff'],
+].map(row => row.map(color => [0,2,4].map(i => parseInt(color.slice(i,i+2),16))));
+
+export async function buildHeadLayers(target) {
   const scriptTime = await modified(script);
-  // Separate the painted layers at build time. A shared greyscale lock can be
-  // dyed without shifting the eyes, the headwear, or its own specular highlights.
-  const dyes = [
-    ['2c111e','63232a','ac5135','ec9858','ffe6b2'],
-    ['331837','6d368b','b466d3','efa2fd','fff4ff'],
-    ['652318','af4521','f08a20','ffd563','fffbdc'],
-    ['442742','91738d','cebfd3','f7f6ff','ffffff'],
-    ['23204c','4a5198','74a1e1','b1e4ff','faffff'],
-    ['180e34','341e6b','5c43a0','946dda','eee3ff'],
-  ].map(row => row.map(color => [0,2,4].map(i => parseInt(color.slice(i,i+2),16))));
-  async function layers(sheet, boxes, tint = false) {
+  await mkdir(target, { recursive:true });
+  async function layers(sheet, entries, tint = false) {
     const filename = path.join(source, 'doll', sheet + '.png');
-    const target = path.join(output, 'doll');
     const changed = Math.max(scriptTime, await modified(filename));
-    await mkdir(target, { recursive:true });
+    const painted = sheet==='curls';
     let board;
-    for (const [i,box] of boxes.entries()) {
+    for (const [key,box,outline] of entries) {
+      const mid = painted ? {'02':165,'04':200,'06':110}[key.slice(-2)] : 0;
+      let cropped;
       for (let variant=0; variant<(tint ? dyes.length : 1); variant++) {
-        const name = sheet+'-'+id(i)+(tint ? '-'+id(variant) : '');
+        const name = key+(tint ? '-'+id(variant) : '');
         const destination = path.join(target, name+'.webp');
         if (await modified(destination) >= changed) continue;
         board ??= await loadImage(filename);
-        const cropped = sprite(board, {box}, false);
-        const width = Math.min(360, cropped.width);
+        if (!cropped) {
+          cropped = sprite(board, {box,outline}, false);
+          if (key==='bangs-04') cherryKnots(cropped,board);
+        }
+        const width = Math.min(painted ? 460 : 360, cropped.width);
         const c = createCanvas(width, Math.round(width*cropped.height/cropped.width));
         const ctx = c.getContext('2d');
         ctx.drawImage(cropped,0,0,width,c.height);
-        if (tint) {
+        // Keep the hand-painted two-tone highlights in each cut's native dye.
+        if (tint && !(painted && key.endsWith('-'+id(variant)))) {
           const pixels = ctx.getImageData(0,0,width,c.height);
           const palette = dyes[variant];
           const data = pixels.data;
           for (let j=0;j<data.length;j+=4) {
             if (!data[j+3]) continue;
-            const v = Math.max(0,(data[j+1]-50)/51.25);
+            // The pale pink and dark violet cuts have different midtones.
+            // Normalize the same way for the fringe and the swinging back.
+            const l = data[j]*.32 + data[j+1]*.48 + data[j+2]*.2;
+            const v = painted ? (l<mid ? 2*l/mid : 2+2*(l-mid)/(255-mid))
+              : Math.max(0,(data[j+1]-50)/51.25);
             const k = Math.min(3,Math.floor(v));
             for (let ch=0;ch<3;ch++) data[j+ch] = palette[k][ch]*(1-v+k)+palette[k+1][ch]*(v-k);
           }
           ctx.putImageData(pixels,0,0);
         }
         const temp = destination+'.'+process.pid+'.tmp';
-        await writeFile(temp,await c.encode('webp',91));
+        await writeFile(temp,c.encodeSync('webp',91));
         await rename(temp,destination);
       }
     }
   }
   const tiles = Array.from({length:6},(_,i) => [512*(i%3),i<3?0:512,512,512]);
-  await buildDoll(path.join(source, 'doll'), path.join(output, 'doll'), scriptTime, modified, sprite, dyes);
-  await layers('hats',tiles);
-  await layers('bangs',[[0,120,416,445],[416,120,413,445],[830,120,424,445],
-    [0,658,410,464],[410,658,421,464],[831,658,423,464]],true);
-  await layers('rear',[[20,63,393,360],[423,0,390,587],[821,40,433,392],
-    [0,604,449,590],[450,620,360,343],[811,587,443,667]],true);
+  await layers('hats',tiles.map((box,i)=>['hats-'+id(i),box]));
+  await layers('bangs',[
+    ['bangs-01',[0,120,416,445]],['bangs-03',[830,120,424,445]],['bangs-05',[410,658,421,464]],
+  ],true);
+  await layers('rear',[
+    ['rear-01',[20,63,393,360]],['rear-03',[821,40,433,392]],['rear-05',[450,620,360,343]],
+  ],true);
+  // The tips of the waves and twin tails share a staggered gutter.
+  await layers('curls',[
+    ['bangs-02',[0,0,518,418]],['bangs-04',[518,0,502,418]],['bangs-06',[1020,0,516,418]],
+    ['rear-02',[0,418,515,606],[[0,418],[494,418],[494,820],[515,820],[515,1024],[0,1024]]],
+    ['rear-04',[494,418,526,470],[[494,418],[1020,418],[1020,888],[515,888],[515,820],[494,820]]],
+    ['rear-06',[1020,418,516,606]],
+  ],true);
+}
+
+export async function buildArt() {
+  const scriptTime = await modified(script);
+  const doll = path.join(output, 'doll');
+  await buildDoll(path.join(source, 'doll'), doll, scriptTime, modified, sprite, dyes);
+  await buildHeadLayers(doll);
   // Decode at most one large board at a time and skip unchanged outputs on dev restarts.
   async function exportSheet(sourceName, folder, slices, matte = false, extension = '.png') {
     const input = path.join(source, sourceName + extension);

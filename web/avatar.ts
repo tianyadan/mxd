@@ -255,33 +255,30 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const atlas=fit && image(fit.key);
   // Each hairstyle uses one pair of layers and all eye styles share a jaw.
   // The identical pivot is used on a moving rig, a stage prop and the letter pose.
+  const curl=curls[o.backHair];
+  const rearLayout=rearBox(o.backHair,pose);
+  const box=rearLayout??hairIconBox('backHair',o.backHair);
   const rear=()=>{
-    const box=rearBox(o.backHair,pose)??hairIconBox('backHair',o.backHair);
-    // The roots stay under the fringe while the ends swing independently.
-    // Only sample the interior of the existing rear texture at the temples.
-    if (curls[o.frontHair]) {
-      c.save(); c.beginPath();
-      c.ellipse(8,-141,149,120,0,0,Math.PI*2); c.clip();
-      sprite(c,a.rear,-283,-267,594,557);
+    // The high ponytail sits off centre. Keep its temple underneath the
+    // shorter side curl even when the tail lifts away from the cheek.
+    if(o.backHair==='06') {
+      c.save();
+      c.beginPath(); c.ellipse(-57,-119,65,82,0,0,Math.PI*2); c.clip();
+      sprite(c,a.rear,-154,-238,439,391);
       c.restore();
     }
-    const swing=low && curls[o.backHair] ? -.1+low.tail*.42 : .021*Math.sin((phase-130)/435);
+    // In the mirrored throw the loose ponytail lags the turning head.
+    // Counter its tilt to keep the crest inside the upper edge at release.
+    const swing=low && curl
+      ? o.backHair==='06' ? low.tilt*.8+low.tail*.18 : low.tail*.4
+      : .021*Math.sin((phase-130)/435);
     joint(c,0,-186,swing,()=>sprite(c,a.rear,...box));
   };
   const front=()=>{
     const blink=opts.action==='blink' && !time?2:blinkFrame(phase,opts.action==='blink');
     const closed=blink===2 || hurt>.32 || kick>.65 || (win>.5 && !mapleLook(o));
     const portrait=closed ? a.closed : (blink || pull>(low ? .8 : .35)) ? a.focus : a.base;
-    // The musician's right curl folds back over the temple just above the ear.
-    if(o.frontHair==='06') {
-      c.save(); c.beginPath();
-      c.moveTo(-102,-239); c.lineTo(142,-239); c.lineTo(142,-156);
-      c.bezierCurveTo(128,-115,105,-97,104,-79);
-      c.quadraticCurveTo(106,-64,142,-60);
-      c.lineTo(142,10); c.lineTo(-102,10); c.clip();
-    }
     sprite(c,portrait,-102,-239,244,249);
-    if(o.frontHair==='06') c.restore();
     if(a.mark) sprite(c,a.mark,53,-54,26,25);
     if(a.glasses) sprite(c,a.glasses,-114,-109,226,94);
     const [x,y,bw,bh]=hairIconBox('frontHair',o.frontHair);
@@ -289,7 +286,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     if(a.hat) sprite(c,a.hat,...hatBox(o.hat));
   };
   const brim=Math.max(a.hat ? -hatBox(o.hat)[1] : 0,
-    -(layeredHair[o.frontHair]?.fringe[1]??0), -(layeredHair[o.backHair]?.rear[1]??0));
+    -(layeredHair[o.frontHair]?.fringe[1]??0), -(rearLayout?.[1]??0));
   const headroom=pose==='stand' ? 305 : pose==='face' ? 308 : 285;
   const pad=brim ? Math.min(1,headroom/brim) : 1;
   if (fit?.stage && opts.walk===undefined && !pull && !hurt && !kick && !win && !opts.spirit &&
@@ -357,7 +354,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       c.scale(-1,1);
     } else if(pose==='face') {
       c.translate(172,332-breath);
-      const scale=o.frontHair==='06' ? .96 : 1.04;
+      const scale=curl?.portraitScale ?? 1.04;
       c.scale(scale,scale);
     } else if(suit && rig) {
       const neck=rig.skeleton.findBone('neck')!;
@@ -366,6 +363,12 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     } else {
       c.translate(w/2,318-breath+pull*6-kick*7);
       c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-(stance(opts.action,time)?.tilt??0)*Math.PI/180);
+    }
+    // Leave clearance for the outer curls on the two deep head tilts.
+    // The rest of the skeleton (including hands and feet) keeps its motion.
+    if(curl && pose==='stand') {
+      if(opts.action==='coy') c.rotate(-.14);
+      if(opts.action==='ballet') c.rotate(.10);
     }
     paint();
     c.restore();

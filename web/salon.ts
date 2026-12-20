@@ -14,10 +14,13 @@ const baseHair={fringe:[-178,-310,392,360] as Box,rear:[-178,-310,392,360] as Bo
 
 // The face turns slightly left. Keep the parting above the eyes, the ends
 // outside the lashes and the pigtails inside the 400px standing frame.
-export const curls:Record<string,{fringe:Box; rear:Box; prone:Box}>={
-  '02': {fringe:[-162,-278,329,234], rear:[-155,-262,342,414], prone:[-137,-260,317,294]},
-  '04': {fringe:[-163,-277,330,233], rear:[-172,-273,367,408], prone:[-147,-255,335,290]},
-  '06': {fringe:[-168,-273,342,235], rear:[-164,-257,352,410], prone:[-141,-260,330,294]},
+export const curls:Record<string,{fringe:Box; rear:Box; prone:Box; face:Box; portraitScale:number}>={
+  '02': {fringe:[-161,-281,344,298], rear:[-173,-263,358,437],
+    prone:[-140,-258,364,284], face:[-159,-263,324,437], portraitScale:1},
+  '04': {fringe:[-161,-278,322,288], rear:[-173,-269,354,309],
+    prone:[-167,-265,352,276], face:[-159,-269,324,309], portraitScale:1.04},
+  '06': {fringe:[-166,-281,322,286], rear:[-105,-314,301,478],
+    prone:[-116,-270,414,306], face:[-105,-305,293,467], portraitScale:.96},
 };
 export const layeredHair:Record<string,{fringe:Box; rear:Box}>={
   ...curls,
@@ -33,8 +36,7 @@ export const layeredHair:Record<string,{fringe:Box; rear:Box}>={
 export function rearBox(id:string,pose:Pose):Box|undefined {
   if(id===summerIds.kitty && pose!=='stand') return [-184,-269,389,pose==='prone'?303:360];
   const curl=curls[id];
-  if (curl && pose==='prone') return curl.prone;
-  if (curl && pose==='face') return [-148,curl.rear[1],316,curl.rear[3]];
+  if (curl && pose!=='stand') return curl[pose];
   return layeredHair[id]?.rear;
 }
 

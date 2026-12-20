@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtemp, rm, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { canWearLook, changePart, pieces, presetLook, starterLook } from '../assets/scripts/online/look';
 import { outfits } from '../assets/scripts/online/progression-data';
-import { createCanvas, Path2D } from '@napi-rs/canvas';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { paintAvatar } from '../web/avatar';
-import { artwork, blinkFrame, pieceIcon, windows, type Pose } from '../web/avatar-art';
+import { artwork, blinkFrame, hairIconBox, pieceIcon, windows, type Pose } from '../web/avatar-art';
 
 test('初始造型和六套时装在头像、站姿、趴姿间保留染色与显隐', () => {
   const looks = [starterLook(), ...outfits.map(({id}) => presetLook(id))];
@@ -69,33 +72,61 @@ test('整张脸型在睁眼、半闭和闭眼三帧间切换', () => {
   }
 });
 
-test('月光、樱糖和星潮的发片在站姿、头像和趴姿中留出边距，染色不换图层',t=>{
+test('月光、樱糖、星潮保留六种发色，前发不挡瞳孔，动作不裁发尾',async t=>{
+  const module='../tools/build-art.mjs';
+  const {buildHeadLayers}=await import(module);
+  const folder=await mkdtemp(path.join(tmpdir(),'salon-'));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  await buildHeadLayers(folder);
+  const files=new Set(await readdir(folder));
   const original=globalThis.Path2D;
   Object.assign(globalThis,{Path2D});
   t.after(()=>{Object.assign(globalThis,{Path2D:original});});
-  for(const id of ['02','04','06']) for(const pose of ['stand','face','prone'] as const) {
-    const [w,h]=windows[pose];
-    const look={...presetLook(id),hat:'',faceType:'27',hairColor:'05'};
-    const art=artwork(look,pose);
-    const canvas=createCanvas(w,h).getContext('2d');
-    const ctx=canvas as unknown as CanvasRenderingContext2D;
-    for(const time of [0,660,1460,2697]) {
-      canvas.clearRect(0,0,w,h);
-      const drawn=new Set<string>();
-      paintAvatar(ctx,look,art,{pose,x:w/2,y:h,height:h,time},(c,key,x,y,width,height)=>{
-        if(key!==art.fringe && key!==art.rear) return;
-        drawn.add(key);
-        // Probe both axes of each layer, leaving the transparent corners clear
-        // when the head tilts. Portraits intentionally crop the lower curls.
-        assert.ok(height);
-        c.beginPath();
-        c.ellipse(x+width/2,y+height/2,width/2,height/2,0,0,2*Math.PI);
-        c.fill();
-      });
-      assert.deepEqual([...drawn],['rear-'+id+'-05','bangs-'+id+'-05']);
-      const border=(x:number,y:number,w:number,h:number)=>canvas.getImageData(x,y,w,h).data.some(v=>v>0);
-      assert.ok(!border(0,0,1,h) && !border(w-1,0,1,h) && !border(0,0,w,1),id+' '+pose+' '+time);
-      assert.ok(canvas.getTransform().isIdentity);
+  const frames = {
+    stand:[{}, {action:'ballet'}, {action:'coy'}, {action:'victory'}, {uniform:'female',walk:.75}],
+    face:[{}],
+    prone:[{}, {walk:.25,aim:1}, {charge:1}, {cast:{coil:1,extend:0,show:1}}, {cast:{coil:0,extend:1,show:1}}],
+  } as const;
+  for(const id of ['02','04','06']) {
+    const look={...presetLook(id),hat:'',faceType:'27'};
+    for(const hairColor of ['01','02','03','04','05','06']) {
+      const a=artwork({...look,hairColor},'stand');
+      for(const key of [a.fringe,a.rear]) assert.ok(files.has(key+'.webp'),key);
+    }
+    const load=(key:string)=>loadImage(path.join(folder,key+'.webp'));
+    const {fringe,rear}=artwork(look,'stand');
+    const front=await load(fringe), back=await load(rear);
+    // Check the two standard face plates in chin coordinates.
+    const bangs=createCanvas(400,350).getContext('2d');
+    bangs.translate(200,300);
+    bangs.drawImage(front,...hairIconBox('frontHair',id));
+    for(const [cx,cy] of [[-55,-66],[-60,-69],[49,-65],[43,-69]] as const) {
+      const pixels=bangs.getImageData(cx+182,cy+284,36,32).data;
+      assert.ok(!pixels.some((v,i)=>i%4===3 && v>127),fringe+' 遮挡眼睛');
+    }
+    for(const pose of ['stand','face','prone'] as const) {
+      const [w,h]=windows[pose], margin=24;
+      const canvas=createCanvas(w+2*margin,h+2*margin).getContext('2d');
+      const ctx=canvas as unknown as CanvasRenderingContext2D;
+      const art=artwork(look,pose);
+      const outside=(x:number,y:number,w:number,h:number)=>
+        canvas.getImageData(x,y,w,h).data.some((v,i)=>i%4===3 && v>127);
+      for(const motion of frames[pose]) for(const time of [0,660,1460,2697]) {
+        canvas.clearRect(0,0,canvas.canvas.width,canvas.canvas.height);
+        const drawn=new Set<string>();
+        paintAvatar(ctx,look,art,{pose,x:w/2+margin,y:h+margin,height:h,time,...motion},(_,key,x,y,width,height)=>{
+          if(key!==fringe && key!==rear) return;
+          drawn.add(key);
+          assert.ok(height);
+          canvas.drawImage(key===fringe ? front : back,x,y,width,height);
+        });
+        assert.deepEqual([...drawn],[rear,fringe]);
+        // Portraits are cropped at the chin by design.
+        assert.ok(!outside(0,0,margin,h+margin) && !outside(w+margin,0,margin,h+margin) &&
+          !outside(0,0,w+2*margin,margin) && (pose==='face'||!outside(0,h+margin,w+2*margin,margin)),
+          [id,pose,time,JSON.stringify(motion)].join(' '));
+        assert.ok(canvas.getTransform().isIdentity);
+      }
     }
   }
 });
