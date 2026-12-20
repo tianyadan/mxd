@@ -1,7 +1,7 @@
 import { buildSalon } from './salon.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -107,40 +107,29 @@ async function icons(id,sheet,file) {
   }
   await write(hat,file('hats-'+id));
   if (id==='00') return;
-  const full=canvas(212), top=canvas(192);
+  const full=canvas(212);
   if(rainbow) {
-    for (const c of [full,top]) {
-      c.save();
-      c.translate(c===full?15:8,c===full?22:28);
-      if(c===full) tile(c,'bottom',18,78,130,78);
-      c.drawImage(sheet,4,694,248,288,120,82,61,69);
-      tile(c,'left',0,10,66,77);
-      tile(c,'right',103,11,54,80);
-      tile(c,'top',46,0,71,87);
-      c.restore();
-    }
+    full.translate(15,22);
+    tile(full,'bottom',18,78,130,78);
+    full.drawImage(sheet,4,694,248,288,120,82,61,69);
+    tile(full,'left',0,10,66,77);
+    tile(full,'right',103,11,54,80);
+    tile(full,'top',46,0,71,87);
   } else if(school) {
     // Keep the book, satchel and bent sleeve at their painted proportions.
-    for (const c of [full,top]) {
-      c.save();
-      c.translate(c===full?12:2,c===full?21:44);
-      tile(c,'left',0,11,71,102);
-      tile(c,'right',129,-6,48,69);
-      if(c===full) tile(c,'bottom',39,60,114,71);
-      tile(c,'top',39,0,114,67);
-      c.drawImage(sheet,4,690,155,212,131,21,54,92);
-      c.restore();
-    }
+    full.translate(12,21);
+    tile(full,'left',0,11,71,102);
+    tile(full,'right',129,-6,48,69);
+    tile(full,'bottom',39,60,114,71);
+    tile(full,'top',39,0,114,67);
+    full.drawImage(sheet,4,690,155,212,131,21,54,92);
   } else {
     tile(full,'body',36,6,140,197);
     tile(full,'left',0,18,48,119);
     tile(full,'right',160,18,48,119);
-    tile(top,'top',36,30,120,98);
-    tile(top,'left',1,35,43,121);
-    tile(top,'right',148,35,43,121);
   }
-  await write(full,file('dress-'+id),file('clothing-'+id));
-  await write(top,file('top-'+id));
+  await write(full,file('clothing-'+id));
+  // Saved stage poses can still use a separate skirt or pair of trousers.
   const hem=canvas(192);
   tile(hem,'bottom',6,33,180,124);
   await write(hem,file('bottom-'+id));
@@ -177,6 +166,8 @@ export async function buildWardrobe(out) {
   await buildSalon(file,dyeTable);
   await copy('00',file(textile('00')));
   for(const {id} of outfits) {
+    // Both legacy thumbnails are superseded by the one clothing icon.
+    await Promise.all(['top-','dress-'].map(prefix=>rm(file(prefix+id),{force:true})));
     await copy(id,file(textile(id)));
     await icons(id,await loadImage(file(textile(id))),file);
   }

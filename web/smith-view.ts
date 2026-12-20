@@ -60,7 +60,7 @@ function describe(a:SmithUpgrade,lv:number) {
 }
 function icon(p:Profile,part:SpiritPart) {
   if(part==='weapon') return img(mainArt(p.weapon,weaponForm(p.weapons[p.weapon]!)));
-  if(part==='body') return pieceIcon(p.look.dress?'dress':'top',p.look);
+  if(part==='body') return pieceIcon('clothes',p.look);
   return smithEquipped(p,'hat')?pieceIcon('hat',p.look):img('doll/hats-01');
 }
 

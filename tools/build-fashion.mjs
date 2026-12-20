@@ -75,7 +75,7 @@ export async function buildFashion(out) {
     const draft = presetLook(id), layers = artwork(draft,'stand');
     const baseKeys = [layers.rear,layers.fringe,layers.base,layers.hand,layers.legs];
     const files = [path.join(out,'costume',id+'.webp'),path.join(out,'hero',id+'.webp')];
-    const parts = ['hats','sleeve','cuff','stand-top','stand-bottom','stand-shoes','top','bottom','boots',
+    const parts = ['hats','sleeve','cuff','stand-top','stand-bottom','stand-shoes','bottom','boots',
       'low-top','low-bottom','low-shoes'];
     const previous = await Promise.all([...files,...parts.map(key=>doll(key+'-'+id))].map(modified));
     const latest = await Promise.all(baseKeys.map(key=>modified(doll(key))));
@@ -97,13 +97,6 @@ export async function buildFashion(out) {
       let image;
       if (part==='hats') {
         image = render(388,244,c=>{ c.translate(194,0); headwear(id,tools(c)); },1.5);
-      } else if (part==='top') {
-        image = icon(render(200,300,c=>{
-          c.drawImage(art('stand-top'),0,0,200,300);
-          c.drawImage(art('sleeve'),0,0,80,170);
-          c.translate(200,0); c.scale(-1,1);
-          c.drawImage(art('sleeve'),0,0,80,170);
-        }));
       } else if (part==='boots' || part==='bottom') {
         image = icon(art(part==='boots' ? 'stand-shoes' : 'stand-bottom'));
       } else {

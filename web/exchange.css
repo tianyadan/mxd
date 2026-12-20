@@ -8,6 +8,8 @@
 .inventory .inv-r-stones {filter:none}
 .inventory .pack-tools {display:flex;align-items:center;gap:10px;padding-left:18px;font-size:16px;color:#fff5cf;text-shadow:0 1px 2px #793807}
 .inventory .pack-tools .inv-action {height:36px;min-width:84px;flex:none;padding:0 14px;font-size:18px}
+.inventory .pack-item-tools {gap:7px;padding-left:12px}
+.inventory .pack-item-tools .inv-action {min-width:68px;padding:0 9px}
 .inventory .pack-tools .inv-resource {height:27px;width:27px;margin-left:-6px}
 .pack-tools span {display:flex;align-items:center;gap:5px;white-space:nowrap}
 .inventory .ex-dot {display:inline-block;width:16px;height:16px;background:#1ab946;border:2px solid #fffbd5;border-radius:50%;box-shadow:0 1px 3px #462214}

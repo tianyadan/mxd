@@ -751,8 +751,8 @@ test('正式通关与任务在同一事务内，小关不计整本进度，错�
 test('翻到时装时保留已有部件，只寄存没有空位的缺件，世界频道只播报一次',async t=>{
   const h=fixture(t), id=await h.player('夏风');
   const p=h.state(id).profile;
-  p.wardrobe.push('hat:17');
-  p.trade.reserve=Array.from({length:248},()=>({key:'piece:hat:17',bound:false,count:1}));
+  p.wardrobe.push('hat:34');
+  p.trade.reserve=Array.from({length:249},()=>({key:'piece:hat:17',bound:false,count:1}));
   h.db.prepare('UPDATE users SET profile=? WHERE id=?').run(JSON.stringify(p),id);
   h.send(id,{type:'create',...seed,solo:true,password:''});
   h.send(id,{type:'start'});
@@ -762,7 +762,7 @@ test('翻到时装时保留已有部件，只寄存没有空位的缺件，世�
   h.finishStage(id);
   h.load(id);
   const final=h.finishStage(id);
-  h.db.exec("UPDATE rooms SET body=json_set(body,'$.deck.cards[0].key','outfit/17','$.deck.cards[0].count',1)");
+  h.db.exec("UPDATE rooms SET body=json_set(body,'$.deck.cards[0].key','outfit/34','$.deck.cards[0].count',1)");
   h.tick(final.board!.introMs);
   const flip=h.packet(id,{type:'flip',token:h.room(id).token,index:0});
   h.execute(id,flip);
@@ -770,11 +770,11 @@ test('翻到时装时保留已有部件，只寄存没有空位的缺件，世�
   const mail=h.db.prepare('SELECT attachments FROM letters JOIN letter_expiry ON letter=id WHERE recipient=?').all(id);
   assert.equal(mail.length,1);
   assert.deepEqual(JSON.parse(String(mail[0]!.attachments)),[
-    {key:'piece:bottom:17',bound:false,count:1}
+    {key:'piece:faceType:34',bound:false,count:1}
   ]);
   const chat=h.db.prepare('SELECT prize FROM social_chat WHERE prize IS NOT NULL').all();
   assert.equal(chat.length,1);
-  assert.equal(JSON.parse(String(chat[0]!.prize)).item.key,'outfit:17');
+  assert.equal(JSON.parse(String(chat[0]!.prize)).item.key,'outfit:34');
 });
 
 test('三个携带槽在准备时换位或卸下，开局后拒绝改动和未携带的技能',async t=>{

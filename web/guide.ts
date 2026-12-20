@@ -4,14 +4,14 @@ import { dungeons, weaponTraits } from '../assets/scripts/online/arena-data';
 import { outfits, weapons, pets, offhands, offhandHeal, qualityColors, rareDenominator, limits,
   type Quality } from '../assets/scripts/online/progression-data';
 import { stats as playerStats, petStats, offhandUses, weaponStats, weaponForm, type Profile } from '../assets/scripts/online/progression';
-import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, isOutfitOnlyPart, changePart, lookLabels,
-  type LookPart, type Gender } from '../assets/scripts/online/look';
+import { genderForPart, genderForSet, starterSets, starterLook, presetLook, pieces, isOutfitOnlyPart, changePart, ownsClothes, hairSlots,
+  type Gender } from '../assets/scripts/online/look';
 import { recipes } from '../assets/scripts/online/pack';
 import { goods } from './catalog';
 import { formName, mainArt, steps } from './weapon-forms';
 import { palette } from './projectile';
 import { avatarHtml } from './avatar';
-import { pieceIcon } from './avatar-art';
+import { hairIcon, pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
 import { previewWeapon } from './weapon-preview';
 import { safe, pic, genderIcon } from './views';
@@ -89,14 +89,16 @@ export function guideWeapon(id:string,step:number) {
 
 function parts(p:Profile,e:Entry) {
   const look=lookOf(e);
-  const base=['top','bottom','shoes'] as LookPart[];
-  const list=e.kind==='starter' ? base.filter(part=>!isOutfitOnlyPart(part)).map(part=>({part,name:lookLabels[part],id:look[part],owned:e.owned})) :
-    pieces.filter(x=>x.id===e.id && !isOutfitOnlyPart(x.part) && genderForPart(x.part,x.id)===e.gender).map(x=>({
-      ...x,owned:p.wardrobe.includes(x.key),name:goods('piece:'+x.key)?.name??x.name,
-    }));
-  return `<div class="gd-parts">${list.map(row=>
-    `<div>${pieceIcon(row.part,changePart(look,row.part,row.id))}
-       <b>${safe(row.name)}</b><small class="${row.owned?'yes':''}">${row.owned?'已收集':'未收集'}</small></div>`).join('')}</div>`;
+  const chip=(icon:string,name:string,owned:boolean)=>
+    `<div>${icon}<b>${safe(name)}</b><small class="${owned?'yes':''}">${owned?'已收集':'未收集'}</small></div>`;
+  const starter=e.kind==='starter';
+  const clothes=chip(pieceIcon('clothes',look),'衣服',starter?e.owned:ownsClothes(p.wardrobe,look));
+  const hair=chip(hairIcon(look),'发型',starter?e.owned:hairSlots.every(slot=>
+    look[slot]==='00' || p.wardrobe.includes(slot+':'+look[slot])));
+  const extra=starter ? '' : pieces.filter(x=>x.id===e.id && !isOutfitOnlyPart(x.part) && genderForPart(x.part,x.id)===e.gender)
+    .map(x=>chip(pieceIcon(x.part,changePart(look,x.part,x.id)),goods('piece:'+x.key)?.name??x.name,p.wardrobe.includes(x.key)))
+    .join('');
+  return `<div class="gd-parts">${clothes}${hair}${extra}</div>`;
 }
 
 function facts(p:Profile,e:Entry,step:number,scene:number) {

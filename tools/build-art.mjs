@@ -6,7 +6,7 @@ import { buildBeasts } from './build-beasts.mjs';
 import { buildRelics } from './build-relics.mjs';
 import { buildDoll } from './build-doll.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rename, stat, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,11 +39,7 @@ const battle = [
 
 const costumes = [];
 const prone = [];
-const wardrobe = [];
 const proneCuts = [0, 541, 1077, 1672];
-// The equipped fourth set has baked-in badges in the grid. Use the clean slots at left.
-const equipped = [[91, 254, 128, 122], [91, 526, 126, 118], [91, 654, 126, 116], [622, 526, 125, 117]];
-const slots = [[188, 123], [322, 132], [467, 134], [613, 138]];
 for (let i = 0; i < 6; i++) {
   const row = Math.floor(i / 3);
   const col = i % 3;
@@ -53,10 +49,6 @@ for (let i = 0; i < 6; i++) {
     box: [proneCuts[col], row * 470, proneCuts[col + 1] - proneCuts[col], 470],
     // The pale gloves have similar tones to the ground shadow. Mask below the wrists.
     shadowTop: row === 0 ? 400 : 348,
-  });
-  slots.forEach(([y, height], part) => {
-    const box = i === 3 ? equipped[part] : [783 + i * 115.4, y, 112, height];
-    wardrobe.push({ name: id(i) + '-' + id(part), box });
   });
 }
 
@@ -187,7 +179,6 @@ export async function buildArt() {
   }
   const tiles = Array.from({length:6},(_,i) => [512*(i%3),i<3?0:512,512,512]);
   await buildDoll(path.join(source, 'doll'), path.join(output, 'doll'), scriptTime, modified, sprite, dyes);
-  await layers('clothing',tiles);
   await layers('hats',tiles);
   await layers('bangs',[[0,120,416,445],[416,120,413,445],[830,120,424,445],
     [0,658,410,464],[410,658,421,464],[831,658,423,464]],true);
@@ -272,7 +263,10 @@ export async function buildArt() {
   await exportSheet('components/04-gear', 'offhand', rows(['01', '02'], [0, 384, 768], 512, 1024));
   await exportSheet('components/04-gear', 'pet', rows(['01', '02'], [768, 1152, 1536], 512, 1024));
   await exportSheet('growth/pose/01', 'prone', prone, true);
-  await exportSheet('screens/04-wardrobe', 'costume', wardrobe);
+  // Incremental builds may still contain the old wardrobe grid crops.
+  for (const i of [0,1,2,3,4,5]) for (const part of [0,1,2,3]) {
+    await rm(path.join(output,'costume',id(i)+'-'+id(part)+'.webp'),{force:true});
+  }
   await exportSheet('screens/10b-skills', 'skill', [
     { name: '01', box: [1179, 426, 112, 111] },
     { name: '02', box: [1175, 244, 115, 113] },

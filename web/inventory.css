@@ -306,10 +306,10 @@
 }
 .inventory .inv-fitting .inv-actions button:last-child { flex: 1.45; }
 .inventory .inv-closet { min-width: 0; gap: 10px; }
-.inventory .inv-closet .inv-strip {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px 6px;
+.inventory .fashion-tabs {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px 6px;
 }
-.inventory .inv-closet .inv-strip .inv-sub { height: 36px; font-size: 17px; }
+.inventory .fashion-tabs .inv-sub { height: 36px; font-size: 17px; }
 .inventory .inv-outfits {
   flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: calc((100% - 16px) / 3); gap: 8px; padding: 4px;
@@ -335,7 +335,7 @@
 .inventory .inv-preset-preview { display: grid; grid-template-columns: 240px 1fr; align-items: center; gap: 18px; }
 .inventory .inv-preset-preview moss-avatar { height: 300px; }
 .inventory .inv-preset-preview p { font-size: 19px; }
-.inventory .inv-locks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.inventory .inv-locks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .inventory .inv-lock { height: 45px; font-size: 19px; background: #ffefcc; border: 2px solid #da9952; }
 .inventory .inv-lock img { height: 24px; margin-right: 4px; }
 .inventory .inv-lock.inv-change { background: linear-gradient(#ffd975, #ff9e38); border-color: #c2600f; }
@@ -492,9 +492,6 @@
 .inventory .doll-head { position:relative; display:block; height:94%; max-width:100%; aspect-ratio:1; }
 .inventory .doll-head img { position:absolute; inset:0; }
 .inventory .doll-head .mark { width:22%; height:22%; top:66%; left:69%; }
-.inventory .piece-top img,.inventory .piece-bottom img { position:absolute; height:185%; left:0; object-fit:fill; }
-.inventory .piece-top img { top:1%; }
-.inventory .piece-bottom img { bottom:1%; }
 .inventory .inv-fitting .inv-starter {
   position:absolute; right:5px; top:9px; padding:8px 13px; color:#844920; font-size:17px;
   background:linear-gradient(#fff9de,#ffda90); border:1px solid #d7a15a; border-radius:8px;
@@ -577,7 +574,10 @@
 .inventory .pack-gender.female[aria-pressed=true] { border-color:#e43583; background:#ffdbea; box-shadow:0 0 0 2px #fff,0 0 0 4px #e43583; }
 .inventory .pack-bubbles .inv-sub { height:58px; }
 .inventory .pack-bubbles img { width:46px; height:46px; margin-right:8px; }
-.pack-filters { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+.inventory .pack-right .inv-outfit {font-size:16px;gap:1px;}
+.inventory .pack-right .inv-outfit small {font-size:14px;}
+.inventory .pack-right .inv-outfit .ex-dot {width:12px;height:12px;margin-right:3px;}
+.inventory .pack-right .pack-suits .suit-cards moss-avatar {height:180px}
 .pack-study { flex-direction:column; gap:14px; }
 .pack-study > img { height:142px; filter:drop-shadow(0 0 12px #ffb936); }
 .pack-detail { gap:15px; text-align:left; }
@@ -792,7 +792,6 @@
 .rename-line input:focus {outline:3px solid #27acac99;outline-offset:1px}
 .inventory .inv-rename .rename-hint {margin:14px 0 20px;color:#a95117;min-height:24px;font-size:18px}
 
-.inventory .inv-fitting .suit-toggle {top:auto;bottom:6px;z-index:2;color:#fff7c5;background:linear-gradient(#8357c9,#493085);border-color:#edc05e}
 .inventory .inv-dialog.inv-suit {width:780px;max-width:none;padding:20px 28px}
 .inventory .inv-suit small {color:#98633e;font-size:17px}
 .pack-suits {display:flex; flex:1; flex-direction:column; justify-content:center; align-items:center; gap:16px}

@@ -109,15 +109,18 @@ test('基础二十套和八款专属造型时装按件定价，整套含所需�
   assert.equal(names.size,136);
 });
 
-test('三款在售散件和已拥有的旧鞋可保存并同步到战斗，隐藏帽子仍检查归属', () => {
+test('在售帽子和曾购衣服部件可保存并同步到战斗，隐藏帽子仍检查归属', () => {
   const p=newProfile('墨竹','female'), before=stats(p);
   p.pollen = 360;
   const ids = ['17','20','23','19'];
   let look=starterLook('female');
   for (const [i,part] of slots.entries()) {
     const id=ids[i]!;
-    if(part==='shoes') p.wardrobe.push(part+':'+id);
-    else editProfile(p,{type:'buyPart',part,id});
+    if(part==='hat') editProfile(p,{type:'buyPart',part,id});
+    else {
+      assert.throws(()=>editProfile(p,{type:'buyPart',part,id}),/下架/);
+      p.wardrobe.push(part+':'+id);
+    }
     look=changePart(look,part,id);
   }
   assert.deepEqual(missingPieces(look,p.wardrobe),[]);

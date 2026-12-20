@@ -1,27 +1,54 @@
 import { outfits } from './progression-data';
 import { daisyId, designs, fashion, sorbetId, starIds, summerIds } from './fashion';
 
+// A saved Look still contains all of its rendering layers. The wardrobe,
+// backpack and shop expose just these categories, in this order.
+export const wardrobeCategories = {
+  hat:'帽子', hair:'发型', faceType:'眼睛', face:'脸饰',
+  clothes:'衣服', suits:'套装', back:'背饰', glasses:'眼镜',
+} as const;
+export type WardrobePart = keyof typeof wardrobeCategories;
 export const lookLabels = {
-  frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: '脸型',
-  skin: '肤色', hat: '帽饰', glasses: '眼镜', face: '脸饰',
-  top: '上衣', bottom: '下装', dress: '连衣裙', coat: '外套', shoes: '鞋子', back: '背饰',
+  frontHair: '前发', backHair: '后发', hairColor: '发色', faceType: wardrobeCategories.faceType,
+  skin: '肤色', hat: wardrobeCategories.hat, glasses: wardrobeCategories.glasses, face: wardrobeCategories.face,
+  top: '上衣', bottom: '下装', dress: '连衣裙', coat: '外套', shoes: '鞋子', back: wardrobeCategories.back,
 } as const;
 export type LookPart = keyof typeof lookLabels;
 export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: boolean };
 export type LookSlot = 0 | 1 | 2;
 export const lookParts = Object.keys(lookLabels) as LookPart[];
-// Removed as standalone cosmetics, not as layers or ownership keys for saved looks and suits.
-const outfitOnlyParts = new Set<LookPart>(['frontHair','backHair','hairColor','dress','coat','shoes','faceType']);
-export const isOutfitOnlyPart = (part: LookPart) => outfitOnlyParts.has(part);
-export const standaloneParts = lookParts.filter(part => !isOutfitOnlyPart(part));
-export const wardrobeCategories = {
-  set:'搭配', hair:'发型', ...Object.fromEntries(standaloneParts.map(part=>[part,lookLabels[part]])),
-};
+export const hairSlots = ['frontHair', 'backHair'] as const;
+export const wardrobeSlots = {
+  hat:['hat'], hair:[...hairSlots,'hairColor'], faceType:['faceType'], face:['face'],
+  clothes:['top','bottom','dress','coat','shoes'], back:['back'], glasses:['glasses'],
+} as const satisfies Record<Exclude<WardrobePart,'suits'>, readonly LookPart[]>;
+
+// Keep the ownership keys for old looks, discounted purchases and mail.
+export function isOutfitOnlyPart(part: LookPart): part is Exclude<LookPart,WardrobePart> {
+  return !Object.prototype.hasOwnProperty.call(wardrobeSlots,part);
+}
+// A dress covers the saved separates. Only visible layers belong to the
+// clothing card. Saving still validates the complete Look with missingPieces.
+function clothingSlots(look: Look) {
+  return look.dress ? ['dress','coat','shoes'] as const : wardrobeSlots.clothes;
+}
+export function wearClothes(look: Look, clothes: Look): Look {
+  const next = { ...look };
+  for (const slot of clothingSlots(clothes)) next[slot]=clothes[slot];
+  return next;
+}
+export function wearingClothes(look: Look, clothes: Look): boolean {
+  return clothingSlots(clothes).every(slot=>look[slot]===clothes[slot]);
+}
+export function ownsClothes(owned: string[], look: Look): boolean {
+  return clothingSlots(look).every(slot=>!look[slot] || look[slot]==='00' ||
+    owned.includes(slot+':'+look[slot]));
+}
+
 export const pairedHairIds: readonly string[] = [
   starIds.prince, starIds.singer, summerIds.berry, summerIds.spring,
   daisyId, sorbetId, summerIds.dragon, summerIds.kitty,
 ];
-export const hairSlots = ['frontHair', 'backHair'] as const;
 export const pairedHairPartKeys = (look: Look) => hairSlots.map(part => part + ':' + look[part]);
 export const removable: LookPart[] = ['hat', 'glasses', 'face', 'dress', 'coat', 'back'];
 // Base layers are intrinsic to the avatar. They are never purchased, recorded

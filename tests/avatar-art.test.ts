@@ -49,6 +49,9 @@ test('连衣裙遮盖上下装，切换下装恢复上衣，趴姿独立使用�
       assert.match(icon, /<image data-hair-mannequin="" href="data:image\/svg\+xml,/, key);
       const layer = part === 'frontHair' ? 'bangs' : 'rear';
       assert.ok(icon.includes(`href="/game-art/doll/${layer}-${id}-`), key);
+    } else if (part === 'faceType') {
+      assert.ok(icon.includes(`href="/game-art/doll/portraits-${id}-${dress.skin}.webp"`), key);
+      assert.doesNotMatch(icon,/hats-|glasses-|bangs-|rear-/);
     } else {
       assert.match(icon, /<img .*src="\/game-art\/.+\.webp"/, key);
       assert.doesNotMatch(icon, /<svg/, key);

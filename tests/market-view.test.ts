@@ -29,7 +29,7 @@ test('搜索跨分类，品质、性别和子类先于分页生效，没有匹�
     assert.deepEqual([first.filter,first.total,first.pages,second.items.length],[filter,7,2,1]);
     assert.ok([...first.items,...second.items].every(g=>g.kind===kind));
   }
-  const suits = marketPage(items,{category,filter:'搭配',gender:'female',grade:'传说'});
+  const suits = marketPage(items,{category,filter:'衣服',gender:'female',grade:'传说'});
   assert.deepEqual(suits.items.map(g=>g.key),['outfit:26','outfit:06']);
   const none = marketPage(items,{category,query:'不存在的商品'},12);
   assert.deepEqual(none.items,[]);
@@ -39,14 +39,16 @@ test('搜索跨分类，品质、性别和子类先于分页生效，没有匹�
 test('商城服饰与衣橱分类一致，眼镜和脸饰可筛选，空分类不会回到全部', () => {
   const category = '服饰';
   assert.deepEqual(marketPage(items,{category}).choices,
-    ['搭配','发型','肤色','帽饰','眼镜','脸饰','上衣','下装','背饰']);
-  for (const [filter,part] of [['眼镜','glasses'],['脸饰','face'],['上衣','top'],['下装','bottom']]) {
+    ['帽子','发型','眼睛','脸饰','衣服','套装','背饰','眼镜']);
+  for (const [filter,part] of [['帽子','hat'],['眼镜','glasses'],['脸饰','face'],['眼睛','faceType'],['背饰','back']]) {
     const page = marketPage(items,{category,filter});
     assert.ok(page.total > 0);
     assert.ok(page.items.every(g=>g.key.startsWith('piece:'+part+':')));
   }
-  const empty = marketPage(items,{category,filter:'肤色'});
-  assert.equal(empty.filter,'肤色');
+  assert.ok(marketPage(items,{category,filter:'衣服'}).items.every(g=>g.kind==='outfit'));
+  assert.ok(!items.some(g=>/^piece:(top|bottom|skin|dress|coat|shoes):/.test(g.key)));
+  const empty = marketPage(items,{category,filter:'套装'});
+  assert.equal(empty.filter,'套装');
   assert.equal(empty.total,0);
   assert.deepEqual(marketPage(items,{category,filter:'鞋子'}).filter,'');
 });

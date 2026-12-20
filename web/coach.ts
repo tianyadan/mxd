@@ -39,15 +39,12 @@ function gettingDressed(s:Snapshot,j:Journey) {
   if(!pending) return close();
   if(find('.inv-closet')) {
     if(j.outfit) return close();
-    const ready=button('.inv-fitting .inv-action',/^保存并穿戴/);
+    const ready=button('.inv-fitting .inv-action:enabled',/^保存$/);
     if(ready) return tip(ready,'保存时装','保存到当前方案。想换回原来的样子，点新手装即可。');
-    const male=character.gender==='male';
-    const part=male?'coat':'top';
-    const options='.inv-outfits[data-part="'+part+'"] .inv-outfit';
+    const options='.inv-closet .inv-outfits[data-part="clothes"] .inv-outfit';
     if(find(options))
       return tip(button(options,/已拥有/),'试穿时装','选一件已经拥有的衣服，左边可以看到试穿效果。');
-    return tip(button('.inv-closet .inv-strip button',male?/^外套$/:/^上衣$/),'试穿时装',
-      male?'点外套，试试免费的林间外套。':'点上衣，试试免费的月光上衣。');
+    return tip(button('.inv-closet .inv-strip button',/^衣服$/),'试穿时装','点衣服，试试已经拥有的款式。');
   }
   if(!find('.inv-id')) return;
   if(gear || other) {

@@ -26,8 +26,9 @@ import {
   catalog, currencies, extensions, limits, outfits, weapons, offhands, qualityColors, rareDenominator,
 } from '../assets/scripts/online/progression-data';
 import {
-  applyPreset, baseParts, starterLook, starterSets, changePart, hairSlots, isOutfitOnlyPart, lookLabels, standaloneParts, pairedHairIds, pairedHairPartKeys, missingPieces, pieces, presetLook, removable, sameLook, setPrice, wearsPreset,
-  genderForPart, genderForSet, compatibleLook, canWearLook, wardrobeCategories, type Gender, type Look, type LookPart, type LookSlot, type Piece,
+  applyPreset, starterLook, starterSets, changePart, hairSlots, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys,
+  missingPieces, pieces, presetLook, removable, sameLook, wearClothes, ownsClothes, wearingClothes, wardrobeSlots, type WardrobePart,
+  genderForPart, genderForSet, compatibleLook, canWearLook, wardrobeCategories as fashion, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
 import { fashion as fashionSets, isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { hairIcon, pieceIcon } from './avatar-art';
@@ -47,12 +48,7 @@ const categories = {
 };
 type BagPage = keyof typeof categories;
 const physicalBag = (page: BagPage) => page === 'materials' ? 'items' : page;
-const fashion = {
-  all:'全部', hat:'帽子', glasses:'眼镜', face:'脸饰', clothes:'衣服', suits:'套装', back:'背饰',
-};
-type Filter = keyof typeof fashion;
-type WardrobePart = LookPart | 'set' | 'hair';
-const wardrobeParts: Partial<Record<WardrobePart,string>> = wardrobeCategories;
+const collectionOnly = (part:WardrobePart) => part==='hair' || part==='clothes' || part==='suits';
 const pairedHairs = pairedHairIds.map(id => {
   const set = fashionSets.find(set => set.id === id)!;
   return { id, name: set.name + '发型', wearer: set.gender, preset: presetLook(id) };
@@ -62,13 +58,54 @@ const pairedHairKeys = (hair: PairedHair) => pairedHairPartKeys(hair.preset);
 const pairedHairFor = (piece: Piece) =>
   pairedHairs.find(hair => pairedHairKeys(hair).includes(piece.key));
 const wearsPairedHair = (look: Look, hair: PairedHair) =>
-  hairSlots.every(slot => look[slot] === hair.preset[slot]);
+  wardrobeSlots.hair.every(slot => look[slot] === hair.preset[slot]);
 const withPairedHair = (look: Look, { preset }: PairedHair): Look => ({
   ...look, frontHair: preset.frontHair, backHair: preset.backHair, hairColor: preset.hairColor,
 });
-const fashionGroups:Partial<Record<LookPart,Filter>> = {
-  hat:'hat', glasses:'glasses', face:'face', top:'clothes', bottom:'clothes', dress:'clothes', back:'back',
-};
+// Starter layers have no separate stock entry. Collecting an outfit or buying
+// its paired hair also unlocks it here, even if a different hat is worn.
+function hairChoices(gender: Gender, p: Profile): PairedHair[] {
+  const choices=pairedHairs.filter(hair=>hair.wearer===gender);
+  const add=(id:string, name:string, preset:Look)=>{
+    if (choices.some(hair=>wearsPairedHair(preset,hair))) return;
+    choices.push({id,name:name+'发型',wearer:gender,preset});
+  };
+  add('',starterSets[gender].name,starterLook(gender));
+  for (const set of outfits) {
+    if (genderForSet(set.id)!==gender) continue;
+    const look=presetLook(set.id);
+    if (p.outfits.includes(set.id) || hairSlots.every(slot=>p.wardrobe.includes(slot+':'+set.id))) {
+      add(set.id,set.name,look);
+    }
+  }
+  return choices;
+}
+
+function clothesChoices(gender:Gender, owned:string[]) {
+  const starter=starterLook(gender);
+  const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
+  const sets=outfits.filter(set=>genderForSet(set.id)===gender)
+    .sort((a,b)=>priority(b.id)-priority(a.id))
+    .map(set=>({id:set.id,name:set.name,look:presetLook(set.id)}));
+  // Both starter variants were always free. The free female separates
+  // do not include the paid dress, hat or boots of 月光法师.
+  if (gender==='female') sets.splice(1,0,{id:'',name:'月光轻装',look:{...starter,top:'02',bottom:'02'}});
+  sets.unshift({id:'',name:starterSets[gender].name,look:starter});
+  return sets.map(set=>({...set,owned:ownsClothes(owned,set.look)}));
+}
+
+// A clothing card can own several separately stored layers. Show the same
+// units in the confirmation as in the grid without changing server ownership.
+function styleNames(parts: Piece[]) {
+  return [...new Set(parts.map(piece=>{
+    if (isOutfitOnlyPart(piece.part)) {
+      const item=goods('outfit:'+piece.id);
+      if (item) return item.name+(piece.part==='frontHair'||piece.part==='backHair'?'发型':'衣服');
+    }
+    return goods('piece:'+piece.key)?.name ?? piece.name;
+  }))];
+}
+
 type Grade=Pick<Weapon,'quality'>;
 const pageSize = 25;
 const sellable = (row: StockRow) => !row.lock && !!goods(row.key)?.sell;
@@ -80,7 +117,6 @@ const requirement = (gender?: Gender) => `<span class="inv-requirement">性别�
 const shortCount = new Intl.NumberFormat('zh-CN', {notation:'compact', maximumFractionDigits:1});
 type Tone = 'orange' | 'teal' | 'red' | 'cream';
 type Popup =
-  | {kind:'suit'}
   | { kind:'cards'; view:CardDialog }
   | { kind:'training'; view:TrainingDialog }
   | { kind:'orbs'; view:OrbDialog }
@@ -89,7 +125,6 @@ type Popup =
   | { kind: 'gender' }
   | { kind:'rename'; draft:string; confirm?:string; error?:string }
   | { kind:'gender-card'; target:Gender; bound:boolean }
-  | { kind:'filter' }
   | { kind:'pack'; id:string }
   | { kind: 'material'; key: Currency }
   | { kind: 'gallery'; id: string; step: number }
@@ -145,7 +180,7 @@ export class EquipmentDialog {
   private orbView=new OrbView();
   private section: Study | '' = '';
   private details: '' | 'stats' | 'medals' = '';
-  private filter: Filter = 'all';
+  private filter: WardrobePart = 'clothes';
   private genderFilter: Gender = 'female';
   private rows: StockRow[] = [];
   private selection: Set<StockRow> | null = null;
@@ -163,7 +198,7 @@ export class EquipmentDialog {
   private slot: LookSlot = 0;
   private history: Array<{ look: Look; slot: LookSlot }> = [];
   private locks = new Set<LookPart>();
-  private part: WardrobePart = 'set';
+  private part: WardrobePart = 'clothes';
   private popup: Popup | null = null;
   private pending = false;
   private disposed = false;
@@ -595,20 +630,19 @@ export class EquipmentDialog {
     }).join('')}</div>${pager}`;
   }
 
-  private strip<K extends string>(options: Partial<Record<K, string>>, selected: K, change: (key: K) => void): string {
-    return `<div class="inv-strip">${(Object.keys(options) as K[]).map(key => {
-      const label=options[key];
-      return label===undefined?'':this.button(label, () => {
-        change(key);
-        this.render();
-      }, 'inv-sub', '', false, key === selected);
-    }).join('')}</div>`;
+  private fashionTabs(inBag = false): string {
+    const current=inBag ? this.filter : this.part;
+    return `<div class="inv-strip fashion-tabs" role="group" aria-label="时装分类">${keys(fashion).map(part =>
+      this.button(fashion[part], () => {
+        if (inBag) { this.filter=part; this.switchBag('style'); }
+        else { this.selectPart(part); this.render(); }
+      }, 'inv-sub', '', !!this.selection && collectionOnly(part), part===current)).join('')}</div>`;
   }
 
   private switchBag(page: BagPage): void {
     this.flash = '';
     this.bag = page;
-    if (this.selection && page==='style' && this.filter==='suits') this.filter='all';
+    if (this.selection && page==='style' && collectionOnly(this.filter)) this.filter='hat';
     this.pageIndex = 0;
     this.section = '';
     this.details = '';
@@ -689,23 +723,20 @@ export class EquipmentDialog {
         this.go('shop');
       },goods(kind+':'+id));
     };
-    const filter = (key: Filter, art = '') => tile(fashion[key], art, () => {
+    const filter = (key: WardrobePart, art = '') => tile(fashion[key], art, () => {
       this.genderFilter = p.gender ?? this.genderFilter;
       this.filter = key; this.switchBag('style');
     });
-    const wear = (key: Filter, part: LookPart) => filter(key,p.look[part] ? pieceIcon(part,p.look) : '');
-    const suit=p.suit && p.gender ? suitLook(p.suit.id,p.gender) : null;
-    const left = style ? wear('hat','hat') + tile('发型', hairIcon(p.look), () => {
-      this.selectPart('hair'); this.go('outfit');
-    }) + wear('clothes',p.look.dress ? 'dress' : 'top') +
-      filter('suits', suit ? avatarHtml(suit)+(p.suit?.hidden?'<b>隐藏</b>':'') : '') :
+    const wear = (part: 'hat'|'faceType'|'glasses'|'face'|'back') => filter(part,p.look[part] ? pieceIcon(part,p.look) : '');
+    const closet = (part: WardrobePart) => { this.selectPart(part); this.go('outfit'); };
+    const left = style ? wear('hat') + tile('发型',hairIcon(p.look),()=>closet('hair')) +
+      wear('faceType') + wear('face') :
       slot('bracelet1') + slot('bracelet2') + slot('necklace') + slot('flight');
-    const right = style ? wear('glasses','glasses') + wear('face','face') +
-      this.action('衣橱', () => this.go('outfit')) :
+    const right = style ? wear('glasses') + wear('back') +
+      filter('clothes',pieceIcon('clothes',p.look)) + this.action('衣橱',()=>closet(this.filter)) :
       slot('ring1') + slot('ring2') + slot('wedding') + slot('rank');
-    const bottom = style ? wear('back','back') + tile('泡泡',p.pack.bubble ? packArt(p.pack.bubble) : '', () => this.accessoryPopup('bubbles')) :
-      gear('weapon') + gear('offhand');
-    const badge = style ? '时装 ' + this.categoryRows().length + ' / ' + bagLimits.style : '战力 ' + stats(p).power;
+    const bottom = style ? '' : gear('weapon') + gear('offhand');
+    const badge = style ? '散件 ' + this.categoryRows().length + ' / ' + bagLimits.style : '战力 ' + stats(p).power;
     return `<div class="inv-lead pack-lead" ${this.selection ? 'inert' : ''}>
       <div class="inv-id">${levelBadge(p.level)}<b title="${escapeText(p.name)}">${escapeText(p.name)}</b>
         ${this.button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21l-5 1zM17 3l1-1q1-1 2 0l2 2q1 1 0 2l-1 1z" fill="currentColor"/><path d="M11 21h11" stroke="currentColor" stroke-width="2"/></svg>',
@@ -714,8 +745,8 @@ export class EquipmentDialog {
       <div class="pack-stage">
         <div class="pack-rail">${left}</div>
         <div class="pack-center">
-          <div class="inv-stage">${portrait(visibleLook(p),{weaponLevel:p.weapons[p.weapon]!.level,form:weaponForm(p.weapons[p.weapon]!)},p.pack.worn.flight)}</div>
-          <div class="inv-power">${badge}</div><div class="pack-feet">${bottom}</div>
+          <div class="inv-stage">${portrait(style?p.look:visibleLook(p),{weaponLevel:p.weapons[p.weapon]!.level,form:weaponForm(p.weapons[p.weapon]!)},p.pack.worn.flight)}</div>
+          <div class="inv-power">${badge}</div>${bottom ? `<div class="pack-feet">${bottom}</div>` : ''}
         </div>
         <div class="pack-rail">${right}</div>
       </div>
@@ -786,32 +817,35 @@ export class EquipmentDialog {
     return this.rows.filter(row => bagKind(row.key) === bag);
   }
 
-  private pageRows() {
-    const start = this.pageIndex * pageSize;
+  private filteredRows() {
     return this.categoryRows().filter(row => {
       const item = goods(row.key)!;
       if (this.bag === 'materials') return ['material', 'fragment', 'shard', 'smith'].includes(item.kind);
       if (this.bag !== 'style') return true;
       if (item.gender && item.gender !== this.genderFilter) return false;
       const piece = pieceFor(row);
-      return this.filter === 'all' || (piece && fashionGroups[piece.part] === this.filter);
+      return piece ? piece.part === this.filter : item.kind==='outfit' && this.filter==='clothes';
     }).sort((a,b)=>this.section==='train'
       ? Number(b.key==='trainingPotion')-Number(a.key==='trainingPotion')
-      : Number(this.worn(b))-Number(this.worn(a))).slice(start,start+pageSize);
+      : Number(this.worn(b))-Number(this.worn(a)));
+  }
+
+  private pageRows() {
+    const start = this.pageIndex * pageSize;
+    return this.filteredRows().slice(start,start+pageSize);
   }
 
   private bagTools(): string {
     const selected = this.selection;
-    if (this.bag==='style' && this.filter==='suits' && !selected) {
-      return `<div class="pack-tools">${this.action('全部时装',()=>{this.filter='all';this.switchBag('style');},'cream')}</div>`;
-    }
+    if (this.bag==='style' && collectionOnly(this.filter) && !selected) return '';
     if (!selected) {
       const bag = physicalBag(this.bag);
       const full = this.categoryRows().length >= bagLimits[bag];
-      return `<div class="pack-tools">
+      return `<div class="pack-tools${this.bag==='items'?' pack-item-tools':''}">
         ${this.action('整理', () => this.organize(), 'cream')}
         ${this.action('多选', () => { this.selection = new Set(); this.render(); }, 'orange')}
-        ${full ? `<span class="pack-full">${categories[bag].label}栏已满，超出部分寄至邮箱</span>` :
+        ${this.bag==='items' ? this.action('发言泡泡',()=>this.accessoryPopup('bubbles'),'teal') : ''}
+        ${full ? `<span class="pack-full">${categories[bag].label}栏已满，多余寄至邮箱</span>` :
           '<span><i class="ex-dot bound"></i>已绑定</span><span><i class="ex-dot"></i>未绑定</span>'}
       </div>`;
     }
@@ -858,28 +892,67 @@ export class EquipmentDialog {
       }, 'inv-square', labelText, disabled, checked, item, row.key);
   }
 
+  // Free starter pieces and full styles are selectable without inventing
+  // stock rows, sale prices or extra slots in the physical inventory.
+  private styleCollection(part:Exclude<WardrobePart,'suits'>, gender:string) {
+    const p=this.player, wearer=this.genderFilter;
+    const matches=this.wearer()===wearer;
+    const card=(name:string, art:string, next:Look, worn:boolean, id?:string) =>
+      this.button(`<span class="inv-piece-art">${art}</span>
+        <span>${escapeText(name)}<small>${!matches?'性别不符':worn?'已穿戴':'已拥有'}</small></span>`,
+        ()=>{ this.part=part; this.current='outfit'; this.tryLook(next); },
+        'inv-outfit','试穿'+name,!matches,matches && worn,id?goods('outfit:'+id):undefined);
+    let cards:string[];
+    if (part==='hair') {
+      cards=hairChoices(wearer,p).filter(hair=>!this.pairedHairOffer(hair).lines.length)
+        .map(hair=>card(hair.name,hairIcon(hair.preset),withPairedHair(p.look,hair),wearsPairedHair(p.look,hair),hair.id));
+    } else if (part==='clothes') {
+      cards=clothesChoices(wearer,p.wardrobe).filter(set=>set.owned)
+        .map(set=>card(set.name,avatarHtml(set.look),wearClothes(p.look,set.look),wearingClothes(p.look,set.look),set.id));
+    } else {
+      cards=pieces.filter(piece=>piece.part===part && !piece.price && genderForPart(part,piece.id)===wearer && p.wardrobe.includes(piece.key))
+        .map(piece=>{
+          const next=changePart(p.look,part,piece.id);
+          return card(piece.name,pieceIcon(part,next),next,p.look[part]===piece.id);
+        });
+    }
+    const stock=this.filteredRows();
+    const total=cards.length+stock.length;
+    for (const row of stock) {
+      const worn=this.worn(row), item=goods(row.key)!;
+      const badge=`<i class="ex-dot${row.bound?' bound':''}"></i>`;
+      const label=this.rowName(row);
+      cards.push(this.button(`<span class="inv-piece-art">${this.rowArt(row)}</span>
+        <span>${escapeText(label)}<small>${badge}${worn?'已穿戴':row.slot!==undefined?'备用':'已拥有'}</small></span>`,
+        ()=>this.openRow(row),'inv-outfit',label,false,worn,item,row.key));
+    }
+    return `<div class="inv-outfits" data-part="${part}">${cards.join('') || '<p class="inv-none">暂无此类时装</p>'}</div>
+      <div class="inv-pages"><span>已收集 ${total} 件</span>${this.action('前往试穿',()=>{
+        this.selectPart(part); this.go('outfit');
+      },'teal')}${gender}</div>`;
+  }
+
   private bagGrid(): string {
-    const page = this.pageRows(), pages = bagLimits[physicalBag(this.bag)] / pageSize;
     const flip = (delta:number) => { this.pageIndex += delta; this.render(); };
     const style = this.bag === 'style';
-    const filters = this.button(fashion[this.filter]+' ▾', () => {
-      this.popup = { kind:'filter' }; this.render();
-    },'inv-sub','时装分类');
-    if (style && this.filter==='suits') {
-      const gallery=this.player.gender ? this.suitCards() : this.action('选择角色性别',()=>this.openSuits(),'teal');
-      return `<div class="pack-suits"><div class="inv-title">套装</div>${gallery}</div>
-        <div class="inv-pages">${filters}<span>隐藏或脱下套装可恢复基础搭配</span></div>`;
+    const filters = style ? this.fashionTabs(true) : '';
+    const part = style ? this.filter : undefined;
+    if (part==='suits') {
+      return `${filters}<div class="pack-suits">${this.suitCards()}</div>
+        <div class="inv-pages"><span>隐藏或脱下后恢复基础装扮</span></div>`;
     }
     const gender = keys(starterSets).map(g => this.button(genderIcon(g), () => {
       this.genderFilter = g;
       this.switchBag('style');
     },'pack-gender ' + g, starterSets[g].label + '款', false, this.genderFilter === g)).join('');
+    if (part && !this.selection) return filters+this.styleCollection(part,gender);
+    const page = this.pageRows(), pages = bagLimits[physicalBag(this.bag)] / pageSize;
     const link = this.section==='train' ? '买药水' : this.bag === 'materials' ? '合成' : '商城';
     const usage = (this.bag === 'materials' ? '道具 ' : '已用 ') + this.categoryRows().length + ' / ' + pageSize * pages;
     const empty = this.pageIndex ? '本页为空' : style ? '暂无此类时装' : '暂无物品';
-    return `<div class="inv-contents"${!page.length ? ` data-empty="${empty}" aria-label="${empty}"` : ''}>
+    return `${filters}<div class="inv-contents"${!page.length ? ` data-empty="${empty}" aria-label="${empty}"` : ''}>
       ${page.map(row => this.bagCell(row)).join('')}${'<i aria-hidden="true"></i>'.repeat(pageSize-page.length)}</div>
-      <div class="inv-pages">${style ? filters : '<span>' + usage + '</span>'}
+      <div class="inv-pages"><span>${usage}</span>
         ${this.button('◀',() => flip(-1),'inv-turn','上一页', !this.pageIndex)}
         <b>${this.pageIndex+1} / ${pages}</b>
         ${this.button('▶',() => flip(1),'inv-turn','下一页',this.pageIndex+1 === pages)}
@@ -1020,7 +1093,7 @@ export class EquipmentDialog {
           this.selectPart('hair');
           return this.tryLook(withPairedHair(this.player.look, hair));
         }
-        this.selectPart(piece.part);
+        this.selectPart(isOutfitOnlyPart(piece.part) ? 'clothes' : piece.part);
         this.tryLook(changePart(this.player.look, piece.part, piece.id));
       }, 'teal', mismatch || reserve || !this.player.gender);
       if (!row.bound && !mismatch && !reserve) extra = '<br>试穿不绑定，点击「保存」后会穿戴并永久绑定。';
@@ -1327,19 +1400,9 @@ export class EquipmentDialog {
       [[currencies[it.currency].name,this.player[it.currency],it.price]]);
   }
 
-  private openSuits() {
-    this.popup=this.player.gender?{kind:'suit'}:{kind:'gender'};
-    this.render();
-  }
-
-  private suitsDialog():string {
-    return `<div class="inv-title">套装</div>
-      <p>套装覆盖发型、脸型、眼镜和衣服。隐藏或脱下后，恢复当前基础搭配。</p>
-      ${this.suitCards()}<small>衣橱和商城试穿时展示基础搭配。套装不会改变三套方案或战斗属性。</small>`;
-  }
-
   private suitCards():string {
     const p=this.player, current=p.suit;
+    if (!p.gender) return this.action('选择角色性别',()=>{ this.popup={kind:'gender'}; this.render(); },'teal');
     const wear=(id:string,hidden=false)=>this.perform({type:'suit',id,hidden});
     return `<div class="suit-cards">
         <figure>${avatarHtml(p.look)}<figcaption>基础方案 ${p.activeLook+1}</figcaption>
@@ -1372,7 +1435,15 @@ export class EquipmentDialog {
           this.selectPart('hair');
           return this.buyPairedHair(hair);
         }
-        if (isOutfitOnlyPart(first.part)) return this.trySet(first.id);
+        if (isOutfitOnlyPart(first.part)) {
+          this.selectPart('clothes');
+          const item=goods('outfit:'+first.id);
+          if (!item?.listed) { this.notify('该款衣服暂未上架'); this.render(); return; }
+          this.order('确认补齐',escapeText(item.name)+' · 包含同款装扮，已购部件自动抵扣',
+            {type:'checkout',revision:listings.revision,lines:[{key:item.key,count:1}]},
+            [[currencies[item.currency].name,p[item.currency],quote(p,item)]]);
+          return;
+        }
         this.selectPart(first.part);
         return this.buyPart(first);
       }
@@ -1380,7 +1451,7 @@ export class EquipmentDialog {
       const unbound = pieces.filter(piece => piece.price>0 && this.draft[piece.part]===piece.id &&
         p.wardrobe.includes(piece.key) && !p.trade.bound['piece:'+piece.key]);
       this.wear({ type: 'saveLook', slot: this.slot, look: { ...this.draft } },
-        unbound.map(piece => escapeText(goods('piece:'+piece.key)?.name ?? piece.name)).join('、'), !!unbound.length);
+        styleNames(unbound).map(escapeText).join('、'), !!unbound.length);
     };
     return `<div class="inv-lead inv-fitting">
       <div class="inv-stage">
@@ -1388,7 +1459,6 @@ export class EquipmentDialog {
         ${avatarHtml(this.draft, 'stand', 'inv-hero', 'idle')}
         ${this.button(genderIcon(this.wearer()) + ' 新手装', () => this.tryLook(starterLook(this.wearer())), 'inv-starter')}
         ${tag(wearing ? p.suit && !p.suit.hidden?'基础搭配':'已穿戴' : '试穿中', 'inv-try')}
-        ${this.button(p.suit?(p.suit.hidden?'套装已隐藏':'套装已显示'):'套装',()=>this.openSuits(),'inv-starter suit-toggle','管理套装')}
       </div>
       <div class="inv-strip">${slots}</div>
       <div class="inv-actions">
@@ -1400,14 +1470,13 @@ export class EquipmentDialog {
         }, 'cream', !this.history.length)}
         ${this.action('还原', () => { this.resetDraft(); this.render(); }, 'cream', wearing && this.slot === p.activeLook)}
         ${!p.gender ? this.action('选择性别', () => { this.popup = {kind:'gender'}; this.render(); }) :
-          this.action(missing.length ? '未购 ' + missing.length + ' 件' : '保存', save, missing.length ? 'orange' : 'teal',
+          this.action(missing.length ? '未购 ' + styleNames(missing).length + ' 件' : '保存', save, missing.length ? 'orange' : 'teal',
           !canWearLook(this.draft, p.gender) || (wearing && this.slot === p.activeLook))}
       </div></div>`;
   }
 
   private trySet(id: string): void {
-    this.selected.outfit = id;
-    this.part = 'set';
+    this.part = 'clothes';
     this.current = 'outfit';
     this.popup = { kind: 'preset', id };
     this.render();
@@ -1415,16 +1484,19 @@ export class EquipmentDialog {
 
   private presetDialog(id: string): string {
     const preset = outfits.find(item => item.id === id)!;
-    const next = applyPreset(this.draft, id, this.locks);
-    const locks = standaloneParts.map(part => {
-      const locked = this.locks.has(part);
-      const changed = next[part] !== this.draft[part] || (part === 'hat' && next.hideHat !== this.draft.hideHat) ||
-        (part === 'back' && next.hideBack !== this.draft.hideBack);
-      return this.button((locked ? ui('lock') : '') + lookLabels[part], () => {
-        if (locked) this.locks.delete(part);
-        else this.locks.add(part);
+    const next = applyPreset(this.draft, id, new Set<LookPart>([...this.locks,'skin']));
+    const locks = keys(wardrobeSlots).filter(part=>part!=='clothes').map(part => {
+      const slots = wardrobeSlots[part];
+      const locked = slots.every(slot=>this.locks.has(slot));
+      const changed = slots.some(slot=>next[slot] !== this.draft[slot]) ||
+        (part === 'hat' && next.hideHat !== this.draft.hideHat) || (part === 'back' && next.hideBack !== this.draft.hideBack);
+      return this.button((locked ? ui('lock') : '') + fashion[part], () => {
+        for (const slot of slots) {
+          if (locked) this.locks.delete(slot);
+          else this.locks.add(slot);
+        }
         this.render();
-      }, 'inv-lock' + (changed ? ' inv-change' : ''), (locked ? '解锁' : '锁定') + lookLabels[part], false, locked);
+      }, 'inv-lock' + (changed ? ' inv-change' : ''), (locked ? '解锁' : '锁定') + fashion[part], false, locked);
     }).join('');
     return `<div class="inv-title">${preset.name}</div>
       <div class="inv-preset-preview">${avatarHtml(next, 'stand')}
@@ -1437,7 +1509,7 @@ export class EquipmentDialog {
   }
 
   private selectPart(part: WardrobePart): void {
-    this.part = part==='set'||part==='hair'||!isOutfitOnlyPart(part)?part:'set';
+    this.part = Object.prototype.hasOwnProperty.call(fashion,part) ? part : 'clothes';
   }
 
   private wearer(): Gender {
@@ -1447,7 +1519,7 @@ export class EquipmentDialog {
 
   private pairedHairOffer(hair: PairedHair) {
     const p=this.player;
-    const lines=pairedHairKeys(hair).filter(key=>!p.wardrobe.includes(key)).map(key=>({key:'piece:'+key,count:1}));
+    const lines=pairedHairKeys(hair).filter(key=>!key.endsWith(':00') && !p.wardrobe.includes(key)).map(key=>({key:'piece:'+key,count:1}));
     const totals=new Map<Currency,number>();
     let available=true;
     for (const line of lines) {
@@ -1471,101 +1543,90 @@ export class EquipmentDialog {
 
   private wardrobe(): string {
     const p = this.player, draft = this.draft;
-    const part = this.part, wearer = this.wearer(), starter = starterLook(wearer);
-    const controls = this.strip(wardrobeParts, part, key => this.selectPart(key));
-    const tile = (label: string, look: Look, selected: boolean, worn: boolean, price: number, select: () => void, key?: string) => {
+    const part = this.part, wearer = this.wearer();
+    const controls = this.fashionTabs();
+    if (part==='suits') {
+      return `${this.mirror()}<div class="inv-panel inv-closet">
+        ${controls}
+        <div class="pack-suits" data-part="suits">${this.suitCards()}</div>
+        <div class="inv-row inv-piece-summary"><b>套装</b>隐藏或脱下后恢复基础装扮</div>
+      </div>`;
+    }
+    const tile = (label: string, look: Look, selected: boolean, worn: boolean, owned: boolean, select: () => void, key?: string) => {
       const item = key ? goods(key) : undefined;
-      const state = worn ? '已穿戴' : price ? item?.listed ? this.icon(item.currency) + quote(p, item) : '未上架' : '已拥有';
-      return this.button(`<span class="inv-piece-art">${part === 'set' ? avatarHtml(look) : part === 'hair' ? hairIcon(look) : pieceIcon(part, look)}</span>
+      const state = worn ? '已穿戴' : owned ? '已拥有' : item?.listed ? this.icon(item.currency) + quote(p, item) : '未上架';
+      return this.button(`<span class="inv-piece-art">${part === 'clothes' ? avatarHtml(look) : part === 'hair' ? hairIcon(look) : pieceIcon(part, look)}</span>
         <span>${escapeText(label)}<small class="${worn ? 'inv-green' : ''}">${state}</small></span>`,
         select, 'inv-outfit', '试穿' + label, false, selected, item);
     };
     let cards: string, line: string, footer: string;
     if (part === 'hair') {
-      const choices=pairedHairs.filter(hair=>hair.wearer===wearer)
+      const choices=hairChoices(wearer,p)
         .map(hair=>({hair,offer:this.pairedHairOffer(hair)}));
       // The draft is the source of truth, including after undo or switching saved looks.
       const active=choices.find(({hair})=>wearsPairedHair(draft,hair));
-      const {hair,offer}=active??choices[0]!;
-      const absent=offer.lines.length;
       cards=choices.map(({hair:choice,offer:entry})=>{
         const worn=wearsPairedHair(p.look,choice);
         const state=worn?'已穿戴':!entry.lines.length?'已拥有':entry.available?entry.price:'未上架';
-        return this.button(`<span class="inv-piece-art">${hairIcon(choice.preset)}</span><span>${choice.name}
+        return this.button(`<span class="inv-piece-art">${hairIcon(choice.preset)}</span><span>${choice.name.replace(/发型$/,'')}
           <small class="${worn?'inv-green':''}">${state}</small></span>`,
           ()=>this.tryLook(withPairedHair(draft,choice)),'inv-outfit','试穿'+choice.name,false,
           active?.hair===choice,goods('outfit:'+choice.id));
       }).join('');
-      line=`<b>${hair.name}</b><small>前后发一起试穿，使用原版发色，不改变脸型。</small>`;
-      const locked=hairSlots.every(slot=>this.locks.has(slot));
+      line=`<b>${active?.hair.name ?? '自定义发型'}</b><small>试穿保留眼睛和配饰</small>`;
+      const locked=wardrobeSlots.hair.every(slot=>this.locks.has(slot));
       footer=this.button(locked?'取消锁定':'锁定发型',()=>{
-        for (const slot of hairSlots) {
+        for (const slot of wardrobeSlots.hair) {
           if (locked) this.locks.delete(slot);
           else this.locks.add(slot);
         }
         this.render();
       },'inv-sub','',false,locked);
-      if (absent && offer.available) footer+=this.action((absent===hairSlots.length?'购买':'补齐')+'发型 '+offer.price,
-        ()=>this.buyPairedHair(hair),'teal');
-      else footer+=tag(absent?'暂未上架':'已拥有');
-    } else if (part === 'set') {
-      const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
-      const sets = outfits.filter(set => set.price && genderForSet(set.id) === wearer)
-        .sort((a,b)=>priority(b.id)-priority(a.id));
-      const selected = sets.find(set => wearsPreset(draft, set.id)) ?? sets.find(set => set.id === this.selected.outfit);
-      const basic = sameLook(draft, starter);
-      cards = tile(starterSets[wearer].name, starter, basic, sameLook(p.look, starter), 0, () => this.tryLook(starter)) +
-        sets.map(set => {
-          const look = presetLook(set.id);
-          return tile(set.name, look, wearsPreset(draft, set.id), wearsPreset(p.look, set.id),
-            setPrice(p.wardrobe, set.id), () => this.trySet(set.id), 'outfit:' + set.id);
-        }).join('');
-      line = requirement(wearer) + (basic ? '新手装 · ' + starterSets[wearer].name : '试穿搭配可锁定部位。') +
-        (sets.length >= 9 ? '<small>滑动查看更多</small>' : '');
-      footer = tag('已收集 ' + (1 + sets.filter(set => p.outfits.includes(set.id)).length) + ' / ' + (sets.length + 1)) +
-        (basic ? tag('新手装') : !selected ? '' : this.owned('outfit', selected.id)
-          ? this.action('查看搭配', () => this.trySet(selected.id), 'teal') : this.buyButton('outfit', selected.id));
+      if (active) {
+        const {hair,offer}=active;
+        const absent=offer.lines.length;
+        if (absent && offer.available) footer+=this.action((absent===hairSlots.length?'购买':'补齐')+'发型 '+offer.price,
+          ()=>this.buyPairedHair(hair),'teal');
+        else footer+=tag(absent?'暂未上架':'已拥有');
+      }
+    } else if (part === 'clothes') {
+      const sets=clothesChoices(wearer,p.wardrobe);
+      const selected=sets.find(set=>wearingClothes(draft,set.look));
+      cards=sets.map(set=>tile(set.name,set.look,set===selected,wearingClothes(p.look,set.look),
+        set.owned,()=>this.tryLook(wearClothes(draft,set.look)),set.id?'outfit:'+set.id:undefined)).join('');
+      line = `<b>衣服 · ${selected?.name ?? '自定义'}</b><small>换衣服保留发型和配饰</small>`;
+      footer=tag('已收集 '+sets.filter(set=>set.owned).length+' / '+sets.length);
+      if (selected?.id) {
+        footer+=this.action('整身试穿',()=>this.trySet(selected.id),'teal');
+        if (!this.owned('outfit',selected.id)) footer+=this.buyButton('outfit',selected.id);
+      }
     } else {
-      const choices = pieces.filter(piece => {
-        if (piece.part !== part || pairedHairFor(piece)) return false;
-        const gender = genderForPart(part, piece.id);
-        if (!gender) return true;
-        if (gender !== wearer) return false;
-        // Include the two free starter alternatives even before a preset is collected.
-        if ((part === 'coat' || part === 'top') && p.wardrobe.includes(piece.key)) return true;
-        return piece.price || piece.id === starter[part] || piece.id === draft[part] || piece.id === p.look[part] ||
-          (piece.id !== '01' && p.outfits.includes(piece.id));
-      });
+      const choices = pieces.filter(piece => piece.part===part &&
+        (!genderForPart(part,piece.id) || genderForPart(part,piece.id)===wearer));
       const piece = choices.find(option => option.id === draft[part]);
       const locked = this.locks.has(part);
-      const removablePart = removable.includes(part);
       cards = choices.map(option => {
         const next = changePart(draft, part, option.id);
         return tile(option.name, next, piece === option, p.look[part] === option.id,
-          p.wardrobe.includes(option.key) ? 0 : option.price, () => this.tryLook(next), 'piece:' + option.key);
+          p.wardrobe.includes(option.key), () => this.tryLook(next), 'piece:' + option.key);
       }).join('');
-      if (baseParts.includes(part) && starter[part] === '00') {
-        cards = tile('新手款', starter, draft[part] === '00', p.look[part] === '00', 0,
-          () => this.tryLook(changePart(draft, part, '00'))) + cards;
-      }
       if (!cards) cards = '<p class="inv-none">暂无适合的款式</p>';
       const hide = part === 'hat' ? 'hideHat' : part === 'back' ? 'hideBack' : null;
-      const label = piece ? escapeText(piece.name) : draft[part] === '00' ? '新手款' : '无';
-      const hint = part === 'dress' ? '脱下后恢复上下装' : (part === 'top' || part === 'bottom') && draft.dress ?
-        '选择后切换为上下装' : locked ? '搭配已锁定此部位' : choices.length > 9 ? '<small>滑动查看更多</small>' : '';
-      line = `<b>${lookLabels[part]} · ${label}</b>${hint}${draft[part] ? requirement(genderForPart(part, draft[part])) : ''}`;
-      footer = this.button(locked ? '取消锁定' : '搭配锁定', () => {
+      const label = piece ? escapeText(piece.name) : '无';
+      const hint = locked ? '整身试穿时保留' : choices.length > 9 ? '<small>滑动查看更多</small>' : '';
+      line = `<b>${fashion[part]} · ${label}</b>${hint}${draft[part] ? requirement(genderForPart(part, draft[part])) : ''}`;
+      footer = this.button(locked ? '取消锁定' : '试穿锁定', () => {
         if (locked) this.locks.delete(part);
         else this.locks.add(part);
         this.render();
       }, 'inv-sub', '', false, locked);
-      if (removablePart) footer += this.action(part === 'dress' || part === 'coat' ? '脱下' : '摘除',
+      if (removable.includes(part)) footer += this.action('摘除',
         () => this.tryLook(changePart(draft, part, '')), 'cream', !piece);
       if (hide) footer += this.action(draft[hide] ? '显示' : '隐藏',
         () => this.tryLook({ ...draft, [hide]: !draft[hide] }), 'teal', !piece);
       if (piece && !p.wardrobe.includes(piece.key)) {
         footer += this.purchase('piece:'+piece.key);
-      } else if (piece || draft[part] === '00') footer += tag('已拥有');
+      } else if (piece) footer += tag('已拥有');
     }
     return `${this.mirror()}<div class="inv-panel inv-closet">
       ${controls}
@@ -1820,13 +1881,8 @@ export class EquipmentDialog {
     else if(view.kind==='exchange') body=this.exchangeView(view);
     else if(view.kind==='organize') body=this.organizeDialog(view.mixed);
     else if (view.kind === 'pack') body = this.packDetails(view.id);
-    else if (view.kind === 'filter') {
-      body = '<div class="inv-title">时装分类</div><div class="pack-filters">'+ keys(fashion).map(k =>
-        this.button(fashion[k],()=>{ this.filter=k; this.switchBag('style'); },'inv-sub','',k==='suits' && !!this.selection,this.filter===k)).join('')+'</div>';
-    }
     else if (view.kind === 'gallery') body = this.gallery(view.id, view.step);
     else if (view.kind === 'gear') body = this.gearDetail(view.slot, view.id);
-    else if (view.kind === 'suit') body=this.suitsDialog();
     else if (view.kind === 'preset') body = this.presetDialog(view.id);
     else if (view.kind === 'discard') {
       body = `<div class="inv-title">试穿尚未保存</div><p>离开会舍弃当前试穿，已购买的部件会保留。</p>

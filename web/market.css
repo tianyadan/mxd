@@ -192,9 +192,6 @@
 .market .doll-head { display:block; position:relative; height:95%; aspect-ratio:1; margin:auto; }
 .market .doll-head img { position:absolute; inset:0; }
 .market .doll-head .mark { width:22%; height:22%; top:66%; left:69%; }
-.market :is(.piece-top,.piece-bottom) img { height:184%; position:absolute; left:0; object-fit:fill; }
-.market .piece-top img { top:0; }
-.market .piece-bottom img { bottom:0; }
 
 /* Merchandise shelves. A complete spread fits above the page controls. */
 .market .mk-goods {
@@ -309,6 +306,10 @@
   background:linear-gradient(#fff5ca,#ffc566); font-size:20px; box-shadow:inset 0 2px white,0 1px #bf7436;
 }
 .market .mk-qty button:disabled { opacity:.65; }
+.market .mk-suits { grid-area:1 / 1 / -1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:10px 40px; text-align:center; }
+.market .mk-suits figure { margin:0; border-radius:16px; border:2px solid #d99747; background:radial-gradient(white,#ffe7b7); }
+.market .mk-suits moss-avatar { display:block; width:100%; height:266px; }
+.market .mk-suits p { grid-column:1 / -1; margin:0; }
 .market .mk-empty {
   display:flex; align-items:center; justify-content:center; gap:18px; flex-direction:column;
   padding:25px 12px; color:#9e6131; height:402px; grid-column:1 / -1; grid-row:1 / -1;

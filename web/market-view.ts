@@ -3,10 +3,11 @@ import { daisyId, sorbetId, starShelf, summerShelf, fashion as fashionSets } fro
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
 import {
-  type Gender, type LookPart, type Look, applyPreset, changePart, lookLabels, pieces, sameLook, starterLook, genderForPart, isGender, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys,
-  presetLook, wardrobeCategories,
+  type Gender, type LookPart, type Look, applyPreset, changePart, pieces, sameLook, starterLook, genderForPart, isGender, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys,
+  presetLook, wardrobeCategories, type WardrobePart,
 } from '../assets/scripts/online/look';
 import { avatarHtml } from './avatar';
+import { suits, suitLook } from '../assets/scripts/online/suits';
 import { stageCostume } from './star-stage';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { canopy, decorations, knot } from './market-festival';
@@ -41,7 +42,7 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
   return {product,look,lines,costs,allowed:set.gender===p.gender};
 }
 type HairOffer = NonNullable<ReturnType<typeof marketHairOffer>>;
-const groups = new Map([['outfit',wardrobeCategories.set],['bubble','泡泡'],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
+const groups = new Map([['outfit',wardrobeCategories.clothes],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
   ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['accessory','饰品'],['renameCard','功能卡'],['genderCard','功能卡'],
   ['potion','经验药水'],['trainingPotion','修炼药水'],['cardPack','卡盒'],['smith','铁匠铺'],['orb','宝珠']]);
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -75,7 +76,10 @@ function shelfOrder(items: Goods[]) {
 function group(key: string, fallback = '') {
   const [type, part] = key.split(':');
   if (type==='hair') return wardrobeCategories.hair;
-  if (type==='piece') return isOutfitOnlyPart(part as LookPart) ? '' : lookLabels[part as LookPart] || fallback;
+  if (type==='piece') {
+    const slot=part as LookPart;
+    return isOutfitOnlyPart(slot) ? '' : wardrobeCategories[slot];
+  }
   return groups.get(type!) || fallback;
 }
 const fashion = (key: string) => key.startsWith('piece:') || key.startsWith('outfit:') || key.startsWith('hair:');
@@ -104,7 +108,7 @@ export function marketPage(all: Goods[], criteria: MarketFilter, requested = 1) 
   const results = all.filter(g=>query ? g.name.toLowerCase().includes(query) : g.category===category);
   const section = (g: Goods)=>query ? g.category : group(g.key,g.kind);
   const sections = new Set(results.map(section).filter(Boolean));
-  const choices = !query && category==='服饰' ? [...new Set([...clothing,...sections])] : [...sections];
+  const choices = !query && category==='服饰' ? clothing : [...sections];
   const clothingItem = (g: Goods) => g.category==='服饰' || fashion(g.key);
   const hasGender = (!query && category==='服饰') || results.some(g=>clothingItem(g) && !!g.gender);
   const gender = hasGender ? criteria.gender ?? criteria.wearer : undefined;
@@ -354,7 +358,11 @@ export class MarketView {
     if (!items.some(g=>g.key===this.selected)) {
       this.selected = items.some(g=>fashion(g.key)) ? '' : items[0]?.key || '';
     }
-    this.find('.mk-list').innerHTML = items.map(g=>this.card(g)).join('') || `<div class="mk-empty">
+    const showSuits=wardrobeFilters && this.filter===wardrobeCategories.suits && !grade && !items.length;
+    this.find('.mk-list').innerHTML = showSuits ? `<div class="mk-suits">
+      ${suits.map(s=>`<figure>${avatarHtml(suitLook(s.id,visibleGender!))}<figcaption>${s.name}</figcaption></figure>`).join('')}
+      <p>免费套装 · 在背包的「时装」页选择「套装」穿戴</p></div>` :
+      items.map(g=>this.card(g)).join('') || `<div class="mk-empty">
       ${img('market/shop')}${!query && category==='服饰' && this.filter && !all.some(g=>g.category===category && group(g.key)===this.filter) ? '暂无在售'+escapeHTML(this.filter) : all.length ? '没有找到符合条件的商品' : '暂无在售商品'}
       ${all.length ? '<button data-act="clear" class="mk-orange">清除筛选</button>' : ''}</div>`;
     this.find('.mk-pager').innerHTML = total ? this.pager(page,pages,total) : '';
@@ -450,11 +458,14 @@ export class MarketView {
     }
     const o = this.model?.look ?? this.draft;
     const base = this.model ? starterLook(this.model.gender) : this.player.look;
-    const column = (list: (LookPart|'hair')[])=>`<div class="mk-slots">${list.map(part=>{
+    const column = (list: Exclude<WardrobePart,'suits'>[])=>`<div class="mk-slots">${list.map(part=>{
       if (part==='hair') return `<button data-act="slot" data-val="hair" aria-label="选择发型"
         data-filled="true" data-changed="${o.frontHair!==base.frontHair || o.backHair!==base.backHair || o.hairColor!==base.hairColor}">
         ${hairIcon(o)}<span>发型</span></button>`;
-      const name = lookLabels[part];
+      if (part==='clothes') return `<button data-act="slot" data-val="clothes" aria-label="选择衣服"
+        data-filled="true" data-changed="${o.top!==base.top || o.dress!==base.dress || o.coat!==base.coat}">
+        ${pieceIcon('clothes',o)}<span>衣服</span></button>`;
+      const name = wardrobeCategories[part];
       const piece = pieces.find(p=>p.id===o[part] && p.part===part);
       const hidden = part==='hat' && o.hideHat || part==='back' && o.hideBack;
       return `<button data-act="slot" data-val="${part}" title="${escapeHTML(piece?.name || name)}"
@@ -463,7 +474,7 @@ export class MarketView {
     }).join('')}</div>`;
     const toggle = (part:'hat'|'back',hidden:boolean)=>
       `<button class="mk-light" data-act="${part==='back'?'backpiece':part}" aria-pressed="${hidden}" ${!o[part]?'disabled':''}>
-      ${icon(hidden?'hide':'eye')}${hidden?'显示':'隐藏'}${lookLabels[part]}</button>`;
+      ${icon(hidden?'hide':'eye')}${hidden?'显示':'隐藏'}${wardrobeCategories[part]}</button>`;
     if (!area.querySelector('.mk-avatar')) {
       area.innerHTML = '<h2></h2><div class="mk-avatar"></div><div class="mk-rails"></div><div class="mk-caption"></div><div class="mk-tools"></div>';
     }
@@ -474,7 +485,7 @@ export class MarketView {
       avatar.dataset.code = code;
       avatar.innerHTML = avatarHtml(o,'stand','',stageCostume(o)?'idle':'wave');
     }
-    this.find('.mk-rails').innerHTML = column(['hat','hair','glasses','face'])+column(['top','bottom','back']);
+    this.find('.mk-rails').innerHTML = column(['hat','hair','faceType','face'])+column(['clothes','back','glasses']);
     const status = this.model ? genderIcon(this.model.gender)+(g && isHair(g)?' 仅预览':' 可赠送') : '试穿中';
     this.find('.mk-caption').innerHTML = g ?
       `<button data-key="${escapeHTML(g.key)}" data-act="info"><small>${status}</small><b>${escapeHTML(g.name)}</b>${icon('info')}</button>` :
@@ -733,8 +744,8 @@ export class MarketView {
     this.find<HTMLInputElement>('.mk-search input').value = '';
   }
 
-  private slot(part: LookPart|'hair') {
-    const label = part==='hair' ? wardrobeCategories.hair : lookLabels[part];
+  private slot(part: WardrobePart) {
+    const label = wardrobeCategories[part];
     this.clearFilters();
     this.category = '服饰';
     this.filter = label;
@@ -780,7 +791,7 @@ export class MarketView {
         this.render();
         this.find(`[data-act="gender"][data-val="${value}"]`).focus({preventScroll:true});
         return;
-      case 'slot': return this.slot(value as LookPart|'hair');
+      case 'slot': return this.slot(value as WardrobePart);
       case 'restore':
         this.selected = '';
         if (this.model) this.model = undefined;

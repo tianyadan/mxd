@@ -466,19 +466,21 @@ test('时装分件占格，补齐购买满 250 格时只寄缺件，腾空后仅
   const {store,a,profile,edit,post}=await game(t);
   const p=profile(), items=catalogFor(store).data.items;
   p.pollen=1000;
-  p.wardrobe.push('hat:17');
-  p.trade.reserve=Array.from({length:248},()=>({key:'piece:hat:17',bound:false,count:1}));
+  p.wardrobe.push('frontHair:34');
+  p.trade.reserve=Array.from({length:249},()=>({key:'piece:hat:17',bound:false,count:1}));
   store.save(a,p);
-  const next=edit({type:'checkout',revision:0,lines:[{key:'outfit:17',count:1}]});
+  const next=edit({type:'checkout',revision:0,lines:[{key:'outfit:34',count:1}]});
   assert.equal(bagSize(next,items).style,250);
   const letter=post({}).mail[0]!;
-  assert.deepEqual(letter.attachments.map(a=>a.key).sort(),['piece:bottom:17']);
-  assert(next.wardrobe.includes('shoes:17')); // Invisible outfit layers don't use bag slots.
+  assert.deepEqual(letter.attachments.map(a=>a.key).sort(),['piece:hat:34']);
+  assert(next.wardrobe.includes('faceType:34'));
+  assert(next.wardrobe.includes('shoes:34')); // Invisible outfit layers don't use bag slots.
+  assert(!next.trade.reserve.some(a=>a.key==='piece:frontHair:34'));
   const sell=[{key:'piece:hat:17',bound:false,count:1,slot:10}];
   edit({type:'sellMany',revision:0,lines:sell});
   post({type:'claim',id:letter.id});
   assert.equal(bagSize(profile(),items).style,250);
-  assert(profile().outfits.includes('17'));
+  assert(profile().outfits.includes('34'));
   assert.throws(()=>post({type:'claim',id:letter.id}),/没有/);
 });
 
@@ -532,7 +534,7 @@ test('散件退役不重置已购部件，不能单买、重新上架或发放�
   old.looks[0]=look;
   old.trade.reserve.push({key:'piece:shoes:34',count:1,bound:false});
   store.save(a,old);
-  const keys=['piece:frontHair:34','piece:backHair:34','piece:faceType:34','piece:dress:04','piece:coat:04','piece:shoes:34'];
+  const keys=['piece:frontHair:34','piece:backHair:34','piece:top:34','piece:bottom:34','piece:dress:04','piece:coat:04','piece:shoes:34'];
   const {data,keyed}=catalogFor(store);
   for(const key of keys) {
     const item=keyed.get(key)!;
@@ -555,6 +557,28 @@ test('散件退役不重置已购部件，不能单买、重新上架或发放�
 });
 
 const partsFor34=pieces.filter(p=>p.id==='34').map(p=>p.key);
+test('眼睛可单买、穿戴并绑定，补齐整款衣服时抵扣已付金额',async t=>{
+  const {store,a,profile,edit}=await game(t);
+  const old=profile();
+  old.pollen=500;
+  store.save(a,old);
+  const goods=catalogFor(store).keyed;
+  const eyes=goods.get('piece:faceType:34')!, clothes=goods.get('outfit:34')!;
+  assert.equal(eyes.listed,true);
+  const buy=(key:string)=>edit({type:'checkout',revision:0,lines:[{key,count:1}]});
+  const partial=buy(eyes.key);
+  assert.equal(partial.pollen,old.pollen-eyes.price);
+  assert.equal(quote(partial,clothes),clothes.price-eyes.price);
+  const look={...partial.look,faceType:'34'};
+  const worn=edit({type:'saveLook',slot:0,look});
+  assert.deepEqual(worn.look,look);
+  assert.equal(boundCount(worn,eyes.key),1);
+  const complete=buy(clothes.key);
+  assert.equal(complete.pollen,old.pollen-clothes.price);
+  assert.deepEqual(complete.look,look);
+  assert.equal(complete.wardrobe.filter(k=>k==='faceType:34').length,1);
+});
+
 test('发型只允许按整款补齐，已购半边不重复收费',async t=>{
   const {store,a,edit,profile}=await game(t);
   const old=profile();

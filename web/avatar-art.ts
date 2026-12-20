@@ -22,6 +22,8 @@ export function pieceTexture(part: LookPart, o: Look): string {
     case 'hairColor': return 'bangs-00-' + id;
     case 'faceType': return 'portraits-' + id + '-' + o.skin;
     case 'skin': return 'portraits-' + o.faceType + '-' + id;
+    case 'top':
+    case 'dress': return 'clothing-' + id;
     case 'hat': return 'hats-' + id;
     case 'shoes': return 'boots-' + id;
     default: return part + '-' + id;
@@ -75,7 +77,8 @@ export function hairIcon(look: Look, parts: readonly HairPart[] = ['frontHair','
   return `<span class="doll-piece"><svg aria-hidden="true" width="100%" height="100%" viewBox="${x} ${y} ${w} ${h}">${layer('backHair', rear)}${hairMannequin}${layer('frontHair', front)}</svg></span>`;
 }
 
-export function pieceIcon(part: LookPart, look: Look): string {
+export function pieceIcon(part: LookPart|'clothes', look: Look): string {
+  if (part==='clothes') part=look.dress?'dress':'top';
   if (part === 'frontHair' || part === 'backHair') return hairIcon(look, [part]);
   const img = (key: string, cls = '') =>
     `<img class="${cls}" draggable="false" alt="" src="${textureURL(key)}">`;
@@ -84,10 +87,18 @@ export function pieceIcon(part: LookPart, look: Look): string {
     return `<span class="doll-piece">${img('starter-2d-'+base+'-'+part)}</span>`;
   }
   if (part==='top' || part==='bottom' || part==='dress' || part==='shoes' || part==='hat') {
-    const name=part==='hat'?'hats':part==='shoes'?'boots':part;
-    return `<span class="doll-piece piece-tailored">${img(name+'-'+look[part])}</span>`;
+    return `<span class="doll-piece piece-tailored">${img(pieceTexture(part,look))}</span>`;
   }
   const key = pieceTexture(part, look);
+  if (part === 'faceType') {
+    // The salon portraits are turned slightly left. Frame the eyes and brows
+    // in the existing open-eye texture, without displaying an unstyled head.
+    const salon=!!designs[look.faceType]?.salon;
+    return `<span class="doll-piece"><svg aria-hidden="true" style="width:100%;height:auto;border-radius:28% / 43%;overflow:hidden"
+      viewBox="${salon?'0 37 87 48':'6 35 88 48'}">
+      <image width="100" height="100" preserveAspectRatio="none" href="${textureURL(key)}"/>
+    </svg></span>`;
+  }
   if (part === 'face') {
     return `<span class="doll-piece"><span class="doll-head">
       ${img(pieceTexture('faceType', look))}${img(key,'mark')}

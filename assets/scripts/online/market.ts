@@ -57,7 +57,7 @@ export const dailyVouchers=20;
 export const doses = [100,500,1000,10000,100000] as const;
 export const qualities = Object.keys(qualityColors) as Quality[];
 const pieceImage:Record<string,string> = {frontHair:'bangs',backHair:'rear',faceType:'portraits',
-  hat:'hats',shoes:'boots'};
+  hat:'hats',shoes:'boots',top:'clothing',dress:'clothing'};
 
 const smithMaterials=[
   {id:'bird',name:'朱雀石',description:'在铁匠铺合成，提升攻击。',quality:'精良',price:30,source:'boss'},
