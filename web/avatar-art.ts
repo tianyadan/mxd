@@ -34,19 +34,22 @@ export function pieceTexture(part: LookPart, o: Look): string {
 type HairPart = 'frontHair' | 'backHair';
 type HairBox = [x: number, y: number, w: number, h: number];
 
+const shortWidths:Record<string,[front:number,rear:number]>={
+  '00':[338,326], '01':[286,324], '03':[297,331], '05':[280,324],
+};
 export function hairIconBox(part: HairPart, id: string): HairBox {
   const layered = layeredHair[id];
   if (layered) return part === 'frontHair' ? layered.fringe : layered.rear;
   if (part === 'frontHair') {
-    const w = [338,286,283,297,275,280,286][Number(id)] ?? 319;
+    const w = shortWidths[id]?.[0] ?? 319;
     if (id === sorbetId) return [-176,-287,361,327];
     if (id === daisyId) return [-w / 2,-292,w,318];
     return [-w / 2,-275,w,id === '00' ? 295 : 226];
   }
-  const w = [326,324,296,331,430,324,348][Number(id)] ?? 205;
+  const w = shortWidths[id]?.[1] ?? 205;
   if (id === sorbetId) return [-149,-274,322,374];
   if (id === daisyId) return [8,-332,w,337];
-  return [-w / 2,-274,w,['02','04','06'].includes(id) ? 439 : 283];
+  return [-w / 2,-274,w,283];
 }
 
 // Same neutral display head for every hair thumbnail, regardless of wearer or dye.

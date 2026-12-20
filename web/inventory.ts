@@ -49,9 +49,10 @@ const categories = {
 type BagPage = keyof typeof categories;
 const physicalBag = (page: BagPage) => page === 'materials' ? 'items' : page;
 const collectionOnly = (part:WardrobePart) => part==='hair' || part==='clothes' || part==='suits';
+const hairName = (id:string, name:string) => id==='04' ? '樱糖' : name+'发型';
 const pairedHairs = pairedHairIds.map(id => {
   const set = fashionSets.find(set => set.id === id)!;
-  return { id, name: set.name + '发型', wearer: set.gender, preset: presetLook(id) };
+  return { id, name: hairName(id,set.name), wearer: set.gender, preset: presetLook(id) };
 });
 type PairedHair = (typeof pairedHairs)[number];
 const pairedHairKeys = (hair: PairedHair) => pairedHairPartKeys(hair.preset);
@@ -68,7 +69,7 @@ function hairChoices(gender: Gender, p: Profile): PairedHair[] {
   const choices=pairedHairs.filter(hair=>hair.wearer===gender);
   const add=(id:string, name:string, preset:Look)=>{
     if (choices.some(hair=>wearsPairedHair(preset,hair))) return;
-    choices.push({id,name:name+'发型',wearer:gender,preset});
+    choices.push({id,name:hairName(id,name),wearer:gender,preset});
   };
   add('',starterSets[gender].name,starterLook(gender));
   for (const set of outfits) {
@@ -101,7 +102,7 @@ function styleNames(parts: Piece[]) {
     if (isMapleSet(piece.id)) return goods('outfit:'+piece.id)?.name ?? '枫糖书信';
     if (isOutfitOnlyPart(piece.part)) {
       const item=goods('outfit:'+piece.id);
-      if (item) return item.name+(piece.part==='frontHair'||piece.part==='backHair'?'发型':'衣服');
+      if (item) return piece.part==='frontHair'||piece.part==='backHair' ? hairName(piece.id,item.name) : item.name+'衣服';
     }
     return goods('piece:'+piece.key)?.name ?? piece.name;
   }))];

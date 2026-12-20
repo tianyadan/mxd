@@ -11,7 +11,16 @@ type Box = [number,number,number,number];
 // male rig. Use the same jaw-relative boxes with a mixed face or hairstyle.
 export const layeredFace:Box=[-102,-249,244,252];
 const baseHair={fringe:[-178,-310,392,360] as Box,rear:[-178,-310,392,360] as Box};
+
+// The face turns slightly left. Keep the parting above the eyes, the ends
+// outside the lashes and the pigtails inside the 400px standing frame.
+export const curls:Record<string,{fringe:Box; rear:Box; prone:Box}>={
+  '02': {fringe:[-162,-278,329,234], rear:[-155,-262,342,414], prone:[-137,-260,317,294]},
+  '04': {fringe:[-163,-277,330,233], rear:[-172,-273,367,408], prone:[-147,-255,335,290]},
+  '06': {fringe:[-168,-273,342,235], rear:[-164,-257,352,410], prone:[-141,-260,330,294]},
+};
 export const layeredHair:Record<string,{fringe:Box; rear:Box}>={
+  ...curls,
   [defaultIds.male]:baseHair, [defaultIds.female]:baseHair, '37':baseHair,
   [starIds.prince]: {fringe:[-183,-308,338,235], rear:[-146,-275,294,249]},
   [starIds.singer]: {fringe:[-168,-296,334,351], rear:[-154,-329,349,304]},
@@ -23,6 +32,9 @@ export const layeredHair:Record<string,{fringe:Box; rear:Box}>={
 
 export function rearBox(id:string,pose:Pose):Box|undefined {
   if(id===summerIds.kitty && pose!=='stand') return [-184,-269,389,pose==='prone'?303:360];
+  const curl=curls[id];
+  if (curl && pose==='prone') return curl.prone;
+  if (curl && pose==='face') return [-148,curl.rear[1],316,curl.rear[3]];
   return layeredHair[id]?.rear;
 }
 

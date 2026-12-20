@@ -2,7 +2,7 @@ import { fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type I
 import { articulated, basicProne } from './basic-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
-import { rearBox, layeredHair } from './salon';
+import { curls, rearBox, layeredHair } from './salon';
 import { daisyId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { defaultLook, genderForPart, lookParts, unequipStyle, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
@@ -257,17 +257,31 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   // The identical pivot is used on a moving rig, a stage prop and the letter pose.
   const rear=()=>{
     const box=rearBox(o.backHair,pose)??hairIconBox('backHair',o.backHair);
-    const tail=['02','04','06'].includes(o.backHair);
-    joint(c,0,-186,.021*Math.sin((phase-130)/435),()=>{
-      if(low && tail) joint(c,0,-211,-.65+low.tail,()=>sprite(c,a.rear,box[0],box[1],box[2],297));
-      else sprite(c,a.rear,...box);
-    });
+    // The roots stay under the fringe while the ends swing independently.
+    // Only sample the interior of the existing rear texture at the temples.
+    if (curls[o.frontHair]) {
+      c.save(); c.beginPath();
+      c.ellipse(8,-141,149,120,0,0,Math.PI*2); c.clip();
+      sprite(c,a.rear,-283,-267,594,557);
+      c.restore();
+    }
+    const swing=low && curls[o.backHair] ? -.1+low.tail*.42 : .021*Math.sin((phase-130)/435);
+    joint(c,0,-186,swing,()=>sprite(c,a.rear,...box));
   };
   const front=()=>{
     const blink=opts.action==='blink' && !time?2:blinkFrame(phase,opts.action==='blink');
     const closed=blink===2 || hurt>.32 || kick>.65 || (win>.5 && !mapleLook(o));
     const portrait=closed ? a.closed : (blink || pull>(low ? .8 : .35)) ? a.focus : a.base;
+    // The musician's right curl folds back over the temple just above the ear.
+    if(o.frontHair==='06') {
+      c.save(); c.beginPath();
+      c.moveTo(-102,-239); c.lineTo(142,-239); c.lineTo(142,-156);
+      c.bezierCurveTo(128,-115,105,-97,104,-79);
+      c.quadraticCurveTo(106,-64,142,-60);
+      c.lineTo(142,10); c.lineTo(-102,10); c.clip();
+    }
     sprite(c,portrait,-102,-239,244,249);
+    if(o.frontHair==='06') c.restore();
     if(a.mark) sprite(c,a.mark,53,-54,26,25);
     if(a.glasses) sprite(c,a.glasses,-114,-109,226,94);
     const [x,y,bw,bh]=hairIconBox('frontHair',o.frontHair);
@@ -343,7 +357,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
       c.scale(-1,1);
     } else if(pose==='face') {
       c.translate(172,332-breath);
-      c.scale(1.04,1.04);
+      const scale=o.frontHair==='06' ? .96 : 1.04;
+      c.scale(scale,scale);
     } else if(suit && rig) {
       const neck=rig.skeleton.findBone('neck')!;
       c.translate(200+neck.worldX,544-neck.worldY);

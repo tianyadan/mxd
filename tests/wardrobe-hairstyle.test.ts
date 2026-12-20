@@ -8,7 +8,7 @@ import { EquipmentDialog } from '../web/inventory';
 import { pieceIcon, pieceTexture } from '../web/avatar-art';
 
 function harness(player:Profile) {
-  const orders:ProfileAction[]=[];
+  const orders:ProfileAction[]=[], messages:string[]=[];
   const dialog:{
     filter:WardrobePart; clicks:(()=>void)[]; pageIndex:number; bagGrid():string; hero():string;
     styleInfo(part:WardrobePart):string; popup?:{kind:string;part:WardrobePart};
@@ -16,7 +16,7 @@ function harness(player:Profile) {
     player,bag:'style',genderFilter:player.gender,rows:bagRows(player,listings.items),
     clicks:[],pageIndex:0,filter:'clothes',render(){},
     perform(action:ProfileAction) {editProfile(player,action);},
-    order(_title:string,_description:string,action:ProfileAction) {orders.push(action);},
+    order(_title:string,description:string,action:ProfileAction) {orders.push(action);messages.push(description);},
   });
   const click=(html:string,label:string)=>{
     const buttons=[...html.matchAll(/<button\b[^>]*data-inv="(\d+)"[^>]*>[\s\S]*?<\/button>/g)];
@@ -29,7 +29,7 @@ function harness(player:Profile) {
     dialog.filter=part;
     return dialog.bagGrid().split('class="inv-outfits"')[1]!.split('class="inv-pages"')[0]!;
   };
-  return {dialog,orders,grid,click};
+  return {dialog,orders,messages,grid,click};
 }
 
 function collect(p:Profile,ids:string[]) {
@@ -99,6 +99,21 @@ test('专属发型需拥有全部发片，穿戴确认后同时换前后发和�
     assert.equal(orders.length,1,'已绑定直接换装');
     assert.equal(p.look.frontHair,id);
   }
+});
+
+test('樱糖只简化发型名，穿戴确认、格子和详情一致，原礼裙与发片编号保留',()=>{
+  const p=newProfile('拾光','female');
+  collect(p,['04']);
+  const {dialog,orders,messages,grid,click}=harness(p);
+  assert.match(grid('clothes'),/穿戴樱糖礼裙/);
+  const hair=grid('hair');
+  assert.doesNotMatch(hair,/樱糖礼裙/);
+  click(hair,'穿戴樱糖');
+  assert.match(messages[0]!,/^樱糖<br>/);
+  editProfile(p,orders[0]!);
+  assert.deepEqual([p.look.frontHair,p.look.backHair,p.look.hairColor],['04','04','04']);
+  click(grid('hair'),'已穿戴樱糖');
+  assert.match(dialog.styleInfo('hair'),/>樱糖</);
 });
 
 test('点击衣服只换衣服，点击穿戴槽位进入右侧详情，卸下恢复默认衣服，保留眼睛与饰品',()=>{

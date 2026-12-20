@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canWearLook, changePart, pieces, presetLook, starterLook } from '../assets/scripts/online/look';
 import { outfits } from '../assets/scripts/online/progression-data';
-import { artwork, blinkFrame, pieceIcon, type Pose } from '../web/avatar-art';
+import { createCanvas, Path2D } from '@napi-rs/canvas';
+import { paintAvatar } from '../web/avatar';
+import { artwork, blinkFrame, pieceIcon, windows, type Pose } from '../web/avatar-art';
 
 test('初始造型和六套时装在头像、站姿、趴姿间保留染色与显隐', () => {
   const looks = [starterLook(), ...outfits.map(({id}) => presetLook(id))];
@@ -64,5 +66,36 @@ test('整张脸型在睁眼、半闭和闭眼三帧间切换', () => {
     const t = preview ? 720 : 3320;
     const step = preview ? 3 : 1;
     assert.deepEqual([-110,-66,0,66,110].map(d => blinkFrame(t+d*step,preview)), [0,1,2,1,0]);
+  }
+});
+
+test('月光、樱糖和星潮的发片在站姿、头像和趴姿中留出边距，染色不换图层',t=>{
+  const original=globalThis.Path2D;
+  Object.assign(globalThis,{Path2D});
+  t.after(()=>{Object.assign(globalThis,{Path2D:original});});
+  for(const id of ['02','04','06']) for(const pose of ['stand','face','prone'] as const) {
+    const [w,h]=windows[pose];
+    const look={...presetLook(id),hat:'',faceType:'27',hairColor:'05'};
+    const art=artwork(look,pose);
+    const canvas=createCanvas(w,h).getContext('2d');
+    const ctx=canvas as unknown as CanvasRenderingContext2D;
+    for(const time of [0,660,1460,2697]) {
+      canvas.clearRect(0,0,w,h);
+      const drawn=new Set<string>();
+      paintAvatar(ctx,look,art,{pose,x:w/2,y:h,height:h,time},(c,key,x,y,width,height)=>{
+        if(key!==art.fringe && key!==art.rear) return;
+        drawn.add(key);
+        // Probe both axes of each layer, leaving the transparent corners clear
+        // when the head tilts. Portraits intentionally crop the lower curls.
+        assert.ok(height);
+        c.beginPath();
+        c.ellipse(x+width/2,y+height/2,width/2,height/2,0,0,2*Math.PI);
+        c.fill();
+      });
+      assert.deepEqual([...drawn],['rear-'+id+'-05','bangs-'+id+'-05']);
+      const border=(x:number,y:number,w:number,h:number)=>canvas.getImageData(x,y,w,h).data.some(v=>v>0);
+      assert.ok(!border(0,0,1,h) && !border(w-1,0,1,h) && !border(0,0,w,1),id+' '+pose+' '+time);
+      assert.ok(canvas.getTransform().isIdentity);
+    }
   }
 });
