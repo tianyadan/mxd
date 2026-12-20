@@ -7,6 +7,8 @@ export const isSummerSet = (id:string) => summerShelf.some(set=>set===id);
 export const starIds = { prince:'33', singer:'34' } as const;
 export const starShelf = [starIds.prince, starIds.singer] as const;
 export const isStarSet = (id:string) => starShelf.some(set=>set===id);
+export const mapleId = '37';
+export const isMapleSet = (id:string) => id===mapleId;
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -36,6 +38,7 @@ export const fashion = [
   { id:summerIds.kitty, name:'喵酱', gender:'female', quality:'史诗', price:160, description:'粉色双马尾轻轻一晃，水手领上的小铃铛就响了。喵！' },
   { id:starIds.prince, name:'星轨王子', gender:'male', quality:'史诗', price:160, description:'头戴小金冠，紫披风上缀满星光。坐上金色星环，去听今晚的第一首歌。' },
   { id:starIds.singer, name:'虹音公主', gender:'female', quality:'史诗', price:160, description:'彩珠在鬓边轻晃，金色话筒前响起歌声，花瓣裙后飘出一道彩虹。' },
+  { id:mapleId, name:'枫糖书信', gender:'female', quality:'史诗', price:160, description:'奶白翻领别着金信封，枫红外套配墨蓝百褶裙。放学后，把封蜡的信递给你。' },
 ] as const;
 
 type Design = {
@@ -47,6 +50,11 @@ type Design = {
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  [mapleId]: {
+    hair:[mapleId,mapleId,'01'], salon:{frontHair:'枫影刘海',backHair:'焦糖卷发',faceType:'琥珀秋眸'},
+    names:['枫糖头饰','奶油翻领衫','枫红裙摆','焦糖系带鞋'],
+    dyes:['#fff0d7','#a6554c','#603033','#713b36','#e5ab57'],
+  },
   [starIds.prince]: {
     hair:[starIds.prince,starIds.prince,'03'], salon:{frontHair:'浅金斜刘海',backHair:'星芒短碎发',faceType:'流星幻瞳'},
     names:['曜金小王冠','紫星披风衫','星链渐变长裤','流光系带鞋'],

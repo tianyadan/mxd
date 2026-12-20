@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { daisyId, sorbetId, summerIds, starIds }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
+const { daisyId, sorbetId, summerIds, starIds, mapleId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { presetLook, starterLook }=require('../../assets/scripts/online/look.ts',import.meta.url);
 const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
@@ -158,6 +158,8 @@ export async function buildWardrobe(out) {
   const file=key=>path.join(art,'doll',key+'.webp');
   const copy=(name,dest)=>copyFile(path.join(root,name+'.webp'),dest);
   await Promise.all(['dock','doll','hero','costume'].map(d=>mkdir(path.join(art,d),{recursive:true})));
+  for (const pose of ['stand','lobby','face','prone']) await copy('maple-letter/maple-'+pose,file('maple-'+pose));
+  for (const dir of ['costume','hero']) await copy('maple-letter/maple-stand',path.join(art,dir,mapleId+'.webp'));
   await copy('garden',path.join(art,'dock','garden.webp'));
   await copy('guide',path.join(art,'dock','collection.webp'));
   await copy('sketch',path.join(art,'dock','sketch.webp'));
@@ -166,6 +168,7 @@ export async function buildWardrobe(out) {
   await buildSalon(file,dyeTable);
   await copy('00',file(textile('00')));
   for(const {id} of outfits) {
+    if (id===mapleId) continue; // Authored whole outfit uses its own pose atlas.
     // Both legacy thumbnails are superseded by the one clothing icon.
     await Promise.all(['top-','dress-'].map(prefix=>rm(file(prefix+id),{force:true})));
     await copy(id,file(textile(id)));
@@ -191,7 +194,7 @@ export async function buildWardrobe(out) {
       {rig:rigs[fit.suit],image:key=>imgs.get(key)});
     await write(c,...names.map(n=>path.join(art,n+'.webp')));
   }
-  for(const {id} of outfits) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
+  for(const {id} of outfits) if(id!==mapleId) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
   for(const gender of ['male','female']) await thumbnail(starterLook(gender),['costume/'+gender]);
 }
 

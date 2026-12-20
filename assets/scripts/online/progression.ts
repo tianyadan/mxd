@@ -13,6 +13,7 @@ export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
 import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
+import { isMapleSet } from './fashion';
 import { isOutfitOnlyPart,
   type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook,
   sameLook, setPrice, wearsPreset,
@@ -618,7 +619,7 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
   if (action.type === 'buyPart') {
     check(Object.keys(action).every(key => ['type', 'part', 'id'].includes(key)), '单件购买参数无效');
     const piece = pieces.find(entry => entry.part === action.part && entry.id === action.id);
-    check(piece && !isOutfitOnlyPart(piece.part), '散件已下架或部件不存在');
+    check(piece && !isMapleSet(piece.id) && !isOutfitOnlyPart(piece.part), '散件已下架或部件不存在');
     check(!profile.wardrobe.includes(piece.key), '已经拥有该部件');
     pay(profile, 'pollen', piece.price);
     profile.wardrobe.push(piece.key);

@@ -76,18 +76,18 @@ test('跨性别切换套装预览不能带入被锁定或被裙装遮住的异�
   assert.equal(suit.skin,'05');
 });
 
-test('基础二十套和八款专属造型时装按件定价，整套含所需发型和脸型', () => {
-  assert.deepEqual(outfits.slice(6).map(set=>set.id),Array.from({length:28},(_,i)=>num(i+7)));
-  assert.equal(fashion.length,28);
-  assert.equal(new Set(fashion.map(x=>x.name)).size,28);
-  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [13,15]);
+test('基础二十套和专属造型时装的藏品价格、归属及展示保持一致', () => {
+  assert.deepEqual(outfits.slice(6).map(set=>set.id),[...Array.from({length:28},(_,i)=>num(i+7)),'37']);
+  assert.equal(fashion.length,29);
+  assert.equal(new Set(fashion.map(x=>x.name)).size,29);
+  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [13,16]);
   const products = new Map(defaultCatalog().items.map(item=>[item.key,item]));
   const names = new Set<string>();
   for (const {id,price,gender,quality} of fashion) {
     const look = presetLook(id);
     const parts = pieces.filter(p=>p.id===id);
     assert.ok(designs[id]);
-    assert.deepEqual(parts.map(p=>p.part),['27','28','29','30','31','32','33','34'].includes(id)?['frontHair','backHair','faceType',...slots]:slots);
+    assert.deepEqual(parts.map(p=>p.part),['27','28','29','30','31','32','33','34','37'].includes(id)?['frontHair','backHair','faceType',...slots]:slots);
     assert.deepEqual(missingPieces(look,starter),parts);
     assert.deepEqual(missingPieces(look,ownedPieces([id])),[]);
     assert.equal(setPrice(starter,id),price);
@@ -106,7 +106,7 @@ test('基础二十套和八款专属造型时装按件定价，整套含所需�
       assert.ok(pieceIcon(part.part,look).includes('/game-art/'+art+'.webp'));
     }
   }
-  assert.equal(names.size,136);
+  assert.equal(names.size,143);
 });
 
 test('在售帽子和曾购衣服部件可保存并同步到战斗，隐藏帽子仍检查归属', () => {
@@ -146,7 +146,8 @@ test('新旧上下装和鞋子在三种姿态及六种肤色下使用有效图�
   Object.assign(globalThis,{Path2D});
   t.after(()=>{ Object.assign(globalThis,{Path2D:original}); });
   const c = createCanvas(598,546).getContext('2d') as unknown as CanvasRenderingContext2D;
-  for(const {id} of fashion) for(let i=0;i<=6;i++) {
+  // Maple's complete atlas and action routing have a separate test; legacy individual layers are unchanged.
+  for(const {id} of fashion.filter(set=>set.id!=='37')) for(let i=0;i<=6;i++) {
     const legacy=num(i), skin=num(i||1);
     const fresh={...presetLook(id),skin};
     const outfits=[fresh, {...fresh,shoes:legacy}, {...fresh,top:legacy}, {...fresh,bottom:legacy}];

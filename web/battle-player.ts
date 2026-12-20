@@ -3,8 +3,9 @@ import { giltLight } from './gild';
 import { drawRage } from './rage-aura';
 import { qualityScale } from './preferences';
 import { BattleArt, type ArtCue } from './battle-art';
-import { drawAvatar, type AvatarOptions } from './avatar';
+import { drawAvatar, hasMapleBattleArt, type AvatarOptions } from './avatar';
 import { windows } from './avatar-art';
+import { mapleHeldPoint } from './maple-visual';
 import { proneAnchor } from './prone';
 import { presetLook } from '../assets/scripts/online/look';
 import type { Direction, Player } from '../assets/scripts/online/arena';
@@ -110,15 +111,19 @@ class PlayerLayer {
         right: dir === 1, pose: 'prone',
       });
       if(cast) {
-        c.save();
-        c.scale(dir,1);
-        throwArm(c,look,cast);
-        c.restore();
+        const maple=hasMapleBattleArt(look);
+        if(!maple) {
+          c.save();
+          c.scale(dir,1);
+          throwArm(c,look,cast);
+          c.restore();
+        }
         if(cast.t<0 && cast.size>0) {
           const {bullet,ball,size,skill,split}=cast;
           const angle=(dir===1?0:Math.PI)-dir*(bullet.angle*Math.PI/180+cast.coil*1.3);
           c.save();
-          c.translate(dir*ball.x,ball.y);
+          const held=maple ? mapleHeldPoint(cast.t,ball,scale) : ball;
+          c.translate(dir*held.x,held.y);
           this.art.heldProjectile(p,split,angle,size,skill);
           c.restore();
         }

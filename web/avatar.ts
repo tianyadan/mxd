@@ -12,8 +12,9 @@ import { stance, type Stance } from './expressions';
 import { drawStage, paintStarHead } from './star-stage';
 import { stageParts, stageBody } from './star-tailoring';
 import { drawOveralls, farmStep } from './avatar-overalls';
+import { mapleLook, mapleKey, paintMaple } from './maple-visual';
 
-export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory';
+export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory' | 'maple-letter';
 export interface AvatarOptions {
   x: number;
   y: number;
@@ -24,7 +25,7 @@ export interface AvatarOptions {
   time?: number;
   charge?: number;
   fire?: number;
-  cast?: ThrowPose;
+  cast?: ThrowPose & {t?:number};
   hurt?: number;
   walk?: number;
   uniform?: Gender;
@@ -70,6 +71,7 @@ function load(key: string) {
 
 type Layers = ReturnType<typeof artwork>;
 function keysFor(parts:Layers, look:Look, pose:Pose) {
+  if (mapleLook(look)) return new Set(pose==='stand' ? ['maple-stand','maple-lobby'] : [mapleKey(pose)]);
   const fit = fitting(look,pose);
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
   const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
@@ -228,6 +230,10 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
   source?: { rig:StarterRig; image:ImageLookup }) {
   const pose = opts.pose ?? 'stand';
+  if (mapleLook(o)) {
+    const key=mapleKey(pose,opts.action);
+    if (paintMaple(c,source?.image(key)??textures.get(key),opts)) return;
+  }
   const fullHat = !!designs[o.hat] && !o.hideHat;
   const [w,h] = windows[pose];
   const time = opts.time ?? 0;
@@ -444,6 +450,8 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   c.restore();
 }
 
+export const hasMapleBattleArt = (look:Look) => mapleLook(look) && textures.has('maple-prone');
+
 const battleParts = new WeakMap<Look, Partial<Record<Pose, Layers>>>();
 export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
   const pose = opts.pose ?? 'stand';
@@ -458,6 +466,7 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
     }
   }
   const layers = parts[pose];
+  if (mapleLook(look)) return paintMaple(c,textures.get(mapleKey(pose)),opts);
   const fit=fitting(look,pose);
   if (fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
   if (!fit?.head && !textures.has(layers.base)) return false;

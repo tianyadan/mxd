@@ -2,6 +2,7 @@ import { visibleLook } from '../assets/scripts/online/suits';
 import { giltLight } from './gild';
 import type { Profile } from '../assets/scripts/online/progression';
 import { avatarHtml, type AvatarExpression } from './avatar';
+import { mapleLook } from './maple-visual';
 import { gestures } from './expressions';
 import { FrameGate } from './preferences';
 import { art } from './views';
@@ -167,7 +168,8 @@ export function bindPlaza(root:HTMLElement, player:Profile) {
       closeCamera=openCamera(root,player.name);
     } else if(btn?.dataset.gesture && Object.prototype.hasOwnProperty.call(options,btn.dataset.gesture)) {
       const gesture=btn.dataset.gesture as AvatarExpression;
-      hero.innerHTML=avatarHtml(visibleLook(player),'stand','',gesture);
+      const look=visibleLook(player);
+      hero.innerHTML=avatarHtml(look,'stand','',gesture==='idle'&&mapleLook(look)?'maple-letter':gesture);
       stances.querySelector('[aria-pressed=true]')!.setAttribute('aria-pressed','false');
       btn.setAttribute('aria-pressed','true');
       toggle(true);

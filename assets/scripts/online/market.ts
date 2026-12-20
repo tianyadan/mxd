@@ -3,7 +3,7 @@ import { trainingUnlock, trainingXp } from './training';
 import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
 import type { Difficulty } from './arena';
 import { craterShape, normalizeCraterStars } from './duel-shapes';
-import { designs, fashion } from './fashion';
+import { designs, fashion, isMapleSet } from './fashion';
 import { pieces, genderForPart, genderForSet, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys, presetLook, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
@@ -123,11 +123,11 @@ export function defaultCatalog():CatalogData {
       const dye=designs[id]?.hair[2]??'01';
       const suffix=part==='frontHair'||part==='backHair' ? '-'+dye : part==='faceType'?'-01':'';
       const art='doll/'+(pieceImage[part]??part)+'-'+id+suffix;
-      const retired=isOutfitOnlyPart(part);
+      const retired=isMapleSet(id) || isOutfitOnlyPart(part);
       add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,retired?0:piece.price*2,{
         gender:genderForPart(part,id),
         ...(retired ? {retired:true, shop:false, listed:false, hairBundle:pairedHairIds.includes(id) &&
-          pairedHairPartKeys(presetLook(id)).includes(piece.key)} as const : {}),
+          !isMapleSet(id) && pairedHairPartKeys(presetLook(id)).includes(piece.key)} as const : {}),
       });
     }
   }

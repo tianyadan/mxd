@@ -30,7 +30,7 @@ import {
   missingPieces, pieces, presetLook, removable, sameLook, wearClothes, ownsClothes, wearingClothes, wardrobeSlots, type WardrobePart,
   genderForPart, genderForSet, compatibleLook, canWearLook, wardrobeCategories as fashion, type Gender, type Look, type LookPart, type LookSlot, type Piece,
 } from '../assets/scripts/online/look';
-import { fashion as fashionSets, isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
+import { fashion as fashionSets, isMapleSet, isStarSet, isSummerSet } from '../assets/scripts/online/fashion';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { suitLook, suits, visibleLook } from '../assets/scripts/online/suits';
 import { portrait } from './portrait';
@@ -72,7 +72,7 @@ function hairChoices(gender: Gender, p: Profile): PairedHair[] {
   };
   add('',starterSets[gender].name,starterLook(gender));
   for (const set of outfits) {
-    if (genderForSet(set.id)!==gender) continue;
+    if (isMapleSet(set.id) || genderForSet(set.id)!==gender) continue;
     const look=presetLook(set.id);
     if (p.outfits.includes(set.id) || hairSlots.every(slot=>p.wardrobe.includes(slot+':'+set.id))) {
       add(set.id,set.name,look);
@@ -83,7 +83,7 @@ function hairChoices(gender: Gender, p: Profile): PairedHair[] {
 
 function clothesChoices(gender:Gender, owned:string[]) {
   const starter=starterLook(gender);
-  const priority=(id:string)=>isStarSet(id)?2:isSummerSet(id)?1:0;
+  const priority=(id:string)=>isMapleSet(id)?3:isStarSet(id)?2:isSummerSet(id)?1:0;
   const sets=outfits.filter(set=>genderForSet(set.id)===gender)
     .sort((a,b)=>priority(b.id)-priority(a.id))
     .map(set=>({id:set.id,name:set.name,look:presetLook(set.id)}));
@@ -91,13 +91,18 @@ function clothesChoices(gender:Gender, owned:string[]) {
   // do not include the paid dress, hat or boots of 月光法师.
   if (gender==='female') sets.splice(1,0,{id:'',name:'月光轻装',look:{...starter,top:'02',bottom:'02'}});
   sets.unshift({id:'',name:starterSets[gender].name,look:starter});
-  return sets.map(set=>({...set,owned:ownsClothes(owned,set.look)}));
+  return sets.map(set=>({...set,owned:isMapleSet(set.id) ? !missingPieces(set.look,owned).length : ownsClothes(owned,set.look)}));
+}
+
+function clothingPreview(base:Look,set:{id:string;look:Look}):Look {
+  return isMapleSet(set.id) ? {...set.look,skin:base.skin} : wearClothes(base,set.look);
 }
 
 // A clothing card can own several separately stored layers. Show the same
 // units in the confirmation as in the grid without changing server ownership.
 function styleNames(parts: Piece[]) {
   return [...new Set(parts.map(piece=>{
+    if (isMapleSet(piece.id)) return goods('outfit:'+piece.id)?.name ?? '枫糖书信';
     if (isOutfitOnlyPart(piece.part)) {
       const item=goods('outfit:'+piece.id);
       if (item) return item.name+(piece.part==='frontHair'||piece.part==='backHair'?'发型':'衣服');
@@ -525,7 +530,7 @@ export class EquipmentDialog {
       const category = product ? bagKind(product) : action.type === 'craft' && action.id === 'sand' ? 'items' : 'gear';
       const owned = this.rows.filter(row => bagKind(row.key) === category).length;
       const needed = product.startsWith('outfit:') ? pieces.filter(piece => piece.id === product.slice(7) &&
-        piece.price && !isOutfitOnlyPart(piece.part) && !this.player.wardrobe.includes(piece.key)).length :
+        piece.price && !isMapleSet(piece.id) && !isOutfitOnlyPart(piece.part) && !this.player.wardrobe.includes(piece.key)).length :
         action.type==='checkout' && action.lines.every(line=>line.key.startsWith('piece:')) ? action.lines.filter(line=>!goods(line.key)?.retired).length : 1;
       if (owned + needed > bagLimits[category]) {
         description += '<br><span class="inv-short">背包放不下的物品会寄至邮箱。</span>';
@@ -908,9 +913,9 @@ export class EquipmentDialog {
         .map(hair=>card(hair.name,hairIcon(hair.preset),withPairedHair(p.look,hair),wearsPairedHair(p.look,hair),hair.id));
     } else if (part==='clothes') {
       cards=clothesChoices(wearer,p.wardrobe).filter(set=>set.owned)
-        .map(set=>card(set.name,avatarHtml(set.look),wearClothes(p.look,set.look),wearingClothes(p.look,set.look),set.id));
+        .map(set=>card(set.name,avatarHtml(set.look),clothingPreview(p.look,set),wearingClothes(p.look,set.look),set.id));
     } else {
-      cards=pieces.filter(piece=>piece.part===part && !piece.price && genderForPart(part,piece.id)===wearer && p.wardrobe.includes(piece.key))
+      cards=pieces.filter(piece=>!isMapleSet(piece.id) && piece.part===part && !piece.price && genderForPart(part,piece.id)===wearer && p.wardrobe.includes(piece.key))
         .map(piece=>{
           const next=changePart(p.look,part,piece.id);
           return card(piece.name,pieceIcon(part,next),next,p.look[part]===piece.id);
@@ -1435,7 +1440,7 @@ export class EquipmentDialog {
           this.selectPart('hair');
           return this.buyPairedHair(hair);
         }
-        if (isOutfitOnlyPart(first.part)) {
+        if (isMapleSet(first.id) || isOutfitOnlyPart(first.part)) {
           this.selectPart('clothes');
           const item=goods('outfit:'+first.id);
           if (!item?.listed) { this.notify('该款衣服暂未上架'); this.render(); return; }
@@ -1593,15 +1598,15 @@ export class EquipmentDialog {
       const sets=clothesChoices(wearer,p.wardrobe);
       const selected=sets.find(set=>wearingClothes(draft,set.look));
       cards=sets.map(set=>tile(set.name,set.look,set===selected,wearingClothes(p.look,set.look),
-        set.owned,()=>this.tryLook(wearClothes(draft,set.look)),set.id?'outfit:'+set.id:undefined)).join('');
-      line = `<b>衣服 · ${selected?.name ?? '自定义'}</b><small>换衣服保留发型和配饰</small>`;
+        set.owned,()=>this.tryLook(clothingPreview(draft,set)),set.id?'outfit:'+set.id:undefined)).join('');
+      line = `<b>衣服 · ${selected?.name ?? '自定义'}</b><small>${selected && isMapleSet(selected.id)?'枫糖书信按一件穿戴，展示专属造型':'换衣服保留发型和配饰'}</small>`;
       footer=tag('已收集 '+sets.filter(set=>set.owned).length+' / '+sets.length);
       if (selected?.id) {
-        footer+=this.action('整身试穿',()=>this.trySet(selected.id),'teal');
+        if (!isMapleSet(selected.id)) footer+=this.action('整身试穿',()=>this.trySet(selected.id),'teal');
         if (!this.owned('outfit',selected.id)) footer+=this.buyButton('outfit',selected.id);
       }
     } else {
-      const choices = pieces.filter(piece => piece.part===part &&
+      const choices = pieces.filter(piece => !isMapleSet(piece.id) && piece.part===part &&
         (!genderForPart(part,piece.id) || genderForPart(part,piece.id)===wearer));
       const piece = choices.find(option => option.id === draft[part]);
       const locked = this.locks.has(part);
