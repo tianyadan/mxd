@@ -1,6 +1,7 @@
 import type { Look } from '../assets/scripts/online/look';
 import { recoveryMs, windupMs } from '../assets/scripts/online/flight-clock';
 import type { Pose } from './avatar-art';
+import { paintMapleGesture } from './maple-lobby';
 
 export const mapleLook = (look:Pick<Look,'top'|'bottom'|'shoes'|'dress'|'coat'>) =>
   look.top==='37' && look.bottom==='37' && look.shoes==='37' && !look.dress && !look.coat;
@@ -43,6 +44,9 @@ export function paintMaple(c:CanvasRenderingContext2D,texture:CanvasImageSource|
   const mapped=(frame:number)=>c.drawImage(texture,frame%3*w,Math.floor(frame/3)*h,w,h,-w/2,-h,w,h);
   if(pose==='prone') {
     mapped(mapleMotion(o.walk,o.cast?.t));
+  } else if(pose==='stand') {
+    c.translate(-w/2,-h);
+    if(!paintMapleGesture(c,texture,o.action,o.time)) c.drawImage(texture,0,0,w,h);
   } else {
     c.drawImage(texture,-w/2,-h,w,h);
   }
