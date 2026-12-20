@@ -36,11 +36,13 @@ function warning(a: Arena): string {
   if(danger.length) return '近身绝击 · '+danger.map(p=>p.name).join('、')+' 立即撤出红圈';
   const intent = a.intents.find(i => i.source === 'boss') ?? a.intents[0];
   if (!intent) return a.restUntil >= a.round ? '首领休整' : '';
-  const name = a.targets.find(t => t.id === intent.source)?.name ?? '';
+  const enemy = a.targets.find(t => t.id === intent.source);
+  const name = enemy?.name ?? '';
   const vehicle = intent.target === 'cart' || intent.target === 'ship';
   const victim=a.players.find(p=>p.id===intent.target);
-  const amount = vehicle ? intent.amount : victim && !intent.radius ? projectedLoss(a,victim,[intent])
-    : Math.round(scaledDamage(a, intent.amount));
+  const factor = 1-(enemy?.weaken??0)/100;
+  const amount = vehicle ? Math.round(intent.amount*factor) : victim && !intent.radius ? projectedLoss(a,victim,[intent])
+    : Math.round(scaledDamage(a, intent.amount)*factor);
   if (victim && !amount && a.targets.find(t=>t.id===intent.source)?.behavior === 'melee')
     return name + ' · 正在追击 ' + victim.name;
   const who = intent.all ? '全队' : intent.radius ? (intent.radius === 320 ? side(a.threat) + '半场' : '躲开标记') :

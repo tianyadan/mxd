@@ -765,8 +765,7 @@ input::placeholder {
   color: #672d10;
   display: block;
 }
-.space strong,
-.space small,
+.space .seat-name,
 .space > span,
 .space button {
   position: absolute;
@@ -775,15 +774,16 @@ input::placeholder {
   z-index: 1;
   text-shadow: 0 1px white;
 }
-.space strong {
-  max-width: 220px;
+.space .seat-name {
+  --badge-size: 42px;
+  display:flex; align-items:center; gap:5px;
+  top:5px; left:8px; right:106px;
+}
+.seat-name .gender-mark {font-size:25px}
+.seat-name strong {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
-}
-.space small {
-  display:flex;gap:6px;align-items:center;
-  top: 44px;
 }
 .space > span {
   left: auto;
@@ -798,6 +798,27 @@ input::placeholder {
 .space > span.ready {
   background: #128456;
 }
+.space .room-crown {
+  position:absolute; top:1px; right:7px; filter:drop-shadow(0 2px 1px #97421b5c);
+}
+.space .room-crown + span { top:57px }
+.space .weapon-halo { width:203px; top:55%; bottom:auto; }
+.room-speech {
+  --speech:#fffcdf; --line:#bb7029;
+  position:absolute; z-index:2; right:5px; top:62px; width:107px;
+  padding:7px 9px; border:2px solid var(--line); border-radius:15px;
+  color:#54270f; background:var(--speech); font-size:17px; line-height:1.25;
+  overflow-wrap:anywhere; text-align:center; box-shadow:0 3px 5px #68240833;
+}
+.room-speech::before {
+  content:""; position:absolute; left:-7px; top:12px; width:10px; height:10px; transform:rotate(45deg);
+  background:var(--speech); border:solid var(--line); border-width:0 0 2px 2px;
+}
+.room-speech span {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+.room-speech[data-skin=pink] { --speech:#fff0f7; --line:#da5193; color:#a62a68; }
+.room-speech[data-skin=blue] { --speech:#edfdff; --line:#328ed0; color:#165591; }
 .space button {
   top: auto;
   bottom: 8px;
@@ -819,7 +840,7 @@ input::placeholder {
   width: 82px;
   height: 84px;
   left: 12px;
-  bottom: 42px !important;
+  bottom: 52px !important;
 }
 .sidekick {
   width: 81px;
@@ -876,14 +897,6 @@ input::placeholder {
   left: 24px;
   right: 19px;
   bottom: 13px;
-}
-.team-footer p {
-  flex: 1;
-  padding: 17px;
-  color: #fffabb;
-  background: #301b12a9;
-  border-radius: 15px;
-  text-align: center;
 }
 .arrival {
   background-size: cover;
@@ -1137,16 +1150,27 @@ moss-avatar, moss-avatar canvas {
 .expedition .prep p {font-size:18px;margin:8px 0;line-height:24px}
 .expedition .equipped {display:flex;align-items:center;justify-content:center;width:100%;height:54px;background:#fff1d0;color:#8d431e;border:1px solid #dfab66;font-size:18px}
 .expedition .equipped img {height:50px;width:55px;object-fit:contain}
-.expedition .skill-row {margin:9px 0;font-size:17px;color:#8e461b;height:88px}
+.expedition .skill-row {margin:9px 0;gap:12px;white-space:nowrap;font-size:17px;color:#8e461b;height:88px}
 .expedition .skill-row img {width:56px;height:56px}
 .prep-tools {display:flex;justify-content:space-around;border-top:2px solid #eab16b;padding-top:6px}
 .prep-tools button {font-size:17px;color:#713512;text-shadow:0 1px white;min-width:68px}
 .prep-tools img {display:block;margin:auto;width:62px;height:58px;object-fit:contain;filter:drop-shadow(0 2px 2px #73340855)}
 .prep-tools button:hover img {transform:translateY(-3px)}
 .expedition .team-footer {bottom:24px;gap:13px}
-.room-news {flex:1;min-width:0;border-radius:10px;background:#472819e0;color:#fff2c3;padding:10px 20px;line-height:1.4;font-size:18px}
-.room-news strong,.room-news small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.room-news button {color:#ffdc64;font-size:18px;text-decoration:underline}
+.room-receipt {
+  position:absolute; left:270px; top:22px; padding:9px 17px; font-size:19px;
+  color:#ffe99b; border:2px solid #f5b459; background:#6d321b; border-radius:22px;
+}
+.room-chat {
+  position:relative; flex:1; min-width:0; height:62px; display:flex; align-items:center; gap:15px;
+  background:linear-gradient(#321c1aec,#66391df2); padding:0 17px 0 4px; color:#fff3ce;
+  border:2px solid #ffc87b; border-radius:16px; box-shadow:inset 0 3px 6px #1e1013b3,0 3px 3px #5118077a;
+}
+.room-chat:hover { border-color:#fffcba }
+.room-chat img { width:64px; height:64px; filter:drop-shadow(0 3px 2px #31171875) }
+.room-chat b { flex:none; color:#ffdd85; border-right:2px solid #f2c07896; padding-right:15px }
+.room-chat span { font-size:20px; font-weight:600; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.room-chat .sc-badge { left:49px; right:auto; top:-7px }
 .triumph {z-index:12;display:grid;place-content:center;justify-items:center;isolation:isolate}
 .triumph::before {content:'';position:absolute;inset:0;background:radial-gradient(ellipse,#fffadba8,#ffd74a22 45%,#34110888);z-index:-1}
 .triumph-title {position:relative;display:grid;justify-items:center;animation:laurel .48s cubic-bezier(.2,.9,.35,1.4) both}
@@ -1180,6 +1204,7 @@ moss-avatar, moss-avatar canvas {
 .room-tasks button {display:flex;justify-content:space-between}
 .room-tasks b {color:#8b5216}
 .expedition .team-footer .wood {min-width:116px;padding:0 23px}
+.expedition .team-footer :is([data-go=room-tools],[data-go=signals]) {width:126px}
 
 /* Stage settlement, drawn on the same 1280 × 720 stage as battle. */
 .spoils {

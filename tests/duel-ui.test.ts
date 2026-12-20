@@ -7,6 +7,7 @@ import { newProfile, fighter } from '../assets/scripts/online/progression';
 import type { Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatMessage } from '../assets/scripts/online/social';
 import { invitationCode, invitationText } from '../web/duel-invite';
+import { contestHall, contestRoom, contestLoading } from '../web/contest';
 import { versus } from '../web/star';
 import { BattleView } from '../web/battle';
 import { hudMarkup } from '../web/battle-hud';
@@ -24,11 +25,27 @@ test('竞技邀请只在收件人的对应私聊中转为一键入队，房间�
   assert.equal(invitationCode({...m,text:invitationText('abcde')},'B'),'');
 });
 
-test('四席竞技预览支持直接匹配和邀请，结算时两名队员看到同一结果',()=>{
+test('竞技大厅与整备分开，四席按模式开关，加载按阵营分组',()=>{
   const profile=newProfile('北风');
-  const lobby=versus({self:profile.name,profile} as Snapshot);
-  assert.equal(lobby.match(/class="vs-seat\b/g)?.length,4);
-  for(const action of ['duel-create','match','duel-invite','duel-bot:on']) assert.ok(lobby.includes('data-go="'+action+'"'));
+  const lobby=contestHall({self:'北风',profile} as Snapshot);
+  assert.match(lobby,/ct-room-list/);
+  assert.match(lobby,/ct-people/);
+  for(const key of ['duel-create','duel-quick','duel-join']) assert.ok(lobby.includes('data-go="'+key+'"'));
+  const seats=party.map((p,i)=>({...p,team:i%2,level:20,online:true,weaponLevel:12}));
+  const room={phase:'lobby',code:'12345',owner:'北风',duel:{size:2},seats:seats.slice(0,1)};
+  const html=contestRoom({self:'北风',profile,room} as unknown as Snapshot);
+  assert.equal(html.match(/class="ct-seat/g)?.length,4);
+  assert.equal(html.match(/已关闭/g)?.length,2);
+  assert.equal(html.match(/class="fk-item"/g)?.length,9);
+  for(const key of ['duel-invite','match','duel-bot:on','duel-atlas']) assert.ok(html.includes('data-go="'+key+'"'));
+  const load=contestLoading({...room,duel:{mapId:'21'},seats} as unknown as NonNullable<Snapshot['room']>,'松子');
+  assert.equal(load.match(/role="progressbar"/g)?.length,4);
+  assert.equal(load.match(/class="weapon-halo"/g)?.length,4);
+  assert.ok(load.indexOf('松子')<load.indexOf('北风'));
+});
+
+test('竞技结算时两名队员看到同一结果',()=>{
+  const profile=newProfile('北风');
   const arena=match();
   arena.duel!.winner='北风';
   const room={phase:'result',arena,seats:[]} as const;

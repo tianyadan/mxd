@@ -99,14 +99,12 @@ test('竞技场中相同角色开启武器启灵只提高必杀，衣服降低�
   assert.ok(duel('ultimate',true)>duel('ultimate'));
 });
 
-test('远征补给预览与独立翻卡分开，展示主题、药水、材料和各自的等级门槛',()=>{
-  const hard=prizeList([[],[]],2,'snow-observatory','hard');
-  assert.match(hard,/15 级起 ×3.*霜羽卡盒/s);
-  assert.match(hard,/25 级起 ×8.*修炼药水/s);
-  assert.match(hard,/30 级起 ×3.*启灵珠/s);
-  assert.match(hard,/4 种随机 1 种/);
-  const normal=prizeList([[],[]],2,'sky-harbor','normal');
-  assert.match(normal,/15 级起 ×2.*星轨卡盒/s);
-  assert.doesNotMatch(normal,/四象|朱雀石|霜羽卡盒/);
-  assert.doesNotMatch(prizeList([[],[]],1,'snow-observatory','hard'),/霜羽卡盒|随机 1 种/);
+test('远征奖励预览只展示首领掉落物及数量，不显示翻卡次数、概率或额外补给',()=>{
+  const other={name:'小关材料',art:'market/gold',count:1,chance:0.1};
+  const boss={name:'首领宝箱',art:'market/gift',count:3,chance:0.2,rare:true};
+  const html=prizeList([[other],[boss]]);
+  assert.match(html,/首领宝箱/);
+  assert.match(html,/×3/);
+  assert.match(html,/data-slide="1"/);
+  assert.doesNotMatch(html,/小关材料|通关补给|翻|%|data-pool/);
 });

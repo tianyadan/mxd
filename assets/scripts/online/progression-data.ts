@@ -150,7 +150,7 @@ export const pets: Pet[] = [
     currency: 'gold', price: 350, activation: 0, bonus: '每星攻击 +1、幸运 +1', attributes: { attack: 1, luck: 1 },
     base: { attack: 6, defense: 2, agility: 4, luck: 4, hp: 15 },
     growth: { attack: 2, defense: 1, agility: 1, luck: 2, hp: 4 } },
-  { id:'03',name:'绿芽',description:'治疗型 · 为全队恢复生命',
+  { id:'03',name:'绿芽',description:'攻辅型 · 飞叶追击与团队治疗',
     currency:'gold',price:300,activation:0,bonus:'每星生命 +5',attributes:{hp:5},
     base:{attack:3,defense:5,agility:3,luck:3,hp:25},growth:{attack:1,defense:1,agility:2,luck:1,hp:7} },
   { id:'04',name:'蚂蚁',description:'守护型 · 护甲与团队屏障',

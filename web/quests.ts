@@ -45,13 +45,13 @@ const safe = (s:string) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(
 const pic = (path:string, name='') => `<img class="${name}" src="/game-art/${safe(path)}.webp" alt="" draggable="false">`;
 const groups = Object.keys(questGroups) as QuestGroup[];
 const emblems = { main:'pack/rank', side:'pack/blue', daily:'ui/star', limited:'ui/hourglass', event:'market/gift' };
-const states = { active:'进行中', locked:'未解锁', claimable:'待领取', done:'已领取', upcoming:'未开始', expired:'已结束' };
-const marks = { active:'<b class="qt-bang">!</b>', claimable:pic('market/gift'), done:pic('ui/check'), locked:pic('ui/lock'),
-  upcoming:pic('ui/hourglass'), expired:pic('ui/hourglass') };
+const states = { active:'进行中', locked:'未解锁', claimable:'待领取', upcoming:'未开始' };
+const marks = { active:'<b class="qt-bang">!</b>', claimable:pic('market/gift'), locked:pic('ui/lock'), upcoming:pic('ui/hourglass') };
+type JournalTask = QuestViewData & {status:keyof typeof states};
 const closeButton = (label:string) => `<button type="button" class="qt-close" aria-label="${label}">${pic('ui/close')}</button>`;
 const claimable = (q:QuestViewData) => q.status === 'claimable';
-const completed = (list:QuestViewData[]) => list.filter(q => claimable(q) || q.status === 'done').length;
-const preferred = (list:QuestViewData[]) => list.find(claimable) ?? list.find(q => q.status === 'active') ?? list[0];
+export const journalTasks = (list:QuestViewData[]) => list.filter((q):q is JournalTask => q.status in states);
+const preferred = (list:JournalTask[]) => list.find(claimable) ?? list.find(q => q.status === 'active') ?? list[0];
 const quantity = (n:number) => n.toLocaleString('zh-CN');
 const { format:stamp } = new Intl.DateTimeFormat('zh-CN', {
   timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false,
@@ -76,10 +76,10 @@ export class QuestView {
   private readonly popup:HTMLElement;
   private readonly list:HTMLElement;
   private readonly detail:HTMLElement;
-  private board:QuestBoard = { quests:[], dungeons:[], now:0 };
+  private board:Omit<QuestBoard,'quests'> & {quests:JournalTask[]} = { quests:[], dungeons:[], now:0 };
   private goods = new Map<string, Goods>();
   private expanded?:QuestGroup;
-  private selected?:QuestViewData;
+  private selected?:JournalTask;
   private inspected?:number;
   private claiming?:string;
   private readonly lastChoice = new Map<QuestGroup,string>();
@@ -92,7 +92,7 @@ export class QuestView {
     this.root.tabIndex = -1;
     this.root.innerHTML = `<div class="qt-shell">
       <header class="qt-head"><h1>${questIcon}<span>任务</span></h1>
-        <span>自动接取 · 完成后请手动领取奖励</span><b class="qt-count" aria-live="polite"></b>${closeButton('关闭任务')}</header>
+        ${closeButton('关闭任务')}</header>
       <div class="qt-book">
         <nav aria-label="任务列表"></nav>
         <div class="qt-spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -114,18 +114,17 @@ export class QuestView {
   update(data:QuestBoard, catalog:CatalogData):void {
     if (this.events.signal.aborted) return;
     const prior = this.selected;
-    this.board = data;
+    const quests = journalTasks(data.quests);
+    this.board = {...data, quests};
     this.goods = new Map(catalog.items.map(item => [item.key,item]));
-    this.selected = prior && data.quests.find(q => questKey(q) === questKey(prior));
-    if (!this.selected && this.expanded && this.board.quests.length) {
-      this.selected = preferred(data.quests.filter(q => q.group === this.expanded));
-    } else if (!this.selected) {
-      this.selected = preferred(data.quests);
+    this.selected = prior && quests.find(q => questKey(q) === questKey(prior));
+    if (!this.selected && this.expanded) {
+      this.selected = preferred(quests.filter(q => q.group === this.expanded));
+    }
+    if (!this.selected && (!this.expanded || prior)) {
+      this.selected = preferred(quests);
       this.expanded = this.selected?.group;
-    } else if (this.expanded) this.expanded = this.selected.group;
-    const waiting = data.quests.filter(claimable).length;
-    this.root.querySelector('.qt-count')!.textContent = data.quests.length ?
-      (waiting?`待领取 ${waiting}　·　`:'')+`已完成 ${completed(data.quests)} / ${data.quests.length}` : '';
+    } else if (this.selected && this.expanded) this.expanded = this.selected.group;
     const changed=this.selected?.id!==prior?.id || this.selected?.period!==prior?.period;
     if (this.inspected !== undefined && (changed ||
         this.selected?.items[this.inspected]?.key !== prior?.items[this.inspected]?.key)) this.inspect();
@@ -212,17 +211,16 @@ export class QuestView {
   private group(key:QuestGroup) {
     const rows = this.board.quests.filter(q => q.group === key);
     const open = key === this.expanded;
-    const count = rows.filter(claimable).length;
-    const badge = count ? `<small class="qt-ready">${count} 可领</small>` : `<small>${completed(rows)} / ${rows.length}</small>`;
+    const badge = rows.some(claimable) ? '<small class="qt-ready">可领取</small>' : '';
     const head = `<button class="qt-group" type="button" data-group="${key}" aria-expanded="${open}">
       ${pic(emblems[key])}${questGroups[key]}${badge}<i></i></button>`;
     if (!open) return head;
     const tasks = rows.map(q => {
       const chosen = q === this.selected;
-      const label = q.status === 'active' ? q.progress + ' / ' + q.target : states[q.status];
+      const label = states[q.status];
       const date = q.group==='daily' && q.completedAt!==undefined ? dailyStamp(q.completedAt)+' ' : '';
       return `<button type="button" data-quest="${safe(q.id)}" data-period="${q.period}" data-state="${q.status}"
-        aria-pressed="${chosen}" tabindex="${chosen ? 0 : -1}" title="${date}${safe(q.title)} · ${states[q.status]}">
+        aria-pressed="${chosen}" tabindex="${chosen ? 0 : -1}" title="${date}${safe(q.title)} · ${label}">
         ${marks[q.status]}<span>${date}${safe(q.title)}</span><small>${label}</small></button>`;
     }).join('');
     const message = this.board.now ? '暂无' + questGroups[key] : '暂时无法同步任务';
@@ -268,7 +266,7 @@ export class QuestView {
     if (!refresh && next === selected) selected?.scrollIntoView({block:'nearest'});
   }
 
-  private page(q:QuestViewData) {
+  private page(q:JournalTask) {
     const duel = q.id===firstDuelId;
     const dungeon = dungeons.some(d => d.id === q.dungeon) ? dungeonFor(q.dungeon,q.difficulty||'easy') : undefined;
     const last=dungeon?stageOrder(dungeon).at(-1)!:1;
@@ -291,11 +289,11 @@ export class QuestView {
     }).join('');
     const {level,count,drills,xp} = orbRewards.quest;
     const bonus = q.orbBonus ? `${level} 级宝珠 ×${count} · 钻头 ×${drills} · 珠尘 +${xp}` :
-      claimable(q) || q.status==='done' || duel ? '' : `${orbUnlock} 级起加赠宝珠、钻头与珠尘`;
+      claimable(q) || duel ? '' : `${orbUnlock} 级起加赠宝珠、钻头与珠尘`;
     const action = claimable(q) ?
       `<button class="qt-claim" type="button" data-claim-quest="${safe(q.id)}" data-period="${q.period}" ${this.claiming?'disabled':''}>
         ${pic('market/gift')}${this.claiming===questKey(q)?'领取中…':'领取奖励'}</button>` :
-      `<span>${q.status==='done'?'奖励已领取':q.status==='expired'?'已结束':'完成后可领取'}</span>`;
+      '';
     return `<div class="qt-hero" data-state="${q.status}">
       ${pic(stage,'qt-scene')}${pic(boss,'qt-boss')}
       <div><strong>${questGroups[q.group]}</strong><span>${states[q.status]}</span></div>
@@ -305,7 +303,7 @@ export class QuestView {
     <div class="qt-copy">
       <p>${safe(q.description)}</p>${available}${schedule(q)}
       <div class="qt-goal"><strong>任务目标</strong><span>${goal}</span>
-        <b>${q.progress} / ${q.target} 次</b></div>
+        ${q.status==='active' ? '<b>还需 '+(q.target-q.progress)+' 次</b>' : ''}</div>
       <div class="qt-progress" role="progressbar" aria-label="任务进度" aria-valuenow="${q.progress}" aria-valuemax="${q.target}">
         <i style="width:${Math.min(100,100*q.progress/q.target)}%"></i></div>
     </div>

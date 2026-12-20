@@ -534,7 +534,7 @@ export class BattleArt {
       this.glow(cx, cy, size * (.6 + .35 * spell), leaf ? '#bcf451' : '#68e7ff');
     }
     c.save();
-    c.translate(cx, cy); c.scale(dir * (1 + land), 1 - land);
+    c.translate(cx, cy); c.scale((p.pet==='03'?-dir:dir) * (1 + land), 1 - land);
     c.rotate(-spell * (leaf ? .12 : .49));
     this.sprite(art, 0, 0, size, reduced ? undefined : pose(art, beat, flap, 0, spell - leap * .65, leap));
     c.restore();

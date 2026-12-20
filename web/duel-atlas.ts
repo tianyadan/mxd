@@ -56,12 +56,12 @@ function preview(canvas:HTMLCanvasElement,map:DuelMap,photo:HTMLImageElement) {
   map.spawns.forEach(({x,y},i)=>pin(c,x*scale,y*scale,i<2));
 }
 
-export function openDuelAtlas(dialog:HTMLElement) {
+export function openDuelAtlas(dialog:HTMLElement, selection?:string) {
   const total=duelMaps.length;
   dialog.hidden=false;
   dialog.innerHTML=`<section class="duel-atlas" aria-label="竞技地图图鉴" role="dialog" aria-modal="true">
-    <header>${mapIcon}<h1>地图图鉴</h1><span>1 对 1 / 2 对 2　·　匹配时随机抽取地图</span></header>
-    <button type="button" class="star-close" data-go="pvp" aria-label="返回竞技场">${pic('ui/close')}</button>
+    <header>${mapIcon}<h1>${selection===undefined?'地图图鉴':'选择地图'}</h1><span>1 对 1 / 2 对 2　·　随机地图优先真人，指定地图匹配机器人</span></header>
+    <button type="button" class="star-close" data-go="dismiss" aria-label="返回竞技场">${pic('ui/close')}</button>
     <nav aria-label="地图列表">${duelMaps.map((map,i)=>
       `<button data-chart="${i}"${map.id==='21'?' class="da-season"':''}><b>${map.id}</b>${safe(map.name)}</button>`).join('')}</nav>
     <article>
@@ -71,10 +71,12 @@ export function openDuelAtlas(dialog:HTMLElement) {
         <button class="da-next" aria-label="下一张地图"></button>
       </div>
       <div class="da-field"><canvas role="img"></canvas><button class="da-load" disabled></button></div>
-      <div class="da-rules">
+      ${selection===undefined?`<div class="da-rules">
         <p><b>出生点</b>双方分居两侧。单人随机选一席，双人同侧相邻出生。</p>
         <p><b>破坏地形</b>击穿脚下的地面可让对手坠落。全队出局才会落败。</p>
-      </div>
+      </div>`:`<div class="ct-choose">
+        <button class="wood cream" data-go="duel-map">随机地图</button>
+        <button class="wood teal" data-go="duel-map" data-select-map>选定地图</button></div>`}
     </article>
   </section>`;
   const panel=dialog.querySelector<HTMLElement>('.duel-atlas')!;
@@ -86,6 +88,8 @@ export function openDuelAtlas(dialog:HTMLElement) {
     index=(i+total)%total;
     const request=++version;
     const map=duelMaps[index]!;
+    const select=panel.querySelector<HTMLButtonElement>('[data-select-map]');
+    if(select) select.dataset.go='duel-map:'+map.id;
     buttons.forEach((button,n)=>button.setAttribute('aria-pressed',String(n===index)));
     panel.querySelector('h2')!.textContent=map.name;
     panel.querySelector('.da-heading span')!.textContent=map.width/distanceUnit+' 距';
@@ -115,5 +119,5 @@ export function openDuelAtlas(dialog:HTMLElement) {
   panel.querySelector('.da-prev')!.addEventListener('click',()=>void choose(index-1));
   panel.querySelector('.da-next')!.addEventListener('click',()=>void choose(index+1));
   load.addEventListener('click',()=>void choose(index));
-  void choose(0);
+  void choose(Math.max(0,duelMaps.findIndex(m=>m.id===selection)));
 }

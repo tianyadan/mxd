@@ -8,6 +8,7 @@ import { xpNeeded } from '../assets/scripts/online/experience';
 import { questGroups, type Quest } from '../assets/scripts/online/quests';
 import { bagLimits, bagSize, boundCount } from '../assets/scripts/online/market';
 import { Store } from '../server/store';
+import { journalTasks } from '../web/quests';
 import { Camp } from '../server/camp';
 import { catalogFor } from '../server/catalog';
 import { adminQuests, claimQuest, onFirstDuel, questBoard, onVictory, saveQuest } from '../server/quests';
@@ -31,6 +32,24 @@ async function fixture(t:TestContext) {
   const claim=(quest:string,period=0)=>claimQuest(store,id,{id:quest,period});
   return {store,camp,id,board,list,edit,profile,victory,claim};
 }
+
+test('任务日志保留进行中和跨日待领奖励，领取后隐藏已完成的任务', async t=>{
+  const {board,victory,claim}=await fixture(t);
+  const tomorrow=now+86400000;
+  for (let i=0;i<3;i++) victory();
+  const pending=journalTasks(board(tomorrow));
+  assert.ok(pending.some(q=>q.status==='locked'));
+  assert.ok(journalTasks(board(now-1)).some(q=>q.status==='upcoming'));
+  assert.ok(!journalTasks(board(now+8*86400000)).some(q=>q.group==='limited'));
+  const daily=pending.filter(q=>q.group==='daily');
+  const yesterday=daily.find(q=>q.status==='claimable')!;
+  const today=daily.find(q=>q.status==='active')!;
+  assert.equal(yesterday.period+1,today.period);
+  assert.equal(claim(yesterday.id,yesterday.period).claimed,true);
+  assert.deepEqual(journalTasks(board(tomorrow)).filter(q=>q.group==='daily'),[today]);
+  assert.equal(claim('easy-first-seed').claimed,true);
+  assert.equal(journalTasks(board(tomorrow)).some(q=>q.id==='easy-first-seed'),false);
+});
 
 test('主线覆盖全部副本及三档难度，前置条件、生效窗口、完成记录和每日零点独立',async t=>{
   const {board,victory,claim,profile,camp,id}=await fixture(t);

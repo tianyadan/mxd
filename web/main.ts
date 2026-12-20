@@ -1,11 +1,13 @@
+import { contestHall, contestRoom, contestLoading, followContest, paintProgress } from './contest';
+import { fieldKit, bindFieldKit } from './field-kit';
 import { Hall } from './hall';
 import { LevelEffects } from './level-effects';
 import { Coach } from './coach';
 import { petArt } from './pet-art';
+import { sproutForms } from '../assets/scripts/online/sprout';
 import { duelWon } from '../assets/scripts/online/duel';
 import { inviteFriends, invitationPanel } from './duel-invite';
 import { openDuelAtlas } from './duel-atlas';
-import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { gameAudio } from './game-audio';
 import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
@@ -38,12 +40,10 @@ import { canEnter, clearRecord } from '../assets/scripts/online/progression';
 import {
   CONTENT_VERSION, signals, expeditionPrices, victoryMs,
   difficultyNames,
-  tactics,
   type Command,
   type CampTransport,
   type Snapshot,
   type Selection,
-  type Tactic,
   type Room,
 } from '../assets/scripts/online/protocol';
 import { BrowserCamp, requestId, ServiceError } from './transport';
@@ -95,6 +95,7 @@ const inviteCode = new URLSearchParams(location.search).get('room') ?? '';
 let invitation = /^\d{5}$/.test(inviteCode) ? inviteCode : '';
 let session: Snapshot | undefined, inventory: EquipmentDialog | undefined, battle: BattleView | undefined;
 let hall:Hall|undefined;
+bindFieldKit(host,()=>session,send,toast,failure);
 let guide:Guide | undefined;
 let market:MarketView | undefined, social:SocialView | undefined;
 let farm:FarmView|undefined;
@@ -117,6 +118,7 @@ function syncCatalog() {
   }).catch(failure).finally(()=>{catalogRequest=undefined;});
 }
 let stopTown: (() => void) | undefined;
+let inContest=false, localLoad=0;
 let register = false,
   picking = false,
   unsubscribe: (() => void) | undefined;
@@ -271,6 +273,7 @@ function setupLogin(name=rememberedName) {
   update();
 }
 function reset(name?:string) {
+  inContest=false;
   coach.reset();
   levelEffects.reset();
   gameAudio.town(false);
@@ -340,12 +343,8 @@ function show(markup: string) {
   if(panel) {
     const showDrops=()=>fetchDrops(panel.dataset.drops!).then(groups=>{
       if(!panel.isConnected) return;
-      const mode=panel.dataset.mode;
-      const pool=(i:number)=>prizeList(groups,i,panel.dataset.drops!,mode==='normal'||mode==='hard'?mode:'easy');
-      panel.innerHTML=pool(1);
+      panel.innerHTML=prizeList(groups);
       panel.onclick=e=>{
-        const tab=(e.target as Element).closest<HTMLElement>('[data-pool]');
-        if(tab) panel.innerHTML=pool(Number(tab.dataset.pool));
         const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
         if(slide) {
           const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
@@ -362,6 +361,7 @@ function show(markup: string) {
   }
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
   gameAudio.town(!!scene);
+  if(session && view.querySelector('.ct-hall')) stopTown=followContest(view,session.self);
   if (scene && session) {
     const stopLife=animateTown(scene);
     const stopPlaza=bindPlaza(scene.parentElement!,session.profile);
@@ -384,6 +384,7 @@ function stageResources(r:Room) {
     ...(boss ? ['boss/'+family,...bossFrames(family)] : []),
     ...(key==='02' && boss ? ['boss/02-night'] : []),
   ];
+  if(r.seats.some(m=>m.pet==='03')) paths.push(...sproutForms.map(f=>f.art));
   for(const m of r.seats) {
     if(m.pet)paths.push(petArt(m));
     if(m.weapon==='11')paths.push('vfx/torch-embers');
@@ -392,15 +393,43 @@ function stageResources(r:Room) {
   return {paths,jobs:r.seats.map(m=>preloadAvatar(m.look))};
 }
 function loadStage(r: Room) {
-  show(arrival(r));
+  if(r.duel) {
+    if(loadToken!==r.token) localLoad=0;
+    show(contestLoading(r,session!.self));
+    if(!stopTown) {
+      const time=view.querySelector('time')!;
+      const tick=()=>{ time.textContent=Math.max(0,Math.ceil(((session?.room?.remainingMs??0)-performance.now()+receivedAt)/1000))+'s'; };
+      tick();
+      const timer=window.setInterval(tick,250);
+      stopTown=()=>clearInterval(timer);
+    }
+    paintProgress(view,r,session!.self,localLoad);
+  } else show(arrival(r));
   // After a reload the seat can already be ready on the server. The new
   // browser still needs its own art before leaving the loading screen.
   if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const id=curtain.begin(r.duel?.mapId?'前往'+getDuelMap(r.duel.mapId).name:r.duel?'前往星雪竞技场':'前往'+getDungeon(r.dungeon,r.difficulty).stages[loadingStage(r)-1]);
+  const id=curtain.begin(r.duel?'正在载入竞技地图':'前往'+getDungeon(r.dungeon,r.difficulty).stages[loadingStage(r)-1],!!r.duel);
   const {paths,jobs}=stageResources(r);
-  void curtain.prepare(id,paths,jobs,view).then(async valid=>{
+  let reported=0, pending=false;
+  const progress=(percent:number)=>{
+    const room=session?.room;
+    if(room?.token!==r.token || room.phase!=='loading') return;
+    localLoad=percent;
+    paintProgress(view,room,session!.self,percent);
+    // Cap progress traffic and never make a cosmetic update a prerequisite for entry.
+    const completed=Math.min(percent,99);
+    if(pending || completed-reported<25 ||
+       !room.seats.some(m=>m.id!==session!.self && !m.id.startsWith('bot:'))) return;
+    pending=true;
+    reported=completed;
+    void send({type:'duelProgress',token:r.token,percent:completed}).catch(()=>{}).finally(()=>{
+      pending=false;
+      if(localLoad-reported>=25 && session?.room?.token===r.token) progress(localLoad);
+    });
+  };
+  void curtain.prepare(id,paths,jobs,view,r.duel?progress:undefined).then(async valid=>{
     const room=session?.room;
     if(valid && room?.token===r.token && room.phase==='loading' &&
        !room.seats.find(s=>s.id===session!.self)?.loaded)await send({type:'loaded',token:r.token});
@@ -426,7 +455,7 @@ function render() {
   social??=new SocialView(socialHost,toast,refresh,(code,inviter)=>{
     void send({type:'join',code,password:'',duel:true,inviter}).catch(failure);
   });
-  social.update(session,listings,picking || r?.duel?'other':!r?'town':r.phase==='battle'?'battle':r.phase==='lobby'?'room':'other');
+  social.update(session,listings,picking?'other':!r?'town':r.phase==='lobby'?'room':r.phase==='battle' && !r.duel?'battle':'other');
 }
 function renderScene() {
   if (!session) return;
@@ -510,7 +539,7 @@ function renderScene() {
     lastView = '';
   }
   if(r?.duel && (r.phase==='lobby' || r.phase==='result')) {
-    show(versus(s));
+    show(r.phase==='lobby'?contestRoom(s):versus(s));
     const time=view.querySelector('time');
     if(time && !stopTown) {
       const started=performance.now()-r.duel.waitedMs;
@@ -531,11 +560,14 @@ function renderScene() {
   else if (r?.phase === 'result') show(result(r, r.owner === s.self));
   else if (picking) show(atlas(s, selection));
   else if (r) show(team(s));
+  else if(inContest) show(contestHall(s));
   else show(town(s));
 }
 function receive(next: Snapshot, board?:QuestBoard) {
   const before = session?.room;
   const joined = before?.code !== next.room?.code;
+  if(next.room) inContest=!!next.room.duel && !next.room.duel.lesson;
+  if(before?.duel && !next.room && before.phase==='loading' && performance.now()-receivedAt>=before.remainingMs) toast('加载超时，请重新匹配');
   if (before && before.phase === 'loading' && next.room?.phase !== 'battle'
       && next.room?.phase !== before.phase) releaseParty();
   if (joined || before?.phase !== next.room?.phase || session?.self !== next.self) {
@@ -754,25 +786,10 @@ async function invite(code: string) {
   update();
 }
 function controls() {
-  const slots = session!.room!.seats.find(s=>s.id===session!.self)!.skills.slice();
-  const row = (k:Tactic,i:number)=>`<label><b>${i+1}</b><span>${k?tile(k):'＋'}</span>
-    <select aria-label="技能槽 ${i+1}" name="skills">${(['fly','hide',''] as const).map(v=>
-      `<option value="${v}" ${v===k?'selected':''}>${v?tactics[v]:'空位'}</option>`).join('')}</select></label>`;
-  popup('携带技能', `<div class="kit-slots">${slots.map(row).join('')}</div>
-    <div class="kit-rules"><p><b>纸飞机</b>　次数不限，间隔 1 回合</p>
-    <p><b>隐身</b>　每场 3 次，持续 2 回合，间隔 2 回合</p></div>
-    <p>选择已带的技能可交换位置，数字键 1 至 3 按槽位使用。</p>${submit('保存配置')}`,'skills');
-  const kit=dialog.querySelector<HTMLElement>('.kit-slots')!;
-  kit.onchange=e=>{
-    const select=e.target as HTMLSelectElement;
-    const index=Array.from(kit.querySelectorAll('select')).indexOf(select);
-    const next=select.value as Tactic;
-    const other=slots.indexOf(next);
-    if(next && other>=0) slots[other]=slots[index]!;
-    slots[index]=next;
-    kit.innerHTML=slots.map(row).join('');
-  };
+  const s=session!;
+  popup('道具整备',fieldKit(s.profile,s.room?.seats.find(m=>m.id===s.self)?.skills),'kit-popup');
 }
+
 function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   const boss=action==='boss', route=boss?selection:s.room!;
   const d=getDungeon(route.dungeon,route.difficulty);
@@ -891,14 +908,29 @@ async function choose(key: string) {
       dialog.hidden=false;
       return;
     case 'duel-atlas':
-      if(!r || r.duel && r.phase==='lobby') { openDuelAtlas(dialog); dialog.hidden=false; }
+      if(!r) openDuelAtlas(dialog);
+      else if(r.duel && r.phase==='lobby' && r.owner===s.self && !r.duel.searching) openDuelAtlas(dialog,r.duel.chosenMap??'');
       return;
     case 'pvp':
       if (r) return dismiss();
       if(s.pvpUntil && s.pvpUntil>Date.now()) return toast('竞技场限制至 '+new Date(s.pvpUntil).toLocaleString('zh-CN'));
-      dialog.innerHTML=versus(s);
-      dialog.hidden=false;
+      dismiss();
+      inContest=true;
+      break;
+    case 'contest-back':
+      inContest=false;
+      break;
+    case 'contest-profile':
+      if(arg===s.self) social?.openProfile();
+      else social?.inspect(arg);
       return;
+    case 'contest-join': return send({type:'join',duel:true,code:arg,password:''});
+    case 'duel-quick': return send({type:'duelQuick'});
+    case 'duel-mode': return send({type:'duelMode',size:Number(arg) as 0|1|2});
+    case 'duel-seat': return send({type:'duelSeat',slot:Number(arg)});
+    case 'duel-map':
+      await send({type:'duelMap',mapId:arg});
+      return dismiss();
     case 'duel-join':
       return popup('加入竞技房间',
         `<input name="code" inputmode="numeric" autocomplete="off" required pattern="[0-9]{5}" maxlength="5" placeholder="五位竞技房间号">${submit('加入队伍')}`,'duel-join');
@@ -995,7 +1027,7 @@ async function choose(key: string) {
         ${studies.map(t=>growthShortcut(t,s.profile)).join('')}
         <button data-go="tasks">${pic('ui/star')}副本任务</button>
         <button data-go="invite">${pic('dock/team')}邀请好友</button>
-        <button data-go="skills">${tile('fly')}携带技能</button>
+        <button data-go="skills">${tile('fly')}战斗道具</button>
         <button data-go="signals">${pic('ui/bell')}队伍消息</button></div>`);
     case 'study': {
       const study = studies.find(t=>t.id===arg);
@@ -1029,7 +1061,7 @@ async function choose(key: string) {
       return popup('队伍消息', signals.map((text,index)=>button('signal:'+index,text,'cream')).join(' '));
     case 'signal':
       dismiss();
-      return send({type:'signal', index:Number(arg)});
+      return social?.sendSignal(signals[Number(arg)]);
     case 'skills':
       return controls();
     case 'manage':
@@ -1100,9 +1132,6 @@ host.addEventListener('submit', (e) => {
       break;
     case 'join':
       command = { type: 'join', code: String(values.get('code')), password };
-      break;
-    case 'skills':
-      command = { type: 'skills', skills: values.getAll('skills') as Tactic[] };
       break;
     case 'create':
       command = { type: 'create', solo: false, ...selection, stage:1, password };

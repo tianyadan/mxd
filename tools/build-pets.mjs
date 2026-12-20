@@ -1,6 +1,7 @@
-import { createCanvas, Path2D } from '@napi-rs/canvas';
+import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { require } from 'tsx/cjs/api';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const { PetPainter } = require('../web/pet-motion.ts',import.meta.url);
@@ -76,6 +77,42 @@ function portrait(id,clothes) {
   return cv;
 }
 
+// One atlas, three growth stages. The chest anchors follow each illustration;
+// accessories stay consistent with the outfits worn by the other companions.
+async function verdant(save) {
+  const sheet=await loadImage(fileURLToPath(new URL('../art-source/pet/verdant.png',import.meta.url)));
+  const anchors=[[136,229,.78],[98,213,.94],[119,209,1.02]];
+  for(const [i,[x,y,size]] of anchors.entries()) {
+    const key='pet/03'+(i?'-'+(i+1):'');
+    const sprite=(row,clothes='')=>{
+      const cv=createCanvas(512,512), c=cv.getContext('2d');
+      c.drawImage(sheet,512*i,512*row,512,512,0,0,512,512);
+      // Suppress the atlas's faint alpha floor in the empty gutters.
+      const source=c.getImageData(0,0,512,512);
+      for(let k=3;k<source.data.length;k+=4) {
+        const a=source.data[k];
+        source.data[k]=row ? (a-6)*1.04 : (a-38)*1.24;
+      }
+      c.putImageData(source,0,0);
+      if(clothes) {
+        c.translate(x,y);
+        c.rotate(-.18);
+        c.lineJoin=c.lineCap='round';
+        new PetPainter(c,'03',clothes).costume(0,0,size);
+      }
+      return cv;
+    };
+    const bare=sprite(0);
+    await save(key,bare);
+    for(const clothes of ['scarf','cape','bell']) await save(key+'-'+clothes,sprite(0,clothes));
+    await save('pet/03-skill'+(i+1),sprite(1));
+    if(i===0) {
+      await save('market/egg03',egg('03',bare,false));
+      await save('market/egg03-4',egg('03',bare,true));
+    }
+  }
+}
+
 export async function buildPets(output) {
   for(const dir of ['pet','market']) await mkdir(path.join(output,dir),{recursive:true});
   const save=async(name,cv)=>{
@@ -86,7 +123,8 @@ export async function buildPets(output) {
   const prev=globalThis.Path2D;
   try {
     globalThis.Path2D=Path2D;
-    for(const id of ['01','02','03','04','05','06']) {
+    await verdant(save);
+    for(const id of ['01','02','04','05','06']) {
       const bare=portrait(id,'');
       // The original two painted inventory icons are still used for bare pets.
       if(id!=='01'&&id!=='02') {

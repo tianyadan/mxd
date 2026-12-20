@@ -44,6 +44,16 @@ const enhancement = (a: Attachment) => (a.level ? ' +' + a.level : '') + (a.tier
 const playerLink = (id: string, name: string) =>
   `<button class="sc-player" data-sc="inspect" data-id="${safe(id)}" title="查看${safe(name)}的资料">${safe(name)}</button>`;
 
+const speechDuration = 5000;
+// The server returns chat in ascending message order. A refresh must not replay old lines.
+export function roomSpeech(messages:ChatMessage[], now:number) {
+  const active = new Map<string, ChatMessage>();
+  for (const m of messages) {
+    if (m.channel === 'room' && m.created + speechDuration > now) active.set(m.from, m);
+  }
+  return active;
+}
+
 export class SocialView extends EventTarget {
   private snapshot!: Snapshot;
   private catalog!: CatalogData;
@@ -74,6 +84,8 @@ export class SocialView extends EventTarget {
   private sequence = 0;
   private roomCode?: string;
   private roomGeneration = 0;
+  private serverOffset = 0;
+  private speechTimer = 0;
   private failed = '';
   private cache = new WeakMap<HTMLElement, string>();
 
@@ -115,6 +127,7 @@ export class SocialView extends EventTarget {
   }
 
   destroy() {
+    clearTimeout(this.speechTimer);
     this.listeners.abort();
     this.host.replaceChildren();
     this.host.classList.remove('sc-social');
@@ -132,6 +145,7 @@ export class SocialView extends EventTarget {
       this.unreadChat.delete('room');
       if (this.data) this.forgetRoom(this.data);
     }
+    if (s !== this.snapshot) this.serverOffset = (s.serverTime ?? Date.now()) - performance.now();
     this.snapshot = s;
     this.catalog = catalog;
     this.scene = scene;
@@ -148,6 +162,10 @@ export class SocialView extends EventTarget {
     if (!this.snapshot || this.listeners.signal.aborted) return;
     if (this.fetching) { this.dirty = true; return; }
     void this.run({ action: 'list' });
+  }
+
+  sendSignal(text?:string) {
+    if (this.scene === 'room' && text) return this.run({action:'send', channel:'room', text});
   }
 
   private forgetRoom(data: Data) {
@@ -209,6 +227,27 @@ export class SocialView extends EventTarget {
     });
     set('[data-unread]', this.data?.mail.filter(m => !m.read || pending(m)).length ?? 0);
     set('[data-friend-requests]', this.data?.requests.length ?? 0);
+    set('[data-room-unread]', this.unreadChat.size);
+    this.drawSpeech();
+  }
+
+  private drawSpeech() {
+    clearTimeout(this.speechTimer);
+    if (this.scene !== 'room' || !this.data || this.data.room !== this.roomCode) return;
+    const now = performance.now() + this.serverOffset;
+    const active = roomSpeech(this.data.chat, now);
+    let next = Infinity;
+    document.querySelectorAll<HTMLElement>('[data-room-speaker]').forEach(node => {
+      const line = active.get(node.dataset.roomSpeaker!);
+      const text = line?.text ?? '';
+      node.hidden = !line;
+      if (node.textContent !== text) {
+        node.querySelector('span')!.textContent = text;
+        node.title = text;
+      }
+      if (line) next = Math.min(next, line.created + speechDuration);
+    });
+    if (next !== Infinity) this.speechTimer = window.setTimeout(() => this.drawSpeech(), Math.ceil(next - now));
   }
 
   private el(selector: string) { return this.host.querySelector<HTMLElement>(selector)!; }
@@ -442,7 +481,7 @@ export class SocialView extends EventTarget {
     const d = this.data;
     const icon = `<button class="sc-talk" data-sc="chat" aria-label="打开聊天" aria-keyshortcuts="Enter" title="聊天 (Enter)">
       ${pic('market/chat')}${badge(this.unreadChat.size)}</button>`;
-    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'other' ? '' : icon);
+    if (this.scene !== 'town') return this.fill('.sc-dock', this.scene === 'battle' ? icon : '');
     const latest = d?.chat.filter(m => m.channel === 'system' || m.channel === 'world').slice(-2) ?? [];
     const invite = d?.chat.slice().reverse().find(m=>this.unreadChat.has(m.from) && invitationCode(m,this.snapshot.self));
     if (invite) {
@@ -521,6 +560,7 @@ export class SocialView extends EventTarget {
         if (field.dataset.thread === thread) field.value = '';
       }
       if (this.page === 'chat' && this.thread === thread && field.isConnected) {
+        if (this.scene === 'room' && this.channel === 'room' && !field.value) return this.close();
         this.el('.sc-log').scrollTop = this.el('.sc-log').scrollHeight;
         field.focus({ preventScroll:true });
       }

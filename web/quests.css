@@ -42,15 +42,13 @@
 .qt-head, .qt-head h1, .qt-group, .qt-rows button, .qt-hero div, .qt-goal, .qt-label, .qt-funds span {
   display:flex; align-items:center;
 }
-.qt-head { padding-left:14px; color:#fff8cd; text-shadow:0 2px 2px #722a0f; gap:24px; }
+.qt-head { justify-content:space-between; padding-left:14px; color:#fff8cd; text-shadow:0 2px 2px #722a0f; gap:24px; }
 .qt-head h1 {
   color:#ffed7a; font-size:38px; letter-spacing:5px; font-weight:1000; height:100%; gap:8px;
   -webkit-text-stroke:7px #78320d; paint-order:stroke fill; text-shadow:0 4px #903812;
 }
 .qt-head h1 span { transform:skew(-7deg); }
 .qt-head .quest-icon { position:relative; width:72px; height:72px; margin:-5px 0 0 -8px; filter:drop-shadow(0 3px 1px #68300e7a); }
-.qt-head > span { font-size:18px; border-left:2px solid #f8ad6d; padding-left:24px; }
-.qt-count { margin-left:auto; color:#ffe986; }
 .quests .qt-close { height:62px; width:80px; }
 .qt-close img { width:100%; height:100%; }
 .qt-book {
@@ -93,6 +91,7 @@
   border-color:#a4401c; text-shadow:0 2px #a02f0d,0 1px 4px #bc4206;
   box-shadow:inset 0 0 0 2px #ffdf72,inset 0 -5px #c6450c,0 2px #862e0d,0 4px 4px #d0854157;
 }
+.qt-group img + i { margin-left:auto; }
 .qt-group[aria-expanded=true] i { rotate:45deg; margin-top:-5px; }
 .qt-index { display:flex; flex:1; min-height:0; gap:4px; }
 .qt-track {
@@ -125,10 +124,9 @@
   font:italic 1000 21px/22px system-ui; text-shadow:0 1px 2px #974017;
   background:linear-gradient(#ffdf39,#ff7609); box-shadow:inset 0 1px #fff6bb,0 1px #993b09;
 }
-.qt-rows [data-state=locked], .qt-rows [data-state=expired], .qt-rows [data-state=upcoming], .qt-rows p {
+.qt-rows [data-state=locked], .qt-rows [data-state=upcoming], .qt-rows p {
   color:#8f623a; font-weight:600;
 }
-.qt-rows [data-state=done] small { color:#32721f; }
 .qt-rows [data-state=claimable] small { color:#b32c0a; }
 .qt-rows [data-state=claimable] img { filter:drop-shadow(0 0 3px #ffae00); }
 .quests .qt-rows button[aria-pressed=true] {
@@ -163,7 +161,6 @@
   background:linear-gradient(#998472,#6a4d45); border:1px solid #ffe0b3;
 }
 .qt-hero[data-state=active] div span { background:linear-gradient(#15bfab,#018473); border-color:#8bffe4; }
-.qt-hero[data-state=done] div span { background:linear-gradient(#8eba23,#50820f); border-color:#dfff86; }
 .qt-hero[data-state=claimable] div span { background:linear-gradient(#ff8833,#d43d13); border-color:#ffe57c; }
 .qt-hero h2 { margin:9px 0 10px; font-size:32px; line-height:1.28; color:#fff; }
 .qt-hero p { color:#fff1c6; font-size:18px; }
@@ -196,7 +193,6 @@
   background:linear-gradient(#ffebb4,#ffe2a6); box-shadow:0 2px #ffeaba,inset 0 0 0 2px #fff5d4;
 }
 .qt-label small { font-size:16px; }
-.qt-label span { margin-left:auto; font-size:17px; color:#9b531f; }
 .quests .qt-claim {
   display:flex; flex:none; align-items:center; justify-content:center; gap:6px; margin-left:auto;
   min-width:158px; height:48px; padding:0 15px 3px 10px; border:2px solid #994015; border-radius:15px;

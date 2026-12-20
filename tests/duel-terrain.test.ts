@@ -157,8 +157,10 @@ test('三叉连发混合命中角色和平台，每次按实际到达顺序扣�
     return (x.delay+x.flightMs!)-(y.delay+y.flightMs!);
   });
   // The lower branch arrives first. The middle and upper branches trade
-  // places in the third wave after the platform has already been carved.
-  assert.deepEqual(order,[2,0,1,5,3,4,8,7,6]);
+  // places in wave two: the first three hits already lowered the rival,
+  // so the middle branch passes overhead and lands in the cut platform.
+  assert.deepEqual(order,[2,0,1,5,4,3,8,7,6]);
+  assert.ok(bullets[3]!.terrainHit);
   assert.deepEqual(a.terrain!.holes,order.map(i=>bullets[i]!.crater));
   const drops=a.events.filter(e=>e.kind==='fall' && e.target===rival.id);
   for(const [index,i] of order.entries()) {

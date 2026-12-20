@@ -115,15 +115,15 @@ export function targetable(t:Target) {
 }
 
 // The hand position and hit volumes are independent of the costume and VFX.
-export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1): Flight {
+export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1, afterMs=0): Flight {
   const player = a.players.find(p => p.id === a.active);
   if (!player) return { path: [], hit: '', simMs:0 };
-  return traceFlight(a,player,angle,power,direction,'shot');
+  return traceFlight(a,player,angle,power,direction,'shot',afterMs);
 }
 
 // Only collision policy differs. The hand, power curve, wind, swept radius,
 // integration horizon and replay samples all belong to the same flight.
-function traceFlight(a:Arena, player:Player, angle:number, power:number, direction:Direction, mode:'shot'|'plane'):Flight {
+function traceFlight(a:Arena, player:Player, angle:number, power:number, direction:Direction, mode:'shot'|'plane', afterMs=0):Flight {
   const acceleration = windAcceleration(a.wind);
   const velocity = launchVelocity(angle, launchSpeeds[power] ?? chartSpeed(power), direction);
   const start = { x: player.x + 26 * direction, y: launchHeight(player) };
@@ -132,7 +132,7 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
   const floor = ground - radius;
   const surface=a.terrain && duelSurface(a.terrain);
   const barriers=mode==='plane' ? walls(a) : undefined;
-  if(surface || barriers) {
+  if(!afterMs && (surface || barriers)) {
     // An obstacle close enough to touch the actor can be thinner than
     // the hand offset. Do not start the projectile through that obstacle.
     const body={ x:player.x, y:start.y };
@@ -147,10 +147,20 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
   const drop = (surface ? abyss : floor) - start.y;
   const landing = (Math.sqrt(velocity.y**2 + 2*GRAVITY*drop) - velocity.y) / GRAVITY;
   const steps = Math.ceil(landing/FIXED_STEP)+1;
+  // A slower fork branch keeps its launch point and every sample already
+  // flown. Test moved bodies and newly exposed surfaces only from contact on.
+  const resume=afterMs/(FIXED_STEP*1000);
   let prev = start;
   for (let i = 1; i <= steps; i++) {
     const t = i * FIXED_STEP;
     const next = { x: start.x + velocity.x * t + acceleration * t * t / 2, y: start.y + velocity.y * t + GRAVITY * t * t / 2 };
+    if(i<=resume) {
+      if(i%flightStride===0) path.push(next);
+      prev=next;
+      continue;
+    }
+    const skip=Math.max(0,resume-(i-1));
+    if(skip) prev={x:prev.x+(next.x-prev.x)*skip,y:prev.y+(next.y-prev.y)*skip};
     let first = Infinity, hit = '';
     if (surface) first=surface.sweep(prev,next,radius);
     else if (next.y >= floor) {
@@ -179,7 +189,7 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
     }
     if (first <= 1) {
       path.push({ x: prev.x + (next.x - prev.x) * first, y: prev.y + (next.y - prev.y) * first });
-      const simMs = (i-1+first)*FIXED_STEP*1000;
+      const simMs = (i-1+skip+first*(1-skip))*FIXED_STEP*1000;
       return surface && !hit ? { path, hit, terrainHit:true, simMs } : { path, hit, simMs };
     }
     if (i % flightStride === 0) path.push(next);

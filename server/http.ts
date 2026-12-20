@@ -202,6 +202,8 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         if (posted && url === '/api/logout') {
+          const uid=store.sessionOwner(session);
+          if(uid) camp.duelHall(uid,true);
           store.logout(session);
           push();
           res.setHeader('Set-Cookie', cookie('moss'));
@@ -215,6 +217,10 @@ export function gameServer(database: string, dist = 'dist') {
           json(result);
           push(undefined,new Set([id]));
           if(result.overflow) push(undefined,new Set([id]),'social');
+          return;
+        }
+        if(posted && url==='/api/duel-hall') {
+          json(camp.duelHall(id,input.leave===true));
           return;
         }
         if(posted && url==='/api/hall') {
@@ -274,7 +280,7 @@ export function gameServer(database: string, dist = 'dist') {
           if(input.command.type==='flip') pushAnnouncements();
           if(input.command.type==='edit' && input.command.action.type==='rename') push(undefined,undefined,'social');
           // Walking and charge updates do not change the public room listing.
-          const local = input.command.type === 'play' && state.room?.phase === 'battle';
+          const local = input.command.type==='duelProgress' || (input.command.type === 'play' && state.room?.phase === 'battle');
           if (!local || state.room!.seats.length > 1)
             push(id, local ? new Set(state.room!.seats.map(s => s.id)) : undefined);
           return;

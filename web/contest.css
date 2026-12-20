@@ -1,0 +1,159 @@
+/* The arena uses the same 1280×720 playfield and touch targets as the expedition. */
+.contest,.ct-loading {
+  position:absolute;inset:0;isolation:isolate;overflow:hidden;
+  color:#693519;text-align:center;
+  background:linear-gradient(#1029504a,#0d224870 60%,#0a1f45db),url(/game-art/stage/05-1.webp) center/cover;
+}
+.contest:before {
+  content:'';position:absolute;inset:0;backdrop-filter:blur(3px);z-index:-1;
+}
+.ct-top {height:88px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;color:#fff6b4;text-shadow:0 3px #683119,0 0 4px #311839}
+.ct-top button:first-child img {width:66px;height:66px;filter:drop-shadow(0 3px 2px #10234e99)}
+.ct-top h1 {
+  position:absolute;left:50%;transform:translateX(-50%);font-size:36px;
+  padding:0 55px 4px;line-height:54px;letter-spacing:4px;color:#fffbe7;
+  background:linear-gradient(#ffcf5e,#f78c15 47%,#c75613 50%,#eb8b1c);
+  border-radius:40px;border:3px solid #ffe88f;outline:4px solid #80360e;
+  box-shadow:inset 0 3px #ffefa5,0 6px #65240e,0 10px 14px #3014268f;
+}
+.ct-top h1:before,.ct-top h1:after {content:'✦';margin:0 12px;color:#fff198;font-size:27px;vertical-align:3px}
+.ct-top strong {font-size:26px;letter-spacing:1px}
+.ct-atlas,.ct-heading button {
+  display:flex;align-items:center;gap:8px;padding:3px 18px;border-radius:26px;
+  font-size:21px;color:white;border:2px solid #ffe592;background:linear-gradient(#317dcb,#1a427f);
+  box-shadow:inset 0 2px #90d8ff,0 3px #14254c77;text-shadow:0 2px #142451;
+}
+.ct-atlas svg,.ct-cover svg {width:42px;height:42px}
+.ct-board {display:grid;gap:17px;margin:6px 28px}
+.ct-paper {
+  min-height:0;min-width:0;position:relative;padding:12px;
+  border:4px solid #fff4cf;outline:5px solid #a15b28;border-radius:17px;
+  background:linear-gradient(150deg,#fff8e0,#ffe9be);box-shadow:inset 0 0 0 2px #e8b471,inset 0 0 36px #f5a03941,0 8px #6b3119,0 14px 23px #0c1d38a6;
+}
+.ct-paper h2 {font-size:26px;letter-spacing:2px;color:#8a4418;margin:0;text-shadow:0 2px white}
+.ct-name {display:inline-flex;gap:8px;align-items:center;justify-content:center;min-width:0;font-size:22px;line-height:1.4}
+.ct-name .lv-badge {flex:none;width:43px;height:43px;filter:drop-shadow(0 2px 1px #47271245)}
+.ct-name strong {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ct-name .gender-mark {flex:none;font-size:1.18em}
+.ct-figure {position:relative;isolation:isolate;min-height:0;width:100%}
+.ct-figure .ct-avatar {position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 5px 3px #50281e36)}
+.ct-figure .weapon-halo {height:100%;width:100%;top:49%}
+.ct-gun,.ct-companion {position:absolute;bottom:5%;width:25%;height:40%;filter:drop-shadow(0 4px 3px #72370768)}
+.ct-gun {left:2%;bottom:11%}
+.ct-companion {right:2%}
+.ct-hall .ct-board {grid-template:421px 158px / 1.78fr 1fr}
+#stage:has(.ct-hall) .sc-dock {display:none}
+.ct-rooms {display:grid;grid-template-rows:48px 40px 1fr 72px;gap:5px;padding:10px 15px}
+.ct-heading {display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.ct-heading button {font-size:18px;padding:5px 16px}
+.ct-cols {display:grid;grid-template-columns:16% 25% 24% 17% 18%;align-items:center;font-size:19px}
+.ct-cols span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 4px}
+.ct-rooms>div.ct-cols {background:linear-gradient(#b66229,#8c471e);color:#fff2c1;border-radius:9px;box-shadow:inset 0 2px #d7893e}
+.ct-room-list,.ct-people>div {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#cd8840 #edc993;scrollbar-width:thin}
+.ct-room-list {background:#e9c3884d;box-shadow:inset 0 2px 5px #99562345;border-radius:10px}
+.ct-room-list button {width:100%;min-height:54px;background:#fffdf077;border-bottom:1px solid #daa562}
+.ct-room-list button:nth-child(even) {background:#f5d49588}
+.ct-room-list button:enabled:hover,.ct-people button:hover {background:#ffe594;box-shadow:inset 0 0 0 2px #e3963a}
+.ct-room-list button:enabled span:last-child {color:#087863}
+.ct-empty {display:grid;place-content:center;justify-items:center;height:100%;gap:10px;color:#ac6c31}
+.ct-empty img {width:98px;height:98px;filter:drop-shadow(0 5px 4px #b284405e)}
+.ct-controls {display:flex;gap:18px;justify-content:center;align-items:center}
+.ct-controls button {height:69px;width:220px}
+.ct-mine {
+  display:grid;grid-template-rows:52px 1fr 40px;justify-items:center;overflow:hidden;
+  background:radial-gradient(circle,#fffce6 25%,#ffdb80 90%);
+}
+.ct-mine .ct-name {font-size:26px;max-width:100%;z-index:1}
+.ct-equip {display:flex;justify-content:space-between;align-items:center;width:100%;padding:0 12px;color:#fff8d3;font-size:19px;background:linear-gradient(#9d5629,#763a21);border-radius:25px}
+.ct-people {grid-column:1/-1;display:grid;grid-template-columns:105px 1fr;align-items:center;gap:16px}
+.ct-people h2 {text-align:center;font-size:25px;line-height:1.5;letter-spacing:4px;padding:0 12px;border-right:2px solid #dfa85a}
+.ct-people>div {height:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;grid-auto-rows:56px;align-content:start;padding:3px}
+.ct-people button {background:#fffbee;border:2px solid #eac38a;border-radius:10px;min-width:0;text-align:left}
+.ct-people button[aria-current] {background:#ffed9c;border-color:#f48c19}
+.ct-people .ct-name {justify-content:start;width:100%;padding:0 12px;font-size:20px}
+.ct-people .gender-mark {margin-left:auto}
+.ct-room .ct-board {height:508px;grid-template-columns:539px 299px 1fr}
+.ct-room .ct-paper {padding:8px}
+.ct-party {display:grid;grid-template:1fr 1fr / 1fr 1fr;gap:9px}
+.ct-seat {
+  display:grid;grid-template-rows:47px 1fr;padding:4px;min-width:0;position:relative;min-height:0;overflow:hidden;
+  border:2px solid #cf8d4e;box-shadow:inset 0 0 0 2px #fff8d8,0 2px #d7a065;
+  background:radial-gradient(ellipse at 50% 58%,#fffdf1,#ffe3a6);border-radius:12px;
+}
+.ct-seat .ct-name {font-size:19px;gap:4px;max-width:100%;justify-content:start;padding:0 7px}
+.ct-seat .ct-name .lv-badge {width:38px;height:38px}
+.ct-seat:has(.room-crown) .ct-name {padding-right:72px}
+.ct-seat:has(.ct-remove) .ct-name {padding-right:44px}
+.ct-seat .room-crown,.ct-remove {position:absolute;top:4px;right:3px;width:72px;height:44px}
+.ct-seat .room-speech {width:87px;top:61px;right:3px;font-size:16px;padding:7px 5px}
+.ct-seat:has(.room-speech:not([hidden])) .ct-avatar {transform:translateX(-13px)}
+.ct-remove {width:36px;height:36px;margin:4px;font-size:30px;line-height:30px;background:#dd4521;color:white;border:2px solid #ffbf59;border-radius:50%}
+.ct-seat small {position:absolute;bottom:5px;left:6px;color:#fff;background:#633b25c9;padding:3px 8px;border-radius:12px}
+.ct-vacant {grid-template-rows:auto auto;gap:6px;align-content:center;justify-items:center;color:#a86832;background:#ffe4b7}
+.ct-vacant svg {width:41px;height:46px}
+.ct-vacant i {font:900 54px/1 sans-serif}
+.ct-vacant:disabled {filter:none;background:#e6c699;color:#ac7d49;box-shadow:inset 0 3px 10px #99542a3d;border-color:#c3915c}
+.ct-vacant:enabled:hover {background:#fff6c2}
+.ct-map {display:flex;flex-direction:column;align-items:center;gap:14px}
+.ct-map h2 {padding-top:7px}
+.ct-cover {
+  position:relative;isolation:isolate;width:96%;display:flex;flex-direction:column;align-items:center;justify-content:end;
+  height:228px;overflow:hidden;border-radius:15px;border:3px solid #884414;box-shadow:0 2px #fffcbb,0 4px 9px #7639135e;color:white;
+}
+.ct-cover:disabled,.ct-map nav button:disabled {filter:none}
+.ct-cover img,.ct-cover:before {position:absolute;inset:0;z-index:-2;object-fit:cover;width:100%;height:100%}
+.ct-cover:before {content:'';z-index:-1;background:linear-gradient(transparent 30%,#071d52ac 70%,#112343)}
+.ct-cover strong {font-size:26px;text-shadow:0 2px #18314e;margin:8px 0}
+.ct-cover span {display:flex;align-items:center;font-size:18px;gap:6px;margin-bottom:14px}
+.ct-cover svg {width:32px;height:32px}
+.ct-map nav {width:96%;display:flex;align-items:center;border-radius:12px;overflow:hidden;background:#e8bf84}
+.ct-map nav button {flex:1;line-height:48px;font-size:18px}
+.ct-map nav [aria-pressed=true] {background:linear-gradient(#ffb433,#e96c10);text-shadow:0 2px #ad4413;color:#fff}
+.ct-map b {font-size:20px;color:#995421}
+.ct-map .wood {height:62px;font-size:22px}
+.ct-room footer {display:flex;align-items:center;gap:22px;margin:17px 29px 0}
+.ct-room footer .wood {width:245px;height:80px}
+.ct-choose {display:flex;align-items:center;justify-content:center;gap:15px}
+.ct-choose .wood {width:215px;height:67px;font-size:23px}
+/* The regular loading curtain still handles input, decoding and cancellation. */
+#loading.duel-pass {background:transparent;backdrop-filter:none}
+#loading.duel-pass>.cloud-pass {display:none}
+.ct-loading {
+  display:grid;align-items:center;grid-template-columns:1fr 220px 1fr;
+  padding:97px 37px 35px;
+  background:linear-gradient(#03142ad9,#1639687d,#0a1436e8),var(--cover) center/cover;
+  color:white;text-shadow:0 3px 2px #092255;
+}
+.ct-loading h1 {position:absolute;top:25px;left:0;width:100%;font-size:43px;letter-spacing:5px;color:#fff5c6}
+.ct-side {
+  --rim:#80ecff;--glass:#1f6ccac4;--ink:#103678;display:flex;position:relative;
+  border:4px solid var(--rim);background:linear-gradient(var(--glass),var(--ink));
+  padding:30px 8px 12px;height:482px;gap:7px;border-radius:30px;
+  box-shadow:0 6px var(--ink),inset 0 0 22px var(--glass),0 15px 55px #040d31a8;
+}
+.ct-enemy {--rim:#ffba8c;--glass:#b82547bf;--ink:#691438}
+.ct-side h2 {
+  position:absolute;top:-31px;left:50%;transform:translateX(-50%);
+  background:linear-gradient(var(--glass),var(--ink)),var(--ink);
+  padding:4px 53px 6px;border:3px solid var(--rim);border-radius:35px;font-size:29px;margin:0;
+}
+.ct-fighter {
+  min-width:0;flex:1;display:grid;grid-template-rows:1fr 58px 36px;
+  border-radius:19px;background:linear-gradient(#ffffff19,#ffffff05);padding:7px;
+}
+.ct-fighter .ct-name {font-size:20px;gap:3px}
+.ct-fighter .ct-name .lv-badge {width:36px;height:36px}
+.ct-fighter .ct-name .gender-mark {text-shadow:0 1px 2px white}
+.ct-fighter:not(:only-of-type) .ct-figure .ct-avatar {height:82%}
+.ct-fighter:not(:only-of-type) .ct-figure .weapon-halo {top:41%;height:85%}
+.ct-fighter:not(:only-of-type) .ct-gun,.ct-fighter:not(:only-of-type) .ct-companion {width:35%;height:29%;bottom:0}
+.ct-percent {
+  color:#fff;font-size:20px;line-height:29px;text-shadow:0 2px 2px #14234e;
+  background:linear-gradient(#fff471,#ffad1a 53%,#ea790b 54%,#ffaf1f) no-repeat,#071733;
+  background-size:var(--value,0%) 100%;border-radius:25px;overflow:hidden;
+  border:3px solid #ffebaa;box-shadow:0 3px #15163b;
+}
+.ct-count {position:relative;display:grid;justify-items:center;gap:14px}
+.ct-count em {font:italic 1000 113px/.95 Arial,sans-serif;letter-spacing:-10px;padding-right:12px;color:#fff5b5;-webkit-text-stroke:3px #ffe392;text-shadow:0 6px #ff9300,0 11px #ac3808,0 16px 20px #52110a}
+.ct-count time {font-size:42px;font-variant-numeric:tabular-nums;margin:15px 0 -16px}
+.ct-count b {font-size:22px;color:#ffde84}

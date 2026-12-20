@@ -119,7 +119,7 @@ export function fieldView(board:FarmBoard,s:Selection,now:number,profile:Profile
     ${h?action('shop','种子商店','fm-place fm-stall')+action('stock','农场仓库','fm-place fm-house'):''}
     ${h?action('gacha',art('machine')+'<b>丰收扭蛋机</b>','fm-machine'):''}
     ${buddy?`<button class="fm-animal" ${h?'data-farm="pets"':'inert'}>
-      ${petMotion(buddy.id,false,h?.pets[buddy.id]?.clothes)}<b>${buddy.name}</b></button>`:''}
+      ${petMotion(buddy.id,false,board.buddyClothes??h?.pets[buddy.id]?.clothes,board.buddyLevel??h?.pets[buddy.id]?.level)}<b>${buddy.name}</b></button>`:''}
     </div>
     <div class="fm-top">
       ${action('help',`${art('sprout')}<span>农场 Lv.${level}<i><u style="width:${goal?100*(board.xp-base)/(goal-base):100}%"></u>
@@ -198,7 +198,7 @@ function petsPanel(b:FarmBoard,s:Selection) {
   const max=Math.min(n,Math.ceil(left/c.food));
   const portrait=`<aside class="fm-companion">
     <div class="fm-tabs">${pets.filter(p=>h.pets[p.id]).map(p=>action('pet:'+p.id,p.name,p.id===s.pet?'on':'')).join('')}</div>
-    ${petMotion(s.pet,s.eating,pet.clothes)}
+    ${petMotion(s.pet,s.eating,pet.clothes,pet.level)}
     <b>Lv.${pet.level}　${left?'经验 '+pet.xp+' / '+limits.petXp:'已满级'}</b>
     ${cta('follow',active?'休息':'设为出战',false,true)}</aside>`;
   const food=crops.filter(k=>h.stock[k.id]).map(k=>picker(k.id,fruit(k.id),k.name+' × '+h.stock[k.id],

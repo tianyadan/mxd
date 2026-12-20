@@ -3,9 +3,11 @@ import type { Profile } from './progression';
 import type { Arena, Player } from './arena';
 import { duelRecovery } from './combat';
 import { sameTeam } from './duel';
+import { petSlots, sproutForms, validPetSlots, type SproutSkill } from './sprout';
 
 export type PetAction =
   | {type:'petCare';op:'hatch';id:string;bound:boolean}
+  | {type:'petCare';op:'slots';id:string;slots:SproutSkill[]}
   | {type:'petCare';op:'buy'|'wear';id:string;clothes:string};
 
 interface PetClothes {
@@ -38,10 +40,15 @@ export function hatch(profile:Profile,{pet,stars}:ReturnType<typeof eggInfo>) {
   return {key:'shard:'+pet,count,bound:true};
 }
 
-export function dressPet(p:Profile,action:Exclude<PetAction,{op:'hatch'}>) {
+export function equipPet(p:Profile,action:Exclude<PetAction,{op:'hatch'}>) {
   check(Object.keys(action).length===4 && pets.some(x=>x.id===action.id),'请选择宠物');
   const pet=p.pets[action.id];
   check(pet,'请先孵化宠物');
+  if(action.op==='slots') {
+    check(validPetSlots(action.id,pet.level,action.slots),'请选择已解锁且不重复的宠物技能');
+    pet.slots=action.slots.slice();
+    return;
+  }
   if(action.op==='wear' && action.clothes==='') {
     delete pet.clothes;
     return;
@@ -75,7 +82,7 @@ export function petSkills(id:string,level:number,stars:number):Skill[] {
       rage:'怒气 +'+amount,
       heal:'恢复生命上限的 '+amount+'%',
       damage:'本回合伤害 +'+amount+'%',
-      cleanse:'解除中毒、定身和寒霜',
+      cleanse:'解除中毒、定身、寒霜和弱化',
     }[effect]);
     return {name,level,description,effect,amount,team};
   };
@@ -87,7 +94,8 @@ export function petSkills(id:string,level:number,stars:number):Skill[] {
       skill('引星',1,'rage',8+scale),skill('萤火之力',5,'damage',6),skill('星光漫游',10,'rage',6,true),
     ];
     case '03': return [
-      skill('春芽雨',1,'heal',2+scale,true),skill('叶露',5,'cleanse'),skill('新绿',10,'ward',3,true),
+      skill('春芽雨',sproutForms[0].level,'heal',2+scale,true),
+      skill('叶露',sproutForms[1].level,'cleanse'),skill('新绿',sproutForms[2].level,'ward',3,true),
     ];
     case '04': return [
       skill('铁甲工事',1,'ward',6+scale),skill('不屈',5,'rage',8),skill('蚁巢壁垒',10,'ward',5,true),
@@ -109,8 +117,10 @@ export function petTurn(a:Arena,p:Player) {
   const level=p.display?.petLevel??0;
   if(!p.pet || !level || !p.hp || p.petEnergy<petSkillCost) return events;
   const party=a.players.filter(q=>q.hp>0 && (!a.duel||sameTeam(p,q)));
-  for(const s of petSkills(p.pet,level,p.petStars??1)) {
+  const slots=p.pet==='03'?petSlots(level,p.petSlots):undefined;
+  for(const [i,s] of petSkills(p.pet,level,p.petStars??1).entries()) {
     if(s.level>level) continue;
+    if(slots && !slots.includes(sproutForms[i]!.skill)) continue;
     for(const target of s.team?party:[p]) {
       const emit=(kind:PetEvent['kind'],before:number,after:number)=>{
         if(before!==after) events.push({kind,target,before,after,text:s.name});
@@ -145,10 +155,11 @@ export function petTurn(a:Arena,p:Player) {
           break;
         }
         case 'cleanse':
-          if(target.poison||target.rooted||target.frost) {
+          if(target.poison||target.rooted||target.frost||target.weaken) {
             delete target.poison;
             target.rooted=0;
             delete target.frost;
+            delete target.weaken;
             emit('skill',0,1);
           }
       }

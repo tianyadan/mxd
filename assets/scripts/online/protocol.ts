@@ -1,10 +1,11 @@
+import type { Crater } from './duel-shapes';
 import { arenaPacks, type Stage } from './arena-data';
 import type { Arena, ArenaAction, Combo, Difficulty, ShotSkill, Shot } from './arena';
 import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-15+market-5+quests-3+duel-4';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-16+market-5+quests-3+duel-4';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -48,6 +49,7 @@ export interface Seat {
   weaponLevel?: number;
   pet: string;
   petClothes?: string;
+  petLevel?: number;
   team?: 0 | 1;
   level: number;
   skills: Tactic[];
@@ -55,6 +57,7 @@ export interface Seat {
   online: boolean;
   eligible: boolean;
   loaded: boolean;
+  loadPercent?: number;
 }
 export interface Result {
   won: boolean;
@@ -91,6 +94,8 @@ export interface Lesson {
   flew:boolean;
   ultimate:boolean;
 }
+// Milliseconds from volley start, including any ultimate introduction.
+export interface VolleyFall { at:number; target:string; from:number; to:number; fatal:boolean }
 export interface LiveVolley {
   player: string;
   turn: number;
@@ -99,6 +104,8 @@ export interface LiveVolley {
   angle?: number; // latest requested angle, visible only to the firing player
   introMs: number;
   shot?: Shot; // locked throws only, including the backswing; no provisional damage
+  falls?: VolleyFall[];
+  cuts?: {at:number; crater:Crater}[]; // already landed cuts from an invisible shooter
 }
 /** Timing is relative to the snapshot, including any unfinished battle playback. */
 export interface DuelSettlement {
@@ -107,10 +114,21 @@ export interface DuelSettlement {
   gold: number;
   xp: number;
 }
+export const duelLoadingMs = 90_000;
+export interface DuelOptions {
+  // 0 follows the actual party size. 1/2 are explicit 1v1 and 2v2.
+  size?: 0 | 1 | 2;
+  partnerSlot?: number; // 1 to 3, or 0 when the host closed the slot
+  chosenMap?: string; // a selected map is a bot match, never a public queue
+}
+export interface DuelHall {
+  players: Pick<Seat,'id'|'name'|'gender'|'level'>[];
+  rooms: {code:string; host:string; count:number; mapId?:string; size:number; open:boolean}[];
+}
 export interface Room extends Selection {
   duelSettlement?: DuelSettlement;
   volley?: LiveVolley;
-  duel?: { lesson?:Lesson; waitedMs:number; mapId?:string; searching?:boolean };
+  duel?: DuelOptions & { lesson?:Lesson; waitedMs:number; mapId?:string; searching?:boolean };
   board?: CardBoard;
   chargeMs?: number;
   code: string;
@@ -156,6 +174,11 @@ export type Input = Exclude<ArenaAction,{type:'shoot'}>
 export type Command =
   | { type: 'match' }
   | { type: 'duelCreate' }
+  | { type: 'duelQuick' }
+  | { type: 'duelMode'; size: 0 | 1 | 2 }
+  | { type: 'duelSeat'; slot: number }
+  | { type: 'duelMap'; mapId: string }
+  | { type: 'duelProgress'; token:string; percent:number }
   | { type: 'duelCancel' }
   | { type: 'duelBot'; enabled: boolean }
   | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)

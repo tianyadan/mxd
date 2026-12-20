@@ -1,3 +1,4 @@
+import { petArt } from './pet-art';
 import { pets } from '../assets/scripts/online/progression-data';
 import { FrameGate, qualityScale } from './preferences';
 
@@ -10,10 +11,10 @@ const { sin, cos, abs, max, min } = Math;
 type Paint = string | CanvasGradient;
 type Context = CanvasRenderingContext2D;
 
-export function petMotion(id: string, eating=false, outfit=''): string {
+export function petMotion(id: string, eating=false, outfit='', level=1): string {
   const species = pets.find(p=>p.id===id) ?? pets[0]!;
   const clothes = ['scarf','cape','bell'].includes(outfit) ? outfit : '';
-  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${species.id}" data-clothes="${clothes}" data-action="待机" role="img" aria-label="${species.name}"></moss-pet>`;
+  return `<moss-pet class="inv-pet-art" data-eating="${eating}" data-id="${species.id}" data-level="${level}" data-clothes="${clothes}" data-action="待机" role="img" aria-label="${species.name}"></moss-pet>`;
 }
 
 function ease(n: number) {
@@ -47,7 +48,7 @@ type Pose = ReturnType<typeof petPose>;
  * static layers, so removing the element also releases the artwork. */
 export class PetPainter {
   private parts = new Map<string, HTMLCanvasElement>();
-  constructor(private c: Context, private id: string, private clothes='') {}
+  constructor(private c: Context, private id: string, private clothes='', private sprite?:HTMLImageElement) {}
 
   private at(x: number, y: number, angle: number, paint: () => void, sx = 1, sy = sx) {
     const c = this.c;
@@ -461,7 +462,7 @@ export class PetPainter {
 
   // A collar is drawn in local chest coordinates to keep it attached while
   // the pet leans, bounces or curls up. Forepaws and fruit pass in front.
-  private costume(x:number,y:number,size=1) {
+  costume(x:number,y:number,size=1) {
     if (!this.clothes) return;
     this.at(x,y,0,()=>this.layer('garment',-102,-20,204,95,()=>{
       const gold=this.linear(-5,57,'#fffbc0','#ffbd23','#ffa01b','#fff391');
@@ -668,6 +669,17 @@ export class PetPainter {
     }
   }
 
+  private verdant(p:Pose,image:HTMLImageElement) {
+    const scale=min(264/image.naturalWidth,254/image.naturalHeight);
+    const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+    const x=160+8*p.sway*p.run+5*p.cuddle;
+    const y=280-h/2-16*p.lift-9*abs(p.cuddle)+p.bite*4+2*p.breath;
+    this.at(x,y,.045*p.run*cos(p.step)+.055*p.cuddle-.035*p.bite,()=>{
+      this.c.drawImage(image,-w/2,-h/2,w,h);
+      if(p.eat) this.at(-w*.32,h*.13,0,()=>this.fruit(p),.83);
+    });
+  }
+
   private accents(p: Pose) {
     const { run, play, sleep, eat, beat, u } = p;
     if (run) {
@@ -728,7 +740,8 @@ export class PetPainter {
       this.oval(0, 0, 118, 118, this.radial(0, 0, 118, '#83430b8a', '#9d510b45', '#c0751600'));
     }, 1 - .17 * p.lift, .14);
     if (!portrait && !p.play) this.accents(p);
-    if (this.id === '02') this.star(p);
+    if(this.sprite?.naturalWidth) this.verdant(p,this.sprite);
+    else if (this.id === '02') this.star(p);
     else if (this.id==='01') this.moss(p);
     else this.companion(p);
     if (!portrait && p.play) this.accents(p);
@@ -745,7 +758,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = side * qualityScale();
       this.replaceChildren(canvas);
-      const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!, this.dataset.clothes);
+      const sprite=this.dataset.id==='03'?new Image():undefined;
+      const painter = new PetPainter(canvas.getContext('2d')!, this.dataset.id!, this.dataset.clothes,sprite);
       const gate = new FrameGate();
       const start = performance.now() - (this.dataset.eating==='true'?duration*4:0);
       const tick = (now: number) => {
@@ -755,8 +769,15 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-pet')) {
         const action = painter.draw(max(0, now - start));
         if (this.dataset.action !== action) this.dataset.action = action;
       };
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) painter.draw(0);
-      else tick(performance.now());
+      const startMotion=()=>{
+        if(!this.isConnected || canvas.parentNode!==this) return;
+        if(matchMedia('(prefers-reduced-motion: reduce)').matches) painter.draw(0);
+        else tick(performance.now());
+      };
+      if(sprite) {
+        sprite.onload=sprite.onerror=startMotion;
+        sprite.src='/game-art/'+petArt({pet:'03',petLevel:Number(this.dataset.level),petClothes:this.dataset.clothes})+'.webp';
+      } else startMotion();
     }
 
     disconnectedCallback() {

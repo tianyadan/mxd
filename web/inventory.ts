@@ -373,6 +373,7 @@ export class EquipmentDialog {
       if (action.type==='petCare' && action.op==='hatch') this.current='pet';
       if (action.type==='star') this.petView.select(action.id);
       this.notify({
+        equipTactics:'战斗道具已保存', upgradeTactic:'战斗道具升级成功',
         petCare:action.type==='petCare'?this.petView.success(this.player,before,action):'',
         cards: action.type==='cards' ? {
           starter:(this.player.trade.supplies?.['cardPack:any']??0)>(before.trade.supplies?.['cardPack:any']??0)

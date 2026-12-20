@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Fighter } from '../assets/scripts/online/arena';
+import { weaponForm } from '../assets/scripts/online/progression';
 import { normalizeCraterStars } from '../assets/scripts/online/duel-shapes';
 import { accessories } from '../assets/scripts/online/pack';
 import { traits } from '../assets/scripts/online/combat';
@@ -143,6 +144,14 @@ export function pickBot(store: Store, busy: ReadonlySet<string> = new Set(), ran
   return tune ? { ...bot, effect:tune.effect, craterStars:tune.craterStars } : bot;
 }
 
+// Public appearance only. The opponent's rolled combat strength remains
+// independent of these visuals, and no cosmetic companion grants a passive.
+export function botAppearance(bot:Bot) {
+  if(bot.id.startsWith('bot:mentor:')) return {form:0,weaponLevel:0,pet:''};
+  const weaponLevel=Math.min(12,4+Math.floor(bot.level/3));
+  return {form:weaponForm({level:weaponLevel,tier:0}),weaponLevel,pet:bot.level%2?'01':'02'};
+}
+
 // 等级与外观由运营设置。每场只抽取一次强度，按本次对手的最终数值上下浮动 4%–12%。
 // 逐项复制数值，避免携带玩家身份、战斗资料或背包里的实例信息。
 export function botFighter(bot: Opponent, player: Fighter, random = Math.random): Fighter {
@@ -151,7 +160,7 @@ export function botFighter(bot: Opponent, player: Fighter, random = Math.random)
   const scale = (n: number) => Math.round(n * factor);
   const opponent: Fighter = {
     id: bot.id, name: bot.name, outfit: bot.outfit, look: presetLook(bot.outfit),
-    weapon: bot.weapon, form: 0, effect: bot.effect, pet: '',
+    weapon: bot.weapon, effect: bot.effect, ...botAppearance(bot),
     craterStars: normalizeCraterStars(bot.craterStars),
     hp: Math.max(1, scale(player.hp)), damage: Math.max(1, scale(player.damage)),
   };

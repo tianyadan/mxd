@@ -13,6 +13,8 @@ import { palette } from './projectile';
 import { avatarHtml } from './avatar';
 import { hairIcon, pieceIcon } from './avatar-art';
 import { petMotion } from './pet-motion';
+import { petArt } from './pet-art';
+import { sproutForm, sproutForms } from '../assets/scripts/online/sprout';
 import { previewWeapon } from './weapon-preview';
 import { safe, pic, genderIcon } from './views';
 
@@ -71,7 +73,9 @@ export function guideEntries(p:Profile,section:Section):Entry[] {
     return result;
   }
   return pets.map(({id,name,description})=>({kind:'pet',id,name,description,
-    art:'pet/'+id,owned:!!p.pets[id],quality:goods('egg:'+id)?.quality??'普通'}));
+    art:petArt({pet:id,petLevel:p.pets[id]?.level}),owned:!!p.pets[id],
+    form:id==='03'?sproutForms.indexOf(sproutForm(p.pets[id]?.level??1)):undefined,
+    quality:goods('egg:'+id)?.quality??'普通'}));
 }
 
 const tabs=(items:string[],current:number,key:string)=>items.map((name,i)=>
@@ -145,7 +149,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
       <p>图鉴加成　${item.bonus}　${gear?.active?'已激活':'未激活'}</p>`;
   }
   const entry=pets.find(x=>x.id===id)!;
-  const level=step?limits.petLevel:1;
+  const level=id==='03'?sproutForms[step]!.level:step?limits.petLevel:1;
   const s=petStats(id,{level,stars:1});
   return `<p>一星 · Lv.${level}　${entry.description}</p>
     <div class="gd-values">${stats({生命:s.hp,攻击:s.attack,防御:s.defense,敏捷:s.agility,幸运:s.luck})}</div>
@@ -222,8 +226,9 @@ export class Guide {
       choices=isStarSet(e.id)?['舞台',...modes.slice(1)]:modes;
       stage=avatarHtml(lookOf(e),step===2?'prone':step===3?'face':'stand','gd-model',step===1?'wave':'idle');
     } else if(e.kind==='pet') {
-      choices=['Lv.1','Lv.'+limits.petLevel];
-      stage=petMotion(e.id);
+      const levels=e.id==='03'?sproutForms.map(s=>s.level):[1,limits.petLevel];
+      choices=levels.map(level=>'Lv.'+level);
+      stage=petMotion(e.id,false,'',levels[step]);
     } else if(e.kind==='weapon') {
       const {art,effect,stats}=guideWeapon(e.id,step);
       const label=this.showEffect ? (step===5?'双环特效':'特效预览') : '伤害 '+stats.damage;

@@ -1,13 +1,25 @@
-// Shared vector tiles for the action rail and the queued-shot strip.
-type Tile = 'plus1' | 'plus2' | 'fork' | 'boost' | 'fly' | 'hide' | 'ultimate';
+import type { TacticId } from '../assets/scripts/online/tactics';
+
+// Shared vector tiles for the action rail, preflight kit and queued-shot strip.
+type Tile = 'plus1' | 'plus2' | 'fork' | 'boost' | TacticId | 'ultimate';
 const colors = {
   ultimate:['#fffbbb','#ffb509','#e1280a'],
   plus1:['#fff999','#ffbd19','#fc4807'], plus2:['#ffdf65','#ff6026','#d80b2c'],
   fork:['#deffff','#23dfff','#1259fa'], boost:['#fff469','#ff6716','#da0832'],
   fly:['#fff','#85edff','#2089fc'], hide:['#e9fffc','#67fbef','#0a86cf'],
+  heal:['#fff4ef','#ff8198','#dc1042'], teamHeal:['#ecffed','#70ffbb','#12a982'],
+  teamHide:['#fff2ff','#e5a1ff','#8651d9'], noPit:['#fcffce','#c1f868','#50a32b'],
+  weaken:['#fff1ff','#dd8aff','#7828b9'], enrage:['#fff9a5','#ffb724','#e82b0b'],
+  cleanse:['#f7ffff','#88f3ff','#169fde'],
 };
 const arrow = 'M0 -29L13 -9H5L4 8H-4L-5 -9H-13Z';
 const bolt = 'M14 10H57L36 34H48L6 62L20 38H10L28 21Z';
+const heart = 'M34 60Q6 42 6 24C6 8 25 4 34 18C43 4 62 8 62 24Q62 42 34 60Z';
+const cross = '<path fill="#fffcf1" stroke="#8c253c" stroke-width="2" d="M29 20H39V29H48V39H39V48H29V39H20V29H29Z"/>';
+const shroud = `<path d="M12 51Q18 44 17 26A17 17 0 1 1 51 26Q50 45 57 51L45 48L41 57L32 50L23 57L21 48Z"/>
+    <path stroke="none" fill="#24315d" d="M21 22Q34 17 47 22Q51 36 34 36Q17 36 21 22Z"/>
+    <path stroke="#fffdd5" stroke-width="4.5" stroke-linecap="round" d="M28 25V29M40 25V29"/>`;
+const shimmer = '<path fill="none" stroke="#eaffff" stroke-linecap="round" d="M9 39H29M38 39H56M12 47H39M49 47H61M5 55H23"/>';
 const art = {
   ultimate:`<path d="M32 3C49 12 41 23 50 24L55 14Q75 51 36 63Q-2 57 11 19L19 32C20 16 35 19 32 3Z"/>
     <path fill="#ffe63a" stroke="none" d="M35 20L41 32L55 34L45 43L48 55L35 50L21 56L24 43L14 34L28 32Z"/>
@@ -17,7 +29,23 @@ const art = {
   fork:`<g transform="translate(34 43)"><path d="${arrow}" transform="rotate(-48)"/><path d="${arrow}" transform="rotate(48)"/><path d="${arrow}" transform="scale(1 1.27)"/></g><path d="M23 50L35 29L38 49L21 61Z"/>`,
   boost:'<path d="M6 47Q0 33 19 19L17 31Q36 18 31 4Q55 15 48 35L59 24Q68 41 51 55L18 59Z"/><path fill="#fff858" d="M18 49L33 21L50 49L36 43V55H30V43Z"/>',
   fly:'<path d="M5 35L61 8L45 58L32 45L21 55L22 42Z"/><path fill="#d8ffff" d="M22 42L58 11L32 45L21 55Z"/>',
-  hide:'<circle cx="34" cy="21" r="11"/><path d="M17 59V44Q17 33 33 33Q50 33 50 44V59Z"/><path fill="none" stroke="#eaffff" d="M9 16H58M6 26H61M10 37H56M6 47H60M11 56H55"/>',
+  hide:shroud+shimmer,
+  teamHide:`<g transform="translate(-7 3) scale(.67)">${shroud}</g><g transform="translate(29 3) scale(.67)">${shroud}</g>
+    <g stroke="#693282" stroke-width="2" transform="translate(6 14) scale(.83)">${shroud}</g><g transform="translate(0 6)">${shimmer}</g>`,
+  heal:`<path d="${heart}"/>${cross}<path stroke="white" fill="none" stroke-linecap="round" d="M12 24Q13 16 21 16"/>`,
+  teamHeal:`<path d="${heart}" transform="translate(0 2) scale(.61)"/><path d="${heart}" transform="translate(26 2) scale(.61)"/>
+    <g transform="translate(7 15) scale(.8)"><path d="${heart}" stroke="#086454" stroke-width="4"/>${cross}</g>`,
+  noPit:`<path fill="#cb733d" stroke="#ffde83" d="M5 46H63L56 60H12Z"/>
+    <path d="M34 4L57 13Q59 39 34 54Q9 39 11 13Z"/>
+    <path fill="#fffdb9" stroke="#467529" stroke-width="2" d="M33 13L49 29H40V39H28V29H18Z"/>`,
+  weaken:`<path d="M16 43Q3 40 6 23C10-2 48-2 52 23Q55 40 41 43V51H16Z"/>
+    <path fill="#502064" stroke="none" d="M13 22L26 28Q13 42 13 22M45 22L32 28Q45 42 45 22M29 33L33 40H25Z"/>
+    <path fill="#f977bb" stroke="#fff2db" stroke-width="2" d="M41 32H55V45H64L48 63L31 45H41Z"/>`,
+  enrage:`<path d="M18 43L8 50L4 40L13 38L5 24L18 27L22 12L34 24L45 4L51 21L62 17L58 38L64 43L53 52L40 46L26 61Z"/>
+    <path fill="#fffdba" stroke="#992b0e" stroke-width="2" d="M30 18L18 39H30L24 55L50 29H38L46 18Z"/>`,
+  cleanse:`<path d="M34 5C29 18 12 27 12 42A22 20 0 0 0 56 42C56 29 39 19 34 5Z"/>
+    <path fill="none" stroke="white" stroke-width="5" stroke-linecap="round" d="M20 40Q19 50 30 54"/>
+    <path fill="#fff8a5" d="M48 7L52 19L64 23L52 27L48 39L44 27L32 23L44 19Z"/> `,
 };
 export function tile(key:Tile, power=0) {
   const [a,b,c]=colors[key];

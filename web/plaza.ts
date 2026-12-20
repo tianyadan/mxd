@@ -40,7 +40,7 @@ function openCamera(root: HTMLElement, name: string) {
   const tags=root.querySelector<HTMLElement>('.your-hero')!.dataset;
   const goldWeapon=weapon.parentElement?.dataset.gilt==='true';
   const body=tags.giltBody==='true', hat=tags.giltHat==='true';
-  const pet=root.querySelector<HTMLImageElement>('.plaza-pet img');
+  const pet=root.querySelector<HTMLCanvasElement>('.plaza-pet canvas');
   const studio=document.createElement('section');
   studio.className='photo-mode';
   studio.innerHTML=controls();
@@ -95,7 +95,7 @@ function openCamera(root: HTMLElement, name: string) {
     message.hidden=false;
     message.textContent='准备画面…';
     try {
-      await Promise.all([images[scene]!.decode(),avatar.ready,weapon.decode(),pet?.decode()]);
+      await Promise.all([images[scene]!.decode(),avatar.ready,weapon.decode()]);
       if(turn!==pending || !studio.isConnected) return;
       message.hidden=true;
       paint();

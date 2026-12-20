@@ -74,12 +74,13 @@ export class SceneLoad {
       window.addEventListener(type,suppress,{capture:true,passive:false});
   }
   get busy(){return !this.layer.hidden;}
-  begin(title:string){
+  begin(title:string,versus=false){
     this.cancel?.();
     clearTimeout(this.until);
     cancelAnimationFrame(this.animation);
     this.animation=this.displayed=this.wanted=0;
     this.started=performance.now();
+    this.layer.classList.toggle('duel-pass',versus);
     this.layer.hidden=false;
     this.stage.setAttribute('aria-busy','true');
     this.layer.querySelector('strong')!.textContent=title;
@@ -114,7 +115,7 @@ export class SceneLoad {
     this.layer.hidden=true;
     for(const el of Array.from(this.stage.children))if(el instanceof HTMLElement && el!==this.layer)el.inert=false;
   }
-  async prepare(id:number,keys:string[],extra:Job[]=[],host?:HTMLElement) {
+  async prepare(id:number,keys:string[],extra:Job[]=[],host?:HTMLElement,progress?:(percent:number)=>void) {
     if(id!==this.serial)return false;
     const jobs:Job[]=[...new Set(keys)].map(k=>picture(k).ready);
     jobs.push(...extra);
@@ -124,19 +125,24 @@ export class SceneLoad {
     // or thumbnails. Wait for those too before making the scene interactive.
     const recheck=host && extra.length>0;
     const loaded=Promise.all(jobs.map(j=>j.then(()=>{
-      if(id===this.serial)this.advance(Math.floor((recheck?86:96)*(++done)/jobs.length));
+      if(id===this.serial) {
+        const percent=Math.floor((recheck?86:96)*(++done)/jobs.length);
+        this.advance(percent);
+        progress?.(percent);
+      }
     }))).then(async()=>{
       if(recheck && id===this.serial)await Promise.all(visibleJobs(host));
     });
     try{
       await Promise.race([loaded,new Promise<void>(resolve=>{this.cancel=resolve;}),new Promise<never>((_,reject)=>{
-        this.until=window.setTimeout(()=>reject(Error('场景读取超时，请重试')),18000);
+        this.until=window.setTimeout(()=>reject(Error('场景读取超时，请重试')),progress?90000:18000);
       })]);
       if(id!==this.serial)return false;
       clearTimeout(this.until);
       this.advance(100);
+      progress?.(100);
       // One short settle for the spring on the bar, not a simulated download.
-      await new Promise<void>(resolve=>setTimeout(resolve,Math.max(265,this.started+480-performance.now())));
+      await new Promise<void>(resolve=>setTimeout(resolve,Math.max(265,this.started+(progress?1300:480)-performance.now())));
       if(id===this.serial)this.progress(100);
       return id===this.serial;
     }catch(error){

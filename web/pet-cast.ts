@@ -1,10 +1,23 @@
+import type { Point } from '../assets/scripts/online/arena';
+import type { SproutSkill } from '../assets/scripts/online/sprout';
+
 // Two small charms climb either side of the fighter. The centre stays clear
 // for the face, aiming fan and weapon. Coordinates are relative to the feet.
 interface Charm {
   edge:string; fill:string; glow:string;
   shape:string; detail:string;
 }
+const attacks={
+  leaf:{edge:'#116841',fill:'#90ef45',glow:'#faff84',
+    shape:'M-17 5Q-10 -14 19 -5Q8 10 -17 5Z',detail:'M-14 4Q-6 -2 10 -3'},
+  dew:{edge:'#1669aa',fill:'#2bd6ff',glow:'#beffff',
+    shape:'M-20 0Q2 -10 8 -9Q22 0 8 9Q2 10 -20 0Z',detail:'M-7 -2Q6 -8 9 -4'},
+  bloom:{edge:'#ac2e60',fill:'#ff81a8',glow:'#ffefad',
+    shape:'M-13 0Q0 -16 14 -6L10 0L14 6Q0 16 -13 0Z',detail:'M-8 0L5 -3'},
+};
+
 const charms:Record<string,Charm>={
+  ...attacks,
   '01':{ // Moss shield
     edge:'#28532b',fill:'#79d642',glow:'#dbff71',
     shape:'M0 -11 Q5 -7 10 -7 Q11 6 0 12 Q-11 6 -10 -7 Q-5 -7 0 -11Z',
@@ -102,6 +115,88 @@ export function drawPetCast(c:CanvasRenderingContext2D,id:string,x:number,y:numb
     c.lineWidth=2.2;
     c.stroke(path(charm.detail));
     c.restore();
+  }
+  c.restore();
+}
+
+export interface PetStrike { skill:SproutSkill; from:Point; to:Point; start:number }
+
+export function drawPetStrike(c:CanvasRenderingContext2D,fx:PetStrike,now:number,reduced:boolean) {
+  const age=(now-fx.start)/820;
+  if(age<0 || age>=1) return;
+  const {skill,from,to}=fx, style=attacks[skill];
+  const dx=to.x-from.x,dy=to.y-from.y;
+  const arc=Math.min(Math.max(28,Math.abs(dx)*.12),130);
+  const drop=(u:number)=>from.y+dy*u-arc*4*u*(1-u);
+  const paint=(x:number,y:number,angle:number,size:number)=>{
+    c.save();
+    c.translate(x,y);
+    c.rotate(angle);
+    c.scale(size,size);
+    c.lineWidth=3;
+    c.strokeStyle=style.edge;
+    c.stroke(path(style.shape));
+    c.fillStyle=style.fill;
+    c.fill(path(style.shape));
+    c.lineWidth=1.8;
+    c.strokeStyle='#fffbd2';
+    c.stroke(path(style.detail));
+    c.restore();
+  };
+  c.save();
+  c.lineJoin=c.lineCap='round';
+  c.globalAlpha*=Math.min(1,age*14,(1-age)*4);
+  if(!reduced && age<.52) {
+    const u=Math.min(1,age/.34);
+    c.save();
+    c.globalAlpha*=Math.min(1,(.52-age)*6);
+    c.beginPath();
+    for(let j=0;j<=20;j++) {
+      const t=Math.max(0,u-(20-j)*.021);
+      c.lineTo(from.x+dx*t,drop(t));
+    }
+    for(const [width,color] of [[12,style.fill+'55'],[5,style.fill],[2,'#fffce7']] as const) {
+      c.lineWidth=width;
+      c.strokeStyle=color;
+      c.stroke();
+    }
+    for(let i=0;i<3;i++) {
+      const t=u-i*.066;
+      if(t>0) paint(from.x+dx*t,drop(t)+7*Math.sin(i*2),Math.atan2(dy-arc*4*(1-2*t),dx),1.3-i*.27);
+    }
+    c.restore();
+  }
+  if(reduced || age>.3) {
+    const u=reduced ? .35 : (age-.3)/.7;
+    const spread=1-(1-u)**3;
+    c.translate(to.x,to.y);
+    const halo=c.createRadialGradient(0,0,0,0,0,68);
+    halo.addColorStop(0,'#fffde1');
+    halo.addColorStop(.36,style.glow+'bd');
+    halo.addColorStop(1,style.fill+'00');
+    c.fillStyle=halo;
+    c.beginPath();c.arc(0,0,68,0,Math.PI*2);c.fill();
+    if(skill==='bloom') {
+      for(const side of [-1,1]) {
+        c.save();
+        c.scale(side*spread,spread);
+        c.fillStyle='#79d54d';
+        c.strokeStyle='#215e31';
+        c.lineWidth=2.4;
+        const thorn=path('M-6 36Q73 13 30 -49Q62 -22 56 2L70 -5L54 13Q46 35 3 42Z');
+        c.fill(thorn);c.stroke(thorn);
+        c.restore();
+      }
+    }
+    const count=skill==='bloom'?10:6;
+    for(let i=0;i<count;i++) {
+      const angle=i*Math.PI*2/count+u*(skill==='leaf'?2:.6);
+      const radius=(42+i%2*16)*spread;
+      paint(Math.cos(angle)*radius,Math.sin(angle)*radius,angle+(skill==='leaf'?1.1:0),1.2-.6*u);
+    }
+    c.fillStyle='#ffffd6';
+    c.scale(5-3*u,5-3*u);
+    c.fill(path(sparkle));
   }
   c.restore();
 }

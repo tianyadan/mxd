@@ -366,8 +366,11 @@ export function scaledDamage(a: Arena, amount: number): number {
 // 敌方使用可预告的固定暴击序列，预览、回放和重连共用同一个结果。
 export function incoming(a:Arena,player:Player,intent:Intent) {
   const t=a.targets.find(x=>x.id===intent.source);
-  if(!t) return 0;
-  if (t.behavior === 'melee' && Math.abs(player.x-t.x) > reach + pursuitStep) return 0;
+  return t ? incomingHit(a,player,intent,t).damage : 0;
+}
+
+function incomingHit(a:Arena,player:Player,intent:Intent,t:Target) {
+  if (t.behavior === 'melee' && Math.abs(player.x-t.x) > reach + pursuitStep) return {damage:0,critical:false};
   const critical=((a.round*37+11)%100)/100 < critRate(t,player);
   // Only direct fire crossing the crystal is reduced. Area effects still land.
   const x=a.origin+(a.ridgeX??0);
@@ -375,7 +378,8 @@ export function incoming(a:Arena,player:Player,intent:Intent) {
     (player.x-x)*(t.x-x)<0 && Math.abs(player.x-x)<=170 ? .7 : 1;
   const afterArmor=Math.max(0,scaledDamage(a,intent.amount)*cover*multiplier(t,player)*(critical?1+critBonus(t,player):1)
     - (player.absorb??0) - (player.ward?4:0));
-  return Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)*(1-(t.chill??0)/100)));
+  const damage=Math.max(1, Math.round(afterArmor * (player.shield ? .45 : 1)*(1-(t.chill??0)/100)*(1-(t.weaken??0)/100)));
+  return {damage,critical};
 }
 
 export function threatens(p:Player,i:Intent) {
@@ -393,14 +397,15 @@ export function projectedLoss(a:Arena,p:Player,intents:Intent[]) {
 function hurt(a: Arena, player: Player, intent: Intent, t:Target): void {
   const { source, text } = intent;
   const target = player.id, to = { x: player.x, y: ground - 48 };
-  const {damage,recover,cleanse}=guardDamage(a,player,source,incoming(a,player,intent));
+  const hit=incomingHit(a,player,intent,t);
+  const {damage,recover,cleanse}=guardDamage(a,player,source,hit.damage);
   if (!damage) return;
   const before = player.hp;
   player.hp = Math.max(0, before - damage);
   const dot=cleanse?0:poisonTick(t,player);
   if (player.hp && dot) player.poison={amount:Math.max(dot,player.poison?.amount??0),left:2};
   player.rage = Math.min(100, player.rage + 15);
-  emit(a, { kind: 'hit', source, target, to, text, before, after: player.hp, amount: before - player.hp });
+  emit(a, { kind: 'hit', source, target, to, text, before, after: player.hp, amount: before - player.hp, critical:hit.critical });
   if(player.hp && recover) {
     const hp=player.hp;
     player.hp=Math.min(player.maxHp,player.hp+recover);
@@ -438,7 +443,7 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
   emit(a, { kind: 'attack', source, target, from: pos(t), to, text, duration: source === 'boss' ? 1000 : 620 });
   if (vehicle) {
     const before = a.durability;
-    a.durability = Math.max(0, before - amount);
+    a.durability = Math.max(0, before - Math.round(amount*(1-(t.weaken??0)/100)));
     emit(a, { kind: 'hit', source, target, to, text, amount: before - a.durability, before, after: a.durability });
     if (!a.durability) finish(a, false, target === 'cart' ? '蘑菇车损毁' : '飞船损毁');
   } else if (!players.length) {
@@ -447,6 +452,7 @@ function resolveIntent(a: Arena, t: Target, intent: Intent): void {
     for (const p of players) hurt(a, p, intent,t);
     delete t.chill;
   }
+  delete t.weaken;
 }
 
 export const closeRange = 1.5 * distanceUnit;

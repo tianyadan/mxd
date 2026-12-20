@@ -1,3 +1,4 @@
+import { arrivalMs } from '../assets/scripts/online/flight-clock';
 import { act, angleRange, ground, trajectory, type Aim, type Arena, type Player } from '../assets/scripts/online/arena';
 import { traits } from '../assets/scripts/online/combat';
 import { duelAim, duelRivals, duelWon, sameTeam } from '../assets/scripts/online/duel';
@@ -61,6 +62,13 @@ export function duelView(a:Arena,self:string):Arena {
   return {...a,status,players,
     lastShot:a.lastShot && hidden.has(a.lastShot.playerId)?null:a.lastShot,
     events:a.events.map(e=>{
+      // Preserve the timing of public cuts without publishing a launch point,
+      // angle, or trajectory. Zero denotes a branch that made no crater.
+      if(e.kind==='shoot' && hidden.has(e.source) && a.lastShot?.turn===e.turn) {
+        const legacy=e.duration-a.lastShot.bullets.at(-1)!.delay;
+        const craterTimes=a.lastShot.bullets.map(b=>b.crater ? arrivalMs(b,legacy) : 0);
+        return {...e,from:undefined,to:undefined,craterTimes};
+      }
       // A visible victim's fall is independent of its invisible attacker.
       if(e.kind==='fall' && !hidden.has(e.target)) return e;
       return hidden.has(e.source) || hidden.has(e.target) ?

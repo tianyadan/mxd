@@ -37,7 +37,7 @@ async function pair(t:TestContext) {
     return play(id,{type:'shoot',...aim});
   }
   const restrict=(id:string,mode:'pvp'|'pve')=>manage(store,camp,{type:'restrict',id,mode,minutes:5});
-  return {alice,bob,restrict,match,load,play,fire,store,state,room,send,advance:(ms:number)=>{time+=ms;},tick:(ms:number)=>{time+=ms;camp.tick();},
+  return {hall:(id:string,leave=false)=>camp.duelHall(id,leave),alice,bob,restrict,match,load,play,fire,store,state,room,send,advance:(ms:number)=>{time+=ms;},tick:(ms:number)=>{time+=ms;camp.tick();},
     restart:()=>{camp=new Camp(store,clock);}};
 }
 
@@ -65,8 +65,8 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
   // Earlier versions keep the original terrain and turn when upgrading.
-  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+']) {
-    const old=CONTENT_VERSION.replace('+pack-6+combat-15+',previous).replace('+market-5+quests-3','+market-3+quests-2');
+  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+','+pack-6+combat-15+']) {
+    const old=CONTENT_VERSION.replace('+pack-6+combat-16+',previous).replace('+market-5+quests-3','+market-3+quests-2');
     assert.notEqual(old,CONTENT_VERSION);
     store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
     restart();
@@ -95,6 +95,8 @@ test('禁赛、取消、加载超时和机器人数量归零，不会造成卡�
   assert.equal(room(alice).phase,'lobby');
   assert.equal(send(alice,{type:'leave'}),null);
   match(alice);match(bob);load(alice);tick(31000);
+  assert.equal(room(alice).remainingMs,59000);
+  tick(59000);
   assert.equal(room(alice),null);
   assert.equal(room(bob),null);
 });
@@ -213,6 +215,89 @@ async function player(store:Store,name:string,gender:'female'|'male'='female') {
   store.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=?').run(id);
   return id;
 }
+
+test('大厅仅列当前访客，自己置顶、其余按等级排序，退场、入房或十秒无心跳即下线',async t=>{
+  const {alice,bob,store,hall,advance,send}=await pair(t);
+  const guest=await player(store,'新访客');
+  const p=store.profile(guest);
+  p.level=35;
+  store.save(guest,p);
+  assert.deepEqual(hall(alice).players.map(p=>p.id),[alice]);
+  hall(bob);
+  hall(guest);
+  const list=hall(alice).players;
+  assert.deepEqual(list.map(p=>p.id),[alice,guest,bob]);
+  assert.deepEqual(Object.keys(list[1]!).sort(),['gender','id','level','name']);
+  hall(guest,true);
+  const {code}=send(bob,{type:'duelCreate'})!;
+  const next=hall(alice);
+  assert.deepEqual(next.players.map(p=>p.id),[alice]);
+  assert.deepEqual(next.rooms.map(r=>r.code),[code]);
+  hall(guest);
+  advance(10_000);
+  assert.deepEqual(hall(alice).players.map(p=>p.id),[alice]);
+});
+
+test('房主控制席位，关闭、已满或单人房不可速进，选择双人后锁定下排',async t=>{
+  const {alice,bob,store,hall,send}=await pair(t);
+  const guest=await player(store,'新访客');
+  const {code}=send(alice,{type:'duelCreate'})!;
+  send(alice,{type:'duelSeat',slot:1});
+  assert.equal(hall(bob).rooms[0]?.open,false);
+  assert.throws(()=>send(bob,{type:'duelQuick'}),/空闲/);
+  assert.throws(()=>send(bob,{type:'join',duel:true,code,password:''}),/已关闭/);
+  send(alice,{type:'duelSeat',slot:3});
+  assert.equal(hall(bob).rooms[0]?.open,true);
+  send(alice,{type:'duelMode',size:1});
+  assert.throws(()=>send(bob,{type:'duelQuick'}),/空闲/);
+  send(alice,{type:'duelMode',size:2});
+  assert.throws(()=>send(alice,{type:'duelSeat',slot:3}),/不可用/);
+  assert.equal(send(bob,{type:'duelQuick'})!.code,code);
+  assert.equal(hall(guest).rooms[0]?.count,2);
+  assert.throws(()=>send(guest,{type:'duelQuick'}),/空闲/);
+  assert.throws(()=>send(bob,{type:'duelMap',mapId:'21'}),/房主/);
+  assert.throws(()=>send(alice,{type:'duelMode',size:1}),/移出/);
+  assert.throws(()=>send(alice,{type:'duelMap',mapId:'00'}),/不存在/);
+});
+
+test('指定地图自动补齐双人阵营，机器人不足不保留部分席位，加载就绪后地图一致',async t=>{
+  const {alice,store,send,room,match,load}=await pair(t);
+  send(alice,{type:'duelCreate'});
+  send(alice,{type:'duelMode',size:2});
+  send(alice,{type:'duelMap',mapId:'21'});
+  send(alice,{type:'duelSeat',slot:1});
+  assert.throws(()=>match(alice),/开放/);
+  send(alice,{type:'duelSeat',slot:1});
+  saveBot(store,{type:'count',count:2});
+  assert.throws(()=>match(alice),/不足/);
+  assert.equal(room(alice).seats.length,1);
+  assert.equal(room(alice).duel!.searching,false);
+  saveBot(store,{type:'count',count:3});
+  const r=match(alice);
+  assert.equal(r.phase,'loading');
+  assert.equal(r.duel?.mapId,'21');
+  assert.equal(new Set(r.seats.map(s=>s.id)).size,4);
+  assert.equal(r.seats.filter(s=>s.team===0).length,2);
+  assert.equal(load(alice).arena?.terrain?.mapId,'21');
+});
+
+test('加载进度单调递增，不能伪造就绪，重启后旧凭据作废，双方重新加载才开局',async t=>{
+  const {alice,bob,send,match,room,load,restart}=await pair(t);
+  match(alice);
+  const {token}=match(bob);
+  const progress=(percent:number)=>send(alice,{type:'duelProgress',token,percent});
+  progress(77);
+  progress(30);
+  assert.equal(room(bob).seats.find(s=>s.id===alice)?.loadPercent,77);
+  assert.throws(()=>progress(100),/无效/);
+  assert.equal(load(bob).phase,'loading');
+  restart();
+  assert.throws(()=>progress(99),/结束/);
+  assert.equal(room(alice).remainingMs,90_000);
+  assert.ok(room(alice).seats.every(s=>!s.loaded && !s.loadPercent));
+  assert.equal(load(alice).phase,'loading');
+  assert.equal(load(bob).phase,'battle');
+});
 
 test('竞技房仅接受有效的同队邀请，非房主不可排队，退出或取消会解除锁定', async t=>{
   const {alice,bob,send,room,state,match,tick,store,restrict}=await pair(t);

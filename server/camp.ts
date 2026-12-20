@@ -16,7 +16,7 @@ import {
   type Profile,
 } from '../assets/scripts/online/progression';
 import {
-  CONTENT_VERSION, signals, turnMs, lessonTurnMs, adventureGuideLevel, victoryMs,
+  CONTENT_VERSION, duelLoadingMs, type DuelHall, type DuelOptions, signals, turnMs, lessonTurnMs, adventureGuideLevel, victoryMs,
   expeditionPrices, type ExpeditionCurrency,
   type Envelope, type Lesson,
   type Input,
@@ -26,8 +26,8 @@ import {
   type Snapshot,
   type Tactic,
 } from '../assets/scripts/online/protocol';
-import { pickBot, botFighter } from './bots';
-import { pickDuelMap } from '../assets/scripts/online/duel-maps';
+import { pickBot, botFighter, botAppearance } from './bots';
+import { duelMaps, pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
 import { botWaitMs, duelMap, duelWon } from '../assets/scripts/online/duel';
 import { awardXp, xpNeeded } from '../assets/scripts/online/experience';
@@ -53,10 +53,11 @@ interface Member {
   name: string;
   ready: boolean;
   loaded: boolean;
+  loadPercent?: number;
   skills: Tactic[];
 }
 interface RecordRoom extends Selection {
-  duel?: { lesson?:Lesson; seed?:number; since:number; searching:boolean; bots:DuelBot[] };
+  duel?: DuelOptions & { lesson?:Lesson; seed?:number; since:number; searching:boolean; bots:DuelBot[] };
   version: string;
   code: string;
   revision: number;
@@ -84,7 +85,7 @@ interface RecordRoom extends Selection {
   initialHp: number;
   priorRounds: number;
   carry?: Record<string, {
-    cooldowns: Pick<Player,'turns'|'hideUses'|'hideUntil'|'hideAt'|'flyAt'>;
+    cooldowns: Pick<Player,'turns'|'hideUses'|'hideUntil'|'hideAt'|'flyAt'|'tacticUses'>;
     spent: Record<string,number>;
   }>;
   arena?: Arena;
@@ -93,12 +94,12 @@ interface RecordRoom extends Selection {
 const fail = (message: string, status = 409): never => {
   throw new AuthError(message, status);
 };
-const makeSeat = (id: string, name: string): Member => ({
+const makeSeat = (id: string, name: string, skills=defaultSkills()): Member => ({
   id,
   name,
   ready: false,
   loaded: false,
-  skills: defaultSkills(),
+  skills,
 });
 function rule<T>(run: () => T): T {
   try {
@@ -138,6 +139,30 @@ function sameCombo(a = emptyCombo, b = emptyCombo) {
 // private copy of the last committed room. A failed transaction cannot leak into memory.
 export class Camp {
   private seen = new Map<string, number>();
+  private visitors = new Map<string, {at:number; player:DuelHall['players'][number]}>();
+  private openParty(r:RecordRoom) {
+    const d=r.duel;
+    return !!d && !d.searching && !d.lesson && r.phase==='lobby' &&
+      d.size!==1 && d.partnerSlot!==0 && r.seats.length+d.bots.length<2 && this.online(r.owner);
+  }
+  // Only authenticated visitors to this scene, never everyone logged into the town.
+  duelHall(id:string,leave=false):DuelHall {
+    const now=this.clock();
+    if(leave || this.mine(id)) {
+      this.visitors.delete(id);
+      return {rooms:[],players:[]};
+    }
+    if(until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
+    const {name,level,gender}=this.store.profile(id);
+    this.visitors.set(id,{at:now,player:{id,name,level,gender}});
+    const players=Array.from(this.visitors.values()).filter(v=>now-v.at<10_000)
+      .map(v=>v.player).sort((a,b)=>Number(b.id===id)-Number(a.id===id)||b.level-a.level||a.name.localeCompare(b.name,'zh'));
+    const rooms=this.rooms().filter(r=>r.duel && !r.duel.lesson && r.phase==='lobby' && !r.duel.searching)
+      .map(r=>({code:r.code,host:r.seats.find(s=>s.id===r.owner)!.name,count:r.seats.length+r.duel!.bots.length,
+        size:r.duel!.size??0,mapId:r.duel!.chosenMap,open:this.openParty(r)}))
+      .sort((a,b)=>Number(b.open)-Number(a.open)||a.code.localeCompare(b.code));
+    return {players,rooms};
+  }
   private get db() {
     return this.store.db;
   }
@@ -158,7 +183,7 @@ export class Camp {
           if(r.arena) r.arena.legacyTwilight=true;
           else r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
         }
-        const compatible = r.version?.replace(/^grove-[678]\+/, 'grove-9+').replace(/\+combat-1[1234]\+/, '+combat-15+')
+        const compatible = r.version?.replace(/^grove-[678]\+/, 'grove-9+').replace(/\+combat-1[12345]\+/, '+combat-16+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
           .replace('+market-3+quests-2','+market-5+quests-3')
           .replace('+market-4+quests-3','+market-5+quests-3');
@@ -187,8 +212,8 @@ export class Camp {
         for (const s of r.seats) this.seen.set(s.id, this.clock());
         if (r.duel && r.phase==='loading') {
           r.token=randomUUID();
-          r.deadline=this.clock()+30000;
-          for(const s of r.seats) s.loaded=false;
+          r.deadline=this.clock()+duelLoadingMs;
+          for(const s of r.seats) { s.loaded=false; s.loadPercent=0; }
         } else if (r.duel && r.phase==='lobby') this.stopSearch(r,'服务已重启，请重新开始匹配');
         else if (r.phase === 'loading' || r.phase === 'lobby') this.reset(r, '服务已重启，请重新准备');
         if (r.phase === 'battle' && !r.pendingVolley) {
@@ -296,16 +321,19 @@ export class Camp {
   }
   private loading(r: RecordRoom) {
     if(r.duel) {
-      r.duel.seed=r.duel.lesson ? 1 : randomInt(0x100000000);
+      const index=duelMaps.findIndex(m=>m.id===r.duel!.chosenMap);
+      // The quotient still randomises sides and near/far spawns on a fixed map.
+      r.duel.seed=r.duel.lesson ? 1 : index<0 ? randomInt(0x100000000)
+        : randomInt(Math.floor(0x100000000/duelMaps.length))*duelMaps.length+index;
       r.duel.searching=false;
       r.match=randomUUID();
       r.notice='匹配成功';
     }
-    for (const s of r.seats) s.loaded = false;
+    for (const s of r.seats) { s.loaded=false; s.loadPercent=0; }
     r.phase = 'loading';
     r.charge = 0;
     r.token = randomUUID();
-    r.deadline = Math.max(r.opensAt, this.clock()) + 30_000;
+    r.deadline = Math.max(r.opensAt, this.clock()) + (r.duel ? duelLoadingMs : 30_000);
   }
   // Only humans appear in the seats table. A bot reservation belongs to
   // exactly one unfinished party and never creates a user account.
@@ -332,7 +360,21 @@ export class Camp {
       this.loading(r);
       return this.persist(r);
     }
+    if(duel.size===2 && r.partySize===2) {
+      if(duel.partnerSlot===0) fail('请先开放队友席位');
+      const bot=pickBot(this.store,this.busyBots());
+      if(!bot) return fail('暂无空闲机器人，请邀请一名好友');
+      duel.bots.push({...bot,team:0});
+      r.partySize=4;
+    }
     duel.searching=true;
+    if(duel.chosenMap) {
+      const busy=this.busyBots();
+      for(const bot of duel.bots) busy.add(bot.id);
+      this.fillOpponents(r,busy);
+      if(duel.searching) fail('空闲机器人不足，请切换随机地图或稍后再试');
+      return this.persist(r);
+    }
     duel.since=this.clock();
     r.deadline=duel.since+botWaitMs;
     r.notice='正在寻找对手';
@@ -381,10 +423,28 @@ export class Camp {
       fail('请先取消匹配');
     } else if(c.type==='match') {
       return this.search(r);
+    } else if(c.type==='duelMode' || c.type==='duelSeat' || c.type==='duelMap') {
+      if(duel.lesson) fail('教学赛使用固定场景');
+      const occupied=r.seats.length+duel.bots.length>1;
+      if(c.type==='duelMode') {
+        if(![0,1,2].includes(c.size)) fail('比赛人数无效',400);
+        if(c.size===1 && occupied) fail('请先移出队友');
+        duel.size=c.size;
+        duel.partnerSlot=c.size===1?0:1;
+      } else if(c.type==='duelSeat') {
+        if(!Number.isInteger(c.slot)||c.slot<1||c.slot>3) fail('席位无效',400);
+        if(occupied) fail('请先移出队友');
+        if(duel.size===1 || (duel.size===2 && c.slot!==1)) fail('该席位在当前模式下不可用');
+        duel.partnerSlot=(duel.partnerSlot??1)===c.slot ? 0 : c.slot;
+      } else {
+        if(c.mapId!=='' && !duelMaps.some(m=>m.id===c.mapId)) fail('竞技地图不存在',400);
+        duel.chosenMap=c.mapId||undefined;
+      }
     } else if(c.type==='duelBot') {
       if(duel.lesson) fail('首场为单人教学赛，结束后即可组队');
       if(typeof c.enabled!=='boolean') fail('机器人选项无效',400);
       if(c.enabled) {
+        if(duel.partnerSlot===0 || duel.size===1) fail('席位已关闭');
         if(r.seats.length+duel.bots.length>=2) fail('己方队伍已满');
         const bot=pickBot(this.store,this.busyBots());
         if(!bot) return fail('暂无空闲机器人，请稍后再试');
@@ -481,14 +541,14 @@ export class Camp {
       if (!boss) {
         // Checkpoint only completed stages. A retry starts with the same usage budget.
         r.carry ??= {};
-        for(const {id,turns,hideUses,hideUntil,hideAt,flyAt,offhand,uses} of a.players) {
+        for(const {id,turns,hideUses,hideUntil,hideAt,flyAt,tacticUses,offhand,uses} of a.players) {
           if(!r.seats.some(s=>s.id===id)) continue;
           const spent=r.carry[id]?.spent??{};
           if(offhand) {
             const item=this.store.profile(id).offhands[offhand];
             if(item) spent[offhand]=Math.max(0,offhandUses(item.level)-uses);
           }
-          r.carry[id]={cooldowns:{turns,hideUses,hideUntil,hideAt,flyAt},spent};
+          r.carry[id]={cooldowns:{turns,hideUses,hideUntil,hideAt,flyAt,tacticUses},spent};
         }
         r.priorRounds += a.round;
         return;
@@ -666,7 +726,7 @@ export class Camp {
     if (input?.type==='volleyAim') return fail('这轮连发已出手');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
-    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'skip', 'assist', 'item'].includes(input.type))
+    if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'petSkill', 'tactic', 'skip', 'assist', 'item'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
     if (input.type === 'cancel') {
@@ -793,7 +853,8 @@ export class Camp {
     const rooms=this.rooms();
     const busy=this.busyBots(rooms);
     for (const r of rooms) {
-      const expired = r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
+      const expired = r.duel && r.phase==='loading' ? [] :
+        r.seats.filter((s) => now - (this.seen.get(s.id) ?? 0) > 60_000);
       if (!expired.length && (!r.deadline || now < r.deadline)) continue;
       this.store.transaction(() => {
         for (const s of expired) {
@@ -820,6 +881,7 @@ export class Camp {
         changed = true;
       });
     }
+    for(const [id,v] of this.visitors) if(now-v.at>=10_000) this.visitors.delete(id);
     for (const [id, time] of this.seen) if (now - time > 60_000) this.seen.delete(id);
     return changed;
   }
@@ -841,15 +903,33 @@ export class Camp {
     });
     return this.state(id);
   }
-  private apply(id: string, e: Envelope) {
+  private apply(id: string, e: Envelope): void {
     const c = e.command;
     const current = this.mine(id);
+    if(c.type==='duelQuick') {
+      if(current || e.room) fail('请先离开原房间');
+      const party=this.rooms().find(r=>this.openParty(r));
+      if(!party) return fail('暂时没有空闲席位，请创建房间');
+      return this.apply(id,{...e,command:{type:'join',duel:true,code:party.code,password:''}});
+    }
     if ((current?.code ?? '') !== e.room) fail('房间已经改变');
     if(c.type==='join' && (typeof c.code!=='string' || !/^\d{5}$/.test(c.code))) fail('请输入五位房间号');
     const destination=c.type==='join' ? this.find(c.code) : undefined;
     const duel=c.type==='match' || c.type==='duelCreate' || !!current?.duel || !!destination?.duel;
     if(duel && c.type!=='leave' && until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
-    if(current?.duel && c.type!=='play' && c.type!=='loaded' && c.type!=='leave' && !(c.type==='flip' && current.duelAwards))
+    if(c.type==='duelProgress') {
+      if(!current?.duel || current.phase!=='loading' || current.token!==c.token) return fail('加载已结束');
+      if(!Number.isInteger(c.percent)||c.percent<1||c.percent>=100) fail('进度无效',400);
+      const seat=current.seats.find(s=>s.id===id)!;
+      if(!seat.loaded && c.percent>(seat.loadPercent??0)) {
+        seat.loadPercent=c.percent;
+        this.persist(current);
+      }
+      return;
+    }
+    const kit=c.type==='skills' || (c.type==='edit' && (c.action?.type==='equipTactics' || c.action?.type==='upgradeTactic'));
+    if(current?.duel && kit && current.duel.searching) fail('请先取消匹配');
+    if(current?.duel && !kit && c.type!=='play' && c.type!=='loaded' && c.type!=='leave' && !(c.type==='flip' && current.duelAwards))
       return this.duelLobby(current,id,e);
     if (c.type === 'edit') {
       if (current && current.phase !== 'lobby') fail('战局中不能变更装备');
@@ -869,7 +949,9 @@ export class Camp {
       // Consume the card, update every outfit and revoke credentials in one transaction.
       if (c.action.type==='changeGender') this.store.revokeLogins(id);
       if (current) {
-        current.seats.find((s) => s.id === id)!.ready = false;
+        const seat=current.seats.find(s=>s.id===id)!;
+        if(c.action.type==='equipTactics') seat.skills=p.skills!;
+        seat.ready=false;
         this.persist(current);
       }
       return;
@@ -879,7 +961,7 @@ export class Camp {
     if (c.type === 'match' || c.type === 'duelCreate' || c.type === 'create' || c.type === 'join') {
       if (current) fail('请先离开原房间');
       const p = this.store.profile(id);
-      const seat = makeSeat(id, p.name);
+      const seat = makeSeat(id, p.name, p.skills);
       if (c.type !== 'join') {
         const pvp=c.type!=='create';
         if(pvp) seat.team=0;
@@ -921,6 +1003,7 @@ export class Camp {
         if (c.duel!==undefined && c.duel!==!!r.duel) fail('房间类型已改变');
         if (c.inviter!==undefined && (!r.duel || !r.seats.some(s=>s.id===c.inviter))) fail('竞技邀请已过期');
         if (r.duel) {
+          if(r.duel.partnerSlot===0 || r.duel.size===1) fail('席位已关闭');
           if(r.duel.lesson || needsMentor(this.store,id)) fail('请先单人完成首场教学赛，再组队对战');
           if(r.seats.length+r.duel.bots.length>=2) fail('己方队伍已满');
           seat.team=0;
@@ -962,6 +1045,7 @@ export class Camp {
     else if (c.type === 'loaded') {
       if (r.phase !== 'loading' || c.token !== r.token) fail('加载已结束');
       me.loaded = true;
+      if(r.duel) me.loadPercent=100;
       if (r.seats.every((s) => s.loaded)) this.launch(r);
     } else {
       if (e.revision !== r.revision) fail('房间已更新，请重新确认');
@@ -987,6 +1071,9 @@ export class Camp {
           me.ready = c.ready;
         } else if (c.type === 'skills') {
           me.skills = rule(() => skillLoadout(c.skills));
+          const p=this.store.profile(id);
+          p.skills=me.skills;
+          this.store.save(id,p);
           me.ready = false;
         } else {
           if (r.owner !== id) fail('仅房主可管理房间', 403);
@@ -1031,6 +1118,7 @@ export class Camp {
     let room: Room | null = null;
     const rooms: Listing[] = [];
     if (r) {
+      this.visitors.delete(id);
       if (!r.deadline && r.phase === 'battle') {
         this.store.transaction(() => {
           this.resume(r);
@@ -1051,6 +1139,7 @@ export class Camp {
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
         duel: r.duel && {
           mapId:r.arena?.terrain?.mapId ?? (r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id),
+          size:r.duel.size, partnerSlot:r.duel.partnerSlot, chosenMap:r.duel.chosenMap,
           searching:r.duel.searching,lesson:r.duel.lesson,
           waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
         },
@@ -1089,13 +1178,14 @@ export class Camp {
             form: weaponForm(p.weapons[p.weapon]!), weaponLevel:p.weapons[p.weapon]!.level,
             level: p.level,
             pet: p.pet,
+            petLevel: p.pets[p.pet]?.level,
             petClothes: p.pets[p.pet]?.clothes,
           };
         }),
       };
       for(const bot of r.duel?.bots??[]) room.seats.push({
         ...makeSeat(bot.id,bot.name),team:bot.team,ready:true,loaded:true,online:true,
-        eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,form:0,pet:'',
+        eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,...botAppearance(bot),
         outfit:bot.outfit,look:presetLook(bot.outfit)});
       if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {
         const row = this.db

@@ -1,7 +1,24 @@
 import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
 import { twilight, isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
+import { tactics } from '../assets/scripts/online/arena-data';
+import { tacticState, type TacticId } from '../assets/scripts/online/tactics';
 import { profileMarkup } from './battle-profile';
+import { tile } from './skill-art';
+
+export function tacticButtonState(a:Arena,p:Player,id:TacticId,reserved:number,flying:boolean,special:boolean) {
+  const state = tacticState(p,id,id==='fly'?0:reserved,a);
+  const cancel = id==='fly' && flying;
+  const reason = cancel ? '' : state.endsTurn && (special || reserved) ?
+    '请先取消飞行或特殊技能并清空组合' : state.reason;
+  const charges = Number.isFinite(state.remaining) ? '×'+state.remaining : '';
+  const label = cancel ? '取消飞行' : tactics[id]+charges;
+  const hidden = (id==='hide' || id==='teamHide' && !!state.reason) && p.hidden;
+  const status = !state.remaining ? '已用完' : hidden ? '隐身 '+(p.hideUntil-p.turns) :
+    id==='noPit' && p.noPit ? '免坑 '+p.noPit : state.cd ? '冷却 '+state.cd : '';
+  const title = label+' Lv.'+state.level+' · '+state.description+' · '+state.cost+' 体力'+(reason?' · '+reason:'');
+  return {label,title,status,reason,cancel,cost:state.cost,endsTurn:state.endsTurn && id!=='fly'};
+}
 
 export function lossConditions(a: Arena) {
   const rules = ['我方全体倒下', '第 '+(a.limit+a.roundOffset)+' 回合结束仍未通关'];
@@ -67,6 +84,43 @@ export class BattleHud {
   private anchor?: HTMLButtonElement;
   private content = '';
   private arena!: Arena;
+  private tactics = new Map<TacticId,HTMLButtonElement>();
+
+  // Only a new battle replaces the slot elements. Polls keep their pointer and focus targets.
+  equip(p:Player,keys:readonly string[],use:(id:TacticId)=>void) {
+    const slots = this.root.querySelector<HTMLElement>('.mb-slots')!;
+    this.tactics.clear();
+    slots.replaceChildren(...p.skills.map((id,i)=>{
+      if(!id) {
+        const empty=document.createElement('i');
+        empty.textContent='空位';
+        return empty;
+      }
+      const button = document.createElement('button');
+      button.className='mb-tactic mb-'+id;
+      button.setAttribute('aria-keyshortcuts',keys[i]!);
+      button.innerHTML=tile(id)+'<b>'+keys[i]+'</b><span></span><strong></strong><em>结束行动</em>';
+      button.onclick=()=>use(id);
+      this.tactics.set(id,button);
+      return button;
+    }));
+  }
+
+  syncTactics(a:Arena,p:Player,ready:boolean,reserved:number,flying:boolean,special:boolean) {
+    for(const [id,button] of this.tactics) {
+      const state=tacticButtonState(a,p,id,reserved,flying,special);
+      button.disabled=!ready;
+      button.setAttribute('aria-disabled',String(!ready || !!state.reason));
+      button.classList.toggle('selected',state.cancel);
+      if(id==='fly') button.setAttribute('aria-pressed',String(state.cancel));
+      button.title=state.title+' ('+button.getAttribute('aria-keyshortcuts')+')';
+      button.setAttribute('aria-label',state.title);
+      button.dataset.cost=String(state.cost);
+      button.querySelector('span')!.textContent=state.label;
+      button.querySelector('strong')!.textContent=state.status;
+      button.querySelector('em')!.hidden=!state.endsTurn || !!state.status;
+    }
+  }
 
   constructor(private root: HTMLElement, signal: AbortSignal) {
     this.panel = root.querySelector('.bp-backdrop')!;

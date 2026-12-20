@@ -1,5 +1,6 @@
 import { suits, visibleLook, type Suit } from './suits';
 import { petClothes, type PetAction } from './pets';
+import { petSlots, validPetSlots, type SproutSkill } from './sprout';
 import { cardStats, cardUnlock, equippedCards, validateCards, type Cards, type CardAction } from './cards';
 import { smithStats, smithGilded, smithPowers, validateSmith, type Smith, type SmithAction } from './smith';
 import { trainingBonus, trainingLevels, trainingStats, validateTraining, type Training, type TrainingAction } from './training';
@@ -8,7 +9,8 @@ import { newTrade, validateSupplies, validTune, type Tune, type WeaponTemplate, 
 import { normalizeCraterStars } from './duel-shapes';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { enhanceCost, enhancePlan, rollAdvance, setInvestment, validInvestment, type Investment } from './weapon-growth';
-import { requiredLevel } from './arena-data';
+import { isTactic, requiredLevel, skillLoadout, type Tactic } from './arena-data';
+import { tacticInfo, tacticMaxLevel, type TacticId, type TacticLevels } from './tactics';
 export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
 import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack } from './pack';
@@ -42,6 +44,7 @@ export interface WeaponState extends GearState {
 
 export interface PetState {
   clothes?:string;
+  slots?:SproutSkill[];
   level: number;
   xp: number;
   stars: number;
@@ -53,6 +56,8 @@ type Clears = Record<string, Clear>;
 
 export const maxVipLevel=99;
 export interface Profile extends Wallet {
+  skills?:Tactic[];
+  tacticLevels?:TacticLevels;
   vipLevel?: number;
   suit?: Suit;
   version: number;
@@ -88,6 +93,8 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
+  | { type: 'equipTactics'; skills:Tactic[] }
+  | { type: 'upgradeTactic'; id:TacticId }
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
@@ -216,6 +223,9 @@ function validSuit(s:unknown):s is Suit {
 
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
+  if(profile.skills!==undefined) profile.skills=skillLoadout(profile.skills);
+  if(profile.tacticLevels!==undefined) check(record(profile.tacticLevels) &&
+    Object.entries(profile.tacticLevels).every(([id,level])=>isTactic(id) && integer(level,1,tacticMaxLevel)),error);
   if(profile.suit!==undefined) check(profile.gender && validSuit(profile.suit),error);
   if(profile.vipLevel!==undefined) check(integer(profile.vipLevel,0,maxVipLevel),error);
   validatePack(profile.pack);
@@ -276,6 +286,7 @@ function validateProgress(profile: Profile): void {
     check(record(pet) && integer(pet.level, 1, limits.petLevel)
       && integer(pet.xp, 0, pet.level === limits.petLevel ? 0 : limits.petXp - 1)
       && (pet.clothes===undefined||clothes?.includes(pet.clothes))
+      && (pet.slots===undefined||validPetSlots(id,pet.level,pet.slots))
       && integer(pet.stars, 1, limits.stars) && integer(pet.active, 0, pet.stars), error);
   }
   for (const [id, count] of Object.entries(profile.shards)) {
@@ -534,8 +545,11 @@ export function fighter(profile: Profile, id: string): Fighter {
     effect: (equipped.custom??profile.tuning?.[weapon])?.effect,
     craterStars: normalizeCraterStars(profile.tuning?.[weapon]?.craterStars),
     id, name, weapon, pet, outfit, look: { ...visibleLook(profile) }, offhand, ...sheet, damage: shot,
+    ...(profile.skills ? {skills:[...profile.skills]} : {}),
+    ...(profile.tacticLevels ? {tacticLevels:{...profile.tacticLevels}} : {}),
     form: weaponForm(equipped), weaponLevel: equipped.level,
     petStars: profile.pets[pet]?.stars ?? 0,
+    ...(pet==='03' ? {petSlots:petSlots(profile.pets[pet]!.level,profile.pets[pet]!.slots)} : {}),
     ...(profile.pets[pet]?.clothes ? {petClothes:profile.pets[pet]!.clothes} : {}),
   };
 }
@@ -586,6 +600,20 @@ function activateEntry(profile: Profile, kind: ItemKind, id: string): void {
 /** 每个动作先校验全部条件，再同步修改余额、所有权与实例。价格只读服务端目录。 */
 export function editProfile(profile: Profile, action: ProfileAction, randomInt?: (size: number) => number): void {
   check(record(action), '物品操作无效');
+  if(action.type==='equipTactics') {
+    check(Object.keys(action).length===2,'道具配置无效');
+    profile.skills=skillLoadout(action.skills);
+    return;
+  }
+  if(action.type==='upgradeTactic') {
+    check(Object.keys(action).length===2 && isTactic(action.id),'战斗道具无效');
+    const level=profile.tacticLevels?.[action.id]??1;
+    const {upgradeCost}=tacticInfo(action.id,level);
+    check(upgradeCost>0,'战斗道具已满级');
+    pay(profile,'gold',upgradeCost);
+    (profile.tacticLevels??={})[action.id]=level+1;
+    return;
+  }
   if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='rename'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {

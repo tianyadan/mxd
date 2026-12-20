@@ -94,3 +94,25 @@
 .inventory .pn-egg img {width:82px;height:82px}
 .pn-egg b {position:absolute;top:5px;right:6px;font-size:16px;color:#97491b}
 .inventory .pn-egg:disabled {filter:saturate(.64);opacity:.65}
+
+.pn-forms,.pn-slots {display:flex;align-items:center;gap:5px}
+.inventory .pn-forms .inv-sub {height:35px;font-size:15px}
+.pn-slots {gap:12px;color:#804c1d}
+.inventory .pn-slot {
+  flex:1;display:flex;align-items:center;justify-content:center;gap:9px;height:54px;
+  color:#78411a;background:#f9dfb4;border:2px solid #dfb16d;border-radius:10px;
+  box-shadow:inset 0 2px 3px #b67c4440;
+}
+.inventory .pn-slot[aria-pressed=true] {
+  border-color:#d57411;background:linear-gradient(#fff9cf,#ffce69);
+  box-shadow:inset 0 0 0 2px #fff5b6,0 0 0 2px #ffc54b;
+}
+.pn-slot img {width:41px;height:41px;border-radius:8px}
+.pn-slot b {color:#fffbcd;background:#985421;border-radius:50%;font-size:15px;line-height:24px;width:24px;text-shadow:none}
+.inventory .pn-attack {padding:6px 11px;gap:12px}
+.inventory .pn-attack img {width:72px;height:72px;border-radius:12px}
+.inventory .pn-attack em {font-size:15px;line-height:22px;padding:0 7px}
+.inventory .pn-attack small {margin-top:1px;font-size:16px}
+.inventory .pn-attack small:last-child {color:#246c4a}
+.inventory .pn-attack .inv-action {width:102px;height:42px;font-size:17px}
+.inventory .pn-rules {font-size:16px;line-height:1.4;padding:7px 10px}

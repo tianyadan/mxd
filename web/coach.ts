@@ -1,7 +1,8 @@
 import { firstBossQuest, firstDuelExperience, firstDuelId } from '../assets/scripts/online/quests';
 import type { BattleView } from './battle';
 import { lessonTurnMs, adventureGuideLevel, type Journey, type Snapshot } from '../assets/scripts/online/protocol';
-import { comboTotal, toolsCost } from '../assets/scripts/online/combat';
+import { comboTotal } from '../assets/scripts/online/combat';
+import { tacticState } from '../assets/scripts/online/tactics';
 import { lessonAim } from './coach-aim';
 
 interface Tip {
@@ -78,6 +79,7 @@ function outside(s:Snapshot,j:Journey) {
     if(!j.graduated) return tip('#dialog [data-go="match"]','初试锋芒','首场对手是星铃教练。每次有 '+lessonTurnMs/1000+' 秒，慢慢来。');
     return;
   }
+  if(!j.graduated && find('.ct-hall')) return tip('.ct-hall [data-go="match"]','初试锋芒','首场对手是星铃教练，练习调角和蓄力。');
   if(r?.duel?.lesson) {
     if(r.phase==='result') return tip('[data-go="leave"]','教学赛结束',j.graduated?
       '做得好！回大厅点任务，手动领取这场的经验。':'这次没有发射，回大厅再试一场吧。');
@@ -186,10 +188,10 @@ export class Coach {
     if(lesson && !state.holding && !state.flying && state.mode==='basic') {
       if(!lesson.shots && !picked && find('[data-combo="plus1"]:enabled'))
         return tip('[data-combo="plus1"]','连击道具','点 +1 多发一波。体力够可以再叠 +1、+2，三叉每回合一次。');
-      if(lesson.shots && !lesson.flew && !picked && p.skills.includes('fly') && p.stamina>=toolsCost.fly && p.turns>=p.flyAt && !p.rooted)
+      if(lesson.shots && !lesson.flew && !picked && !tacticState(p,'fly').reason)
         return tip('.mb-fly','纸飞机','点纸飞机，再蓄力飞到新位置。飞行会结束本次行动。');
       if(lesson.shots && !lesson.ultimate && p.rage===100 && !combo.fork)
-        return tip('.mb-ultimate','激怒 · 必杀','这次练习已帮你蓄满怒气。点必杀，再蓄力发出绝招。');
+        return tip('.mb-ultimate','满怒 · 必杀','这次练习已帮你蓄满怒气。点必杀，再蓄力发出绝招。');
       if(lesson.ultimate && !picked && find('[data-combo="boost"]:enabled'))
         return tip('[data-combo="boost"]','伤害增幅','点增伤，自动把剩余体力组合成最高增幅。');
     }

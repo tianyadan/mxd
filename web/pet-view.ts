@@ -2,6 +2,7 @@ import { petClothes, petSkills, petSkillCost, eggInfo, type PetAction } from '..
 import { limits, pets, petStats, starCost, type Profile, type ProfileAction } from '../assets/scripts/online/progression';
 import { agilityScale } from '../assets/scripts/online/combat';
 import type { StockRow } from '../assets/scripts/online/market';
+import { petSlots, sproutForm, sproutForms, sproutPower } from '../assets/scripts/online/sprout';
 import { petMotion } from './pet-motion';
 import { petArt } from './pet-art';
 
@@ -15,7 +16,7 @@ const statNames={attack:'攻击',defense:'防御',agility:'敏捷',luck:'幸运'
 const tabs={growth:'养成',skills:'技能',clothes:'服饰',eggs:'孵化'};
 const art=(path:string)=>`<img alt="" draggable="false" src="/game-art/${path}.webp">`;
 const farm=`<button type="button" data-go="farm" class="inv-action inv-teal">宠物农场</button>`;
-const portrait=(id:string,clothes='')=>art(petArt({pet:id,petClothes:clothes}));
+const portrait=(id:string,clothes='',level=1)=>art(petArt({pet:id,petClothes:clothes,petLevel:level}));
 const species=(id:string)=>pets.find(p=>p.id===id)!;
 const keys=<T extends object>(dict:T)=>Object.keys(dict) as (keyof T)[];
 const rank=(n:number)=>`<span class="pn-stars" aria-label="${n}星">${Array.from({length:limits.stars},(_,i)=>
@@ -27,16 +28,21 @@ export class PetView {
   private id='';
   private tab:keyof typeof tabs='growth';
   private preview=0;
+  private formPreview=0;
+  private slot=0;
   private dress?:string;
   private egg?:string;
 
   select(id:string) {
     this.id=id;
     this.preview=0;
+    this.formPreview=0;
+    this.slot=0;
     this.dress=undefined;
   }
 
   success(p:Profile,before:Profile,action:PetAction) {
+    if(action.op==='slots') return '已保存出战技能 · 副本与竞技共用';
     if(action.op==='hatch') {
       const info=eggInfo(action.id), previous=before.pets[info.pet];
       this.select(info.pet);
@@ -69,7 +75,7 @@ export class PetView {
     const level=pet?.level??1, stars=pet?.stars??1;
     const shelf=pets.map(s=>{
       const owned=p.pets[s.id], ready=eggs.some(r=>r.key.slice(4,6)===s.id);
-      return button(`${portrait(s.id,owned?.clothes)}<span>${s.name}<small>${owned?'Lv.'+owned.level:ready?'可孵化':'未获得'}</small></span>
+      return button(`${portrait(s.id,owned?.clothes,owned?.level)}<span>${s.name}<small>${owned?'Lv.'+owned.level:ready?'可孵化':'未获得'}</small></span>
         ${s.id===p.pet?'<i>战</i>':''}`,()=>{
           this.select(s.id);
           if(this.tab==='eggs' || !owned&&ready) {
@@ -85,7 +91,7 @@ export class PetView {
       'inv-action inv-orange',active?'休息':'出战',!pet);
     const total=eggs.reduce((n,r)=>n+r.count,0);
     const nav=keys(tabs).map(k=>button(tabs[k]+(k==='eggs'&&total?' · '+total:''),()=>{
-      this.tab=k;this.preview=0;this.dress=undefined;
+      this.tab=k;this.preview=0;this.formPreview=0;this.dress=undefined;
       if(k==='eggs' && eggs.length) {
         const chosen=eggs.find(r=>r.key.slice(4,6)===id)??eggs[0]!;
         this.egg=chosen.key;
@@ -94,12 +100,17 @@ export class PetView {
       refresh();
     },'inv-sub',tabs[k],false,this.tab===k)).join('');
     const content=this.tab==='growth'?this.growth(p,ui):
-      this.tab==='skills'?this.skills(p):this.tab==='clothes'?this.clothing(p,ui):this.hatchery(p,ui,eggs);
+      this.tab==='skills'?this.skills(p,ui):this.tab==='clothes'?this.clothing(p,ui):this.hatchery(p,ui,eggs);
+    const form=sproutForm(this.formPreview||level);
+    const preview=id==='03' && form!==sproutForm(level);
+    const heading=id==='03' ? `<div class="pn-forms" aria-label="形态预览">${sproutForms.map(stage=>
+      button(stage.form+' Lv.'+stage.level,()=>{this.formPreview=stage.level;refresh()},
+        'inv-sub','预览'+stage.form+'形态',false,stage===form)).join('')}</div>` : `<strong>${item.description}</strong>`;
     return `<div class="pn-left"><div class="pn-shelf">${shelf}</div>
       <div class="pn-stage">
-        <div class="inv-title">${item.name}</div>
-        <strong>${item.description}</strong>
-        <div class="pn-portrait">${petMotion(id,false,clothes)}</div>
+        <div class="inv-title">${item.name}${preview?' · 预览':''}</div>
+        ${heading}
+        <div class="pn-portrait">${petMotion(id,false,clothes,this.formPreview||level)}</div>
         ${rank(stars)}
         <div class="pn-level"><span>Lv.${level}</span><div class="inv-meter"><i style="width:${bar}%"></i>
           <b>${!pet?'属性预览':level===limits.petLevel?'已满级':'经验 '+pet.xp+' / '+limits.petXp}</b></div></div>
@@ -131,9 +142,43 @@ export class PetView {
         <small>${!b?'钻石扭蛋可获得宠物蛋':!cost.shards?'已达到最高星级':'升星消耗 '+cost.gold+' 金币 · 重复孵化可得碎片'}</small></span>${craft}</div>`;
   }
 
-  private skills(p:Profile) {
+  private skills(p:Profile,ui:PetUI) {
     const b=p.pets[this.id],level=b?.level??1;
-    return petSkills(this.id,level,b?.stars??1).map(skill=>{
+    const talents=petSkills(this.id,level,b?.stars??1);
+    if(this.id==='03') {
+      const slots=b?petSlots(level,b.slots):[];
+      const count=level>=sproutForms[1].level?2:1;
+      const selected=Math.min(this.slot,slots.length,count-1);
+      const buttons=[0,1].map(index=>{
+        const skill=sproutForms.find(s=>s.skill===slots[index]);
+        const label=index>=count?'Lv.5 开启':skill?.name??'空槽';
+        return ui.button(`<b>${index+1}</b>${skill?art(skill.art):''}${label}`,
+          ()=>{this.slot=index;ui.refresh()},'pn-slot','技能槽 '+(index+1)+' '+label,
+          !b||index>=count||index>slots.length,index===selected);
+      }).join('');
+      const rows=sproutForms.map((skill,i)=>{
+        const unlocked=b && level>=skill.level;
+        const equipped=slots.indexOf(skill.skill);
+        const choice=equipped>=0?'卸下':(slots[selected]?'替换':'装入')+'槽 '+(selected+1);
+        const power=sproutPower(skill,Math.max(skill.level,level),b?.stars??1);
+        const change=()=>{
+          const next=slots.slice();
+          if(equipped>=0) next.splice(equipped,1);
+          else next[selected]=skill.skill;
+          this.slot=Math.min(next.length,count-1);
+          ui.perform({type:'petCare',op:'slots',id:this.id,slots:next});
+        };
+        return `<div class="pn-row pn-skill pn-attack ${unlocked?'':'sealed'}">${art(skill.art)}
+          <span><b>${skill.name}</b> <em>Lv.${skill.level} · 冷却 ${skill.cooldown} 回合</em>
+          <small>${skill.target} · 普攻伤害的 ${power}%</small>
+          <small>被动 · ${talents[i]!.description}</small></span>
+          ${ui.button(unlocked?choice:b?'Lv.'+skill.level+' 解锁':'未孵化',change,
+            'inv-action '+(equipped>=0?'inv-teal':'inv-orange'),choice+' '+skill.name,!unlocked)}</div>`;
+      }).join('');
+      return `<div class="pn-slots"><b>出战技能</b>${buttons}</div>${rows}
+        <div class="inv-info pn-rules">选槽更换技能。副本与竞技每回合可主动攻击一次，之后仍可投射。每回合回复 10 点能量，携带的被动技能共耗 ${petSkillCost} 点能量自动释放。</div>`;
+    }
+    return talents.map(skill=>{
       const unlocked=b&&level>=skill.level;
       return `<div class="pn-row pn-skill ${unlocked?'':'sealed'}">${art(skillIcons[skill.effect])}
         <span><b>${skill.name}</b><small>${skill.description}</small></span>
@@ -152,7 +197,7 @@ export class PetView {
     };
     const label=!b?'请先孵化':current?'已穿戴':!outfit?'卸下':owned?'穿戴':'购买并穿戴';
     const list=[{id:'',name:'原本模样',bonus:'无加成',price:0},...petClothes].map(c=>
-      ui.button(`${portrait(id,c.id)}<span><b>${c.name}</b><small>${c.bonus}</small>
+      ui.button(`${portrait(id,c.id,b?.level)}<span><b>${c.name}</b><small>${c.bonus}</small>
       <em>${(b?.clothes??'')===c.id&&b?'穿戴中':!c.id||p.petClothes?.includes(c.id)?'已拥有':c.price+' 金币'}</em></span>`,
       ()=>{this.dress=c.id;ui.refresh()},'pn-fit',c.name,false,selected===c.id)).join('');
     return `<div class="pn-wardrobe">${list}</div>

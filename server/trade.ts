@@ -1,4 +1,4 @@
-import { dressPet, eggInfo, hatch } from '../assets/scripts/online/pets';
+import { equipPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
 import { editCards } from '../assets/scripts/online/cards';
 import { editSmith } from '../assets/scripts/online/smith';
@@ -309,7 +309,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
     case 'petCare': {
-      if(a.op!=='hatch') return dressPet(p,a);
+      if(a.op!=='hatch') return equipPet(p,a);
       check(fields(a,['type','op','id','bound']) && typeof a.bound==='boolean','请选择一枚宠物蛋');
       const egg=eggInfo(a.id);
       change(p,'egg:'+a.id,-1,a.bound);

@@ -208,15 +208,22 @@ export function weaponTraits(id: string): WeaponTraits {
   return weaponOverrides.get(id) ?? standard;
 }
 
-export const tactics = {fly:'纸飞机',hide:'隐身'} as const;
+export const tactics = {
+  fly:'纸飞机', hide:'隐身', heal:'个人加血', teamHide:'组队隐身', teamHeal:'组队加血',
+  noPit:'免坑', weaken:'弱化', enrage:'激怒', cleanse:'净化',
+} as const;
 export type Tactic = keyof typeof tactics | '';
 export const skillSlots=3;
 export const hideLimit=3;
 export const defaultSkills=():Tactic[]=>['fly','hide',''];
 
+export function isTactic(value:unknown):value is keyof typeof tactics {
+  return typeof value==='string' && Object.prototype.hasOwnProperty.call(tactics,value);
+}
+
 export function skillLoadout(input:unknown):Tactic[] {
   if (!Array.isArray(input) || input.length>skillSlots ||
-      !input.every(k=>k==='' || (typeof k==='string' && Object.prototype.hasOwnProperty.call(tactics,k)))) {
+      !input.every(k=>k==='' || isTactic(k))) {
     throw new Error('最多携带三种已开放的技能');
   }
   const equipped=input.filter(Boolean);

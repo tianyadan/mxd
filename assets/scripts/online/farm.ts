@@ -86,7 +86,7 @@ export interface Barn {
 }
 export interface FarmBoard {
   owner:string; name:string; revision:number; now:number; xp:number;
-  plots:Plot[]; buddy:string;
+  plots:Plot[]; buddy:string; buddyLevel?:number; buddyClothes?:string;
   home?:Barn & {gold:number;diamonds:number;gacha:GachaConfig;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
   draw?:GachaDraw;
   message?:string;

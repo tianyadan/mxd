@@ -1,11 +1,13 @@
 import { petTurn } from './pets';
-import { scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
+import { usePetAttack } from './pet-attack';
+import type { SproutSkill } from './sprout';
+import { arrivalMs, scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
 import { pickDuelMap, duelSpawns } from './duel-maps';
 import { carveVolley } from './duel-craters';
 import { type Ratings, actionDelay, boostLevels, comboTotal, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
   spiritUltimate, toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
-import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, hideLimit, ultimateMs, finisher, weaponTraits } from './arena-data';
+import { isMeadow, stageOrder, type Stage, dungeonRounds, dungeonFor, defaultSkills, skillLoadout, type Tactic, ultimateMs, finisher, weaponTraits } from './arena-data';
 import { previewWalk, distanceUnit, aim, angleRange, ground, trajectory, volumes, planeRoute, type PlaneRoute } from './arena-aim';
 import { beginRound, enemyPhase, finish, hitMechanism, refresh, seatX, spawn, strike, useRelic } from './arena-rules';
 import { orbTypes, type OrbKind, type EquippedOrb } from './orbs';
@@ -18,6 +20,7 @@ import type { Look } from './look';
 import type { EquippedCard } from './cards';
 import type { TrainingStat } from './training';
 import type { Slot, Study } from './pack';
+import { tacticState, useTactic, type TacticId, type TacticLevels, type TacticUses } from './tactics';
 
 export { aim, angleRange, trajectory };
 export { ground } from './arena-aim';
@@ -47,6 +50,9 @@ export interface BattleEvent {
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
   petSkill?: string;
+  petStrike?: SproutSkill;
+  critical?: boolean;
+  craterTimes?: number[]; // public impact clock when the shooter is concealed
   staminaAfter?: number; text?: string; bubble?: string; bullet?: number; flight?: PlaneRoute; cast?: string;
 }
 // Public, equipped-only snapshot at entry. No account or inventory records.
@@ -59,6 +65,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  tacticLevels?:TacticLevels;
   team?:0|1;
   gilded?: {weapon:boolean;body:boolean;hat:boolean};
   orbs?:EquippedOrb[];
@@ -70,10 +77,17 @@ export interface Fighter extends Ratings {
   look?: Look; trial?: string;
   hp: number; damage: number; form: number; weaponLevel?: number;
   petClothes?: string;
+  petSlots?: SproutSkill[];
   offhand?: string; uses?: number; petStars?: number; skills?: Tactic[];
 }
 export interface Player extends Fighter {
+  tacticUses?:TacticUses;
+  tacticTurn?:number;
+  noPit?:number;
+  weaken?:number;
   petBoost?: number;
+  petReady?: Partial<Record<SproutSkill,number>>;
+  petUsed?: number;
   y?:number; duelTempo?: number; frost?:number;
   orbReady?:Partial<Record<OrbKind,number>>;
   maxHp: number; x: number; facing: Direction; rage: number; petEnergy: number;
@@ -85,6 +99,7 @@ export interface Player extends Fighter {
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
+  weaken?:number;
   footY?:number; chill?:number;
   guard?: Guard;
   behavior?: 'melee' | 'ranged';
@@ -102,6 +117,8 @@ export type ArenaAction =
   | { type: 'move'; dx: number }
   | ({ type:'fly' } & Aim)
   | { type:'hide' }
+  | { type:'petSkill'; slot:0|1 }
+  | { type:'tactic'; id:TacticId }
   | { type: 'item'; target?: string }
   | { type: 'rage' }
   | { type: 'skip' }
@@ -181,6 +198,7 @@ function startTurn(a: Arena, p: Player): void {
   p.stamina=p.maxStamina;
   if (p.turns++ > 0 && p.pet) p.petEnergy = Math.min(60, p.petEnergy + 10);
   p.hidden=p.turns<p.hideUntil;
+  if(p.noPit && --p.noPit===0) delete p.noPit;
   if(a.duel) duelTurn(a);
   for (const event of petTurn(a,p)) {
     const {kind,target,text,before,after}=event;
@@ -202,15 +220,22 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   const seats: Player[] = players.map((p, i) => {
     const prev = p as Partial<Player>;
     const hp = prev.maxHp ?? p.hp;
+    const skills=skillLoadout(p.skills??defaultSkills());
     // Cooldowns count personal actions, including across stage transitions.
     const remaining=(until=0)=>Math.max(0,until-(prev.turns??0));
     if (!p.id || !Number.isFinite(hp) || hp <= 0 || !Number.isFinite(p.damage) || p.damage <= 0) throw new Error('角色信息无效');
     return {
-      ...p, orbReady:{}, skills:skillLoadout(p.skills??defaultSkills()), ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
+      ...p, orbReady:{}, skills, ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
+      ...(p.tacticLevels ? {tacticLevels:Object.fromEntries(Object.entries(p.tacticLevels)
+        .filter(([id])=>skills.includes(id as Tactic)))} : {}),
       x: seatX(dungeon.rule, stage, i, players.length),
       facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
       hideUses:prev.hideUses??0, hideUntil:remaining(prev.hideUntil), hidden:remaining(prev.hideUntil)>1,
+      tacticTurn:undefined, noPit:undefined, weaken:undefined,
+      ...(prev.tacticUses ? {tacticUses:Object.fromEntries(Object.entries(prev.tacticUses)
+        .map(([id,{used,readyAt}])=>[id,{used,readyAt:remaining(readyAt)}]))} : {}),
       extraDelay:0, hideAt:remaining(prev.hideAt), flyAt:remaining(prev.flyAt), readyAt:0, turns:0, poison:undefined, protection: 0, rage: 0, petEnergy:p.pet?30:0, spirit: 0, assisted: false,
+      ...(p.pet==='03' ? {petReady:{},petUsed:undefined} : {}),
       guide: false, barrier: 0, warmed: false, shield: 0, rooted: 0, lastAim: null,
       uses: p.uses ?? (p.offhand ? 1 : 0), ward: false,
     };
@@ -484,7 +509,7 @@ function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:
         : unit*waveMultiplier(p,defense,waves.size-1)*(crit?1+critBonus(p):1);
       const sum=(cumulative.at(-1)??0)+hit;
       cumulative.push(sum);
-      series.adjusted=a.duel ? duelImpact(sum,t.maxHp,shot.skill,a.turn)
+      series.adjusted=a.duel ? duelImpact(sum,t.maxHp,shot.skill,a.turn)*(1-(p.weaken??0)/100)
         : pveImpact(dungeonFor(a.dungeonId),a.difficulty,t,sum,shot.skill,a.stage);
       if(!a.duel && Math.round(series.adjusted)>=t.hp && canDefeat(a,t)) defeated.add(t.id);
     }
@@ -570,6 +595,7 @@ function resolveHits(a:Arena,p:Player,shot:Shot,contacts:Map<Target,ImpactSeries
       projectile.damage += dealt;
       impact.before = hp;
       impact.amount = dealt;
+      if (dealt && crit) impact.critical = true;
       hp -= dealt;
       impact.after = hp;
       remaining -= dealt;
@@ -647,6 +673,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
   const contacts=traceContacts(a,p,shot,unit,range,orb,dig?.feet);
+  delete p.weaken;
   const first=bullets[0]!;
   shot.path=first.path;
   shot.hit=first.hit;
@@ -666,15 +693,20 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     const fatal:string[]=[];
     for(const drop of dig.falls) {
       const victim=a.players.find(q=>q.id===drop.id)!;
-      if(!victim.hp) continue;
-      const before=victim.hp;
+      // Damage settles as one capped burst. A later lethal hit must not
+      // cancel drops while this player still had HP on earlier contacts.
+      const target=a.targets.find(t=>t.id===victim.id);
+      const at=arrivalMs(bullets[drop.bullet]!);
+      const next=target && contacts.get(target)?.impacts.find(e=>arrivalMs(bullets[e.bullet!]!)>at);
+      const before=next?.before ?? victim.hp;
+      if(!before) continue;
       victim.y=drop.to;
       if(drop.fatal) {
         victim.hp=0;
         fatal.push(victim.id);
       }
       lastFall=emit(a,{kind:'fall',source:p.id,target:victim.id,bullet:drop.bullet,
-        from:{x:victim.x,y:drop.from},to:{x:victim.x,y:drop.to},before,after:victim.hp,
+        from:{x:victim.x,y:drop.from},to:{x:victim.x,y:drop.to},before,after:drop.fatal?0:before,
         text:drop.fatal?victim.name+' 坠落出局':undefined});
     }
     // A final hold keeps the camera on the breach until the fall finishes.
@@ -686,9 +718,10 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
 
-export function validatePlane(p: Player): void {
-  if(!p.skills.includes('fly')) throw new Error('未携带纸飞机');
-  if (p.rooted || p.turns < p.flyAt || p.stamina < toolsCost.fly) throw new Error('定身、飞行冷却中或体力不足');
+export function validatePlane(p: Player) {
+  const state=tacticState(p,'fly');
+  if(state.reason) throw Error(state.reason);
+  return state;
 }
 
 // waveAngles is engine-internal; network commands never supply a history.
@@ -702,32 +735,29 @@ export function act(a: Arena, playerId: string, action: ArenaAction, waveAngles:
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
   switch (action.type) {
-    case 'hide': {
-      if(!p.skills.includes('hide')) throw new Error('未携带隐身');
-      if(p.hideUses>=hideLimit) throw new Error('本场隐身次数已用完');
-      if(p.hidden || p.turns<p.hideAt || p.stamina<toolsCost.hide) throw new Error('隐身冷却中或体力不足');
-      p.hidden=true;
-      p.hideUntil=p.turns+2;
-      p.hideUses++;
-      p.stamina-=toolsCost.hide;
-      p.extraDelay+=toolsCost.delay;
-      p.hideAt=p.turns+3;
-      emit(a,{kind:'skill',source:p.id,target:p.id,text:'隐身 2 回合 · 仍会受到范围伤害'});
+    case 'petSkill':
+      usePetAttack(a,p,action);
+      if(!a.duel) refresh(a);
+      else if(!a.players.some(q=>q.hp>0 && !sameTeam(p,q))) duelOver(a);
+      return;
+    case 'hide': case 'tactic': {
+      if(action.type==='tactic' && Object.keys(action).length!==2) throw Error('战斗道具参数无效');
+      if(useTactic(a,p,action.type==='hide'?'hide':action.id)) break;
       if(!a.duel) refresh(a);
       return;
     }
     case 'fly': {
-      validatePlane(p);
+      const {cost,cooldown}=validatePlane(p);
       const {angle,power,direction} = action;
       const [min,max] = angleRange(p.weapon);
       if (!Number.isFinite(angle) || angle < min || angle > max || !Number.isInteger(power) ||
           power < 0 || power > 100 || (direction !== -1 && direction !== 1)) throw new Error('飞行参数无效');
       const flight = planeRoute(a,angle,power,direction);
       const {x,y}=flight.landing ?? {x:p.x,y:p.y??ground};
-      p.stamina -= toolsCost.fly;
+      p.stamina -= cost;
       p.facing = direction;
       p.extraDelay += toolsCost.delay;
-      p.flyAt = p.turns + 2;
+      p.flyAt = p.turns + cooldown;
       const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
       emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:p.y??ground},to:{x,y},
         duration:scheduleWave([flight])});

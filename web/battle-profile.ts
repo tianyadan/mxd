@@ -1,4 +1,5 @@
 import { portrait } from './portrait';
+import { petSlots, sproutForm, sproutForms, sproutPower } from '../assets/scripts/online/sprout';
 import { petArt } from './pet-art';
 import { petClothes, petSkills } from '../assets/scripts/online/pets';
 import { cardUnlock, cardById, cardQualities, cardEffects, cardBonuses, type EquippedCard } from '../assets/scripts/online/cards';
@@ -180,7 +181,22 @@ function detail(p: Player, index: number, round:number) {
     if (!pet) return '<p class="bp-empty">未携带宠物</p>';
     const level=p.display?.petLevel ?? 1;
     const clothes=petClothes.find(c=>c.id===p.petClothes);
-    const skills=petSkills(pet.id,level,p.petStars??1).map(s=>
+    const talents=petSkills(pet.id,level,p.petStars??1);
+    if(pet.id==='03') {
+      const slots=petSlots(level,p.petSlots);
+      const rows=slots.map((id,slot)=>{
+        const index=sproutForms.findIndex(s=>s.skill===id);
+        const skill=sproutForms[index]!;
+        const remaining=Math.max(0,(p.petReady?.[id]??0)-p.turns);
+        return `<p>${pic(skill.art)}<span><b>${slot+1} · ${skill.name}　${remaining?'冷却 '+remaining+' 回合':'已就绪'}</b>
+          <br>${skill.target} · 普攻伤害的 ${sproutPower(skill,level,p.petStars??1)}%
+          <br>被动 · ${talents[index]!.description}</span></p>`;
+      }).join('');
+      return `<section class="bp-detail bp-sprout">${pic(petArt(p))}
+        <div><h2>绿芽 · ${sproutForm(level).form}　Lv.${level}　★${p.petStars??1}</h2>
+        <b>能量 ${p.petEnergy}/60　${clothes?.name??''}</b>${rows||'<p>未携带技能</p>'}</div></section>`;
+    }
+    const skills=talents.map(s=>
       `<p>${s.name} · ${level>=s.level ? s.description : s.level+' 级解锁'}</p>`).join('');
     return `<section class="bp-detail">${pic(petArt(p))}
       <div><h2>${safe(pet.name)}　Lv.${level}　★${p.petStars ?? 1}</h2>
