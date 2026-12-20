@@ -18,12 +18,12 @@ test('商城只取当前页的六件商品，尾页不重复，目录缩减后�
   assert.deepEqual([fewer.page,fewer.pages,fewer.items.length],[1,1,6]);
 });
 
-test('服饰的衣服页每页三行五列，男女筛选和尾页都不漏衣服', () => {
+test('服饰的衣服页每页四行五列，男女筛选和尾页都不漏衣服', () => {
   for (const gender of ['female','male'] as const) {
     const filter = {category:'服饰',filter:'衣服',gender};
     const expected=items.filter(g=>g.kind==='outfit' && g.gender===gender);
     const first=marketPage(items,filter);
-    assert.equal(first.items.length,Math.min(15,expected.length));
+    assert.equal(first.items.length,Math.min(20,expected.length));
     const pages=Array.from({length:first.pages},(_,i)=>marketPage(items,filter,i+1));
     assert.deepEqual(pages.flatMap(p=>p.items),expected);
     assert.equal(marketPage(items,{category:'服饰',gender}).items.length,6);
@@ -48,12 +48,14 @@ test('搜索跨分类，品质、性别和子类先于分页生效，没有匹�
   assert.equal(none.total,0);
 });
 
-test('商城服饰与衣橱分类一致，眼镜和脸饰可筛选，空分类不会回到全部', () => {
+test('商城服饰与背包分类一致，眼镜和脸饰可筛选，空分类不会回到全部', () => {
   const category = '服饰';
   assert.deepEqual(marketPage(items,{category}).choices,
     ['帽子','发型','眼睛','脸饰','衣服','套装','背饰','眼镜']);
   for (const [filter,part] of [['帽子','hat'],['眼镜','glasses'],['脸饰','face'],['眼睛','faceType'],['背饰','back']]) {
     const page = marketPage(items,{category,filter});
+    assert.equal(page.clothingGrid,true);
+    assert.equal(page.items.length,Math.min(20,page.total));
     assert.ok(page.total > 0);
     assert.ok(page.items.every(g=>g.key.startsWith('piece:'+part+':')));
   }
@@ -65,7 +67,7 @@ test('商城服饰与衣橱分类一致，眼镜和脸饰可筛选，空分类�
   assert.deepEqual(marketPage(items,{category,filter:'鞋子'}).filter,'');
 });
 
-test('整款发型沿用衣橱结算：只补缺件，退役散件不能被单独购买', () => {
+test('商城整款发型只补缺件，退役散件不能被单独购买', () => {
   const p = newProfile('测试发型', 'male');
   const catalog = defaultCatalog();
   const id = '33';

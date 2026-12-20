@@ -306,9 +306,10 @@
   background:linear-gradient(#fff5ca,#ffc566); font-size:20px; box-shadow:inset 0 2px white,0 1px #bf7436;
 }
 .market .mk-qty button:disabled { opacity:.65; }
-.market .mk-suits { grid-area:1 / 1 / -1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:10px 40px; text-align:center; }
+.market .mk-suits { grid-area:1 / 1 / -1 / -1; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-content:start; gap:9px; text-align:center; }
 .market .mk-suits figure { margin:0; border-radius:16px; border:2px solid #d99747; background:radial-gradient(white,#ffe7b7); }
-.market .mk-suits moss-avatar { display:block; width:100%; height:266px; }
+.market .mk-suits moss-avatar { display:block; width:100%; height:85px; }
+.market .mk-suits figcaption { font-size:15px; padding:4px 0; }
 .market .mk-suits p { grid-column:1 / -1; margin:0; }
 .market .mk-empty {
   display:flex; align-items:center; justify-content:center; gap:18px; flex-direction:column;
@@ -407,7 +408,7 @@
 .market .doll-piece svg { display:block; width:100%; height:100%; pointer-events:none; }
 .market .mk-list.mk-clothes {
   grid-template-columns:repeat(5,minmax(0,1fr));
-  grid-template-rows:repeat(3,minmax(0,1fr)) 50px;
+  grid-template-rows:repeat(4,minmax(0,1fr)) 50px;
   gap:9px;
 }
 .market .mk-clothes .mk-card {
@@ -424,7 +425,7 @@
 .market .mk-clothes .doll-piece { filter:drop-shadow(0 3px 2px #79411640); }
 .market .mk-clothes .mk-select > img { position:absolute; bottom:2px; right:2px; width:25px; height:25px; object-fit:contain; }
 .market .mk-clothing-offer {
-  grid-area:4 / 1 / 5 / -1; display:flex; align-items:center; justify-content:center; gap:12px;
+  grid-area:5 / 1 / 6 / -1; display:flex; align-items:center; justify-content:center; gap:12px;
   border-top:1px solid #dba865; padding:6px 6px 0; font-size:17px; color:#874219;
 }
 .market .mk-clothing-offer > svg { width:26px; height:26px; }

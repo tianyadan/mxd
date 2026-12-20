@@ -8,7 +8,8 @@ test('Maple is a whole visual; outfit preview, lobby and battle use separate ass
   assert.equal(mapleLook({...look,bottom:'11'}),false);
   const restyled={...look,frontHair:'01'};
   assert.ok(mapleLook(restyled));
-  assert.equal(mapleKey('stand'),'maple-stand');
+  for(const action of [undefined,'idle','victory','blink']) assert.equal(mapleKey('stand',action),'maple-lobby');
+  assert.equal(mapleKey('stand','wave'),'maple-stand');
   assert.equal(mapleKey('stand','maple-letter'),'maple-lobby');
   assert.equal(mapleKey('prone','maple-letter'),'maple-prone');
 });

@@ -14,7 +14,7 @@ export const lookLabels = {
   top: '上衣', bottom: '下装', dress: '连衣裙', coat: '外套', shoes: '鞋子', back: wardrobeCategories.back,
 } as const;
 export type LookPart = keyof typeof lookLabels;
-export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: boolean };
+export type Look = Record<LookPart, string> & { hideHat: boolean; hideBack: boolean; hideGlasses?: boolean };
 export type LookSlot = 0 | 1 | 2;
 export const lookParts = Object.keys(lookLabels) as LookPart[];
 export const hairSlots = ['frontHair', 'backHair'] as const;
@@ -108,6 +108,7 @@ export function unequipStyle(look:Look, gender:Gender, part:Exclude<WardrobePart
   for(const key of wardrobeSlots[part]) next[key]=base[key];
   if(part==='hat') next.hideHat=false;
   if(part==='back') next.hideBack=false;
+  if(part==='glasses') delete next.hideGlasses;
   return next;
 }
 
@@ -136,6 +137,7 @@ export function compatibleLook(look: Look, gender: Gender | null): Look {
     next[part] = wearer && isDefaultId(look[part]) ? defaultIds[wearer] : starter[part];
     if (part === 'hat') next.hideHat = false;
     if (part === 'back') next.hideBack = false;
+    if (part === 'glasses') delete next.hideGlasses;
   }
   return next;
 }
@@ -210,6 +212,7 @@ export function changePart(look: Look, part: LookPart, id: string): Look {
   if (part === 'top' || part === 'bottom') next.dress = '';
   if (part === 'hat') next.hideHat = false;
   if (part === 'back') next.hideBack = false;
+  if (part === 'glasses') delete next.hideGlasses;
   return next;
 }
 
@@ -225,11 +228,12 @@ export function applyPreset(look: Look, id: string, locked: ReadonlySet<LookPart
   }
   if (locked.has('hat')) next.hideHat = current.hideHat;
   if (locked.has('back')) next.hideBack = current.hideBack;
+  if (locked.has('glasses') && current.hideGlasses) next.hideGlasses = true;
   return next;
 }
 
 export function sameLook(a: Look, b: Look): boolean {
-  return a.hideHat === b.hideHat && a.hideBack === b.hideBack && lookParts.every(part => a[part] === b[part]);
+  return a.hideHat === b.hideHat && a.hideBack === b.hideBack && !!a.hideGlasses === !!b.hideGlasses && lookParts.every(part => a[part] === b[part]);
 }
 
 /** 搭配标签只比对可见的衣装，另存的上下装继续按完整搭配校验。 */
@@ -240,7 +244,8 @@ export function wearsPreset(look: Look, id: string): boolean {
 /** 即使某件被连衣裙遮住或被手动隐藏，服务器也要校验所有权。 */
 export function missingPieces(look: Look, owned: string[]): Piece[] {
   if (!look || typeof look !== 'object' || Array.isArray(look) ||
-    Object.keys(look).length !== lookParts.length + 2 ||
+    Object.keys(look).length !== lookParts.length + 2 + Number('hideGlasses' in look) ||
+    ('hideGlasses' in look && typeof look.hideGlasses !== 'boolean') || (look.hideGlasses && !look.glasses) ||
     typeof look.hideHat !== 'boolean' || typeof look.hideBack !== 'boolean' ||
     (look.hideHat && !look.hat) || (look.hideBack && !look.back)) throw new Error('搭配或显隐设置无效');
   const missing: Piece[] = [];

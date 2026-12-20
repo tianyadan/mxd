@@ -222,7 +222,7 @@ export function stock(p:Profile,items:Goods[]):StockRow[] {
     if(it.kind==='piece'||it.kind==='outfit') {
       const parts=pieces.filter(x=>x.price && (it.kind==='piece'?x.key===key.slice(6):x.id===id));
       if(!parts.length) continue;
-      if(p.looks.some(look=>look && parts.some(x=>look[x.part]===x.id))) lock='搭配方案使用中';
+      if([p.look,...p.looks].some(look=>look && parts.some(x=>look[x.part]===x.id))) lock='搭配方案使用中';
     } else if(it.kind==='weapon'||it.kind==='offhand') {
       const state=it.kind==='weapon'?p.weapons[id]!:p.offhands[id]!;
       if(p[it.kind]===id) lock='已装备';

@@ -1,19 +1,19 @@
-import { faces, fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
+import { fitting, additionalTextures, garmentImage, costumeSlots, hatBox, type ImageLookup } from './wardrobe-art';
 import { articulated, basicProne } from './basic-art';
 import { loadRig, findRig, type StarterFit } from './starter-fit';
 import type { Layer, StarterRig } from './starter-2d';
-import { rearBox, salonHead, layeredFace, layeredHair } from './salon';
-import { daisyId, sorbetId, designs } from '../assets/scripts/online/fashion';
+import { rearBox, layeredHair } from './salon';
+import { daisyId, designs } from '../assets/scripts/online/fashion';
 import { qualityScale, FrameGate } from './preferences';
 import { defaultLook, genderForPart, lookParts, unequipStyle, wearsPreset, type Gender, type Look } from '../assets/scripts/online/look';
-import { artwork, blinkFrame, textureURL, windows, type Pose } from './avatar-art';
+import { artwork, blinkFrame, hairIconBox, textureURL, windows, type Pose } from './avatar-art';
 import { drawProneArm, drawProneBody, proneAnchor, pronePose, type ThrowPose } from './prone';
 
 import { stance, type Stance } from './expressions';
-import { drawStage, paintStarHead } from './star-stage';
+import { drawStage } from './star-stage';
 import { stageParts, stageBody } from './star-tailoring';
 import { drawOveralls, farmStep } from './avatar-overalls';
-import { useMaplePainting, mapleKey, paintMaple } from './maple-visual';
+import { drawLetter, mapleLook, useMaplePainting, mapleKey, paintMaple } from './maple-visual';
 
 export type AvatarExpression = Stance | 'idle' | 'blink' | 'charge' | 'hurt' | 'wave' | 'victory' | 'maple-letter';
 export interface AvatarOptions {
@@ -72,12 +72,17 @@ function load(key: string) {
 
 type Layers = ReturnType<typeof artwork>;
 export function keysFor(parts:Layers, look:Look, pose:Pose) {
-  if (useMaplePainting(look)) return new Set(pose==='stand' ? ['maple-stand','maple-lobby'] : [mapleKey(pose)]);
+  if (pose==='prone' && useMaplePainting(look)) return new Set(['maple-prone']);
   const fit = fitting(look,pose);
+  if (pose==='face') return new Set([parts.rear,parts.fringe,parts.base,parts.focus,parts.closed,parts.hat,parts.mark,parts.glasses].filter(Boolean));
   if (!fit) return new Set(Object.values(parts).filter(Boolean));
   const keys = [fit.key,...additionalTextures(fit,pose),parts.back,parts.coat,parts.hat,parts.mark,parts.glasses];
   if (fit.stage) keys.push(...Object.values(stageParts(look)));
-  if (!fit.head) keys.push(parts.rear,parts.fringe,parts.base,parts.focus,parts.closed);
+  keys.push(parts.rear,parts.fringe,parts.base,parts.focus,parts.closed);
+  if (pose==='stand' && mapleLook(look)) {
+    keys.push('maple-lobby');
+    if(useMaplePainting(look)) keys.push('maple-stand');
+  }
   if (!fit.top) keys.push(parts.top,parts.wave,parts.sleeve,parts.hand);
   if (!fit.bottom) keys.push(parts.bottom,parts.legs);
   if (!fit.shoes) keys.push(parts.feet);
@@ -231,11 +236,10 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
   source?: { rig:StarterRig; image:ImageLookup }) {
   const pose = opts.pose ?? 'stand';
-  if (useMaplePainting(o)) {
+  if (useMaplePainting(o) && (pose==='prone' || (pose==='stand' && mapleKey(pose,opts.action)==='maple-stand'))) {
     const key=mapleKey(pose,opts.action);
     if (paintMaple(c,source?.image(key)??textures.get(key),opts)) return;
   }
-  const fullHat = !!designs[o.hat] && !o.hideHat;
   const [w,h] = windows[pose];
   const time = opts.time ?? 0;
   const phase = time ? time + Number(o.frontHair)*137 + Number(o.backHair)*79 : 0;
@@ -246,41 +250,47 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard), opts.cast)
     : undefined;
   const fit=fitting(o,pose);
-  const rig=fit && (source?.rig ?? findRig(fit.key));
+  const rig=pose!=='face' && fit && (source?.rig ?? findRig(fit.key));
   const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
   const atlas=fit && image(fit.key);
+  // Each hairstyle uses one pair of layers and all eye styles share a jaw.
+  // The identical pivot is used on a moving rig, a stage prop and the letter pose.
+  const rear=()=>{
+    const box=rearBox(o.backHair,pose)??hairIconBox('backHair',o.backHair);
+    const tail=['02','04','06'].includes(o.backHair);
+    joint(c,0,-186,.021*Math.sin((phase-130)/435),()=>{
+      if(low && tail) joint(c,0,-211,-.65+low.tail,()=>sprite(c,a.rear,box[0],box[1],box[2],297));
+      else sprite(c,a.rear,...box);
+    });
+  };
+  const front=()=>{
+    const blink=opts.action==='blink' && !time?2:blinkFrame(phase,opts.action==='blink');
+    const closed=blink===2 || hurt>.32 || kick>.65 || (win>.5 && !mapleLook(o));
+    const portrait=closed ? a.closed : (blink || pull>(low ? .8 : .35)) ? a.focus : a.base;
+    sprite(c,portrait,-102,-239,244,249);
+    if(a.mark) sprite(c,a.mark,53,-54,26,25);
+    if(a.glasses) sprite(c,a.glasses,-114,-109,226,94);
+    const [x,y,bw,bh]=hairIconBox('frontHair',o.frontHair);
+    sprite(c,a.fringe,x,y-(o.frontHair==='37'?12:0),bw,bh);
+    if(a.hat) sprite(c,a.hat,...hatBox(o.hat));
+  };
+  const brim=Math.max(a.hat ? -hatBox(o.hat)[1] : 0,
+    -(layeredHair[o.frontHair]?.fringe[1]??0), -(layeredHair[o.backHair]?.rear[1]??0));
+  const headroom=pose==='stand' ? 305 : pose==='face' ? 308 : 285;
+  const pad=brim ? Math.min(1,headroom/brim) : 1;
   if (fit?.stage && opts.walk===undefined && !pull && !hurt && !kick && !win && !opts.spirit &&
       (!opts.action || opts.action==='idle' || opts.action==='blink')) {
     const stage=image(fit.stage);
     if (stage) {
-      const blink=opts.action==='blink';
-      drawStage(c,stage,o.top,opts,blink,{
+      drawStage(c,stage,o.top,{...opts,height:opts.height*pad},opts.action==='blink',{
         body:paint=>stageBody(c,o,image,paint),
         back:a.back?()=>sprite(c,a.back,-189,-92,378,230):undefined,
         coat:a.coat?()=>sprite(c,a.coat,-66,1,132,58):undefined,
-        head:()=>{
-          if(fit.salon?.original) {
-            paintStarHead(c,stage,o.top,!!blinkFrame(time,blink) || (blink && !time));
-            if(a.mark) sprite(c,a.mark,81,-49,25,24);
-            if(a.glasses) sprite(c,a.glasses,-113,-117,213,88);
-          } else {
-            // Only the face is composed here. Its jaw sits exactly at the collar.
-            paintAvatar(c,o,artwork(o,'face'),{x:0,y:24,height:358,pose:'face',time,action:opts.action},sprite,source);
-          }
-        },
+        rear,head:front,
       });
       return;
     }
   }
-  const brim=Math.max(a.hat ? -hatBox(o.hat)[1] : 0,
-    -(layeredHair[o.frontHair]?.fringe[1]??0), -(layeredHair[o.backHair]?.rear[1]??0));
-  const salon=fit?.salon;
-  const academy=salon?.id===daisyId;
-  const braided=salon?.id===sorbetId;
-  const headroom=pose==='stand' ? 292 : pose==='face' ? 301 : 285;
-  const hatScale=brim ? Math.min(1,headroom/brim) : 1;
-  const pad=braided ? (pose==='stand' ? .932 : 1) : academy ? (pose==='stand' ? .837 : 1)
-    : o.backHair===daisyId && !low ? Math.min(hatScale,.94) : hatScale;
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
   const step = opts.uniform && pose === 'stand' ? farmStep(opts.walk, pad) : undefined;
@@ -291,9 +301,25 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   // The collar, back hair and portrait share one gait. Feet compensate
   // for this bob so the supporting boot stays on the ground.
   if (step) c.translate(step.sway, step.bob);
-  if (braided && !low) c.translate(-12,pose==='face'?-46:0);
-  else if (academy && !low) c.translate(pose==='face'?-40:-51,pose==='face'?-13:0);
-  else if (o.backHair===daisyId && !low) c.translate(-23,0);
+  if (pose==='stand' && mapleLook(o) && opts.walk===undefined && !opts.spirit && mapleKey(pose,opts.action)==='maple-lobby') {
+    const letter=image('maple-lobby');
+    if(letter) {
+      c.translate(35,0);
+      if(a.back) sprite(c,a.back,-19,216,364,256);
+      const pivot=(paint:()=>void)=>{
+        c.save();
+        c.translate(161,319-breath);
+        c.rotate(.016*sway);
+        paint();
+        c.restore();
+      };
+      pivot(rear);
+      drawLetter(c,letter);
+      pivot(front);
+      c.restore();
+      return;
+    }
+  }
   if (low && pad!==1) c.translate((proneAnchor-w/2)*(1/pad-1),0);
   if (opts.spirit) {
     c.globalAlpha *= .82;
@@ -309,62 +335,27 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     const replace=costumeSlots(fit,o,pose,image,time);
     suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate,replace,fit.blouse===daisyId)};
   }
-  // Neck joint, with a separate delayed motion for the rear hair.
-  const neck = () => {
+  const atJaw=(paint:()=>void)=>{
     c.save();
-    if (low) {
-      c.translate(low.chinX, low.chinY);
+    if(low) {
+      c.translate(low.chinX,low.chinY);
       c.rotate(low.tilt);
-      c.scale(-1, 1);
+      c.scale(-1,1);
+    } else if(pose==='face') {
+      c.translate(172,332-breath);
+      c.scale(1.04,1.04);
+    } else if(suit && rig) {
+      const neck=rig.skeleton.findBone('neck')!;
+      c.translate(200+neck.worldX,544-neck.worldY);
+      c.rotate(-Math.atan2(neck.c,neck.a)+.016*sway);
     } else {
-      c.translate(w/2, (pose==='face' ? 334 : 314) - breath + pull*6 - kick*7);
-      c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-.058*unit(opts.aim)-(stance(opts.action,time)?.tilt??0)*Math.PI/180);
+      c.translate(w/2,318-breath+pull*6-kick*7);
+      c.rotate(.019*sway+.045*pull-.11*kick-.1*hurt-(stance(opts.action,time)?.tilt??0)*Math.PI/180);
     }
-    if (pose === 'face') {
-      const scale = fullHat ? .94 : 1.06;
-      c.scale(scale,scale);
-    }
-    c.translate(0,-126);
-  };
-  if (suit?.head) suit.paint('hair',ctx=>{
-    if(salon) {
-      if(salon.original) return;
-      const box=rearBox(salon.id,pose);
-      if(box) {
-        salonHead(ctx,salon,pose);
-        sprite(ctx,salon.images.tail,...box);
-      }
-      return;
-    }
-    const key=fit!.portrait, style=key.split('-')[1]!;
-    if (pose==='face' || !['02','04','06'].includes(style)) return;
-    const hair=image(key);
-    if (!hair) return;
-    const [x,y,k]=faces[style]!;
-    ctx.rotate(-.075);
-    if (low) {
-      // The tips rest above the ground, behind the forearms.
-      ctx.translate(0,-17);
-      ctx.scale(1,.92);
-    }
-    ctx.scale(k,k);
-    ctx.drawImage(hair,0,0,hair.width/2,hair.height,-x,-y+1,hair.width/2,hair.height);
-  });
-  else {
-    neck();
-    const tail = ['02','04','06'].includes(o.backHair);
-    const rearWidth = [326,324,296,331,430,324,348][+o.backHair] ?? 205;
-    joint(c,0,-60,.021*Math.sin((phase-130)/435),()=>{
-      const box=rearBox(o.backHair,pose);
-      if(box) sprite(c,a.rear,box[0],box[1]+126,box[2],box[3]);
-      else if(o.backHair===sorbetId) sprite(c,a.rear,-149,-148,322,pose==='stand'?374:320);
-      else if(o.backHair===daisyId) sprite(c,a.rear,8,-206,rearWidth,337);
-      else if (low && tail) {
-        joint(c,0,-85,-.65 + low.tail,()=>sprite(c,a.rear,-rearWidth/2,-144,rearWidth,297));
-      } else sprite(c,a.rear,-rearWidth/2,-148,rearWidth,tail ? 439 : 283);
-    });
+    paint();
     c.restore();
-  }
+  };
+  atJaw(rear);
   if (step && opts.uniform) drawOveralls(c, opts.uniform, o.skin, step);
   const frontArms=!step && pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
   if (low && suit?.top) {
@@ -376,73 +367,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     drawProneBody(c,o,a,low,sprite);
     drawProneArm(c,o,low,false);
   }
-  const faceAccessories=(ctx:Ctx)=>{
-    if (a.mark) sprite(ctx,a.mark,81,-49,25,24);
-    if (a.glasses) sprite(ctx,a.glasses,-113,-117,213,88);
-  };
-  if (suit?.head) {
-    suit.paint('head',ctx=>{
-      if (salon && layeredHair[salon.id]) {
-        salonHead(ctx,salon,pose);
-        faceAccessories(ctx);
-        if (a.hat && !salon.original) sprite(ctx,a.hat,...hatBox(o.hat));
-        return;
-      }
-      if (salon) {
-        salonHead(ctx,salon,pose);
-        if (a.mark) sprite(ctx,a.mark,94,-69,32,32);
-        if (a.glasses) sprite(ctx,a.glasses,braided?-130:-144,braided?-180:-158,296,121);
-        if (a.hat) {
-          if(o.hat===sorbetId) sprite(ctx,a.hat,-165,-382,396,187);
-          else if(o.hat===daisyId) sprite(ctx,a.hat,30,-434,225,300);
-          else {
-            const k=braided?1.65:1.44;
-            ctx.scale(k,k);sprite(ctx,a.hat,...hatBox(o.hat));
-          }
-        }
-        return;
-      }
-      ctx.save();
-      ctx.translate(fit?.suit==='male' ? -37 : -31,-80);
-      ctx.rotate(-.25);
-      if (a.mark) sprite(ctx,a.mark,50,18,22,22);
-      if (a.glasses) sprite(ctx,a.glasses,-90,-36,180,75);
-      ctx.restore();
-      if (a.hat) {
-        ctx.rotate(fit?.portrait ? -.11 : -.2);
-        sprite(ctx,a.hat,...hatBox(o.hat));
-      }
-    });
-  } else {
-    neck();
-    const blink = opts.action === 'blink' && !time ? 2 : blinkFrame(phase, opts.action === 'blink');
-    const closed = blink === 2 || hurt > .32 || kick > .65 || win > .5;
-    const portrait = closed ? a.closed : (blink || pull > (low ? .8 : .35)) ? a.focus : a.base;
-    c.save();
-    if (low) c.translate(-10,0);
-    if (layeredHair[o.faceType]) {
-      c.translate(0,126);
-      sprite(c,portrait,...layeredFace);
-      faceAccessories(c);
-    } else {
-      sprite(c,portrait,-131,-118,262,245);
-      if (a.mark) sprite(c,a.mark,62,77,25,24);
-      if (a.glasses) sprite(c,a.glasses,-114,-2,228,104);
-    }
-    c.restore();
-    const fw = [338,286,283,297,275,280,286][+o.frontHair] ?? 319;
-    const box=layeredHair[o.frontHair]?.fringe;
-    if(box) sprite(c,a.fringe,box[0],box[1]+126,box[2],box[3]);
-    else if(o.frontHair===sorbetId) sprite(c,a.fringe,-176,-161,361,327);
-    else if(o.frontHair===daisyId) sprite(c,a.fringe,-fw/2,-166,fw,318);
-    else sprite(c,a.fringe,-fw/2,-149,fw,o.frontHair==='00' ? 295 : 226);
-    if (a.hat) {
-      // The modular salon origin is 126 units above the jaw.
-      const [x,y,bw,bh]=hatBox(o.hat);
-      sprite(c,a.hat,x,y+126-kick*5,bw,bh);
-    }
-    c.restore();
-  }
+  atJaw(front);
   frontArms?.();
   if (!step && pose==='stand' && suit?.top) suit.paint('wave');
   if (low && !suit?.top) {
@@ -469,10 +394,10 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
     }
   }
   const layers = parts[pose];
-  if (useMaplePainting(look)) return paintMaple(c,textures.get(mapleKey(pose)),opts);
+  if (pose==='prone' && useMaplePainting(look)) return paintMaple(c,textures.get('maple-prone'),opts);
   const fit=fitting(look,pose);
-  if (fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
-  if (!fit?.head && !textures.has(layers.base)) return false;
+  if (pose!=='face' && fit && (!textures.has(fit.key) || additionalTextures(fit,pose).some(k=>!textures.has(k)))) return false;
+  if (!textures.has(layers.base) || !textures.has(layers.fringe) || !textures.has(layers.rear)) return false;
   paintAvatar(c,look,layers,opts);
   return pose !== 'face' || [...keysFor(layers,look,pose)].every(k=>textures.has(k));
 }
@@ -480,7 +405,7 @@ export function drawAvatar(c: Ctx, look: Look, opts: AvatarOptions): boolean {
 // A single canvas renderer for the mirror, town, party and battle. DOM previews
 // stop immediately when a page is replaced. Thumbnails need just one frame.
 export function avatarHtml(look: Look, pose: Pose = 'stand', cls = '', action: AvatarExpression = 'idle', uniform?: Gender): string {
-  const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack].join('.');
+  const data = [...lookParts.map(key=>look[key]),+look.hideHat,+look.hideBack,...(look.hideGlasses?[1]:[])].join('.');
   const outfit = uniform ? ` data-uniform="${uniform}"` : '';
   return `<moss-avatar class="${cls}" data-look="${data}" data-pose="${pose}" data-action="${action}"${outfit} role="img" aria-label="冒险家"></moss-avatar>`;
 }
@@ -504,6 +429,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         ...Object.fromEntries(lookParts.map((k,i)=>[k,values[i]!])) as Record<typeof lookParts[number],string>,
         hideHat: values[lookParts.length] === '1',
         hideBack: values[lookParts.length + 1] === '1',
+        hideGlasses: values[lookParts.length + 2] === '1',
       };
       const pose = this.dataset.pose as Pose;
       const action = this.dataset.action as AvatarExpression;
@@ -514,14 +440,14 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         this.dataset.rig=fit.suit;
         if (fit.head && !fit.blouse && !fit.skirt && !fit.footwear && !fit.portrait) this.dataset.starter = fit.suit;
       }
-      const small = !!this.closest('.inv-grid,.inv-outfit,.inv-preset-preview,.inv-square,.pack-slot');
+      const small = !!this.closest('.inv-grid,.inv-outfit,.mk-suits,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
       const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
         small ? .24 : this.closest('.your-hero') ? .95 : this.closest('.newcomer,.party,.town .face') ? .34*pixels :
-        this.closest('.guide,.inv-fitting') ? .95*pixels : .65*pixels;
+        this.closest('.guide,.pack-stage') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
       canvas.height = Math.round(h*scale);
       const c = canvas.getContext('2d')!;
@@ -529,7 +455,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       if (fit) c.imageSmoothingQuality = 'high';
       this.replaceChildren(canvas);
       const gate = new FrameGate();
-      const mirror = !!this.closest('.inv-fitting,.guide,.your-hero');
+      const mirror = !!this.closest('.guide,.your-hero');
       const town = !!this.closest('.your-hero');
       const start = performance.now();
       const render = (now: number) => {

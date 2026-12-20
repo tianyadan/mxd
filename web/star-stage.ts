@@ -57,7 +57,7 @@ function glint(c:Ctx,x:number,y:number,r:number,opacity:number) {
 // The neck, closed lids and tiny backing singer are independent of the
 // costume. Anchor the microphone to the floor and let the prince float.
 export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOptions,blink:boolean,
-  layers?:{head:()=>void;back?:()=>void;coat?:()=>void;body?:(paint:()=>void)=>void}) {
+  layers?:{head:()=>void;rear?:()=>void;back?:()=>void;coat?:()=>void;body?:(paint:()=>void)=>void}) {
   const singer=id===starIds.singer;
   const [w,h]=windows.stand;
   const scale=Math.min(o.height/h,(o.width??Infinity)/w)*.545;
@@ -108,7 +108,16 @@ export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOption
     if(!paint) return;
     c.save();c.translate(centre,chin);c.scale(1/.545,1/.545);paint();c.restore();
   };
+  const atHead=(paint?:()=>void)=>{
+    c.save();
+    c.translate(centre,chin+3+2.5*Math.sin(beat));
+    c.rotate(.012*Math.sin(beat*.9));
+    c.translate(-centre,-chin);
+    jaw(paint);
+    c.restore();
+  };
   jaw(layers?.back);
+  atHead(layers?.rear);
   c.save(); c.translate(0,560);
   const body=()=>tile('body',0,0);
   if(layers?.body) layers.body(body);
@@ -122,16 +131,11 @@ export function drawStage(c:Ctx,atlas:CanvasImageSource,id:string,o:AvatarOption
     tile('bird',-56,-52);
     c.restore();
   }
-  c.save();
-  c.translate(centre,chin+3+2.5*Math.sin(beat));
-  c.rotate(.012*Math.sin(beat*.9));
-  c.translate(-centre,-chin);
-  if(layers) jaw(layers.head);
+  if(layers) atHead(layers.head);
   else {
     tile('head',0,0);
     if (blinkFrame(time,blink) || (blink && !time)) tile('lids',singer?170:181,424);
   }
-  c.restore();
   glint(c,singer?477:416,singer?651:638,18,.56+.42*Math.cos(beat*2.7));
   glint(c,singer?452:193,singer?941:823,31,.5+.42*Math.sin(beat*2));
   c.restore();

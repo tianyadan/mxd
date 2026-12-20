@@ -68,3 +68,51 @@ test('套装接口校验配置和显隐，不能借穿戴修改 VIP 或写入任
   assert.throws(()=>upgradeProfile({...p,suit:{id:'missing',hidden:false}}),/存档/);
   assert.throws(()=>upgradeProfile({...p,vipLevel:-1}),/存档/);
 });
+
+test('实时穿戴不会改写方案，空方案从默认装开始，套装和显隐随保存的方案恢复',()=>{
+  for(const gender of ['male','female'] as const) {
+    const p=newProfile('月光',gender);
+    const original=structuredClone(p.look);
+    const id=gender==='male'?'03':'04';
+    p.outfits.push(id);
+    p.wardrobe=ownedPieces(p.outfits);
+    const outfit={...presetLook(id),back:id,glasses:id,hideGlasses:true,hideHat:true};
+    editProfile(p,{type:'wearLook',look:outfit});
+    assert.deepEqual(p.looks[0],original);
+    editProfile(p,{type:'suit',id:'pilot',hidden:false,hideHat:true,hideGlasses:true});
+    editProfile(p,{type:'saveLook',look:p.look,slot:0});
+    const shown=visibleLook(p);
+    assert.deepEqual(shown,{...suitLook('pilot',gender),back:id,hideHat:true,hideGlasses:true});
+    assert.deepEqual(fighter(p,'1').look,shown);
+    editProfile(p,{type:'switchLook',slot:1});
+    assert.equal(p.suit,undefined);
+    assert.deepEqual(p.look,original);
+    assert.equal(p.looks[1],null);
+    const reloaded=upgradeProfile(JSON.parse(JSON.stringify(p)));
+    assert.equal(reloaded.activeLook,1);
+    editProfile(reloaded,{type:'wearLook',look:starterLook(gender)});
+    editProfile(reloaded,{type:'switchLook',slot:0});
+    assert.deepEqual(visibleLook(reloaded),shown);
+    editProfile(reloaded,{type:'suit',id:'pilot',hidden:true});
+    assert.deepEqual(visibleLook(reloaded),outfit);
+    editProfile(reloaded,{type:'saveLook',slot:2,look:reloaded.look});
+    editProfile(reloaded,{type:'switchLook',slot:0});
+    assert.deepEqual(visibleLook(reloaded),shown);
+    editProfile(reloaded,{type:'switchLook',slot:2});
+    assert.equal(reloaded.suit?.hidden,true);
+    editProfile(reloaded,{type:'suit',id:'',hidden:false});
+    editProfile(reloaded,{type:'saveLook',slot:2,look:reloaded.look});
+    assert.equal(reloaded.savedSuits?.[2],undefined);
+  }
+});
+
+test('换装和切换方案拒绝缺件、非法显隐和伪造的方案号，拒绝时不改玩家资料',()=>{
+  const p=newProfile('月光','female'),before=structuredClone(p);
+  for(const look of [presetLook('34'),{...p.look,hideGlasses:true},{...p.look,hideHat:true}]) {
+    assert.throws(()=>editProfile(p,{type:'wearLook',look}));
+  }
+  assert.throws(()=>editProfile(p,{type:'switchLook',slot:3 as 0}));
+  assert.throws(()=>editProfile(p,{type:'suit',id:'pilot',hidden:false,hideHat:'yes' as unknown as boolean}));
+  assert.throws(()=>upgradeProfile({...p,savedSuits:{1:{id:'pilot',hidden:false}}}));
+  assert.deepEqual(p,before);
+});

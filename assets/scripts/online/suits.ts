@@ -10,7 +10,7 @@ const styles = [
 ] as const;
 
 export const suits:ReadonlyArray<{id:string;name:string}>=styles;
-export interface Suit {id:string;hidden:boolean}
+export type Suit = {id:string;hidden:boolean;hideHat?:boolean;hideGlasses?:boolean};
 export function suitLook(id:string,gender:Gender):Look {
   const style=styles.find(s=>s.id===id)?.[gender];
   if(!style) throw new Error('套装不存在');
@@ -19,5 +19,12 @@ export function suitLook(id:string,gender:Gender):Look {
 }
 
 export function visibleLook(p:{look:Look;gender?:Gender|null;suit?:Suit}):Look {
-  return p.suit && !p.suit.hidden && p.gender ? suitLook(p.suit.id,p.gender) : p.look;
+  if (!p.suit || p.suit.hidden || !p.gender) return p.look;
+  const look=suitLook(p.suit.id,p.gender);
+  // Neither free suit includes a back piece. Keep the equipped one and its visibility.
+  look.back=p.look.back;
+  look.hideBack=p.look.hideBack;
+  if(p.suit.hideHat) look.hideHat=true;
+  if(p.suit.hideGlasses) look.hideGlasses=true;
+  return look;
 }

@@ -1,3 +1,4 @@
+import { fitFace } from './starter-2d/face-fit.mjs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +15,8 @@ function tone(p, i, shade, face) {
 }
 export async function buildDoll(source, target, timestamp, modified, sprite, dyes) {
   const time = Math.max(timestamp, await modified(fileURLToPath(import.meta.url)));
+  const faceTime=Math.max(...await Promise.all(['./starter-2d/face-fit.mjs','../art-source/wardrobe/27-head.webp','../art-source/wardrobe/28-head.webp']
+    .map(name=>modified(fileURLToPath(new URL(name,import.meta.url))))));
   await mkdir(target, {recursive:true});
   async function sheet(name, items) {
     const input = path.join(source, name + '.png');
@@ -23,7 +26,7 @@ export async function buildDoll(source, target, timestamp, modified, sprite, dye
       let cut;
       for(let n=0;n<(paint ? 6 : 1);n++) {
         const filename = path.join(target, key + (paint ? '-'+num(n+1) : '') + '.webp');
-        if (await modified(filename) >= stamp) continue;
+        if (await modified(filename) >= (paint==='portrait'?Math.max(stamp,faceTime):stamp)) continue;
         board ??= await loadImage(input);
         cut ??= sprite(board,{box},false);
         const w = Math.min(cut.width, key.startsWith('face-') ? 160 : key.startsWith('low') ? 630 : 420);
@@ -48,7 +51,8 @@ export async function buildDoll(source, target, timestamp, modified, sprite, dye
         }
         ctx.putImageData(bitmap,0,0);
         const tmp=filename+'.'+process.pid+'.tmp';
-        await writeFile(tmp,await c.encode('webp',92));
+        const output=paint==='portrait'?(await fitFace(ctx,key.slice(-2),skin[n])).canvas:c;
+        await writeFile(tmp,await output.encode('webp',92));
         await rename(tmp,filename);
       }
     }

@@ -9,10 +9,22 @@ export const mapleLook = (look:Pick<Look,'top'|'bottom'|'shoes'|'dress'|'coat'>)
 // The original animation includes all the visible parts baked into the frames.
 export const useMaplePainting = (o:Look) => mapleLook(o) &&
   o.frontHair==='37' && o.backHair==='37' && o.faceType==='37' && o.hat==='37' &&
-  !o.hideHat && o.hairColor==='01' && o.skin==='01' && !o.glasses && !o.face && (!o.back || o.hideBack);
+  !o.hideHat && o.hairColor==='01' && o.skin==='01' && (!o.glasses || o.hideGlasses) && !o.face && (!o.back || o.hideBack);
 
 export const mapleKey = (pose:Pose,action?:string) =>
-  'maple-'+(pose==='stand' && action==='maple-letter'?'lobby':pose);
+  'maple-'+(pose==='stand' && (!action || ['idle','blink','victory','maple-letter'].includes(action))?'lobby':pose);
+
+// Isolate the offering pose below the chin. The letter, fingers and cuffs are
+// drawn together, so no arm passes through the blazer when changing hairstyle.
+export function drawLetter(c:CanvasRenderingContext2D,texture:CanvasImageSource) {
+  c.save();
+  c.beginPath();
+  c.moveTo(96,328); c.lineTo(138,317); c.lineTo(186,317); c.lineTo(200,325);
+  c.lineTo(202,343); c.lineTo(227,366); c.lineTo(231,546); c.lineTo(89,546);
+  c.closePath(); c.clip();
+  c.drawImage(texture,0,0,400,546);
+  c.restore();
+}
 
 // Only sample the hand-painted poses; match the existing view clock at release.
 export function mapleMotion(walk:number|undefined, castMs:number|undefined) {

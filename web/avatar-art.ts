@@ -34,7 +34,7 @@ export function pieceTexture(part: LookPart, o: Look): string {
 type HairPart = 'frontHair' | 'backHair';
 type HairBox = [x: number, y: number, w: number, h: number];
 
-function hairIconBox(part: HairPart, id: string): HairBox {
+export function hairIconBox(part: HairPart, id: string): HairBox {
   const layered = layeredHair[id];
   if (layered) return part === 'frontHair' ? layered.fringe : layered.rear;
   if (part === 'frontHair') {
@@ -104,9 +104,8 @@ export function pieceIcon(part: LookPart|'clothes', look: Look): string {
   if (part === 'faceType') {
     // The salon portraits are turned slightly left. Frame the eyes and brows
     // in the existing open-eye texture, without displaying an unstyled head.
-    const salon=!!designs[look.faceType]?.salon;
     return `<span class="doll-piece"><svg aria-hidden="true" style="width:100%;height:auto;border-radius:28% / 43%;overflow:hidden"
-      viewBox="${salon?'0 37 87 48':'6 35 88 48'}">
+      viewBox="0 37 87 48">
       <image width="100" height="100" preserveAspectRatio="none" href="${textureURL(key)}"/>
     </svg></span>`;
   }
@@ -135,7 +134,7 @@ export function artwork(o: Look, pose: Pose) {
     base: pieceTexture('faceType', o),
     focus: 'portraits-aim-' + o.faceType + '-' + o.skin,
     closed: 'portraits-blink-' + o.faceType + '-' + o.skin,
-    glasses: o.glasses && pieceTexture('glasses', o),
+    glasses: !o.hideGlasses && o.glasses ? pieceTexture('glasses', o) : '',
     mark: o.face && pieceTexture('face', o),
     hat: !o.hideHat && o.hat ? pieceTexture('hat', o) : '',
     coat: pose !== 'face' && o.coat ? pieceTexture('coat', o) : '',

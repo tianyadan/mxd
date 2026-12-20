@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const { daisyId, sorbetId, summerIds, starIds, mapleId }=require('../../assets/scripts/online/fashion.ts',import.meta.url);
 const { outfits }=require('../../assets/scripts/online/progression-data.ts',import.meta.url);
 const { defaultLook, genderForSet, presetLook, starterLook, unequipStyle, wearClothes }=require('../../assets/scripts/online/look.ts',import.meta.url);
-const { regions, faces, fitting, textile, additionalTextures }=require('../../web/wardrobe-art.ts',import.meta.url);
+const { regions, faces, fitting, textile }=require('../../web/wardrobe-art.ts',import.meta.url);
 const { artwork, clothingTexture }=require('../../web/avatar-art.ts',import.meta.url);
 const { keysFor, paintAvatar }=require('../../web/avatar.ts',import.meta.url);
 const { StarterRig }=require('../../web/starter-2d.ts',import.meta.url);
@@ -183,7 +183,6 @@ export async function buildWardrobe(out) {
   const copy=(name,dest)=>copyFile(path.join(root,name+'.webp'),dest);
   await Promise.all(['dock','doll','hero','costume'].map(d=>mkdir(path.join(art,d),{recursive:true})));
   for (const pose of ['stand','lobby','face','prone']) await copy('maple-letter/maple-'+pose,file('maple-'+pose));
-  for (const dir of ['costume','hero']) await copy('maple-letter/maple-stand',path.join(art,dir,mapleId+'.webp'));
   await copy('garden',path.join(art,'dock','garden.webp'));
   await copy('guide',path.join(art,'dock','collection.webp'));
   await copy('sketch',path.join(art,'dock','sketch.webp'));
@@ -211,7 +210,7 @@ export async function buildWardrobe(out) {
   async function thumbnail(look,names) {
     const layers=artwork(look,'stand'), fit=fitting(look,'stand');
     const imgs=new Map(shared);
-    for(const key of new Set([layers.coat,layers.hat,...additionalTextures(fit,'stand')])) {
+    for(const key of keysFor(layers,look,'stand')) {
       if(key) imgs.set(key,await loadImage(file(key)));
     }
     const c=canvas(320,437);
@@ -219,7 +218,7 @@ export async function buildWardrobe(out) {
       {rig:rigs[fit.suit],image:key=>imgs.get(key)});
     await write(c,...names.map(n=>path.join(art,n+'.webp')));
   }
-  for(const {id} of outfits) if(id!==mapleId) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
+  for(const {id} of outfits) await thumbnail(presetLook(id),['costume/'+id,'hero/'+id]);
   for(const gender of ['male','female']) await thumbnail(starterLook(gender),['costume/'+gender]);
 
   // A whole-outfit thumbnail can hide missing layers until a player mixes

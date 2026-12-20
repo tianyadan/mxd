@@ -115,8 +115,8 @@ export function marketPage(all: Goods[], criteria: MarketFilter, requested = 1) 
   const filter = criteria.filter && choices.includes(criteria.filter) ? criteria.filter : '';
   const matches = results.filter(g=>(!grade || g.quality===grade) &&
     (!gender || !clothingItem(g) || !g.gender || g.gender===gender) && (!filter || section(g)===filter));
-  const clothingGrid = !query && category==='服饰' && filter===wardrobeCategories.clothes;
-  return {...pageSlice(matches,requested,clothingGrid ? 15 : 6),choices,hasGender,gender,filter,clothingGrid};
+  const clothingGrid = !query && category==='服饰' && !!filter;
+  return {...pageSlice(matches,requested,clothingGrid ? 20 : 6),choices,hasGender,gender,filter,clothingGrid};
 }
 
 const glyphs = {
@@ -440,10 +440,13 @@ export class MarketView {
 
   private clothingCard(g: Goods) {
     const label=escapeHTML(g.name);
-    const mark=has(this.player,g) ? img('ui/check','已拥有') : img('market/'+g.currency,wallets[g.currency]);
+    const hair=this.hairOffers.get(g.key);
+    const collected=hair ? !hair.lines.length : has(this.player,g);
+    const currency=hair ? money.find(k=>hair.costs[k]>0)??g.currency : g.currency;
+    const mark=collected ? img('ui/check','已拥有') : img('market/'+currency,wallets[currency]);
     return `<article data-key="${escapeHTML(g.key)}" data-grade="${g.quality}" class="mk-card" data-current="${g.key===this.selected}">
       <button class="mk-select" data-act="select" aria-label="${this.forModel(g)?'模特展示':'试穿'}${label}"
-        title="${label} · ${number(quote(this.player,g))}${wallets[g.currency]}">
+        title="${label}">
         ${this.art(g)}${mark}
       </button></article>`;
   }
@@ -470,7 +473,7 @@ export class MarketView {
       offer.dataset.key = g?.key ?? '';
       offer.innerHTML = g ? `<b>${escapeHTML(g.name)}</b>${this.forModel(g)?'仅可赠送':''}
         ${this.productPrice(g)}<button class="mk-light" data-act="info">${icon('info')}详情</button>${this.action(g,true)}`
-        : icon('hanger')+'选择衣服查看详情和价格';
+        : icon('hanger')+'选择时装查看详情和价格';
     }
     const display = g && !fashion(g.key);
     if (display) {
@@ -491,7 +494,7 @@ export class MarketView {
         ${pieceIcon('clothes',o)}<span>衣服</span></button>`;
       const name = wardrobeCategories[part];
       const piece = pieces.find(p=>p.id===o[part] && p.part===part);
-      const hidden = part==='hat' && o.hideHat || part==='back' && o.hideBack;
+      const hidden = part==='hat' && o.hideHat || part==='back' && o.hideBack || part==='glasses' && o.hideGlasses;
       return `<button data-act="slot" data-val="${part}" title="${escapeHTML(piece?.name || name)}"
         aria-label="选择${name}" data-filled="${!!o[part]}" data-changed="${o[part]!==base[part]}">
         ${o[part]?pieceIcon(part,o):''}<span>${name}</span>${hidden?icon('hide'):''}</button>`;
@@ -703,7 +706,7 @@ export class MarketView {
       if (this.disposed) return;
       this.closeDialog();
       this.render(this.page);
-      this.toast('发型已解锁，可在衣橱穿戴');
+      this.toast('发型已解锁，可在背包穿戴');
     } catch (error) {
       if (!this.disposed) this.toast(error instanceof Error ? error.message : '购买失败，请稍后重试');
     } finally {

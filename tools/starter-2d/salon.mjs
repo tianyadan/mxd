@@ -1,3 +1,4 @@
+import { fitFace } from './face-fit.mjs';
 import { buildDuet } from './star-salon.mjs';
 import { createCanvas, loadImage, Path2D } from '@napi-rs/canvas';
 import { writeFile, readFile } from 'node:fs/promises';
@@ -107,7 +108,7 @@ function face(img,frames,tone,expression) {
         if(((x-177-(y-404)*.25)/12)**2+((y-404)/15)**2<1) continue;
       }
       // The yellow star stickers on the right cheek keep their own colour.
-      if (frames===portraits[summerIds.dragon] && (i/4)%f.width>134 && i/4>195*f.width && p[i+1]-p[i+2]>44) continue;
+      if (frames.face===layeredFrames.face && (i/4)%f.width>134 && i/4>195*f.width && p[i+1]-p[i+2]>44) continue;
       if (p[i]<145 || p[i]<=p[i+1] || p[i+1]<p[i+2] || p[i]-p[i+1]>85) continue;
       for(let k=0;k<3;k++)p[i+k]*=tone[k];
     }
@@ -135,7 +136,7 @@ export async function buildPortrait(file,dyes,id,frames,head) {
     }
     for(const expression of ['','blink','aim']) {
       const name=expression?'portraits-'+expression:'portraits';
-      await save(face(img,frames,tone,expression),name+'-'+id+'-'+code);
+      await save(await fitFace(face(img,frames,tone,expression),id,tone),name+'-'+id+'-'+code);
     }
   }
 }

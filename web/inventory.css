@@ -294,51 +294,29 @@
   position: absolute; right: 9px; bottom: 1px; color: #0e791e;
   text-shadow: 1px 1px #fff, -1px -1px #fff, -1px 1px #fff, 1px -1px #fff;
 }
-.inventory .inv-fitting .inv-sub, .inventory .inv-closet .inv-sub {
-  height: 40px; font-size: 18px;
-}
-.inventory .inv-fitting .inv-hero { width: 100%; pointer-events: none; }
-.inventory .inv-fitting .inv-halo { width: 244px; height: 244px; }
-.inventory .inv-fitting .inv-try {
-  position: absolute; left: 7px; top: 9px;
-  background: linear-gradient(#52cfaa, #098580);
-  color: white; text-shadow: 0 2px #03555a; font-size: 18px;
-}
-.inventory .inv-fitting .inv-actions button:last-child { flex: 1.45; }
-.inventory .inv-closet { min-width: 0; gap: 10px; }
 .inventory .fashion-tabs {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px 6px;
 }
 .inventory .fashion-tabs .inv-sub { height: 36px; font-size: 17px; }
-.inventory .inv-outfits {
-  flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: calc((100% - 16px) / 3); gap: 8px; padding: 4px;
-  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
-  scrollbar-width: thin; scrollbar-color: #c48445 #ecd2a1;
+.inventory .inv-outfits, .inventory .inv-contents.inv-style-selection {
+  position:relative; display:grid; flex:1; min-height:0;
+  grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr));
+  gap:8px; padding:4px;
 }
-.inventory .inv-outfit {
-  padding: 4px; min-width: 0; flex-direction: row; justify-content: space-evenly;
-  gap: 4px; font-size: 17px;
+.inventory .inv-outfits > i {
+  border-radius:9px; background:#f3e2c5; box-shadow:inset 0 2px 4px #9f652c32,0 1px #fffdf2;
 }
-.inventory .inv-piece-art { display: block; width: 47%; height: 100%; max-height: 102px; min-width: 0; }
-.inventory .inv-piece-art + span { min-width: 0; flex: 1; white-space: normal; overflow-wrap: anywhere; }
-.inventory .inv-outfits .inv-none { grid-column: 1 / -1; align-self: center; text-align: center; color: #92511a; }
-.inventory .inv-outfit small { display: block; margin-top: 4px; }
-.inventory .inv-outfits[data-part="clothes"] {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+.inventory .inv-outfits .inv-none {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:7px 18px;
+  background:#fff2d1; color:#92511a; border:2px solid #cfad7c; border-radius:10px;
 }
-.inventory .pack-right .inv-outfits[data-part="clothes"] {
-  grid-auto-rows: calc((100% - 24px) / 4);
+.inventory .inv-outfit { min-width:0; padding:5px; border-radius:10px; }
+.inventory .inv-outfit .ex-dot { position:absolute; left:3px; top:3px; width:12px; height:12px; }
+.inventory .inv-piece-art {
+  display:block; width:100%; height:100%; min-width:0; min-height:0;
+  filter:drop-shadow(0 3px 2px #79411640);
 }
-.inventory .inv-outfits[data-part="clothes"] .inv-outfit {
-  padding: 4px;
-  border-radius: 10px;
-}
-.inventory .inv-outfits[data-part="clothes"] .inv-piece-art {
-  width: 100%;
-  max-height: none;
-  filter: drop-shadow(0 3px 2px #79411640);
-}
+.inventory .inv-piece-art moss-avatar, .inventory .inv-style-art moss-avatar { display:block; width:100%; height:100%; }
 .inventory .inv-clothing-mark {
   position: absolute;
   bottom: 2px; right: 2px;
@@ -356,22 +334,6 @@
   background: #fff6dded;
   border-radius: 7px;
 }
-.inventory .inv-piece-summary { margin-top: 1px; font-size: 18px; color: #905215; }
-.inventory .inv-piece-summary b { font-size: 20px; color: #854017; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inventory .inv-closet .inv-actions { min-height: 48px; gap: 7px; justify-content: flex-start; }
-.inventory .inv-closet .inv-actions .inv-sub { flex: none; width: 128px; }
-.inventory .inv-closet .inv-action { height: 46px; font-size: 19px; max-width: 181px; }
-.inventory .inv-closet .inv-action .inv-resource { width: 27px; margin: 0 3px; }
-.inventory .inv-closet .inv-actions .inv-tag { margin-left: auto; color: #16713e; }
-.inventory .inv-dialog.inv-preset { width: 840px; }
-.inventory .inv-preset-preview { display: grid; grid-template-columns: 240px 1fr; align-items: center; gap: 18px; }
-.inventory .inv-preset-preview moss-avatar { height: 300px; }
-.inventory .inv-preset-preview p { font-size: 19px; }
-.inventory .inv-locks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-.inventory .inv-lock { height: 45px; font-size: 19px; background: #ffefcc; border: 2px solid #da9952; }
-.inventory .inv-lock img { height: 24px; margin-right: 4px; }
-.inventory .inv-lock.inv-change { background: linear-gradient(#ffd975, #ff9e38); border-color: #c2600f; }
-.inventory .inv-lock[aria-pressed=true] { color: white; background: #197f79; text-shadow: 0 1px #174122; }
 .inventory .inv-medals { display:grid; flex:1; gap:4px; grid-template-rows:repeat(8,minmax(0,1fr)); }
 .inventory .inv-medals ~ .inv-pages { justify-content:space-between; }
 .inventory .inv-medals > div {
@@ -524,10 +486,6 @@
 .inventory .doll-head { position:relative; display:block; height:94%; max-width:100%; aspect-ratio:1; }
 .inventory .doll-head img { position:absolute; inset:0; }
 .inventory .doll-head .mark { width:22%; height:22%; top:66%; left:69%; }
-.inventory .inv-fitting .inv-starter {
-  position:absolute; right:5px; top:9px; padding:8px 13px; color:#844920; font-size:17px;
-  background:linear-gradient(#fff9de,#ffda90); border:1px solid #d7a15a; border-radius:8px;
-}
 .inventory .inv-stage:has(moss-avatar[data-pose="stand"])::before {
   content:""; position:absolute; bottom:0; left:35%; width:30%; height:4%; border-radius:50%;
   background: radial-gradient(ellipse,#613c2870,transparent 70%);
@@ -608,8 +566,7 @@
 .inventory .pack-bubbles img { width:46px; height:46px; margin-right:8px; }
 .inventory .pack-right .inv-outfit {font-size:16px;gap:1px;}
 .inventory .pack-right .inv-outfit small {font-size:14px;}
-.inventory .pack-right .inv-outfit .ex-dot {width:12px;height:12px;margin-right:3px;}
-.inventory .pack-right .pack-suits .suit-cards moss-avatar {height:180px}
+
 .pack-study { flex-direction:column; gap:14px; }
 .pack-study > img { height:142px; filter:drop-shadow(0 0 12px #ffb936); }
 .pack-detail { gap:15px; text-align:left; }
@@ -824,16 +781,37 @@
 .rename-line input:focus {outline:3px solid #27acac99;outline-offset:1px}
 .inventory .inv-rename .rename-hint {margin:14px 0 20px;color:#a95117;min-height:24px;font-size:18px}
 
-.inventory .inv-dialog.inv-suit {width:780px;max-width:none;padding:20px 28px}
-.inventory .inv-suit small {color:#98633e;font-size:17px}
-.pack-suits {display:flex; flex:1; flex-direction:column; justify-content:center; align-items:center; gap:16px}
-.pack-suits .suit-cards moss-avatar {height:216px}
-.pack-suits .suit-cards figcaption {font-size:17px; white-space:nowrap}
-.pack-suits .suit-cards .inv-action {padding:0 12px; font-size:18px}
-.pack-suits + .inv-pages span {color:#915520; font-size:17px}
-.suit-cards {display:grid;grid-template-columns:repeat(3,1fr);gap:13px;width:100%}
-.suit-cards figure {margin:0;background:radial-gradient(ellipse at 50% 37%,white 5%,#ffe8a9 80%);border:2px solid #d79641;border-radius:18px;padding:10px 6px 16px;text-align:center}
-.suit-cards figure[data-equipped=true] {border-color:#099187;box-shadow:inset 0 0 0 3px #6ee6bd;background:radial-gradient(ellipse at 50% 37%,white 20%,#aff4ec 80%)}
-.suit-cards moss-avatar {width:100%;height:250px;display:block}
-.suit-cards figcaption {margin:6px auto 10px;font-size:20px}
+.inventory .inv-save-plan {
+  height:41px; padding:0 12px; font-size:18px; color:white; text-shadow:0 2px #03625b;
+  border:1px solid #15877e; border-radius:10px; background:linear-gradient(#68dec3,#06968a);
+  box-shadow:inset 0 2px #c5fff0,0 2px #086a5b;
+}
+.inv-visibility {
+  display:flex; align-items:center; justify-content:space-evenly; width:98%; flex:none;
+  background:#fff5d9; border:1px solid #dfb570; border-radius:12px; margin-bottom:4px;
+  color:#83471f; font-size:16px; z-index:1;
+}
+.inv-visibility b {
+  background:linear-gradient(#d38e45,#b86326); padding:0 4px; line-height:38px;
+  border-radius:10px 0 0 10px; color:#fff8d7; font-size:15px;
+}
+.inv-visibility label { display:flex; align-items:center; justify-content:center; flex:1; height:38px; gap:3px; cursor:pointer; }
+.inv-visibility input { width:18px; height:18px; margin:0; accent-color:#008c80; cursor:pointer; }
+.inv-visibility label:has(:disabled) { opacity:.55; cursor:default; }
+.inventory .inv-overlay:has(.inv-style) { background:linear-gradient(90deg,#2715091a,#27150987); }
+.inventory .inv-dialog.inv-style { position:absolute; right:17%; width:360px; padding:24px; }
+.inv-style-detail { display:flex; gap:18px; align-items:center; text-align:left; }
+.inv-style-detail p { color:#18876b; }
+.inv-style-art {
+  width:118px; height:118px; padding:6px; border-radius:12px; border:2px solid #d8b571;
+  background:radial-gradient(ellipse,#fff,#ffe7b5); box-shadow:inset 0 1px 3px #c68e4a50;
+}
+.inv-plan-list { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.inventory .inv-plan {
+  display:grid; gap:5px; padding:10px 6px; background:linear-gradient(#fffcec,#ffedbd);
+  border:2px solid #d6994a; border-radius:12px; font-size:20px;
+}
+.inventory .inv-plan[aria-pressed=true] { border-color:#088f80; background:linear-gradient(#fffcec,#c6f6df); }
+.inventory .inv-plan small { color:#955218; font-size:16px; }
+.inv-plan moss-avatar { display:block; width:100%; height:173px; }
 .inventory .inv-stage .weapon-halo {width:96%;height:auto;aspect-ratio:1;top:50%}

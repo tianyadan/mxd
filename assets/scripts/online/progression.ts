@@ -16,7 +16,7 @@ import { dungeons, type Difficulty, type Fighter } from './arena';
 import { isMapleSet } from './fashion';
 import { isOutfitOnlyPart,
   type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook, defaultLook,
-  sameLook, setPrice, wearsPreset,
+  setPrice, wearsPreset,
 } from './look';
 import {
   type Attributes, type Currency, type ItemKind, type Wallet, catalog, currencies, limits,
@@ -84,13 +84,16 @@ export interface Profile extends Wallet {
   look: Look;
   looks: [Look, Look | null, Look | null];
   activeLook: LookSlot;
+  savedSuits?: Partial<Record<LookSlot,Suit>>;
 }
 
 export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
   | { type: 'drinkXp'; bound?:boolean }
   | { type: 'chooseGender'; gender: Gender }
   | { type: 'buyPart'; part: LookPart; id: string }
-  | { type: 'suit'; id:string; hidden:boolean }
+  | ({ type: 'suit' } & Suit)
+  | { type: 'wearLook'; look: Look }
+  | { type: 'switchLook'; slot: LookSlot }
   | { type: 'saveLook'; slot: LookSlot; look: Look }
   | { type: 'buy'; kind: ItemKind; id: string; activate?: boolean }
   | { type: 'activate' | 'equip'; kind: ItemKind; id: string }
@@ -205,13 +208,15 @@ function hasItem(profile: Profile, kind: ItemKind, id: string): boolean {
   }
 }
 
+function validSuit(s:unknown):s is Suit {
+  return record(s) && Object.keys(s).every(k=>['id','hidden','hideHat','hideGlasses'].includes(k)) &&
+    typeof s.hidden==='boolean' && (!('hideHat' in s) || typeof s.hideHat==='boolean') &&
+    (!('hideGlasses' in s) || typeof s.hideGlasses==='boolean') && suits.some(item=>item.id===s.id);
+}
+
 function validateProgress(profile: Profile): void {
   const error = '玩家存档数据损坏';
-  if(profile.suit!==undefined) {
-    const s=profile.suit;
-    check(profile.gender && record(s) && Object.keys(s).length===2 && typeof s.hidden==='boolean' &&
-      suits.some(item=>item.id===s.id),error);
-  }
+  if(profile.suit!==undefined) check(profile.gender && validSuit(profile.suit),error);
   if(profile.vipLevel!==undefined) check(integer(profile.vipLevel,0,maxVipLevel),error);
   validatePack(profile.pack);
   if (profile.training!==undefined) validateTraining(profile.training,profile.level);
@@ -290,12 +295,16 @@ function validateProgress(profile: Profile): void {
     ownedPieces(profile.outfits).every(key => profile.wardrobe.includes(key)), error);
   check(outfits.every(set => profile.outfits.includes(set.id) === (setPrice(profile.wardrobe, set.id) === 0)), error);
   check(Array.isArray(profile.looks) && profile.looks.length === 3 && profile.looks[0] &&
-    integer(profile.activeLook, 0, 2), error);
+    integer(profile.activeLook, 0, 2) && (profile.gender || profile.looks[profile.activeLook]), error);
   for (const look of profile.looks) {
     if (look !== null) check(!missingPieces(look, profile.wardrobe).length && canWearLook(look,profile.gender), error);
   }
-  const current = profile.looks[profile.activeLook];
-  check(current && !missingPieces(profile.look, profile.wardrobe).length && sameLook(current, profile.look), error);
+  // Equipping changes the live outfit. Only an explicit save overwrites a preset.
+  check(!missingPieces(profile.look,profile.wardrobe).length && canWearLook(profile.look,profile.gender),error);
+  if(profile.savedSuits!==undefined) {
+    check(profile.gender && record(profile.savedSuits) && Object.entries(profile.savedSuits).every(
+      ([slot,suit])=>/^[012]$/.test(slot) && profile.looks[Number(slot)] && validSuit(suit)),error);
+  }
   check(record(profile.records) && record(profile.records.normal) && record(profile.records.hard), error);
   for (const table of [profile.cleared, profile.records.normal, profile.records.hard]) {
     for (const [id, clear] of Object.entries(table)) {
@@ -414,14 +423,14 @@ export function upgradeProfile(value: unknown): Profile {
 }
 
 function migrateLooks(p:Profile) {
-  check(Array.isArray(p.looks) && p.looks.length===3 && p.looks[p.activeLook] &&
-    p.look && sameLook(p.look,p.looks[p.activeLook]!), '旧搭配方案损坏');
+  check(Array.isArray(p.looks) && p.looks.length===3 &&
+    p.look && !missingPieces(p.look,p.wardrobe).length, '旧搭配方案损坏');
   p.looks=p.looks.map(look=>{
     if(!look) return null;
     check(!missingPieces(look,p.wardrobe).length,'旧搭配缺少部件');
     return compatibleLook(look,p.gender);
   }) as Profile['looks'];
-  p.look={...p.looks[p.activeLook]!};
+  p.look=compatibleLook(p.look,p.gender);
   if(!canWearLook(presetLook(p.outfit),p.gender)) p.outfit='01';
 }
 export function updateCharacterGender(profile:Profile,gender:Gender) {
@@ -593,23 +602,34 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
     return;
   }
   if (action.type==='suit') {
-    check(profile.gender && Object.keys(action).length===3 && typeof action.hidden==='boolean' &&
-      (action.id==='' ? !action.hidden : suits.some(item=>item.id===action.id)),'套装设置无效');
-    if(action.id) profile.suit={id:action.id,hidden:action.hidden};
+    const {type,...suit}=action;
+    check(profile.gender && (suit.id==='' ? suit.hidden===false && Object.keys(suit).length===2 : validSuit(suit)),'套装设置无效');
+    if(suit.id) profile.suit=suit;
     else delete profile.suit;
     return;
   }
-  if (action.type === 'saveLook') {
-    check(Object.keys(action).every(key => ['type', 'slot', 'look'].includes(key)) &&
-      integer(action.slot, 0, 2), '搭配方案无效');
-    check(!missingPieces(action.look, profile.wardrobe).length, '请先购买未拥有的部件');
-    check(profile.gender && canWearLook(action.look,profile.gender),'该时装与角色性别不符');
-    profile.look = { ...action.look };
+  if (action.type==='wearLook' || action.type==='saveLook' || action.type==='switchLook') {
+    const fields = action.type==='wearLook' ? ['type','look'] : action.type==='switchLook' ? ['type','slot'] : ['type','look','slot'];
+    check(Object.keys(action).every(key=>fields.includes(key)) &&
+      (action.type==='wearLook' || integer(action.slot,0,2)), '搭配方案无效');
+    check(profile.gender,'请先选择角色性别');
+    const look=action.type==='switchLook' ? profile.looks[action.slot] ?? defaultLook(profile.gender) : action.look;
+    check(!missingPieces(look,profile.wardrobe).length, '请先购买未拥有的部件');
+    check(canWearLook(look,profile.gender),'该时装与角色性别不符');
+    profile.look={...look};
     bindLook(profile);
-    profile.looks[action.slot] = { ...action.look };
-    profile.activeLook = action.slot;
+    if(action.type==='saveLook') {
+      profile.looks[action.slot]={...look};
+      if(profile.suit) (profile.savedSuits??={})[action.slot]={...profile.suit};
+      else if(profile.savedSuits) delete profile.savedSuits[action.slot];
+    } else if(action.type==='switchLook') {
+      const suit=profile.savedSuits?.[action.slot];
+      if(suit) profile.suit={...suit};
+      else delete profile.suit;
+    }
+    if(action.type!=='wearLook') profile.activeLook=action.slot;
     // 旧版界面仍可用完整搭配作为头像回退，散件不伪造整套所有权。
-    const matching = profile.outfits.find(id => wearsPreset(action.look, id));
+    const matching = profile.outfits.find(id => wearsPreset(look, id));
     if (matching) profile.outfit = matching;
     return;
   }

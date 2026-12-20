@@ -168,12 +168,13 @@ test('枫糖书信趴战图集包含九格可绘制动作，而不是旧式散�
   }
 });
 
-test('星轨坐姿和虹音舞姿随衣服，配饰与发型独立，头像和趴姿共用原画头部', () => {
+test('星轨坐姿和虹音舞姿随衣服，场景只需载入舞台身体，头像和趴姿共用独立头部', () => {
   for(const id of ['33','34']) {
     const look=presetLook(id);
     const keys=(o:typeof look,pose:'stand'|'prone'|'face')=>additionalTextures(fitting(o,pose)!,pose);
     for(const pose of ['stand','prone','face'] as const) {
-      assert.ok(keys(look,pose).includes('duet-'+id));
+      assert.equal(keys(look,pose).includes('duet-'+id),pose==='stand');
+      assert.ok(keys(look,pose).includes('portraits-'+id+'-01'));
       assert.equal(!!fitting(look,pose)?.stage,pose==='stand');
     }
     const starter=starterLook(genderForSet(id));
@@ -242,5 +243,26 @@ test('两套舞台导出的头、身体、眨眼及伴唱均有独立内容，�
     const open=frame(false), closed=frame(true);
     assert.notDeepEqual(open,closed);
     assert.deepEqual(open.slice(400*345*4),closed.slice(400*345*4));
+  }
+});
+
+test('舞台服装盖住后发，后发与前发共用呼吸时的下颌位置',()=>{
+  const scene=createCanvas(400,546).getContext('2d');
+  const atlas=createCanvas(704,1280);
+  for(const id of ['33','34']) for(const time of [0,785,2356]) {
+    const order:string[]=[];
+    const positions:number[][]=[];
+    const head=(name:string)=>()=>{
+      order.push(name);
+      const m=scene.getTransform();
+      positions.push([m.a,m.b,m.c,m.d,m.e,m.f]);
+    };
+    drawStage(scene as unknown as CanvasRenderingContext2D,atlas as unknown as CanvasImageSource,id,
+      {x:200,y:546,height:546,time},false,{
+        rear:head('后发'), body:paint=>{order.push('衣服');paint();}, head:head('脸和前发'),
+      });
+    assert.deepEqual(order,['后发','衣服','脸和前发']);
+    assert.deepEqual(positions[0],positions[1]);
+    assert.ok(scene.getTransform().isIdentity);
   }
 });

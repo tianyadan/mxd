@@ -37,15 +37,6 @@ function gettingDressed(s:Snapshot,j:Journey) {
   const close=()=>tip('.inventory .inv-close','整装出发','关掉背包，去竞技场认识你的第一位对手。');
   const {gear,other,pending}=dressSteps(s,j);
   if(!pending) return close();
-  if(find('.inv-closet')) {
-    if(j.outfit) return close();
-    const ready=button('.inv-fitting .inv-action:enabled',/^保存$/);
-    if(ready) return tip(ready,'保存时装','保存到当前方案。想换回默认衣服，点卸下衣服即可。');
-    const options='.inv-closet .inv-outfits[data-part="clothes"] .inv-outfit';
-    if(find(options))
-      return tip(options+'.inv-owned[aria-pressed="false"]:enabled','试穿时装','选一件已经拥有的衣服，左边可以看到试穿效果。');
-    return tip(button('.inv-closet .inv-strip button',/^衣服$/),'试穿时装','点衣服，试试已经拥有的款式。');
-  }
   if(!find('.inv-id')) return;
   if(gear || other) {
     const stock=gear?'accessory:'+character.pack.instances[gear]!.template:'weapon:'+other;
@@ -54,7 +45,13 @@ function gettingDressed(s:Snapshot,j:Journey) {
     return gear ? tip(row,'穿戴装备',gear==='rank'?'选中晨星军衔。穿戴后会给你增加防御。':'选中背包中的饰品，查看属性。') :
       tip(row,'切换武器','选一件没打勾的武器，比较属性后试着换上。');
   }
-  if(!j.outfit) return tip('.inv-id .inv-sub','试穿时装','点搭配方案进入衣橱。先试穿，再决定要不要保存。');
+  if(!j.outfit) {
+    if(!find('.inv-save-plan')) return tip(button('.pack-lead .inv-actions button',/^时装$/),'穿戴时装','打开时装栏，选择一件衣服。');
+    if(!find('.inv-outfits[data-part="clothes"]')) return tip(button('.fashion-tabs button',/^衣服$/),'穿戴时装','点衣服，看看已经拥有的款式。');
+    const first='.inv-outfits .inv-outfit[aria-pressed="false"]:enabled';
+    if(!find('.inv-outfits .inv-outfit[aria-pressed="true"]') && find(first)) return tip(first,'穿戴时装','点击缩略图，就能直接穿上这件衣服。');
+    return tip('.inv-save-plan','保存时装','点保存方案，记下这身装扮。');
+  }
   return close();
 }
 

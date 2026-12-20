@@ -56,7 +56,7 @@ export function fitting(o:Look,pose:Pose):Fitting | undefined {
 }
 
 export function additionalTextures(fit:Fitting,pose:Pose):string[] {
-  const keys=fit.salon?.original ? [fit.salon.original] : fit.salon ? Object.values(fit.salon.images) : [fit.portrait];
+  const keys=fit.salon ? Object.values(fit.salon.images) : [];
   if (pose!=='face') {
     for(const id of [fit.blouse,fit.skirt,fit.footwear]) if(id) keys.push(textile(id));
   }
