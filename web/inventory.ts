@@ -10,7 +10,7 @@ import { trainingDay, trainingNames, trainingUnlock, trainingXp, trainingDaily }
 import { OrbView, type OrbDialog } from './orb-view';
 import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../assets/scripts/online/orbs';
 import { formName, mainArt, steps } from './weapon-forms';
-import { owned, bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
+import { owned, bagKind, bagLimits, bagRows, maxSaleRows, quote, originalQuote, doses, type StockRow } from '../assets/scripts/online/market';
 import { listings, goods } from './catalog';
 import { type Line, traitNames, agilityScale, bestBoosts, comboTotal } from '../assets/scripts/online/combat';
 import { comboCost } from '../assets/scripts/online/arena';
@@ -566,10 +566,11 @@ export class EquipmentDialog {
   private purchase(key:string) {
     const item=goods(key);
     if(!item?.listed) return this.action('未上架',()=>{},'cream',true);
-    const price=quote(this.player,item), money=item.currency;
+    const price=quote(this.player,item), original=originalQuote(this.player,item), money=item.currency, revision=listings.revision;
+    const discount=price<original ? `<br>活动价 ${price} ${currencies[money].name}　<del>原价 ${original}</del>` : '';
     return this.action((item.kind==='outfit'?'补齐 ':'购买 ')+this.icon(money)+price,()=>{
-      this.order('确认购买',escapeText(item.name)+' × 1　·　'+escapeText(item.description)+(item.gender?'<br>'+requirement(item.gender):''),
-        {type:'checkout',revision:listings.revision,lines:[{key,count:1}]},[[currencies[money].name,this.player[money],price]]);
+      this.order('确认购买',escapeText(item.name)+' × 1　·　'+escapeText(item.description)+(item.gender?'<br>'+requirement(item.gender):'')+discount,
+        {type:'checkout',revision,lines:[{key,count:1}]},[[currencies[money].name,this.player[money],price]]);
     });
   }
 
@@ -1739,8 +1740,9 @@ export class EquipmentDialog {
     const purchase=count?undefined:{revision:listings.revision,price};
     const unavailable=!count && (!card.listed || !card.shop || card.currency!=='diamonds');
     const shortage=!count && this.player.diamonds<price;
+    const original=card.originalPrice?`<del>${card.originalPrice}</del>`:'';
     const cost=count?`已有 ${count} 张 · 消耗 1 张${this.player.trade.bound.renameCard?'绑定卡':''}`:
-      unavailable?'改名卡暂未上架':`快捷购买　${img('market/diamonds')} ${price}　·　持有 ${this.player.diamonds}`;
+      unavailable?'改名卡暂未上架':`快捷购买 ${img('market/diamonds')} ${price}${original} · 持有 ${this.player.diamonds}`;
     const next=()=>{
       try {
         const name=nicknameOf(view.draft);

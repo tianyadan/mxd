@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -109,6 +110,7 @@ test('齐天大圣沿用旧编号、存档与蛋，装备只给出战角色提�
 
 test('洗髓丹商城购买、绑定优先、请求重放、结果暂存与保留替换均由服务端结算',async t=>{
   const store=new Store(':memory:');
+  regularPrices(store);
   t.after(()=>store.close());
   const camp=new Camp(store);
   const id=store.authenticate(await store.register('洗髓试炼','123456','female'));

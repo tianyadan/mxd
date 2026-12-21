@@ -1,4 +1,5 @@
 import type { HornNotice } from '../assets/scripts/online/protocol';
+import { vipNameStyle } from './vip-effects';
 import { vipCrest } from './vip-crest';
 
 const trumpet = `<svg class="horn-icon" aria-hidden="true" viewBox="0 0 88 80" stroke="#6b2819" stroke-linejoin="round" stroke-width="3">
@@ -58,12 +59,16 @@ export class HornChannel {
     strip.className='horn-strip horn-'+item.kind;
     strip.innerHTML=trumpet+vipCrest(item.level);
     const line=document.createElement('span'), name=document.createElement('strong');
+    name.className='vip-name';
+    name.style.cssText=vipNameStyle(item.level);
     name.textContent='「'+item.name+'」';
     line.append(item.lead,name,item.tail);
     strip.append(line);
     this.host.append(strip);
-    if(strip.scrollWidth>strip.clientWidth)
-      line.style.fontSize=Math.max(16,Math.floor(23*(strip.clientWidth-170)/line.scrollWidth))+'px';
+    if(line.scrollWidth>line.clientWidth) {
+      const font=parseFloat(getComputedStyle(line).fontSize);
+      line.style.fontSize=Math.max(14,Math.floor(font*line.clientWidth/line.scrollWidth))+'px';
+    }
     this.timer=window.setTimeout(()=>this.next(),5000);
   }
 

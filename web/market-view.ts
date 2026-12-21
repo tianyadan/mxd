@@ -1,4 +1,4 @@
-import { type CatalogData, type Goods, type LineItem, owned, quote, qualities } from '../assets/scripts/online/market';
+import { type CatalogData, type Goods, type LineItem, owned, quote, originalQuote, qualities } from '../assets/scripts/online/market';
 import { daisyId, sorbetId, starShelf, summerShelf, fashion as fashionSets } from '../assets/scripts/online/fashion';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { type Profile } from '../assets/scripts/online/progression';
@@ -28,11 +28,12 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
   const look = presetLook(id);
   const lines = pairedHairPartKeys(look).filter(key=>!p.wardrobe.includes(key))
     .map(key=>({key:'piece:'+key,count:1}));
-  const costs = {gold:0,pollen:0,diamonds:0};
+  const costs = {gold:0,pollen:0,diamonds:0}, originalCosts = {...costs};
   for (const {key} of lines) {
     const item = items.find(g=>g.key===key);
     if (!item?.retired || !item.hairBundle || item.price<=0) return undefined;
     costs[item.currency] += item.price;
+    originalCosts[item.currency] += item.originalPrice??item.price;
   }
   const product: Goods = {
     key:'hair:'+id, kind:'hair', name:set.name+'发型', art:'',
@@ -40,7 +41,7 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
     quality:set.quality, gender:set.gender, category:'服饰', currency:'pollen', price:0,
     listed:true, shop:true, sell:0, stack:false,
   };
-  return {product,look,lines,costs,allowed:set.gender===p.gender};
+  return {product,look,lines,costs,originalCosts,allowed:set.gender===p.gender};
 }
 type HairOffer = NonNullable<ReturnType<typeof marketHairOffer>>;
 const groups = new Map([['outfit',wardrobeCategories.clothes],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
@@ -51,9 +52,14 @@ const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const img = (path: string, alt = '') =>
   `<img alt="${escapeHTML(alt)}" src="/game-art/${escapeHTML(path)}.webp" draggable="false">`;
 const number = (n: number) => n.toLocaleString('zh-CN');
+function amountLabel(currency: Goods['currency'], total: number, original: number) {
+  const reduced = total < original;
+  const old = reduced ? `<del aria-label="原价 ${number(original)}">${number(original)}</del>` : '';
+  return `<span class="mk-price" data-large="${total>=10000}" data-stacked="${reduced && original>=1000}"
+    data-long="${original>=10000000}">${img('market/'+currency,wallets[currency])}${number(total)}${old}</span>`;
+}
 function price(p: Profile, g: Goods, count = 1) {
-  const total = quote(p,g) * count;
-  return `<span class="mk-price" data-large="${total>=10000}">${img('market/'+g.currency,wallets[g.currency])}${number(total)}</span>`;
+  return amountLabel(g.currency,quote(p,g)*count,originalQuote(p,g)*count);
 }
 
 const marketWearer = (p: Profile): Gender =>
@@ -189,7 +195,7 @@ export class MarketView {
     if (!hair) return price(this.player,g,count);
     if (!hair.lines.length) return '';
     return `<span class="mk-hair-price">${money.filter(k=>hair.costs[k]>0).map(k=>
-      `<span class="mk-price" data-large="${hair.costs[k]>=10000}">${img('market/'+k,wallets[k])}${number(hair.costs[k])}</span>`).join('')}</span>`;
+      amountLabel(k,hair.costs[k],hair.originalCosts[k])).join('')}</span>`;
   }
   private inventory = '';
   private wallet = '';
@@ -232,6 +238,7 @@ export class MarketView {
         <div class="mk-wallet"></div>
         <button data-act="cart" class="mk-cart mk-orange">${icon('cart')}购物车<b hidden></b></button>
       </header>
+      <div class="mk-discount" hidden></div>
       <div class="mk-board">
         <aside><nav aria-label="商品分类"></nav>${knot}${img('market/shopkeeper')}</aside>
         <section class="mk-showcase" aria-label="试衣间和商品预览">${stage}${decorations}<div class="mk-stage"></div></section>
@@ -282,6 +289,12 @@ export class MarketView {
     if (changed) {
       this.revision = catalog.revision;
       this.catalogItems = catalog.items;
+      const sale = catalog.discount, ribbon = this.find('.mk-discount');
+      ribbon.hidden = !sale;
+      if (sale) {
+        const last = new Date(sale.endsAt-1+8*3600_000).toISOString().slice(5,16).replace('T',' ');
+        ribbon.textContent = `${sale.name}　限时 ${sale.percent/10} 折　·　截至 ${last}（北京时间）`;
+      }
       if (!first && !this.pending) {
         this.closeDialog();
         if (this.cart.size) this.toast('商品已更新，请重新核对购物车');
@@ -462,7 +475,7 @@ export class MarketView {
       </button>
       <button class="mk-info" data-act="info" aria-label="${escapeHTML(g.name)}详情">${icon('info')}</button>
       ${g.stack ? this.quantity(g,this.amounts.get(g.key)||1) : ''}
-      ${this.productPrice(g)}${this.action(g)}
+      ${this.productPrice(g,this.amounts.get(g.key)||1)}${this.action(g)}
     </article>`;
   }
 
@@ -654,13 +667,17 @@ export class MarketView {
 
   private totals() {
     const sums = { gold:0, pollen:0, diamonds:0 };
+    const saved = { ...sums };
     for (const [key,count] of this.cart) {
       const g = this.products.get(key)!;
-      sums[g.currency] += quote(this.player,g)*count;
+      const cost = quote(this.player,g)*count;
+      sums[g.currency] += cost;
+      saved[g.currency] += originalQuote(this.player,g)*count-cost;
     }
     const short = money.filter(k=>sums[k]>this.player[k]);
     this.find('.mk-total').innerHTML = `<b>合计</b>`+money.map(k=>
       `<div class="${short.includes(k)?'mk-warning':''}">${img('market/'+k)}${wallets[k]} ${number(sums[k])}
+      ${saved[k]?`<small class="mk-saved">已省 ${number(saved[k])} ${wallets[k]}</small>`:''}
       <small>${short.includes(k)?'还差 '+number(sums[k]-this.player[k]):'余额 '+number(this.player[k])}</small></div>`).join('');
     const pay = this.find<HTMLButtonElement>('[data-act="checkout"]');
     pay.disabled = !!short.length || this.pending;
@@ -734,6 +751,8 @@ export class MarketView {
       this.root.querySelectorAll(`[data-key="${CSS.escape(key)}"] .mk-subtotal`).forEach(node=>
         node.outerHTML = this.subtotal(g));
       const field = this.root.querySelector<HTMLInputElement>(`.mk-card[data-key="${CSS.escape(key)}"] input`);
+      const cardPrice = field?.closest('.mk-card')?.querySelector('.mk-price');
+      if (cardPrice) cardPrice.outerHTML = price(this.player,g,count);
       if (field && !qty.contains(field)) {
         field.value = String(count);
         updateButtons(field.parentElement!);

@@ -11,6 +11,7 @@ import { canWearLook, genderForSet } from '../assets/scripts/online/look';
 import { fighter, newProfile } from '../assets/scripts/online/progression';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { gameServer } from '../server/http';
+import { adminCall, setupAdmin } from './admin-client';
 import { Store } from '../server/store';
 import { highlandBots } from '../server/bots-schema';
 
@@ -48,15 +49,10 @@ test('只有原封不动的默认名单扩充，旧服禁用、改名和自定�
   assert.equal(adminBots(store).count,8);
 });
 
-test('管理接口读写均校验密钥，普通玩家不能关闭机器人', async t => {
-  const secret = 'bots-test-key-only-for-local-tests';
-  const old = process.env.MOSS_ADMIN_KEY;
-  process.env.MOSS_ADMIN_KEY = secret;
+test('管理接口读写均校验会话，普通玩家不能关闭机器人', async t => {
   const root = mkdtempSync(join(tmpdir(), 'bot-api-'));
   const { server, stop } = gameServer(':memory:', root);
   t.after(async () => {
-    if (old === undefined) delete process.env.MOSS_ADMIN_KEY;
-    else process.env.MOSS_ADMIN_KEY = old;
     const closed = once(server, 'close');
     stop();
     await closed;
@@ -66,18 +62,16 @@ test('管理接口读写均校验密钥，普通玩家不能关闭机器人', as
   await once(server, 'listening');
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
-  const request = (key: string, payload?: object) => fetch(`http://127.0.0.1:${address.port}/api/admin/bots`, {
-    method: payload ? 'POST' : 'GET',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const origin = 'http://127.0.0.1:' + address.port;
+  const admin = await setupAdmin(origin);
+  const request = (cookie: string, payload?: object) => adminCall(origin, 'bots', payload, { cookie });
   const disable = { type: 'count', count: 0 };
-  assert.equal((await request('invalid')).status, 403);
-  assert.equal((await request('invalid', disable)).status, 403);
-  assert.ok((await (await request(secret)).json()).count > 0);
-  assert.equal((await request(secret, { type: 'count', count: -1 })).status, 400);
-  assert.equal((await (await request(secret, disable)).json()).count, 0);
-  assert.equal((await (await request(secret)).json()).count, 0);
+  assert.equal((await request('moss_admin=invalid')).status, 401);
+  assert.equal((await request('moss_admin=invalid', disable)).status, 401);
+  assert.ok((await (await request(admin)).json()).count > 0);
+  assert.equal((await request(admin, { type: 'count', count: -1 })).status, 400);
+  assert.equal((await (await request(admin, disable)).json()).count, 0);
+  assert.equal((await (await request(admin)).json()).count, 0);
 });
 
 test('调小再调大启用数保留配置，停用和占用中的机器人都不会被匹配，重启不恢复默认数', t => {

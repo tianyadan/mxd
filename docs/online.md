@@ -27,13 +27,16 @@ SQLite 第 17 版迁移前会自动备份旧库。在同一事务中将原账号
 
 改名走 `edit` 命令，动作 `rename` 带 `nickname`。优先使用绑定卡，缺卡时必须提交确认过的 `purchase: {revision, price}`。服务端检查昵称唯一性、商城版本、上架状态和余额，扣卡或扣钻、同步昵称和房间席位、写账本与幂等记录在同一事务完成。账号、角色 ID、好友和登录凭证不变。
 
-SQLite 启用外键、WAL、FULL 同步。users 保存公开昵称、凭据摘要和角色 JSON，sessions 保存令牌摘要，rooms/seats 保存房间和席位，requests 保存操作指纹，results 与 ledger 保存个人结果和资产变化。loot_pools 按副本、关序和版本保存卡池、选牌时间及补偿。rooms 保存当前牌局和归属。管理员凭独立密钥访问 `/api/admin/pools`，客户端只获取已翻开的牌，选牌结束后显示其余内容。备份须按[开服说明](camp.md)执行。不要将库放进 dist 或客户端。旧版 `/legacy.html` 的浏览器存档仍可独立使用，新账号不会自动继承本地余额或进度。
+SQLite 启用外键、WAL、FULL 同步。users 保存公开昵称、凭据摘要和角色 JSON，sessions 保存令牌摘要，rooms/seats 保存房间和席位，requests 保存操作指纹，results 与 ledger 保存个人结果和资产变化。loot_pools 按副本、关序和版本保存卡池、选牌时间及补偿。rooms 保存当前牌局和归属。管理员凭独立会话访问 `/api/admin/pools`，客户端只获取已翻开的牌，选牌结束后显示其余内容。备份须按[开服说明](camp.md)执行。不要将库放进 dist 或客户端。旧版 `/legacy.html` 的浏览器存档仍可独立使用，新账号不会自动继承本地余额或进度。
 
 ## 商城与社交
 
 - [商品目录](../assets/scripts/online/market.ts)使用固定编号。[管理配置](../server/catalog.ts)按修订号追加到 market_edits。GET /api/market 需要玩家会话。商城、背包和后台共用目录。POST /api/command 的 edit 操作同时核验角色摘要和商品修订号，购物车服务端逐项结算。
 - [交易](../server/trade.ts)保留旧钱包字段 pollen，前端显示为点券。trade.bound 只记绑定堆的数量，独立装备记录自身绑定、强化和特效。备用物品按槽位选择。武器优先使用定制属性，再查后台模板和基础值，开局生成快照。
-- [管理与邮件](../server/post.ts)使用 /api/admin/manage。仅服务端密钥可改价、设置限时权限或发放物品。充值订单经管理员核实后映射到唯一发件编号。每天首次正式通关也按收件人和北京时间日期生成唯一编号。删信保留防重记录。
+- [管理员认证](../server/admin-auth.ts)由 `/api/admin/auth/` 提供。GET `status` 检查状态。POST `setup` 仅限开服电脑首次直连，`login` 登录，`question` 按账号查询密保问题，`reset` 校验答案并重设密码，`logout` 退出。单行 admin_account 表持久保存账号、问题、独立加盐的 scrypt 密码及答案摘要和当前会话的 SHA-256 摘要。管理 Cookie 仅发往 `/api/admin`，设置 HttpOnly 和 SameSite=Strict，有效期 8 小时。所有管理写操作要求同源 Origin。登录、问题查询、首次设置各限每分钟 10 次，重置密码限每 10 分钟 5 次。本机直连和远程请求分别计数。
+- [活动管理](events.md)通过 `/api/admin/events` 和 `/api/admin/posters` 配置，`/api/events` 支持读取角色活动、按版本兑换，`/api/events/reminder` 保存个人偏好。正式通关与活动进度在同一笔事务中更新。
+- [商城折扣](discounts.md)通过 `/api/admin/discounts` 管理，展示与交易使用同一份有效报价，活动切换后旧价格失效。
+- [管理与邮件](../server/post.ts)使用 /api/admin/manage。只有通过管理会话校验才能改价、设置限时权限或发放物品。充值订单经管理员核实后映射到唯一发件编号。每天首次正式通关也按收件人和北京时间日期生成唯一编号。删信保留防重记录。
 - [社交](../server/relations.ts)与邮件共用 POST /api/social。好友搜索、请求、接受、移除和聊天使用 action。寄件、阅读、领取、删除使用 type。服务端重算附件，领取和资产流水处于同一事务。房间频道同时检查发言时的成员快照与当前席位，私聊检查双向好友关系。WebSocket 发送变更通知，客户端按权限重新读取数据。
 - [宠物农场](../server/farm.ts)使用 POST /api/farm。空对象打开本人农场，以 owner 指定已确认好友。写请求必须带 action、当前农场的 revision 和 32 位十六进制 nonce。地块按服务端时间判断成熟，计算用时、产量、解锁与兑换依照[农场配置](../assets/scripts/online/farm.ts)。作物编号对应存档数组及图片编号，新品应追加到末尾，同时补齐旧存档的库存数组。
 - 采摘时在同一事务中写入田主的本茬访客记录、双方动态、访客库存和操作回执。访客只能读到农场等级进度、伙伴和地块摘要。完成后用 WebSocket 通知田主重新读取。金币与宠物沿用角色档，兑换物品走背包与溢出邮件，农场独立保存种子、果蔬、肥料和农场币。

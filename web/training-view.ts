@@ -109,7 +109,8 @@ export class TrainingView {
           `<span>${potionIcon()}<b>×${n}</b></span>${fmt(n*item.price)} ${currency}`,
           ()=>open({page:'buy',count:n}),'tr-pack','购买 '+n+' 瓶',false,n===count)).join('')}</div>
         <div class="tr-price"><span>持有 ${fmt(p[money])} ${currency}</span>
-          <span>支付 <strong>${fmt(cost)} ${currency}</strong></span></div>
+          <span>支付 <strong>${fmt(cost)} ${currency}</strong>
+          ${item.originalPrice?`<del>${fmt(item.originalPrice*count)} ${currency}</del>`:''}</span></div>
         <div class="inv-actions">${cancel}${button(short?currency+'不足':'确认购买',
           ()=>send({type:'checkout',revision,lines:[{key:item.key,count}]}),'inv-action inv-teal','',short)}</div>`;
     }

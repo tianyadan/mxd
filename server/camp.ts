@@ -41,6 +41,7 @@ import { visibleLook } from '../assets/scripts/online/suits';
 import { presetLook } from '../assets/scripts/online/look';
 import { fashionGlow } from '../assets/scripts/online/smith';
 import { catalogFor, until } from './catalog';
+import { playerCatalog } from './discounts';
 import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
 import { bossSupplies, type Attachment } from '../assets/scripts/online/market';
 import { trainingDrops, trainingUnlock } from '../assets/scripts/online/training';
@@ -180,8 +181,9 @@ export class Camp {
       return {rooms:[],players:[]};
     }
     if(until(this.store,id,'pvp')) fail('当前账号暂时无法参加 PVP',403);
-    const {name,level,gender}=this.store.profile(id);
-    this.visitors.set(id,{at:now,player:{id,name,level,gender}});
+    const profile=this.store.profile(id);
+    const {name,level,gender}=profile, vip=vipInfo(profile,now);
+    this.visitors.set(id,{at:now,player:{id,name,level,gender,...(vip.active?{vipLevel:vip.level}:{})}});
     const players=Array.from(this.visitors.values()).filter(v=>now-v.at<10_000)
       .map(v=>v.player).sort((a,b)=>Number(b.id===id)-Number(a.id===id)||b.level-a.level||a.name.localeCompare(b.name,'zh'));
     const rooms=this.rooms().filter(r=>r.duel && !r.duel.lesson && r.phase==='lobby' && !r.duel.searching)
@@ -1335,7 +1337,8 @@ export class Camp {
           });
       }
     }
-    return { version: CONTENT_VERSION, serverTime:this.clock(), questRevision:questRevision(this.store),
-      questClaimable:questClaimable(this.store,id),overflow:latestOverflow(this.store,id),marketRevision:catalogFor(this.store).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), journey:journey(this.store,id), room, rooms };
+    const serverTime=this.clock();
+    return { version: CONTENT_VERSION, serverTime, questRevision:questRevision(this.store),
+      questClaimable:questClaimable(this.store,id),overflow:latestOverflow(this.store,id),marketRevision:playerCatalog(this.store,serverTime).data.revision,pvpUntil:until(this.store,id,'pvp'),self: id, profile, profileKey: digest(profile), journey:journey(this.store,id), room, rooms };
   }
 }

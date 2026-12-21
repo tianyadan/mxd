@@ -1,0 +1,42 @@
+#discounts .bar { flex-wrap:wrap }
+#discounts p { margin-top:5px }
+#discounts .discount-fields {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px 24px;
+}
+#discounts .discount-rate,
+#discounts .discount-check,
+#discounts .discount-categories {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+#discounts .discount-rate input { width:120px }
+#discounts .discount-rate b { color:var(--teal); font-size:18px }
+#discounts .discount-check { cursor:pointer; min-height:32px; overflow-wrap:anywhere }
+#discounts .discount-check input { flex:none }
+#discounts .discount-categories { flex-wrap:wrap; margin-top:12px }
+#discounts .discount-categories label { padding:4px 12px; border:1px solid var(--line); border-radius:9px }
+#discounts .discount-exempt,
+#discounts .discount-actions { border-top:1px solid var(--line); padding-top:16px }
+#discounts [type=search] { margin:12px 0 }
+#discounts .discount-items {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));
+  gap:1px;
+  max-height:274px;
+  background:var(--line);
+  overflow:auto;
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+#discounts .discount-items label { background:white; padding:10px 12px; min-height:66px }
+#discounts .discount-items small { font-weight:400 }
+#discounts .discount-check:has(:checked) { color:var(--teal) }
+#discounts :is(.discount-categories,.discount-items) label:has(:checked) { background:#edf6f1; border-color:#8cc0ac }
+#discounts .discount-actions .actions { margin-left:auto }
+@media(max-width:680px) {
+  #discounts .discount-fields { grid-template-columns:minmax(0,1fr) }
+  #discounts .discount-actions .actions { width:100%; flex-wrap:wrap }
+}

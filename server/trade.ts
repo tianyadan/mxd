@@ -16,6 +16,7 @@ import { editProfile, nicknameOf, updateCharacterGender, type Profile, type Prof
 import { awardXp } from '../assets/scripts/online/experience';
 import { currencies, limits, pets } from '../assets/scripts/online/progression-data';
 import { amount, catalogFor, check, fields } from './catalog';
+import { playerCatalog } from './discounts';
 
 export function bindStarter(p:Profile):Profile {
   for(const w of Object.values(p.weapons)) w.bound=true;
@@ -215,8 +216,7 @@ export function settleSupplies(store:Store,p:Profile,deltas:Record<string,number
   }
 }
 
-function checkout(store:Store,p:Profile,lines:LineItem[],revision:number,excess:Attachment[],hairStyle?:string) {
-  const {data,keyed}=catalogFor(store);
+function checkout({data,keyed}:ReturnType<typeof playerCatalog>,p:Profile,lines:LineItem[],revision:number,excess:Attachment[],hairStyle?:string) {
   check(data.revision===revision,'商品或价格已更新，请重新确认');
   check(Array.isArray(lines) && amount(lines.length,20),'购物车需包含 1 至 20 件商品');
   if(hairStyle!==undefined) {
@@ -374,7 +374,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       return;
     }
     case 'checkout':
-      return checkout(store,p,a.lines,a.revision,excess,a.hairStyle);
+      return checkout(playerCatalog(store,now),p,a.lines,a.revision,excess,a.hairStyle);
     case 'organize': {
       check(typeof a.bind==='boolean','请确认绑定方式');
       // Identical stacks already share a count. Only merge keys that have
@@ -386,7 +386,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       return;
     }
     case 'sellMany': {
-      const {data,keyed}=catalogFor(store);
+      const {data,keyed}=playerCatalog(store,now);
       check(data.revision===a.revision,'回收价格已更新，请重新确认');
       check(Array.isArray(a.lines)&&amount(a.lines.length,maxSaleRows),'请选择要出售的物品');
       const seen=new Set<string>();
@@ -416,7 +416,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
       return;
     }
     case 'sell': {
-      const {data,keyed}=catalogFor(store);
+      const {data,keyed}=playerCatalog(store,now);
       check(data.revision===a.revision,'回收价格已更新，请重新确认');
       const it=keyed.get(a.key);
       check(it && it.sell>0 && typeof a.bound==='boolean','该物品不可出售');
@@ -437,7 +437,7 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
         // and use are atomic and require no temporary free inventory slot.
         const buy=a.purchase;
         check(buy && fields(buy,['revision','price']),'请先购买改名卡');
-        const {data,keyed}=catalogFor(store);
+        const {data,keyed}=playerCatalog(store,now);
         const item=keyed.get('renameCard');
         check(item?.listed && item.shop && item.currency==='diamonds' && item.price>0,'改名卡暂未上架');
         check(data.revision===buy.revision && item.price===buy.price,'改名卡价格已更新，请重新确认');
@@ -485,7 +485,8 @@ export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachm
         typeof a.id==='string' && (part||['weapon','offhand','outfit'].includes(a.kind)),'请在商城购买商品');
       const key=part?'piece:'+a.part+':'+a.id:a.kind+':'+a.id;
       check(!owned(p,key),'已经拥有该物品');
-      checkout(store,p,[{key,count:1}],catalogFor(store).data.revision,excess);
+      const catalog=playerCatalog(store,now);
+      checkout(catalog,p,[{key,count:1}],catalog.data.revision,excess);
       if(!part && a.activate && owned(p,key)) editProfile(p,{type:'activate',kind:a.kind,id:a.id});
       return;
     }

@@ -1,4 +1,4 @@
-import { duelModeName } from './views';
+import { duelModeName, playerName } from './views';
 import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
 import { twilight, isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
@@ -185,7 +185,7 @@ export class BattleHud {
     this.anchor = anchor;
     this.player = p.id;
     this.dropdown.querySelector<HTMLElement>('.bp-whisper')!.hidden=anchor.classList.contains('self');
-    this.dropdown.querySelector('b')!.textContent = p.name;
+    this.dropdown.querySelector('b')!.innerHTML = playerName(p.name,p.vipLevel);
     this.dropdown.style.left = (anchor.parentElement!.offsetLeft + anchor.offsetLeft + anchor.offsetWidth/2)+'px';
     this.dropdown.hidden = false;
     anchor.setAttribute('aria-expanded','true');

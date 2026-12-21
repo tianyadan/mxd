@@ -1,24 +1,28 @@
 #horns {
   position: absolute;
   left: 50%;
-  bottom: 112px;
+  top: 78px;
   transform: translateX(-50%);
   z-index: 11;
   pointer-events: none;
   width: max-content;
-  max-width: 1120px;
+  max-width: 700px;
 }
-#stage:has(.mb) #horns { bottom: 188px; }
+/* Leave the portrait and all three wallet buttons clear, including their icons. */
+#stage:has(.town) #horns { left: 706px; }
+/* Stay between the battle countdown and the first central combat messages. */
+#stage:has(.mb) #horns { top: 163px; }
+#stage:has(.photo-mode, .bp-backdrop:not([hidden]), #notice:not([hidden])) #horns { visibility: hidden; }
 .horn-strip {
   box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 54px;
-  padding: 0 33px 0 0;
-  max-width: 1120px;
+  height: 36px;
+  padding: 0 22px 0 0;
+  max-width: 700px;
   color: #fff7ce;
-  font-size: 23px;
+  font-size: 18px;
   font-weight: 800;
   white-space: nowrap;
   text-shadow: 0 2px 2px #210723;
@@ -32,17 +36,17 @@
 .horn-strip::after {
   content: "";
   position: absolute;
-  right: 12px;
+  right: 7px;
   background: #ffe894;
   height: 21px;
-  width: 15px;
+  width: 11px;
   clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
 }
-.horn-strip strong { color: #ffe369; font-weight: 900; }
-.horn-strip .vip-crest { flex: 0 0 100px; height: 60px; filter: drop-shadow(0 2px 3px #240624); }
-.horn-icon { flex: 0 0 84px; height: 78px; margin: 0 -10px 0 -18px; filter: drop-shadow(0 3px 2px #26092caa); }
+.horn-strip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.horn-strip .vip-crest { flex: 0 0 62px; height: 38px; filter: drop-shadow(0 2px 3px #240624); }
+.horn-icon { flex: 0 0 48px; height: 44px; margin: 0 -7px 0 -8px; filter: drop-shadow(0 3px 2px #26092caa); }
 @keyframes horn-display {
-  0% {opacity:0; transform:translateY(12px) scale(.95)}
+  0% {opacity:0; transform:translateY(-4px) scale(.95)}
   7%,91% {opacity:1; transform:translateY(0) scale(1)}
   100% {opacity:0; transform:translateY(-6px)}
 }

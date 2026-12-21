@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
@@ -21,6 +22,7 @@ const ten={type:'cards',op:'open',pack:'relic',count:10} as const;
 const box='cardPack:relic', bird='smith:bird', ore='smith:ore';
 async function setup(t:TestContext,level=15) {
   const store=new Store(':memory:');
+  regularPrices(store);
   t.after(()=>store.close());
   const camp=new Camp(store);
   const id=store.authenticate(await store.register('星工坊','123456','male'));

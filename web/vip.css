@@ -1,3 +1,29 @@
+.vip-mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  width: 48px;
+  height: 29px;
+  filter: drop-shadow(0 1px 1px #28113388);
+}
+.identity-name .vip-mark { width: 54px; height: 32px; }
+.vip-name {
+  color: var(--vip-ink);
+  font-weight: 900;
+  text-shadow: none;
+  filter: drop-shadow(-1px 0 var(--vip-edge)) drop-shadow(1px 0 var(--vip-edge))
+    drop-shadow(0 -1px var(--vip-edge)) drop-shadow(0 1px var(--vip-edge))
+    drop-shadow(0 1px 1px #19093088);
+}
+@supports (background-clip: text) {
+  .vip-name {
+    background: linear-gradient(var(--vip-light), var(--vip-ink) 42%, var(--vip-shade) 78%, var(--vip-ink));
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+.vip-rewards .vip-crest { width: 83px; height: 50px; filter: drop-shadow(0 2px 1px #8a4a2255); }
+
 /* The whole window scales with the 1280 × 720 game stage. */
 .vip-window {
   position: absolute;

@@ -60,7 +60,7 @@ export async function redeem(form:HTMLFormElement,refresh:()=>void) {
     form.innerHTML=`<h3>${safe(receipt.name)}</h3>
       <p role="status">${safe(receipt.message)}</p>
       <div class="star-prizes">${receipt.rewards.map(text=>`<span>${safe(text)}</span>`).join('')}</div>
-      <button type="button" data-go="events" class="star-cta">继续兑换</button>`;
+      <button type="button" data-go="events:0" class="star-cta">继续兑换</button>`;
   } catch(e) {
     output.textContent=e instanceof Error?e.message:'兑换失败，请重试';
     submit.disabled=false;

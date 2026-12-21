@@ -15,7 +15,7 @@ type Create = {
 } & ({mode:'single'|'shared';rewards:Attachment[]} | ({mode:'single'} & VipReward));
 type Action = Create | {type:'detail'; id:number; page?:number} | {type:'disable'; id:number};
 
-function validateRewards(store:Store,rewards:Attachment[]) {
+export function validateRewards(store:Store,rewards:Attachment[]) {
   check(Array.isArray(rewards) && amount(rewards.length,8),'请设置 1 至 8 项奖励');
   const {keyed}=catalogFor(store), seen=new Set<string>();
   for(const a of rewards) {

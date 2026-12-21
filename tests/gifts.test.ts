@@ -1,3 +1,4 @@
+import { playerCatalog } from '../server/discounts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -11,6 +12,7 @@ import { dashboard, manage, socialRequest } from '../server/post';
 import { Store } from '../server/store';
 import { bindStarter, consumeVipCard, tradeAction } from '../server/trade';
 import { gameServer } from '../server/http';
+import { setupAdmin } from './admin-client';
 
 const nonce=()=>randomBytes(16).toString('hex');
 const issue = () => ({
@@ -24,12 +26,8 @@ const activation = (vipDays=30) => ({
 });
 
 test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码仅一人到账', async t => {
-  const old=process.env.MOSS_ADMIN_KEY;
-  const key=process.env.MOSS_ADMIN_KEY=randomBytes(24).toString('hex');
   const {server,stop}=gameServer(':memory:','web');
   t.after(async()=>{
-    if(old===undefined) delete process.env.MOSS_ADMIN_KEY;
-    else process.env.MOSS_ADMIN_KEY=old;
     const closed=once(server,'close');
     stop();
     await closed;
@@ -38,14 +36,16 @@ test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码�
   await once(server,'listening');
   const address=server.address();
   assert(address && typeof address!=='string');
-  const request=(path:string,body?:object,cookie='',admin=false)=>fetch('http://127.0.0.1:'+address.port+'/api/'+path,{
+  const origin='http://127.0.0.1:'+address.port;
+  const adminSession=await setupAdmin(origin);
+  const request=(path:string,body?:object,cookie='')=>fetch(origin+'/api/'+path,{
     method:body?'POST':'GET',body:JSON.stringify(body),
-    headers:{'Content-Type':'application/json',cookie,authorization:admin?'Bearer '+key:''},
+    headers:{'Content-Type':'application/json',cookie,origin},
   });
-  const admin=(body?:object)=>request('admin/gifts',body,'',true);
+  const admin=(body?:object)=>request('admin/gifts',body,adminSession);
   const input=issue();
-  assert.equal((await request('admin/gifts')).status,403);
-  assert.equal((await request('admin/gifts',input)).status,403);
+  assert.equal((await request('admin/gifts')).status,401);
+  assert.equal((await request('admin/gifts',input)).status,401);
   const created=await admin(input);
   assert.equal(created.status,200);
   const {codes,batch}=await created.json();
@@ -56,7 +56,7 @@ test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码�
     assert.equal(r.status,200);
     return r.headers.get('set-cookie')!.split(';')[0]!;
   }));
-  assert.equal((await request('admin/gifts',input,cookies[0])).status,403);
+  assert.equal((await request('admin/gifts',input,cookies[0])).status,401);
   assert.equal((await request('redeem',{code,rewards:[]},cookies[0])).status,400);
   const race=await Promise.all(cookies.map(cookie=>request('redeem',{code},cookie)));
   assert.deepEqual(race.map(r=>r.status).sort(),[200,400]);
@@ -79,7 +79,7 @@ test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码�
   assert.equal((await (await admin()).json()).batches[0].used,1);
 
   const vip=activation(21);
-  assert.equal((await request('admin/gifts',vip,cookies[0])).status,403);
+  assert.equal((await request('admin/gifts',vip,cookies[0])).status,401);
   const issued=await (await admin(vip)).json();
   const redeem={code:issued.codes[0].code,vipOnly:true};
   assert.equal((await request('redeem',{...redeem,vipDays:365},cookies[0])).status,400);
@@ -285,11 +285,12 @@ test('禁止上架、买卖 VIP 体验卡和手工设置 VIP 等级', t=>{
   assert.throws(()=>patchItem(store,key,0,{price:1,listed:true}));
   assert.throws(()=>patchItem(store,key,0,{sell:50}));
   const p=store.profile(id);
+  const {revision}=playerCatalog(store).data;
   p.trade.vipCards=1;
-  assert.throws(()=>tradeAction(store,p,{type:'checkout',lines:[{key,count:1}],revision:0}),/下架/);
+  assert.throws(()=>tradeAction(store,p,{type:'checkout',lines:[{key,count:1}],revision}),/下架/);
   const row={key,count:1,bound:false};
-  assert.throws(()=>tradeAction(store,p,{type:'sell',...row,revision:0}),/不可出售/);
-  assert.throws(()=>tradeAction(store,p,{type:'sellMany',lines:[row],revision:0}),/不可出售/);
+  assert.throws(()=>tradeAction(store,p,{type:'sell',...row,revision}),/不可出售/);
+  assert.throws(()=>tradeAction(store,p,{type:'sellMany',lines:[row],revision}),/不可出售/);
   assert.equal(owned(p,key),1);
   assert.throws(()=>manage(store,new Camp(store),{type:'vip',id,level:6} as never),/操作无效/);
   assert.equal(dashboard(store).users[0]!.vip,0);

@@ -168,7 +168,34 @@ export const migrations = [`
   ) STRICT;
   CREATE TRIGGER IF NOT EXISTS refresh_hall AFTER UPDATE OF profile ON users
     BEGIN DELETE FROM hall_scores WHERE user_id=NEW.id; END;
-`, highlandBots] as const;
+`, highlandBots, `
+  CREATE TABLE IF NOT EXISTS admin_account (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    account TEXT NOT NULL, question TEXT NOT NULL,
+    password_salt BLOB NOT NULL CHECK(length(password_salt)=16),
+    password_hash BLOB NOT NULL CHECK(length(password_hash)=32),
+    answer_salt BLOB NOT NULL CHECK(length(answer_salt)=16),
+    answer_hash BLOB NOT NULL CHECK(length(answer_hash)=32),
+    session_hash BLOB CHECK(length(session_hash)=32),
+    expires_at INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS market_discounts (revision INTEGER PRIMARY KEY, config TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS event_program (
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, body TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS event_posters (
+    id TEXT PRIMARY KEY, jpeg BLOB NOT NULL, created INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS event_progress (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL, wins INTEGER NOT NULL DEFAULT 0, claimed_at INTEGER,
+    PRIMARY KEY(user_id,event_id)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS event_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    muted INTEGER NOT NULL CHECK(muted IN (0,1))
+  ) STRICT;
+`] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
 // JSON 文本保持原始序列化，避免重排键影响资料摘要。账号切换排序规则前需检查重名。
@@ -360,4 +387,42 @@ CREATE TABLE hall_scores (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ${giftMysql}
 ${botMysql}
+CREATE TABLE admin_account (
+  id BIGINT PRIMARY KEY CHECK(id=1),
+  account VARCHAR(32) NOT NULL,
+  question VARCHAR(120) NOT NULL,
+  password_salt VARBINARY(16) NOT NULL,
+  password_hash VARBINARY(32) NOT NULL,
+  answer_salt VARBINARY(16) NOT NULL,
+  answer_hash VARBINARY(32) NOT NULL,
+  session_hash VARBINARY(32),
+  expires_at BIGINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE market_discounts (
+  revision BIGINT PRIMARY KEY,
+  config LONGTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE event_program (
+  id BIGINT PRIMARY KEY CHECK(id=1),
+  revision BIGINT NOT NULL,
+  body LONGTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE event_posters (
+  id VARCHAR(64) PRIMARY KEY,
+  jpeg MEDIUMBLOB NOT NULL,
+  created BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE event_progress (
+  user_id VARCHAR(36) NOT NULL,
+  event_id VARCHAR(36) NOT NULL,
+  wins BIGINT NOT NULL DEFAULT 0,
+  claimed_at BIGINT,
+  PRIMARY KEY(user_id,event_id),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE event_preferences (
+  user_id VARCHAR(36) PRIMARY KEY,
+  muted BIGINT NOT NULL CHECK(muted IN (0,1)),
+  FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 `;

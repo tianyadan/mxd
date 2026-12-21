@@ -93,7 +93,7 @@ function rewards(info: Membership, preview?: number, trialLevel?: number): strin
     : selected === 1 || current ? '激活即享' : `累计 ${vipThresholds[selected - 1]} 点成长值解锁`;
   const claim = !claimed && trialPreview ? '体验后领取' : claimed ? '今日已领取' : active ? '领取礼包' : '激活后领取';
   return `<section class="vip-rewards">
-    <header>${art('market/gift')}<h2>VIP ${selected} 每日礼包</h2><span>${condition}</span></header>
+    <header>${vipCrest(selected)}<h2>VIP ${selected} 每日礼包</h2><span>${condition}</span></header>
     <div class="vip-tiers" role="group" aria-label="预览各等级礼包">
       ${vipThresholds.map((threshold, i) => `<button data-vip="${i + 1}" aria-pressed="${selected === i + 1}"
         aria-current="${active && rank === i + 1}" title="VIP ${i + 1} · ${threshold} 点成长值">VIP ${i + 1}</button>`).join('')}

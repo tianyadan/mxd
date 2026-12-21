@@ -237,6 +237,12 @@ test('大厅仅列当前访客，自己置顶、其余按等级排序，退场�
   const list=hall(alice).players;
   assert.deepEqual(list.map(p=>p.id),[alice,guest,bob]);
   assert.deepEqual(Object.keys(list[1]!).sort(),['gender','id','level','name']);
+  activateVip(p,7,100000);
+  store.save(guest,p);
+  hall(guest);
+  const vipGuest=hall(alice).players[1]!;
+  assert.equal(vipGuest.vipLevel,1);
+  assert.deepEqual(Object.keys(vipGuest).sort(),['gender','id','level','name','vipLevel']);
   hall(guest,true);
   const {code}=send(bob,{type:'duelCreate'})!;
   const next=hall(alice);

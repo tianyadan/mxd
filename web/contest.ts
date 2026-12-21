@@ -1,3 +1,4 @@
+import { vipInfo } from '../assets/scripts/online/vip';
 import { vipMark } from './vip-effects';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { DuelHall, Room, Seat, Snapshot } from '../assets/scripts/online/protocol';
@@ -10,7 +11,7 @@ import { levelBadge } from './level';
 import { petArt } from './pet-art';
 import { roomCrown } from './room-crown';
 import { request } from './transport';
-import { art, button, duelModeName, genderIcon, pic, safe, roomChat } from './views';
+import { art, button, duelModeName, genderIcon, pic, playerName, safe, roomChat } from './views';
 import { profileHalo } from './weapon-halo';
 import { weaponKey } from './weapon-forms';
 import { mapIcon } from './duel-atlas';
@@ -21,7 +22,7 @@ const top=(title:string,action:string,extra:string)=>`<header class="ct-top">
   <button data-go="${action}" aria-label="返回">${pic('ui/back')}</button>
   <h1>${title}</h1>${extra}</header>`;
 const nameplate=(m:Pick<Seat,'name'|'gender'|'level'|'vipLevel'>)=>
-  `<span class="ct-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong>${safe(m.name)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
+  `<span class="ct-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong>${playerName(m.name,m.vipLevel)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
 
 type Display = Pick<Seat,'look'|'fashionGlow'|'weapon'|'form'|'weaponLevel'|'pet'|'petClothes'|'petLevel'>;
 function figure(m:Display) {
@@ -45,7 +46,7 @@ export function contestHall(s:Snapshot) {
         <div class="ct-controls">${button('duel-create','创建房间','teal')}${novice?button('match','开始教学赛'):button('duel-quick','快速进房')}</div>
       </article>
       <article class="ct-paper ct-mine">
-        ${nameplate(p)}
+        ${nameplate({...p,vipLevel:vipInfo(p,s.serverTime).level})}
         ${figure({...p,look:visibleLook(p),fashionGlow:fashionGlow(p),form:weaponForm(gun),weaponLevel:gun.level,petClothes:pet?.clothes,petLevel:pet?.level})}
         <div class="ct-equip"><b>${safe(weapons.find(w=>w.id===p.weapon)?.name??'武器')} +${gun.level}</b>
           <b>${safe(pets.find(v=>v.id===p.pet)?.name??'未携带宠物')}${pet?' Lv.'+pet.level:''}</b></div>

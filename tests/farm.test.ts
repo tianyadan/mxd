@@ -9,6 +9,7 @@ import { crops,farmLevel,land,production,growthTime,thresholds,type FarmAction,t
 import { petXpNeeded } from '../assets/scripts/online/pet-growth';
 import { farmRequest } from '../server/farm';
 import { gameServer } from '../server/http';
+import { setupAdmin } from './admin-client';
 import { gachaConfig, saveGacha } from '../server/farm-gacha';
 import { Store } from '../server/store';
 import { socialRequest } from '../server/post';
@@ -366,13 +367,9 @@ test('满包奖励合并寄存，账本写入失败回滚货币、发奖、邮�
 });
 
 test('管理员授权读写扭蛋配置，在线玩家须重新确认新价格并按更新后的奖池结算',async t=>{
-  const old=process.env.MOSS_ADMIN_KEY,key='farm-gacha-local-test-key-only';
-  process.env.MOSS_ADMIN_KEY=key;
   const root=mkdtempSync(join(tmpdir(),'farm-api-'));
   const {server,stop}=gameServer(':memory:',root);
   t.after(async()=>{
-    if(old===undefined) delete process.env.MOSS_ADMIN_KEY;
-    else process.env.MOSS_ADMIN_KEY=old;
     const closed=once(server,'close');
     stop();
     await closed;
@@ -382,16 +379,16 @@ test('管理员授权读写扭蛋配置，在线玩家须重新确认新价格�
   await once(server,'listening');
   const address=server.address();
   assert(address && typeof address!=='string');
-  const url='http://127.0.0.1:'+address.port+'/api/';
-  const request=(path:string,headers:Record<string,string>,body?:object)=>fetch(url+path,{
-    method:body?'POST':'GET',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),
+  const origin='http://127.0.0.1:'+address.port;
+  const request=(path:string,headers:Record<string,string>,body?:object)=>fetch(origin+'/api/'+path,{
+    method:body?'POST':'GET',headers:{origin,'Content-Type':'application/json',...headers},body:JSON.stringify(body),
   });
   const signup=await request('register',{},{name:'农场玩家',gender:'female',password:'123456'});
   assert.equal(signup.status,200);
   const player={Cookie:signup.headers.get('set-cookie')!.split(';')[0]!};
-  const admin={Authorization:'Bearer '+key};
-  assert.equal((await request('admin/gacha',player)).status,403);
-  assert.equal((await request('admin/gacha',player,fixedPools)).status,403);
+  const admin={Cookie:await setupAdmin(origin)};
+  assert.equal((await request('admin/gacha',player)).status,401);
+  assert.equal((await request('admin/gacha',player,fixedPools)).status,401);
   const home=(await (await request('farm',player,{})).json()).home;
   assert.deepEqual((await (await request('admin/gacha',admin)).json()),home.gacha);
   assert.equal((await request('admin/gacha',admin,{...fixedPools,coins:null})).status,400);

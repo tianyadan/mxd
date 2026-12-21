@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
@@ -22,6 +23,7 @@ const nonce=()=>randomUUID().replace(/-/g,'');
 async function fixture(t:TestContext,level=25) {
   let now=Date.UTC(2026,11,13,15,59);
   const store=new Store(':memory:');
+  regularPrices(store);
   t.after(()=>store.close());
   const camp=new Camp(store,()=>now);
   const id=store.authenticate(await store.register('星罗','123456','female'));

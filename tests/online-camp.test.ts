@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import { activateVip } from '../assets/scripts/online/vip';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -21,6 +22,7 @@ function fixture(t: TestContext) {
   let time = 100_000;
   const clock = () => time;
   let store = new Store(path), camp = new Camp(store, clock);
+  regularPrices(store);
   // Fixed small-stage pool keeps progression assertions deterministic.
   savePool(store,{dungeon:seed.dungeon,stage:1,revision:1,entries:[{key:'sand',count:1,weight:1}]});
   t.after(() => {

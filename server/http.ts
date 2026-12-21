@@ -6,7 +6,7 @@ import path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Store, AuthError, rememberedSeconds } from './store';
-import { timingSafeEqual } from 'node:crypto';
+import { AdminAuth } from './admin-auth';
 import { adminData, savePool, preview } from './loot';
 import { adminQuests, claimQuest, questBoard, saveQuest } from './quests';
 import { hallPage } from './hall';
@@ -16,7 +16,8 @@ import { expireLetters } from './overflow';
 import { adminGifts, redeemGift } from './gifts';
 import { adminBots, saveBot } from './bots';
 import { dashboard, manage, socialRequest, validate } from './post';
-import { catalogFor } from './catalog';
+import { adminEvents, claimEvent, eventBoard, getPoster, saveEventProgram, setEventPreference, uploadPoster } from './events';
+import { discountConfig, playerCatalog, saveDiscount } from './discounts';
 import { online, touch } from './relations';
 import { HornFeed } from './horns';
 import { Camp } from './camp';
@@ -50,7 +51,8 @@ function allowed(r: IncomingMessage) {
 async function body(request: IncomingMessage) {
   if (request.headers['content-type']?.split(';')[0] !== 'application/json')
     throw new AuthError('需要 JSON 请求', 415);
-  const maxBytes=request.url==='/api/command'?32768:8192;
+  const maxBytes=request.url==='/api/admin/posters'?1400000:
+    ['/api/command','/api/admin/events','/api/admin/discounts'].includes(request.url??'')?32768:8192;
   let length = 0;
   const chunks: Buffer[] = [];
   for await (const data of request) {
@@ -77,6 +79,7 @@ export function gameServer(database: string, dist = 'dist') {
   if (database !== ':memory:' && path.resolve(database).startsWith(root + path.sep))
     throw Error('存档必须放在网站目录之外');
   const store = new Store(database);
+  const admin = new AdminAuth(store);
   const camp = new Camp(store);
   const live = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
   const peers = new Map<WebSocket, string>();
@@ -115,6 +118,14 @@ export function gameServer(database: string, dist = 'dist') {
     try {
       if (url.startsWith('/api/')) {
         if (!allowed(req)) throw new AuthError('仅接受同源请求', 403);
+        if(req.method==='GET' && url.startsWith('/api/posters/')) {
+          const jpeg=getPoster(store,url);
+          if(!jpeg) throw new AuthError('海报不存在',404);
+          res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':jpeg.length,
+            'Cache-Control':'public, max-age=31536000, immutable','Content-Security-Policy':"default-src 'none'"});
+          res.end(jpeg);
+          return;
+        }
         if (req.method === 'GET' && url === '/api/ping') {
           res.writeHead(204, { 'Cache-Control': 'no-store' });
           res.end();
@@ -137,14 +148,30 @@ export function gameServer(database: string, dist = 'dist') {
         }
         if (!['POST', 'GET'].includes(req.method ?? '')) throw new AuthError('不支持的请求方式', 405);
         const posted = req.method === 'POST';
-        const input = posted ? await body(req) : null;
-        if (url === '/api/admin/pools'||url==='/api/admin/manage'||url==='/api/admin/quests'||url==='/api/admin/gifts'||url==='/api/admin/bots'||url==='/api/admin/gacha') {
-          const secret = process.env.MOSS_ADMIN_KEY;
-          if (!secret || Buffer.byteLength(secret)<24) throw new AuthError('管理端未开启，请在服务端配置至少 24 字节的 MOSS_ADMIN_KEY',503);
-          const header = Buffer.from(req.headers.authorization ?? '');
-          const expected = Buffer.from('Bearer '+secret);
-          if (header.length!==expected.length || !timingSafeEqual(header,expected))
-            throw new AuthError('管理密钥无效',403);
+        if (url.startsWith('/api/admin/')) {
+          admin.checkOrigin(req);
+          if (url.startsWith('/api/admin/auth/')) {
+            json(await admin.handle(req, res, url.slice('/api/admin/auth/'.length), posted ? await body(req) : null));
+            return;
+          }
+          admin.requireSession(req);
+          const input = posted ? await body(req) : null;
+          // A logout or password reset may have revoked the session during an upload.
+          if (posted) admin.requireSession(req);
+          if(url==='/api/admin/discounts') {
+            json(posted?validate(()=>saveDiscount(store,input)):discountConfig(store));
+            if(posted) push();
+            return;
+          }
+          if(url==='/api/admin/events') {
+            if(posted) validate(()=>saveEventProgram(store,input));
+            json(adminEvents(store));
+            return;
+          }
+          if(posted && url==='/api/admin/posters') {
+            json(validate(()=>uploadPoster(store,input)));
+            return;
+          }
           if(url==='/api/admin/gifts') {
             json(validate(()=>adminGifts(store,posted?input:undefined)));
             return;
@@ -173,10 +200,12 @@ export function gameServer(database: string, dist = 'dist') {
             json(dashboard(store));
             return;
           }
+          if (url !== '/api/admin/pools') throw new AuthError('接口不存在',404);
           if (posted) savePool(store,input);
           json(adminData(store));
           return;
         }
+        const input = posted ? await body(req) : null;
         const session = token(req);
         const saved = rememberedToken(req);
         if (posted && url==='/api/forget') {
@@ -247,6 +276,19 @@ export function gameServer(database: string, dist = 'dist') {
           if(board.draw?.mailed) push(undefined,new Set([id]),'social');
           return;
         }
+        if(url==='/api/events') {
+          if(!posted) return json(eventBoard(store,id));
+          const result=validate(()=>claimEvent(store,id,input));
+          const state=camp.state(id);
+          json({...result,state,board:eventBoard(store,id)});
+          if(result.claimed) push(undefined,new Set(state.room?.seats.map(s=>s.id)??[id]));
+          if(result.overflow) push(undefined,new Set([id]),'social');
+          return;
+        }
+        if(posted && url==='/api/events/reminder') {
+          validate(()=>setEventPreference(store,id,input));
+          return json({muted:input.muted});
+        }
         if(url==='/api/quests') {
           if(!posted) return json(questBoard(store,id));
           const result=validate(()=>claimQuest(store,id,input));
@@ -257,7 +299,7 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         if(!posted && url==='/api/market') {
-          json(catalogFor(store).data);
+          json(playerCatalog(store).data);
           return;
         }
         if(posted && url==='/api/social') {
@@ -304,6 +346,7 @@ export function gameServer(database: string, dist = 'dist') {
             ? 'character-studio/index.html'
             : url.slice(1);
       const target = path.resolve(root, key);
+      if (target === path.join(root, 'admin/index.html')) res.setHeader('X-Frame-Options', 'DENY');
       const type = mime[path.extname(target)];
       const file = type && target.startsWith(root + path.sep) ? await realpath(target).catch(() => null) : null;
       if (!file || !file.startsWith(root + path.sep) || file !== target || !(await stat(file)).isFile()) {
@@ -368,9 +411,14 @@ export function gameServer(database: string, dist = 'dist') {
       push(undefined,undefined,'social');
     }
   }
-  let nextExpiry=0;
+  let nextExpiry=0, nextPriceCheck=0, marketVersion=playerCatalog(store).data.revision;
   const ticker = setInterval(() => {
     try {
+      if(Date.now()>=nextPriceCheck) {
+        nextPriceCheck=(Math.floor(Date.now()/60000)+1)*60000;
+        const revision=playerCatalog(store).data.revision;
+        if(revision!==marketVersion) { marketVersion=revision; push(); }
+      }
       if(Date.now()>=nextExpiry) {
         nextExpiry=Date.now()+60000;
         if(expireLetters(store)) push(undefined,undefined,'social');

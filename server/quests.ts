@@ -1,3 +1,4 @@
+import { recordEventClear } from './events';
 import { randomUUID } from 'node:crypto';
 import { dungeons, requiredLevel } from '../assets/scripts/online/arena-data';
 import type { Difficulty } from '../assets/scripts/online/arena';
@@ -154,6 +155,7 @@ export function onFirstDuel(store:Store,id:string,now:number) {
 // Called inside the same room transaction as the final boss receipt. Freeze
 // prerequisites before applying the event so one win cannot clear a chain.
 export function onVictory(store:Store,id:string,p:Readonly<Profile>,dungeon:string,difficulty:Difficulty,now:number) {
+  recordEventClear(store,id,dungeon,now);
   const quests=currentQuests(store,id,now);
   const record=store.db.prepare(`INSERT INTO quest_progress(user_id,quest,period,progress,completed) VALUES(?,?,?,?,?)
     ON CONFLICT(user_id,quest,period) DO UPDATE SET progress=excluded.progress,completed=excluded.completed

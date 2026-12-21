@@ -13,7 +13,9 @@ import { Store } from '../server/store';
 import { farmRequest } from '../server/farm';
 import { hallPage } from '../server/hall';
 import { vipPanel } from '../web/vip-panel';
-import { vipMark } from '../web/vip-effects';
+import { vipColors, vipMark } from '../web/vip-effects';
+import { vipDesign } from '../web/vip-crest';
+import { town } from '../web/views';
 
 const day=86400000;
 const start=Date.parse('2026-03-15T23:59:59+08:00');
@@ -247,4 +249,35 @@ test('VIP 10 起各有专属称颂，仅播报有效等级，同用户短时去�
   assert.equal(feed.login('14',p,start+7*day),undefined);
   activateTrial(p,'vipCard:6-7',start+8*day);
   assert.equal(feed.login('14',p,start+8*day),undefined);
+});
+
+test('VIP 入口独立于角色卡，体验和正式会员的徽章只在生效期间出现在昵称左侧',t=>{
+  const {p,id,camp}=game(t);
+  const render=(serverTime:number)=>town({...camp.state(id),profile:p,serverTime});
+  const card=(html:string)=>html.match(/<button class="identity".*?<\/button>/s)![0];
+  const fresh=render(start);
+  assert.match(fresh,/<nav class="town-links">\s*<button [^>]*data-go="vip".*?<\/button>\s*<button data-go="events"/s);
+  assert.doesNotMatch(card(fresh),/vip-mark|vip-name|data-go="vip"/);
+  activateTrial(p,'vipCard:6-1',start);
+  activateVip(p,1,start);
+  const active=render(start);
+  assert.match(card(active),/vip-mark.*VIP 6.*vip-name.*星火/s);
+  assert.match(active,/VIP 特权，奖励可领取/);
+  claimVip(p,start);
+  assert.doesNotMatch(render(start),/VIP 特权，奖励可领取/);
+  assert.match(card(render(start+day)),/vip-mark.*VIP 1.*vip-name.*星火/s);
+  assert.doesNotMatch(card(render(start+day*2)),/vip-mark|vip-name/);
+});
+
+test('四种 VIP 徽章造型和三档昵称色独立切换，预览礼包不改当前徽章',()=>{
+  const designs=[1,5,9,13].map(vipDesign);
+  assert.equal(new Set(designs.map(d=>d.ornament)).size,4);
+  assert.equal(new Set([1,10,14].map(n=>vipColors(n)[1])).size,3);
+  for(let n=1;n<=14;n++) {
+    assert.equal(vipDesign(n),designs[Math.floor((n-1)/4)]);
+    assert.deepEqual(vipColors(n),vipColors(n===14?14:n>=10?10:1));
+  }
+  const p=newProfile('星火','female');
+  activateVip(p,7,start);
+  assert.match(vipPanel(p,13,start),/vip-sky.*aria-label="VIP 1".*vip-rewards.*aria-label="VIP 13"/s);
 });

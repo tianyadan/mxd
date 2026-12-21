@@ -2417,13 +2417,19 @@ export class BattleView {
     return ['☾', '◆', '✶'][Number(t.id.slice(-1))] ?? '✦';
   }
 
+  private spiritName(p:Player,x:number,y:number,now:number) {
+    if(p.vipLevel) battleName(this.ctx,p.vipLevel,p.name,clamp(x,85,this.arena.width-85),y,16,'#0d3267',now,this.reduced);
+    else if(this.arena.duel) this.label(p.name,x,y,16,'#d1ffff','#0d3267',100);
+    else this.label(p.name,x,y,16,'#a7f6ff','#09284e',94);
+  }
+
   private drawPlayer(p: Player, actor: boolean, now: number) {
     const rival=!!this.arena.duel && !sameTeam(p,this.self);
     if(rival && p.hidden) return;
     if(!p.hp && this.arena.duel && this.cue(p.id,now).kind!=='dead') {
       if(p.soul && this.souls) {
         const at=this.souls.draw(this.ctx,p,p.id===this.selfId,this.reduced?0:now,this.pendingSoulMove);
-        this.label(p.name,at.x,at.y+46,16,'#d1ffff','#0d3267',100);
+        this.spiritName(p,at.x,at.y+46,now);
       }
       return;
     }
@@ -2454,7 +2460,7 @@ export class BattleView {
       drawAvatar(c, p.look ?? presetLook(p.outfit), { x: p.x, y: y + 44, height: 70.4, pose: 'stand', time: this.reduced ? 0 : now, spirit: true });
       if (p.pet) this.artboard.pet(p, p.x + 40, y + 10, 1, 34, { kind: 'idle', t: 0 }, now, this.reduced);
       c.restore();
-      this.label(p.name, p.x, y + 50, 16, '#a7f6ff', '#09284e', 94);
+      this.spiritName(p,p.x,y+50,now);
       return;
     }
     const flight=this.playback?.actions.find(e=>e.action.source===p.id && e.action.flight);
@@ -2542,7 +2548,7 @@ export class BattleView {
     const name=p.name+(p.guide?' ✧':'');
     const nameX=clamp(x,85,this.arena.width-85);
     if(this.arena.duel || actor) {
-      const nameY=this.arena.duel?y+26:y-146-(aiming?46:0);
+      const nameY=this.arena.duel?y+(p.vipLevel?31:26):y-146-(aiming?46:0);
       const outline=rival?'#911b20':'#003858', size=this.arena.duel?19:20;
       if(p.vipLevel) battleName(c,p.vipLevel,name,nameX,nameY,size,outline,now,this.reduced);
       else this.label(name,nameX,nameY,size,rival?'#ffd2ae':this.arena.duel?'#dbffef':'#eaffff',outline,150);

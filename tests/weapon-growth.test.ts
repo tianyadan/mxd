@@ -1,3 +1,4 @@
+import { playerCatalog } from '../server/discounts';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -186,7 +187,7 @@ test('赠送仅移动所选实物的累计进度，出售后同款新购武器�
   const returned=withdraw(q,items,{key,count:1,slot:0},false);
   assert.equal(returned.invested,32);
   assert.equal(q.trade.reserve.length,0);
-  tradeAction(store,p,{type:'sell',key,count:1,bound:false,revision:0});
+  tradeAction(store,p,{type:'sell',key,count:1,bound:false,revision:playerCatalog(store).data.revision});
   tradeAction(store,p,{type:'buy',kind:'weapon',id});
   assert.equal(p.weapons[id]!.invested,undefined);
   assert.equal(p.weapons[id]!.level,0);

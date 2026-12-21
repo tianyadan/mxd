@@ -10,6 +10,7 @@ import { WebSocket } from 'ws';
 import { CONTENT_VERSION, type Command, type Envelope, type Snapshot } from '../assets/scripts/online/protocol';
 import type { QuestBoard } from '../assets/scripts/online/quests';
 import { gameServer } from '../server/http';
+import { adminCall, setupAdmin } from './admin-client';
 import { Store } from '../server/store';
 import { onVictory } from '../server/quests';
 
@@ -137,7 +138,7 @@ test('重登保留进度，接管与注销均使旧会话失效并关闭实时�
   assert.equal(drops[1][0].name,'星翎回环');
   assert.equal(drops[1][0].owner,undefined);
   const edit = envelope(start, {
-    type: 'edit', profileKey: start.profileKey, action: { type:'checkout',revision:0,lines:[{key:'material:sand',count:1}] },
+    type: 'edit', profileKey: start.profileKey, action: { type:'checkout',revision:start.marketRevision!,lines:[{key:'material:sand',count:1}] },
   });
   const edited = await original.snapshot('command', edit);
   assert(edited.profile.gold < start.profile.gold);
@@ -175,7 +176,7 @@ test('双客户端持有独立档案，密码房通过实时通知同步，再�
   assert.notEqual(a.profile.look.faceType, b.profile.look.faceType);
   assert.notEqual(a.profile.look.top, b.profile.look.top);
   const changed = await host.snapshot('command', envelope(a, {
-    type: 'edit', profileKey: a.profileKey, action: { type:'checkout',revision:0,lines:[{key:'material:sand',count:1}] },
+    type: 'edit', profileKey: a.profileKey, action: { type:'checkout',revision:a.marketRevision!,lines:[{key:'material:sand',count:1}] },
   }));
   assert.notEqual(changed.profile.gold, b.profile.gold);
   assert.deepEqual((await guest.snapshot()).profile, b.profile);
@@ -280,19 +281,12 @@ test('API 校验同源与请求类型，静态文件支持缓存并限制在站�
 
 test('管理接口独立授权，禁止跨站、无效物品、零权重与冲突版本',async t=>{
   const {origin}=await fixture(t);
-  const key=randomUUID();
-  const old=process.env.MOSS_ADMIN_KEY;
-  t.after(()=>{if(old===undefined) delete process.env.MOSS_ADMIN_KEY; else process.env.MOSS_ADMIN_KEY=old;});
-  const request=(secret:string,body?:object,site=origin)=>fetch(origin+'/api/admin/pools',{
-    method:body?'POST':'GET',headers:{origin:site,'Content-Type':'application/json',authorization:'Bearer '+secret},
-    body:body?JSON.stringify(body):undefined,
-  });
-  delete process.env.MOSS_ADMIN_KEY;
-  assert.equal((await request(key)).status,503);
-  process.env.MOSS_ADMIN_KEY=key;
-  assert.equal((await request('')).status,403);
-  assert.equal((await request(key,{},'https://other.example')).status,403);
-  const data=await (await request(key)).json();
+  const request=(cookie:string,body?:object,site=origin)=>adminCall(origin,'pools',body,{cookie,origin:site});
+  assert.equal((await request('')).status,401);
+  const admin=await setupAdmin(origin);
+  assert.equal((await request('')).status,401);
+  assert.equal((await request(admin,{},'https://other.example')).status,403);
+  const data=await (await request(admin)).json();
   assert.equal(data.pools.length,data.maps.length*2-1);
   for(const map of data.maps) {
     const stages=data.pools.filter((pool:{dungeon:string})=>pool.dungeon===map.id).map((pool:{stage:number})=>pool.stage).sort();
@@ -304,23 +298,20 @@ test('管理接口独立授权，禁止跨站、无效物品、零权重与冲�
   assert.deepEqual(competitive.baseRewards,{winXpPercent:25,lossXpPercent:15,gold:2000});
   const pool=data.pools.find((pool:{dungeon:string})=>pool.dungeon!=='pvp-arena');
   for (const entries of [[],[{key:'gold',weight:0,count:1}],[{key:'weapon/04',count:2,weight:5}],[{key:'injected',count:1,weight:2}]]) {
-    assert.equal((await request(key,{...pool,entries})).status,400);
+    assert.equal((await request(admin,{...pool,entries})).status,400);
   }
   const update={...pool,entries:[{key:'gold',count:88,weight:100}]};
-  assert.equal((await request(key,update)).status,200);
-  assert.equal((await request(key,update)).status,409);
-  const tasks=(secret:string,body?:object)=>fetch(origin+'/api/admin/quests',{
-    method:body?'POST':'GET',headers:{origin,'Content-Type':'application/json',authorization:'Bearer '+secret},
-    body:body?JSON.stringify(body):undefined,
-  });
+  assert.equal((await request(admin,update)).status,200);
+  assert.equal((await request(admin,update)).status,409);
+  const tasks=(cookie:string,body?:object)=>adminCall(origin,'quests',body,{cookie});
   assert.equal((await fetch(origin+'/api/quests')).status,401);
-  assert.equal((await tasks('')).status,403);
-  const {revision,quests}=await (await tasks(key)).json();
+  assert.equal((await tasks('')).status,401);
+  const {revision,quests}=await (await tasks(admin)).json();
   assert.equal(quests.length,88);
   const save={revision,quest:{...quests[0],id:'',title:'星树下的约定'}};
-  assert.equal((await tasks(key,save)).status,200);
-  assert.equal((await tasks(key,save)).status,400);
-  const current=await (await tasks(key)).json();
+  assert.equal((await tasks(admin,save)).status,200);
+  assert.equal((await tasks(admin,save)).status,400);
+  const current=await (await tasks(admin)).json();
   assert.equal(current.revision,revision+1);
   assert(current.quests.some((q:{title:string})=>q.title==='星树下的约定'));
 });
@@ -379,7 +370,7 @@ test('使用变性卡后清除两个 Cookie、断开实时连接并要求重新�
   }
   const start = await browser.snapshot('login', { ...password, remember: true });
   const buy = envelope(start, { type: 'edit', profileKey: start.profileKey,
-    action: { type: 'checkout', revision: 0, lines: [{ key: 'genderCard', count: 1 }] } });
+    action: { type: 'checkout', revision: start.marketRevision!, lines: [{ key: 'genderCard', count: 1 }] } });
   const bought = await browser.snapshot('command', buy);
   const apply = envelope(bought, { type: 'edit', profileKey: bought.profileKey,
     action: { type: 'changeGender', target: 'female', bound: false } });
@@ -395,7 +386,8 @@ test('使用变性卡后清除两个 Cookie、断开实时连接并要求重新�
   assert.equal(reentered.self, original.self);
   assert.equal(reentered.profile.gender, 'female');
   assert.equal(reentered.profile.trade.genderCards, 0);
-  assert.equal(reentered.profile.diamonds, 0);
+  const card=(await browser.request('market')).items.find((it:{key:string})=>it.key==='genderCard');
+  assert.equal(reentered.profile.diamonds, 198-card.price);
   await browser.snapshot('command', apply);
   assert.equal((await browser.snapshot()).profile.gender, 'female');
 });

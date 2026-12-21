@@ -17,11 +17,14 @@ export type Tune = { damage:number; base:[number,number,number,number]; effect:s
 export type WeaponTemplate = Tune & { craterStars?:number };
 export type Goods = {
   key:string; name:string; description:string; art:string; kind:string; quality:Quality;
-  category:string; currency:Money; price:number; listed:boolean; sell:number;
+  category:string; currency:Money; price:number; originalPrice?:number; listed:boolean; sell:number;
   stack:boolean; shop:boolean; retired?:true; hairBundle?:boolean; weapon?:WeaponTemplate; gender?:Gender;
   craterShape?:ReturnType<typeof craterShape>;
 };
-export interface CatalogData { revision:number; items:Goods[] }
+export interface CatalogData {
+  revision:number; items:Goods[];
+  discount?:{name:string;percent:number;endsAt:number};
+}
 export interface Attachment extends Investment {
   key:string; count:number; bound:boolean;
   level?:number; tier?:number; custom?:Tune;
@@ -289,9 +292,15 @@ export function validTune(x:Tune) {
 }
 
 /** Complete a suit for the missing pieces' share of its current listing. */
-export function quote(p:Profile,it:Goods):number {
-  if(it.kind!=='outfit') return it.price;
+function quotePrice(p:Profile,it:Goods,price:number) {
+  if(it.kind!=='outfit') return price;
   const id=it.key.slice(7), set=outfits.find(o=>o.id===id)!;
   const need=pieces.reduce((n,x)=>n+(x.id===id&&!p.wardrobe.includes(x.key)?x.price:0),0);
-  return need?Math.ceil(it.price*need/set.price):0;
+  return need?Math.ceil(price*need/set.price):0;
+}
+export function quote(p:Profile,it:Goods) {
+  return quotePrice(p,it,it.price);
+}
+export function originalQuote(p:Profile,it:Goods) {
+  return quotePrice(p,it,it.originalPrice??it.price);
 }

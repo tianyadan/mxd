@@ -16,7 +16,7 @@ import { accessories, slots, slotKeys, studies } from '../assets/scripts/online/
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
 import { trials } from '../assets/scripts/online/protocol';
 import { artKey } from './projectile';
-import { pic, safe, prizeIcon } from './views';
+import { pic, playerName, safe, prizeIcon } from './views';
 
 export const profileTabs = ['个人资料', '宝珠', '修炼', '卡牌', '宠物', '刻印', '圣核'] as const;
 type Entry = { name: string; icon: string; detail: string };
@@ -83,7 +83,7 @@ function row({name,icon,detail}: Entry) {
 function combat(p: Player) {
   const rows = effectRows(p);
   return `<div class="bp-combat">
-    <div class="bp-show"><h2>${vipMark(p.vipLevel)}${safe(p.name)}</h2>
+    <div class="bp-show"><h2>${vipMark(p.vipLevel)}${playerName(p.name,p.vipLevel)}</h2>
       <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
@@ -119,7 +119,7 @@ function info(p: Player) {
   });
   return `<div class="bp-info">
     <div class="bp-equipped">
-      <h2>${vipMark(p.vipLevel)}${safe(p.name)} ${levelBadge(level)}</h2>
+      <h2>${vipMark(p.vipLevel)}${playerName(p.name,p.vipLevel)} ${levelBadge(level)}</h2>
       <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}

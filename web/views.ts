@@ -1,4 +1,4 @@
-import { vipColors, vipMark } from './vip-effects';
+import { vipNameStyle, vipMark } from './vip-effects';
 import { vipInfo } from '../assets/scripts/online/vip';
 import { vipCrest } from './vip-crest';
 import { accessories as rewardAccessories } from '../assets/scripts/online/pack';
@@ -28,6 +28,8 @@ import { townLife } from './town-life';
 
 export const safe = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const playerName = (name:string, level?:number) =>
+  level ? `<span class="vip-name" style="${vipNameStyle(level)}">${safe(name)}</span>` : safe(name);
 export const art = (name: string) => '/game-art/' + name + '.webp';
 export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="false" src="${art(name)}" alt="">`;
 export const button = (go: string, title: string, kind = '') =>
@@ -150,16 +152,15 @@ export function town(state: Snapshot) {
     ['quests', '任务'],
   ];
   const vip=vipInfo(p,state.serverTime);
-  const [ink,rim]=vipColors(vip.level);
   return `<div class="town">
     ${townLife}
     <button class="identity" data-go="profile" aria-label="查看个人资料"><div class="face">${avatarHtml(visibleLook(p),'face')}${levelBadge(p.level)}</div>
-      <b${vip.active?` style="color:${ink};text-shadow:0 1px 2px #10203a,0 0 7px ${rim}a6"`:''}>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
+      <div class="identity-name">${vipMark(vip.level)}<b title="${safe(p.name)}">${playerName(p.name,vip.level)}</b></div>${xpBar(p.level,p.xp)}
       <strong>战力 ${stats(p).power}</strong></button>
-    <button class="vip" data-go="vip" aria-label="VIP${vip.active?' '+vip.level:''}${vip.active&&!vip.claimed?'，奖励可领取':''}">
-      ${vipCrest(vip.level)}${vip.active&&!vip.claimed?'<i></i>':''}</button>
     <div class="balances">${counter('gold', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '点券', 'wallet:pollen')}${counter('diamonds', p.diamonds, '钻石', 'wallet:diamonds')}</div>
     <nav class="town-links">
+      <button class="vip" data-go="vip" aria-label="VIP 特权${vip.active&&!vip.claimed?'，奖励可领取':''}">
+        ${vipCrest(0)}<b>特权</b>${vip.active&&!vip.claimed?'<i></i>':''}</button>
       <button data-go="events" aria-label="活动">${pic('market/gift')}<b>活动</b></button>
       <button data-go="mail" aria-label="邮箱">${pic('market/mail')}<b>邮箱</b><span data-unread hidden></span></button>
     </nav>
@@ -296,7 +297,7 @@ export function team(s: Snapshot) {
     const host=r.owner===m.id;
     const status=!m.online ? '离线' : !m.eligible ? '未解锁' : host ? '' : m.ready ? '已准备' : '整备中';
     return `<div class="space occupied">
-      <div class="seat-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong title="${safe(m.name)}">${safe(m.name)}</strong>${m.gender ? genderIcon(m.gender) : ''}</div>
+      <div class="seat-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong title="${safe(m.name)}">${playerName(m.name,m.vipLevel)}</strong>${m.gender ? genderIcon(m.gender) : ''}</div>
       ${host ? roomCrown : ''}
       ${status ? `<span data-skin="${m.bubble ?? ''}" class="${m.ready && m.online && m.eligible ? 'ready' : ''}">${status}</span>` : ''}
       ${profileHalo(m)}${avatarHtml(m.look, 'stand', 'member seat-' + i,'idle',undefined,m.fashionGlow)}${m.pet ? pic(petArt(m), 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}

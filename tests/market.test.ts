@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import { fullMessage, expireLetters } from '../server/overflow';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +17,7 @@ import { Store } from '../server/store';
 const nonce=()=>randomUUID().replace(/-/g,'');
 async function game(t:TestContext) {
   const store=new Store(':memory:');
+  regularPrices(store);
   t.after(()=>store.close());
   const camp=new Camp(store);
   const token=await store.register('小月','123456','female'), a=store.authenticate(token);

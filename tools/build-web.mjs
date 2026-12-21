@@ -29,7 +29,7 @@ export async function buildWeb() {
     target: 'es2020',
     logLevel: 'warning',
   });
-  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'orbs.css', 'training.css', 'cards.css', 'smith.css', 'pet-motion.css','guide.css', 'farm.css', 'farm-gacha.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css','sky-garden.css','plaza.css','star.css','contest.css','coach.css','hall.css','hall-cup.svg','vip.css','horns.css','vip-card.svg'])
+  for (const name of ['legacy.html', 'game.css', 'inventory.css', 'orbs.css', 'training.css', 'cards.css', 'smith.css', 'pet-motion.css','guide.css', 'farm.css', 'farm-gacha.css', 'quests.css', 'battle.css','level.css','atlas.css','market.css','social.css','exchange.css','sky-garden.css','plaza.css','star.css','events.css','contest.css','coach.css','hall.css','hall-cup.svg','vip.css','horns.css','vip-card.svg'])
     await cp(path.join(root, 'web', name), path.join(out, name));
   await build({
     entryPoints: [path.join(root, 'web/main.ts')],

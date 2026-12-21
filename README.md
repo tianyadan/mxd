@@ -68,4 +68,6 @@ MOSS_DB="$HOME/StarPrologueData/moss.sqlite" PORT=4180 sh start.sh
 
 默认 HTTP 开服适合可信局域网。公网部署需在前面配置 HTTPS 反向代理，转发 WebSocket Upgrade、保留原 Host，并设置 `MOSS_SECURE_COOKIE=1`；用进程管理器保持服务运行。每份 SQLite 存档只运行一个游戏服务进程，数据目录应持久保存，不能只部署静态网页。
 
+新服或升级后，首次请在开服电脑直连 `http://127.0.0.1:4173/admin/`，设置管理员账号、密码和密保问题及答案。云服务器可用 [SSH 隧道完成首次设置](docs/camp.md#运营管理台)。
+
 完整开服、管理、备份与恢复流程见[玩家与管理员手册](docs/camp.md)。玩法细节见[游戏设计文档](docs/game-design/README.md)，联机实现见[架构说明](docs/online.md)。

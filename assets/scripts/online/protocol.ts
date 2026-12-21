@@ -127,7 +127,7 @@ export interface DuelOptions {
   chosenMap?: string; // a selected map is a bot match, never a public queue
 }
 export interface DuelHall {
-  players: Pick<Seat,'id'|'name'|'gender'|'level'>[];
+  players: Pick<Seat,'id'|'name'|'gender'|'level'|'vipLevel'>[];
   rooms: {code:string; host:string; count:number; mapId?:string; size:number; open:boolean}[];
 }
 export interface Room extends Selection {

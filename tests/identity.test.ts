@@ -1,3 +1,4 @@
+import { regularPrices } from './market-fixture';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -76,6 +77,7 @@ test('v16 升级保留账号、角色和凭证，补一张绑定卡，满包的�
 
 test('商城购买与改名分开结算，有卡优先消耗绑定卡，快捷购买须确认实时价格',async t=>{
   const store=new Store(':memory:');
+  regularPrices(store);
   t.after(()=>store.close());
   const id=store.authenticate(await store.register('account','123456','female','映月'));
   const {edit}=actions(store,id);

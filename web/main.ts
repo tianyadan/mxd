@@ -1,3 +1,5 @@
+import { eventMarkup } from './events';
+import type { EventBoard } from '../assets/scripts/online/events';
 import { HornChannel } from './horns';
 import { contestHall, contestRoom, contestLoading, followContest, openDuelSeats, paintProgress } from './contest';
 import { fieldKit, bindFieldKit } from './field-kit';
@@ -460,12 +462,62 @@ function loadStage(r: Room) {
     popup('场景读取失败','<p>'+safe(errorText(e))+'</p>'+button('retry-stage','重新加载'));
   }).finally(()=>curtain.end(id));
 }
+async function openEvents(automatic=false) {
+  const user=session?.self;
+  if(!user) return;
+  let board=await request<EventBoard>('events');
+  if(session?.self!==user || session.room || !view.querySelector('.town') || !dialog.hidden ||
+    !panel.hidden || (automatic && board.muted)) return;
+  function draw(page='',confirm=false) {
+    if(!session || session.self!==user) return;
+    dialog.innerHTML=eventMarkup(board,session.profile,page,confirm);
+    dialog.hidden=false;
+    const root=dialog.querySelector<HTMLElement>('.ev-center')!;
+    root.onclick=event=>{
+      const button=event.target instanceof Element?event.target.closest('button'):null;
+      if(!button || button.disabled || root.ariaBusy==='true') return;
+      const data=button.dataset;
+      if(data.destination) {
+        dismiss();
+        return go(data.destination);
+      }
+      if(data.event!==undefined) return draw(data.event);
+      if(data.confirm) return draw(data.confirm,true);
+      if(data.mute===undefined && !data.claim) return;
+      root.ariaBusy='true';
+      button.disabled=true;
+      void enqueue(async()=>{
+        if(session?.self!==user) return;
+        if(data.mute!==undefined) {
+          const result=await request<{muted:boolean}>('events/reminder',{muted:!board.muted});
+          board.muted=result.muted;
+        } else {
+          const result=await request<{state:Snapshot;board:EventBoard;message:string}>('events',{id:data.claim,revision:board.revision});
+          if(session?.self!==user) return;
+          board=result.board;
+          receive(result.state);
+          toast(result.message);
+        }
+        if(root.isConnected) draw(page);
+      }).catch(async err=>{
+        failure(err);
+        if(!root.isConnected) return;
+        try { board=await request<EventBoard>('events'); }
+        catch { if(root.isConnected) dismiss(); }
+        if(root.isConnected) draw(board.events.some(e=>e.id===page)?page:'');
+      });
+    };
+  }
+  draw();
+}
 async function enterWorld(snapshot:Snapshot,id:number) {
+  const invited=!!invitation;
   receive(snapshot);
   const r=snapshot.room;
   if(r?.phase==='loading')return; // The stage owns the new ticket.
   const {paths,jobs}=r?.phase==='battle'?stageResources(r):{paths:['town'],jobs:[]};
   await reveal('浮岛营地',view,paths,catalogRequest?[...jobs,catalogRequest]:jobs,id);
+  if(!invited && !r && session?.self===snapshot.self) void openEvents(true).catch(failure);
 }
 function render() {
   renderScene();
@@ -947,6 +999,7 @@ async function choose(key: string) {
       register = false;
       return reset();
     case 'events':
+      if(!parts.length) return openEvents();
       dialog.innerHTML=festival(arg==='1');
       dialog.hidden=false;
       return;
