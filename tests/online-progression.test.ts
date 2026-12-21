@@ -67,7 +67,7 @@ test('购买与图鉴合并结算，余额不足、重复激活或伪造命令�
   rejected(player, { type: 'star', id: 1 });
   rejected(player, null);
   for (const [kind, entry] of Object.entries(extensions)) {
-    assert.equal(entry.enabled, kind === 'pvp');
+    assert.equal(entry.enabled, kind === 'pvp' || kind === 'vip');
     rejected(player, { type: 'buy', kind, id: '01' });
   }
 });
