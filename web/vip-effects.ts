@@ -2,14 +2,27 @@ import { vipCrest, vipCrestUrl } from './vip-crest';
 
 // Name colours have different breakpoints from the four crest designs.
 export function vipColors(level:number) {
-  if(level===14) return ['#ffbda2','#ff5651','#ed152f','#690c21'] as const;
-  if(level>=10) return ['#f5ccff','#d785ff','#a04bff','#3a0b65'] as const;
-  return ['#bef5ff','#51c5ff','#2781ff','#072559'] as const;
+  if(level===14) return ['#ffe4b9','#ff7164','#ff1738','#710721'] as const;
+  if(level>=10) return ['#ffedff','#e998ff','#ae54ff','#460969'] as const;
+  return ['#e6ffff','#68daff','#2187ff','#082c65'] as const;
+}
+
+// The travelling reflection is clipped to the glyphs, including on the battle canvas.
+// Higher ranks get shorter pauses, then a second fine glint and a warm gold edge.
+function reflection(level:number) {
+  return {
+    cycle:5400-220*level,
+    core:level>=9?'#ffffff':level>=5?'#ffffffed':'#ffffffc9',
+    trail:level>=13?'#ffea88':level>=9?'#fbe1ffcf':level>=5?'#c4faff99':'transparent',
+    rim:level>=13?'#ffc451b8':level>=9?'#fdd4ff9c':'#96f5ff70',
+  };
 }
 
 export function vipNameStyle(level:number) {
   const [light,ink,shade,edge]=vipColors(level);
-  return `--vip-light:${light};--vip-ink:${ink};--vip-shade:${shade};--vip-edge:${edge}`;
+  const {cycle,core,trail,rim}=reflection(level);
+  return `--vip-light:${light};--vip-ink:${ink};--vip-shade:${shade};--vip-edge:${edge};`+
+    `--vip-cycle:${cycle}ms;--vip-core:${core};--vip-trail:${trail};--vip-rim:${rim}`;
 }
 
 export function vipMark(level?:number) {
@@ -42,6 +55,24 @@ export function battleName(c:CanvasRenderingContext2D,level:number, text:string,
   sheen.addColorStop(1,ink);
   c.fillStyle=sheen;
   c.fillText(text,label,y,width);
+  if(!reduced && width>0) {
+    const {cycle,core,trail,rim}=reflection(level);
+    const progress=(now%cycle)/cycle/.44;
+    if(progress<1) {
+      const span=Math.max(size*2,width*1.1);
+      const beam=label+(progress-.5)*(width+span);
+      const glint=c.createLinearGradient(beam-span*.5,y-span*.19,beam+span*.5,y+span*.19);
+      glint.addColorStop(.21,'transparent');
+      glint.addColorStop(.25,trail);
+      glint.addColorStop(.3,'transparent');
+      glint.addColorStop(.4,rim);
+      glint.addColorStop(.5,core);
+      glint.addColorStop(.54,core);
+      glint.addColorStop(.67,'transparent');
+      c.fillStyle=glint;
+      c.fillText(text,label,y,width);
+    }
+  }
   let badge=badges.get(level);
   if(!badge && typeof Image!=='undefined') {
     badge=new Image();

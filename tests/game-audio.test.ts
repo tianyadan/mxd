@@ -190,3 +190,27 @@ test('角色升级与战斗胜利音型不同，升调短句在徽章退场前�
   assert.ok(level.starts.some(t=>t>.45));
   level.stops.forEach((end,i)=>assert.ok(end>level.starts[i]! && end<2.5));
 });
+
+test('核弹独立于武器音色，近同时命中共用低频余震，间隔较大的命中重新起爆',()=>{
+  const {cues,events,starts,stops,ctx}=recorder();
+  cues.impact('16',false,true);
+  const count=starts.length;
+  assert.ok(count>1 && starts.some(t=>t>.1));
+  for(const w of weapons) {
+    const normal=recorder();
+    normal.cues.impact(w.id,false);
+    assert.notDeepEqual(events,normal.events);
+  }
+  ctx.currentTime=.014;
+  cues.impact('16',false,true);
+  assert.equal(starts.length,count);
+  ctx.currentTime=.12;
+  cues.impact('16',false,true);
+  assert.ok(starts.length>count && starts.length<2*count);
+  const previous=starts.length;
+  ctx.currentTime=.75;
+  cues.impact('16',false,true);
+  assert.equal(starts.length,previous+count);
+  assert.equal(stops.length,starts.length);
+  stops.forEach((time,i)=>assert.ok(time>starts[i]! && time-starts[i]!<1.5));
+});

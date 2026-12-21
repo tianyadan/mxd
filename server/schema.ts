@@ -195,6 +195,10 @@ export const migrations = [`
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     muted INTEGER NOT NULL CHECK(muted IN (0,1))
   ) STRICT;
+`, `
+  -- VIP administration uses one receipt per request across all users.
+  CREATE UNIQUE INDEX IF NOT EXISTS vip_admin_receipt ON ledger(source)
+    WHERE source GLOB 'vip-admin:*';
 `] as const;
 
 // MySQL 8.0.16+ 空库建表参考。保留原列名、顺序和毫秒时间戳。
@@ -274,6 +278,7 @@ CREATE TABLE ledger (
   PRIMARY KEY (\`user\`, source),
   FOREIGN KEY (\`user\`) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE UNIQUE INDEX vip_admin_receipt ON ledger ((CASE WHEN source LIKE 'vip-admin:%' THEN source END));
 
 CREATE TABLE retired_rooms (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,

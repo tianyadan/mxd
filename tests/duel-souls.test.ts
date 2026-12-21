@@ -213,7 +213,7 @@ test('赠送的飞机独立于携带、体力与冷却，真人和机器人都�
   }
 });
 
-test('增伤与核弹在下一次投射生效，连发只开一个巨坑，固定地形照常判伤且不收核弹费用',()=>{
+test('增伤与核弹在下一次投射生效，固定地形照常判伤且不收核弹费用',()=>{
   for(const map of frontierMaps) {
     const {a,p,q}=party(duelMaps.indexOf(map));
     const shot={type:'shoot',...duelAim(a)!} as const;
@@ -239,9 +239,51 @@ test('增伤与核弹在下一次投射生效，连发只开一个巨坑，固�
     fresh.p.spirit=5;
     gift(fresh.a,fresh.p,'nuke');
     act(fresh.a,q.id,{...shot,combo:{extra:2,boost:0,fork:false}});
-    assert.equal(fresh.a.terrain!.holes.filter(h=>h.r===158).length,1);
+    assert.ok(fresh.a.terrain!.holes.length>0);
+    for(const b of fresh.a.lastShot!.bullets) assert.equal(b.crater?.r,b.offMap?undefined:158,map.name);
     assert.equal(fresh.q.soulBuff,undefined);
   }
+});
+
+test('核弹只扣一次灵力，三叉与连发各弹按实际接触顺序开巨坑，越界不挖坑',()=>{
+  const {a,p,q}=party();
+  p.spirit=5;
+  gift(a,p,'nuke');
+  act(a,q.id,{type:'shoot',angle:70,power:52,direction:1,combo:{extra:2,boost:0,fork:true}},[70,48,70]);
+  const {bullets}=a.lastShot!;
+  assert.equal(bullets.length,9);
+  assert.ok(bullets.slice(0,3).every(b=>b.terrainHit));
+  assert.ok(bullets.slice(3).some(b=>b.hit));
+  const contacts=bullets.filter(b=>!b.offMap).sort((x,y)=>(x.delay+x.flightMs!)-(y.delay+y.flightMs!));
+  // The high branch on the second wave passes through a new opening.
+  assert.equal(contacts.length,8);
+  assert.equal(bullets[4]!.offMap,true);
+  for(const b of contacts) assert.equal(b.crater?.r,158);
+  for(const b of bullets.filter(b=>b.offMap)) assert.equal(b.crater,undefined);
+  assert.deepEqual(a.terrain!.holes,contacts.map(b=>b.crater));
+  assert.equal(p.spirit,0);
+  assert.equal(q.soulBuff,undefined);
+});
+
+test('三叉首枚命中免坑角色仍判伤，不会消耗后续弹体的核爆',()=>{
+  const {a,p,q}=party();
+  const rival=a.players[1]!;
+  rival.noPit=2;
+  const before=rival.y;
+  const shot={type:'shoot',angle:56,power:52,direction:1,combo:{extra:0,boost:0,fork:true}} as const;
+  const control=structuredClone(a);
+  act(control,q.id,shot);
+  p.spirit=5;
+  gift(a,p,'nuke');
+  act(a,q.id,shot);
+  assert.equal(a.lastShot!.damage,control.lastShot!.damage);
+  const [first,...rest]=[...a.lastShot!.bullets].sort((x,y)=>x.flightMs!-y.flightMs!);
+  assert.equal(first!.hit,rival.id);
+  assert.ok(first!.damage>0);
+  assert.equal(first!.crater,undefined);
+  assert.equal(rival.y,before);
+  assert.ok(rest.some(b=>b.crater?.r===158));
+  assert.ok(a.terrain!.holes.every(h=>h.r===158));
 });
 
 test('引导可使原本擦过的弹道命中，隐身目标不会被锁定，近墙仍阻挡炮弹',()=>{

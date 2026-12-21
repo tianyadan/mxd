@@ -47,6 +47,68 @@ test('VIP 到北京时间零点自动成长，断档只计有效天数，重开�
   assert.equal(vipInfo(exact,start+1000+day).xp,0);
 });
 
+test('正式 VIP 到期立即停止特权，每满 24 小时扣 10，跨日、重读和续期均不重复结算',()=>{
+  const p=newProfile('暮光','male');
+  activateVip(p,1,start);
+  p.vip!.xp=105;
+  const expired=start+day, old=structuredClone(p);
+  assert.equal(vipInfo(p,expired-1).level,3);
+  assert.equal(vipInfo(p,expired-1).nextDecayAt,undefined);
+  const snapshot=(now:number)=>{
+    const {level,rank,xp,nextDecayAt}=vipInfo(p,now);
+    return [level,rank,xp,nextDecayAt];
+  };
+  assert.deepEqual(snapshot(expired),[0,3,115,expired+day]);
+  assert.deepEqual(snapshot(expired+day-1),[0,3,115,expired+day]);
+  assert.deepEqual(snapshot(expired+day),[0,2,105,expired+2*day]);
+  assert.deepEqual(snapshot(expired+7*day),[0,2,45,expired+8*day]);
+  assert.deepEqual(snapshot(expired+8*day),[0,1,35,undefined]);
+  assert.deepEqual(snapshot(expired+999*day),[0,1,35,undefined]);
+  assert.throws(()=>claimVip(p,expired),/激活/);
+  assert.deepEqual(p,old);
+  activateVip(p,1,expired+day);
+  assert.deepEqual(snapshot(expired+day),[2,2,105,undefined]);
+  assert.deepEqual(snapshot(expired+2*day),[0,3,115,expired+3*day]);
+  assert.deepEqual(snapshot(expired+3*day),[0,2,105,expired+4*day]);
+});
+
+test('纯体验卡不改变原有等级，已到期正式会员使用体验卡时暂停未满一天的扣减计时',()=>{
+  const trial=upgradeProfile({...newProfile('旧月','female'),vipLevel:5});
+  activateTrial(trial,'vipCard:6-3',start);
+  assert.equal(vipInfo(trial,start+day).level,6);
+  assert.equal(vipInfo(trial,start+30*day).xp,360);
+  assert.equal(vipInfo(trial,start+30*day).nextDecayAt,undefined);
+  activateVip(trial,1,start+30*day);
+  assert.equal(vipInfo(trial,start+32*day).xp,360);
+
+  const p=newProfile('夕月','female');
+  activateVip(p,1,start);
+  p.vip!.xp=211;
+  activateTrial(p,'vipCard:2-3',start+2.5*day);
+  assert.equal(vipInfo(p,start+4*day).level,2);
+  assert.equal(vipInfo(p,start+4*day).xp,211);
+  assert.equal(vipInfo(p,start+5.5*day).nextDecayAt,start+6*day);
+  assert.equal(vipInfo(p,start+6*day-1).xp,211);
+  assert.equal(vipInfo(p,start+6*day).xp,201);
+  activateTrial(p,'vipCard:3-1',start+6*day);
+  activateVip(p,1,start+6*day);
+  assert.equal(vipInfo(p,start+7*day).xp,201);
+  assert.equal(vipInfo(p,start+8*day).xp,211);
+  assert.equal(vipInfo(p,start+9*day).xp,201);
+});
+
+test('离线成长先按满级封顶，再结算扣减，拒绝无效扣减时间',()=>{
+  const p=newProfile('夜色','male');
+  activateVip(p,365,start);
+  p.vip!.xp=6019;
+  assert.equal(vipInfo(p,start+365*day).rank,14);
+  assert.equal(vipInfo(p,start+366*day).xp,6010);
+  assert.equal(vipInfo(p,start+366*day).rank,13);
+  assert.equal(vipInfo(p,start+1000*day).xp,30);
+  for(const decayFrom of [-1,0.5,8.64e15+1,'123',null])
+    assert.throws(()=>upgradeProfile({...p,vip:{...p.vip,decayFrom}}));
+});
+
 test('PVP、PVE 共用 1/3/5 场成长档，离线投影不动存档，所有 14 档和满级封顶',()=>{
   const p=newProfile('远航','male');
   activateVip(p,365,start);
@@ -152,6 +214,20 @@ test('VIP 排行自动失效，面板只显示专属内容，独立展示当前�
   assert.match(vipPanel(p),/data-vip="claim"/);
 });
 
+test('到期面板展示保留的正式等级和下一次扣减，降至 VIP 1 后关闭扣减提醒',()=>{
+  const p=newProfile('晨光','female');
+  activateVip(p,1,start);
+  p.vip!.xp=37;
+  const expired=vipPanel(p,undefined,start+day);
+  assert.match(expired,/保留 VIP 2/);
+  assert.match(expired,/24 小时.*10.*VIP 1/);
+  assert.match(expired,/下次扣减.*03\/17.*23:59/);
+  assert.match(expired,/data-vip="claim" disabled/);
+  const floor=vipPanel(p,undefined,start+2*day);
+  assert.match(floor,/保留 VIP 1/);
+  assert.doesNotMatch(floor,/下次扣减/);
+});
+
 test('18 种体验卡按等级和天数独立存放、扣除和计时，使用绑定卡后仍可领取对应等级礼包',t=>{
   const {store,id,camp,p,edit}=game(t);
   const {items}=catalogFor(store).data;
@@ -207,7 +283,8 @@ test('激活码的正式会员期与体验期独立，到期立即恢复真实�
   assert.equal(vipInfo(p,boundary-1).level,6);
   assert.equal(vipInfo(p,boundary).level,3);
   assert.equal(vipInfo(p,boundary).xp,real.xp);
-  assert.equal(vipInfo(p,boundary+10*day).xp,real.xp+70);
+  assert.equal(vipInfo(p,boundary+7*day).xp,real.xp+70);
+  assert.equal(vipInfo(p,boundary+10*day).xp,real.xp+40);
   assert.deepEqual(claimVip(p,boundary-1),vipRewards(6));
   assert.throws(()=>claimVip(p,boundary),/已领取/);
   assert.equal(vipBattle(p,'pve',boundary),true);

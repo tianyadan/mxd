@@ -28,6 +28,8 @@ export class GameCues {
   private readonly noise:AudioBuffer;
   private hold?:Hold;
   private lastTick=-1;
+  private lastBlast=-1;
+  private lastRumble=-1;
   private oneshots=new Set<AudioScheduledSourceNode>();
   constructor(private ctx:BaseAudioContext,private fx:AudioNode,private alerts:AudioNode) {
     this.noise=whiteNoise(ctx);
@@ -35,6 +37,7 @@ export class GameCues {
 
   stop() {
     this.charge(null);
+    this.lastBlast=this.lastRumble=-1;
     // Drop delayed bells and taps before suspension so they cannot be heard
     // after a tab switch or when a new room opens.
     for(const source of this.oneshots) source.stop();
@@ -457,8 +460,30 @@ export class GameCues {
     }
   }
 
+  // A sharp crack and midrange punch carry on phone speakers. Nearby fork
+  // hits share the much longer bass drop and stereo roll of debris.
+  private nuclearBlast() {
+    const now=this.ctx.currentTime;
+    if(now-this.lastBlast<.045) return;
+    this.lastBlast=now;
+    const overlap=now-this.lastRumble<.37;
+    this.wind(0,4200,270,.23,overlap?.23:.38,.002,0,.55);
+    this.note(0,212,49,.165,overlap?.16:.26,.002,0,'triangle');
+    if(overlap) return;
+    this.lastRumble=now;
+    this.note(.012,92,32,.88,.31,.022);
+    this.wind(.015,830,84,.94,.54,.046,-.18,.41);
+    this.wind(.085,1650,127,.88,.34,.087,.36,.55);
+    this.note(.14,68,29,1.08,.18,.036);
+    this.wind(.16,462,69,.97,.41,.075,.13,.42);
+    for(const [i,delay] of [.107,.172,.29,.44,.61].entries()) {
+      this.wind(delay,3900-i*320,480,.085,.16-i*.019,.003,i%2?.55:-.5);
+    }
+  }
+
   // Use the persistent weapon ID only, never a refinement or cosmetic stage.
-  impact(weapon:string,ultimate:boolean) {
+  impact(weapon:string,ultimate:boolean,nuke=false) {
+    if(nuke) return this.nuclearBlast();
     this.note(0,158,49,.28,.32,.003);
     this.wind(0,2800,275,.19,.33,.002);
     switch(weapon) {

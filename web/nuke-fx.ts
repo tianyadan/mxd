@@ -27,7 +27,11 @@ export function nukeSeal(c:Canvas) {
   disc(c,0,0,15,ink);
   disc(c,0,0,13.5,enamel(c,-14,14,'#fffdda','#ffed56','#ffad19'));
   ring(c,0,0,12.6,12.6,0,'#fff8b8',1);
-  disc(c,0,0,2.2,ink);
+  trefoil(c,ink);
+}
+
+function trefoil(c:Canvas,color:string) {
+  disc(c,0,0,2.2,color);
   c.beginPath();
   for(let i=0;i<3;i++) {
     const a=i*2*PI/3;
@@ -105,55 +109,118 @@ function wake(c:Canvas,points:ReturnType<typeof flightRibbon>,age:number,split:b
   }
 }
 
-// An incandescent stem unfurls into a scalloped cloud. Keep the stem at
-// contact while the cap rises and the outer shock follows the actual cut.
+// The column stays rooted at the contact while the cap rises, rolls out and
+// cools. A narrow, tilted pressure wave passes behind and in front of it.
 function cloud(c:Canvas,t:number) {
+  const lift=1-(1-t)**5, h=24+90*lift+52*t;
   c.save();
-  const rise=.18+.82*(1-(1-t)**4);
-  c.scale(rise,rise);
   c.lineJoin='round';
-  const fire=enamel(c,-78,0,'#ff5b1a','#ffb626','#fff7a2','#fffce9');
-  plate(c,'M-54 1Q-7 -17 -33 -55L-52 -79H52L30 -54Q8 -21 54 1Z',fire,3,'#fc6d21');
-  plate(c,'M-24 0Q-9 -11 -18 -43L-8 -34L-4 -62L4 -31L15 -39Q8 -16 22 0Z','#fff');
-  c.translate(0,-53-32*t);
-  c.scale(1+.22*t,1);
-  const flame=enamel(c,-63,20,'#fffb95','#ffbd2c','#ff6f13','#dc3030','#931537');
-  plate(c,'M-8 12Q-25 27 -46 13C-96 19 -103 -30 -66 -36Q-56 -57 -32 -50Q-2 -79 27 -54Q59 -63 66 -34C103 -25 90 16 57 10Q36 31 15 12Z',flame,3.4,'#ffe994');
-  plate(c,'M-81 -14Q-78 -35 -55 -28Q-50 -46 -25 -39Q-9 -66 24 -47Q51 -54 59 -23Q76 -23 79 -9Q64 -21 47 -14Q38 -42 15 -32Q-8 -45 -19 -28Q-45 -38 -50 -13Q-66 -24 -81 -14Z','#fff9a2');
-  plate(c,'M-62 4Q-38 9 -40 -10Q-20 4 -8 -16Q10 4 26 -10Q37 7 54 -3Q40 20 20 2Q4 17 -16 5Q-32 19 -44 6Z','#ff9935');
-  ring(c,0,-9,108,15,-.09,'#ffed4caa',6);
-  ring(c,0,-9,108,15,-.09,'#fffde0',2);
+  c.scale(.22+.78*lift,h/142);
+  const stem=enamel(c,-142,0,'#a22640','#ff5925','#ffb623','#fff49c','#fffbdc');
+  plate(c,'M-87 3Q-40 -14 -52 -57L-37 -43Q-17 -81 -75 -128L-6 -146L67 -134Q23 -94 35 -59L47 -76Q31 -21 90 2Z',stem,4,'#ab2442');
+  plate(c,'M-72 1Q-35 -12 -39 -41L-27 -29Q-11 -51 -36 -110Q-4 -92 0 -123Q8 -92 34 -113L16 -59L30 -67Q15 -31 61 2Z','#ffec4b');
+  plate(c,'M-54 1Q-20 -12 -26 -32L-15 -24L-4 -91L7 -46L16 -58Q10 -14 48 0Z','#fffef1');
+  c.restore();
+
+  c.save();
+  c.translate(0,-h);
+  c.scale(.16+.73*lift+.24*t,.28+.72*lift);
+  c.lineJoin='round';
+  const radius=134+52*t, tilt=-.17+.16*t;
+  ring(c,0,11,radius,25,tilt,'#0f6384aa',7);
+  ring(c,0,11,radius,25,tilt,'#aaffff',3);
+  const heat=enamel(c,-77,39,'#ffffc8','#ffd327','#ff8031','#ea3531','#a11a45','#571635');
+  const outline='M-104 -27Q-103 -57 -68 -56Q-52 -77 -27 -68Q-3 -88 28 -71Q63 -79 77 -52Q109 -54 111 -25C150 -13 138 35 104 31Q88 55 58 39Q26 53 8 36Q-20 60 -44 37Q-81 51 -94 30C-131 41 -149 -17 -104 -27Z';
+  plate(c,outline,heat,8,'#812142');
+  plate(c,outline,heat,3,'#fff1a5');
+  // Broken ridges and curling highlights keep the crown legible at phone size.
+  plate(c,'M-121 -2Q-117 -20 -94 -21Q-88 -52 -60 -45Q-46 -68 -21 -57Q0 -75 28 -58Q56 -66 71 -40Q100 -44 103 -17Q121 -14 123 3Q110 -11 89 0Q84 -29 58 -24Q42 -40 27 -31Q0 -49 -22 -32Q-46 -42 -58 -21Q-88 -29 -86 -1Q-104 -11 -121 -2Z','#fff990');
+  plate(c,'M-106 16Q-92 26 -79 14Q-69 30 -53 21Q-73 20 -67 4Q-54 -7 -42 8Q-40 27 -16 20Q6 35 27 16Q53 21 52 2Q77 -12 78 9Q74 21 64 16Q81 33 91 12Q107 22 121 6Q110 29 94 24Q77 43 56 26Q32 43 9 26Q-13 44 -37 25Q-72 42 -83 24Q-98 28 -106 16Z','#ff8327');
+  plate(c,'M-82 -27Q-74 -43 -52 -36Q-36 -58 -16 -42Q-36 -47 -46 -25Q-64 -38 -82 -27ZM21 -46Q46 -62 62 -35Q42 -49 21 -46Z','#fffef1');
+  // Echo the projectile's radiation symbol in the incandescent centre.
+  c.save();
+  c.translate(0,-12);c.scale(2.4,2.4);
+  disc(c,0,0,12.9,'#ffba29');
+  ring(c,0,0,12.8,12.8,0,'#fff5aa',1);
+  trefoil(c,'#8b233b');
+  c.restore();
+  c.rotate(tilt);
+  c.scale(radius/160,1);
+  plate(c,'M-160 11Q-156 30 -63 32Q88 42 160 11Q153 40 12 42Q-151 41 -160 11Z','#44e7ed',2,'#109dbb');
+  plate(c,'M-159 13Q-120 51 116 29Q57 43 -57 38Q-150 33 -159 13Z','#fff');
+  glint(c,117,29,9,'#fff');
   c.restore();
 }
 
-function burst(c:Canvas,t:number,big:boolean,reduced:boolean) {
-  c.globalAlpha*=Math.min(1,(1-t)*2);
-  const u=reduced?.42:t;
-  const r=(big?111:56)*(.32+.68*Math.sqrt(u));
-  haze(c,0,0,r*1.5,'#ff6515');
-  ring(c,0,0,r,r*.88,0,'#ff803b',8*(1-u));
-  ring(c,0,0,r,r*.88,0,'#ffffb7',3*(1-u));
-  if(big && !reduced) cloud(c,u);
-  if(!reduced) {
-    const count=Math.ceil((big?28:13)*effectScale());
-    for(let i=0;i<count;i++) {
-      const a=i*2*PI/count+.22*sin(i*19),d=r*(.74+i%5*.2);
-      const x=d*cos(a),y=d*sin(a)-d*u*.35;
-      glint(c,x,y,(6+i%5)*(1-u),i%3?'#ffde56':beam);
-      glint(c,x,y,(3+i%3)*(1-u),'#fff');
-    }
+// Ejected sparks follow short ballistic arcs. Use a stable angle per impact
+// so a replay is deterministic and three simultaneous fans don't line up.
+function ejecta(c:Canvas,t:number,phase:number,split:boolean) {
+  const count=Math.ceil((split?16:24)*effectScale());
+  const speed=1-(1-t)**3, prev=Math.max(0,t-.09);
+  const trail=1-(1-prev)**3;
+  for(let i=0;i<count;i++) {
+    const a=PI*(1+(i+.5)/count)+.12*sin(i*13+phase);
+    const d=125+62*(1+sin(i*7.81+phase));
+    const x=d*cos(a),y=d*sin(a);
+    const headX=x*speed,headY=y*speed+135*t*t;
+    const tailX=x*trail,tailY=y*trail+135*prev*prev;
+    const width=1+(1-t)*(2+i%4);
+    c.strokeStyle=i%4?'#ff7031':'#2de5ed';
+    c.lineWidth=width;c.lineCap='round';
+    c.beginPath();c.moveTo(tailX,tailY);c.lineTo(headX,headY);c.stroke();
+    c.lineWidth=width*.43;c.strokeStyle='#fffbb5';c.stroke();
+    glint(c,headX,headY,width*1.6,'#fffed3');
   }
-  const core=r*(.82-u*.63);
-  haze(c,0,0,core*1.8,'#fff98a');
-  disc(c,0,0,core*.68,'#fffcd8');
-  glint(c,0,0,core,'white');
+}
+
+function burst(c:Canvas,t:number,big:boolean,reduced:boolean,split:boolean,phase:number) {
+  const u=reduced?.45:t;
+  const size=big?(split?.84:1):.41;
+  c.scale(size,size);
+  c.globalAlpha*=Math.min(1,(1-t)*2.25);
+  const wave=1-(1-u)**4;
+  haze(c,0,-46,110+103*wave,'#ff7310b8');
+  if(!reduced) ejecta(c,u,phase,split);
+  cloud(c,u);
+  // A pair of breaking waves at the foot of the fire column.
+  for(const side of [-1,1]) {
+    c.save();
+    c.scale(side*(.28+.77*wave),.2+sin(PI*u));
+    plate(c,'M12 3Q66 -9 59 -53Q76 -44 74 -25L106 -56L95 -25Q109 -33 130 -30L105 -12L159 -7Q120 18 12 3Z','#ff731c',2,'#ef4234');
+    plate(c,'M22 3Q54 -3 69 -23L65 -12L92 -32L82 -14L112 -22L99 -8L138 -5Q95 10 22 3Z','#ffec45');
+    plate(c,'M18 3L77 -8L69 -2L104 -1Q50 10 18 3Z','#fffde5');
+    c.restore();
+  }
+  // A sheet of compressed air races along the ground. Only the server's
+  // crater gets a circular outline; protected footing still has a small burst.
+  c.save();
+  c.scale(1,.19);
+  const r=53+174*wave;
+  ring(c,0,0,r,r,0,'#ff792bba',22*(1-u));
+  ring(c,0,0,r,r,0,'#fffead',9*(1-u));
+  haze(c,0,0,r,'#fff599');
+  c.restore();
+  const core=15+66*(1-Math.min(1,u*1.8))**2;
+  haze(c,0,0,core*1.8,'#ffdc35');
+  disc(c,0,0,core*.65,'#fffcb8');
+  if(!reduced) {
+    glint(c,0,0,core,'#fff');
+    c.scale(3,.37);
+    glint(c,0,0,core,'#fff');
+  }
 }
 
 export function nukeVolley(c:Canvas,pool:RibbonPool,bullets:Bullet[],elapsed:number,flightMs:number,reduced:boolean,split:boolean) {
   const last=bullets.at(-1)!.delay;
+  // Draw old clouds first, then new contacts and finally live missiles.
+  // Branch order in the replay is fixed regardless of arrival time.
+  const frames=[];
   for(const b of bullets) {
     const frame=branchFrame(b,elapsed,flightMs,last,shell);
-    if(!frame)continue;
+    if(frame) frames.push({b,frame});
+  }
+  frames.sort((a,b)=>b.frame.after-a.frame.after);
+  for(const {b,frame} of frames) {
     const {end,age,after,duration,progress}=frame;
     c.save();
     if(after<0) {
@@ -165,19 +232,17 @@ export function nukeVolley(c:Canvas,pool:RibbonPool,bullets:Bullet[],elapsed:num
       warhead(c,Math.atan2(-head.nx,head.ny),split,1,reduced?undefined:age);
     } else {
       const t=after/duration;
-      // The server can omit a crater for protected footing, and only one
-      // branch in a fork or repeat can carry the large nuclear cut.
       const pit=b.crater && b.crater.r>=150 ? b.crater : undefined;
       if(pit) {
-        const r=pit.r*(reduced?1:Math.sqrt(Math.min(1,t*2.2)));
+        const r=pit.r*(reduced?1:1-.72*(1-Math.min(1,t*3))**3);
         c.save();
-        c.globalAlpha*=1-t;
+        c.globalAlpha*=.72*(1-t);
         ring(c,pit.x,pit.y,r,r,0,'#ff751bd9',12);
         ring(c,pit.x,pit.y,r,r,0,'#fffdd4',4);
         c.restore();
       }
       c.translate(end.x,end.y);
-      burst(c,t,!!pit,reduced);
+      burst(c,t,!!pit,reduced,split,end.x+end.y);
     }
     c.restore();
   }

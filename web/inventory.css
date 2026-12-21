@@ -178,6 +178,8 @@
   font-size: 26px;
 }
 .inventory .pack-lead .lv-badge { --badge-size: 46px; }
+.inventory .inv-id .vip-label { font-size:22px; }
+.inventory .inv-id .inv-save-plan + b .vip-label { font-size:19px; gap:2px; }
 .pack-experience { display:flex; gap:8px; align-items:center; margin:0 5px; position:relative; z-index:1; }
 .pack-experience .lv-xp { --xp-height:29px; flex:1; }
 .inventory .pack-experience .inv-sub { flex:none; padding:0 9px 0 3px; height:34px; font-size:16px; }

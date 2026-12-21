@@ -75,3 +75,36 @@ test('三叉连发核弹按各自时钟发射，出界不炸，巨坑光圈只�
   assert.ok(visible(900,600));
   assert.ok(visible(534,320));
 });
+
+test('三叉的每个核爆都升起独立的火云，减少动画时保留静态云团，余波按时消失',t=>{
+  const {draw,pixels,visible}=battle(t);
+  const xs=[180,550,920];
+  const bullets=xs.map(x=>({...branch(450),path:[{x,y:120},{x,y:450}],terrainHit:true,crater:{x,y:508,r:158}}));
+  const clouds=()=>xs.map(x=>pixels(x,310,100,40));
+  draw(bullets,1210);
+  const onset=clouds();
+  draw(bullets,1490);
+  const peaks=clouds();
+  for(const [i,cloud] of peaks.entries()) {
+    assert.notDeepEqual(cloud,onset[i]);
+    // An opaque crown well above the contact, clear of the rim and sparks.
+    assert.ok(cloud.filter((v,j)=>j%4===3 && v>190).length>1000);
+  }
+  draw(bullets,1380,'basic',true);
+  const fixed=clouds();
+  for(const x of xs) assert.ok(visible(x,310,40,30));
+  draw(bullets,1490,'basic',true);
+  assert.deepEqual(clouds(),fixed);
+  draw(bullets,1900);
+  assert.equal(visible(550,360,1100,720),false);
+});
+
+test('三叉中仍在飞行的弹头绘在核爆前方，即使慢弹在回放数组中排在前面',t=>{
+  const {draw,pixels}=battle(t);
+  const slow=branch(340,1400);
+  const fast={...branch(450,450),path:[{x:500,y:50},{x:500,y:450}],crater:{x:500,y:508,r:158}};
+  draw([slow,{...fast,offMap:true}],900);
+  const seal=pixels(500,340,10,10);
+  draw([slow,fast],900);
+  assert.deepEqual(pixels(500,340,10,10),seal);
+});

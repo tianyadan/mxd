@@ -1,3 +1,4 @@
+import { vipInfo } from '../assets/scripts/online/vip';
 import { visibleLook } from '../assets/scripts/online/suits';
 import type { SQLOutputValue } from 'node:sqlite';
 import { fighter, stats, upgradeProfile, type Profile } from '../assets/scripts/online/progression';
@@ -43,7 +44,9 @@ export function publicPlayer(row: Row, tuning: Profile['tuning'], inspect = fals
   const { gender, level } = profile;
   const look=visibleLook(profile);
   const equipped = inspect ? fighter(profile, id) : undefined;
+  const vipLevel=equipped ? equipped.vipLevel : vipInfo(profile).level;
   const summary: SocialPlayer = {
+    ...(vipLevel ? {vipLevel} : {}),
     id, name: String(row.name), level, gender, look, online: active(row),
     power: equipped?.display?.power ?? stats(profile).power,
   };
@@ -176,6 +179,7 @@ function send(store: Store, id: string, input: SocialInput, room: string, member
 }
 
 function history(store: Store, id: string, room: string): ChatMessage[] {
+  const now=Date.now(), ranks=new Map<string,number>();
   // Separate indexed streams so we never walk other users' private messages.
   // Apply the limit after checking membership, independently per channel.
   return store.db.prepare(`
@@ -204,11 +208,14 @@ function history(store: Store, id: string, room: string): ChatMessage[] {
     ), recent AS MATERIALIZED (
       SELECT id FROM world UNION ALL SELECT id FROM notices
       UNION ALL SELECT id FROM direct UNION ALL SELECT id FROM party
+    ), authors AS MATERIALIZED (
+      SELECT id,name,json_extract(profile,'$.vip') AS vip FROM users
+      WHERE id IN (SELECT sender FROM recent JOIN social_chat USING(id))
     )
     SELECT m.id,m.channel,m.sender,m.recipient,m.body,m.created,m.prize,
-           author.name AS author,peer.name AS peer
+           author.name AS author,author.vip,peer.name AS peer
     FROM recent JOIN social_chat m USING(id)
-    LEFT JOIN users author ON author.id=m.sender
+    LEFT JOIN authors author ON author.id=m.sender
     LEFT JOIN users peer ON peer.id=m.recipient
     ORDER BY m.id
   `).all({ id, room: room || null }).map(row => {
@@ -217,6 +224,12 @@ function history(store: Store, id: string, room: string): ChatMessage[] {
       from: String(row.sender ?? ''), name: String(row.author ?? '系统'),
       text: String(row.body), created: Number(row.created),
     };
+    // Resolve the sender at read time. Neither an old message nor client input can retain an expired badge.
+    if (row.vip && message.from) {
+      if (!ranks.has(message.from)) ranks.set(message.from,vipInfo({vip:JSON.parse(String(row.vip))},now).level);
+      const vipLevel=ranks.get(message.from);
+      if (vipLevel) message.vipLevel=vipLevel;
+    }
     if (message.channel === 'private') {
       message.to = String(row.recipient);
       message.toName = String(row.peer);

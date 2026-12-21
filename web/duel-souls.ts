@@ -41,7 +41,7 @@ function icon(id:Gift) {
 }
 const help:Partial<Record<Gift,string>>={
   plane:'赠送一次免费飞行，队友自行蓄力',hide:'隐身至下次出手结束',heal:'恢复最多 20% 生命，受战场减疗影响',
-  nuke:'下一次射击首个有效碰撞产生巨坑',guide:'下一次射击靠近可见敌人时追踪',ward:'抵挡下一次直接伤害的一部分'
+  nuke:'下次射击每枚命中都能炸出巨坑，三叉和连发均生效',guide:'下一次射击靠近可见敌人时追踪',ward:'抵挡下一次直接伤害的一部分'
 };
 export const soulPanel=`<section class="mb-soul" aria-label="灵魂助战" hidden>
   <div><strong>灵魂助战</strong><b></b><span></span><button data-grave>定位灵力</button></div>

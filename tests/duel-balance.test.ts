@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createArena, nextActor, validateShot, type Fighter } from '../assets/scripts/online/arena';
-import { actionDelay, critRate, duelPressure } from '../assets/scripts/online/combat';
+import { act, comboCost, createArena, nextActor, validateShot, type Fighter } from '../assets/scripts/online/arena';
+import { previewWalk } from '../assets/scripts/online/arena-aim';
+import { actionDelay, addComboCard, critRate, duelPressure } from '../assets/scripts/online/combat';
 import { duelAim, duelImpact, duelMap, duelMultiplier, duelStats, duelTurn } from '../assets/scripts/online/duel';
 import { offhandHeal, weapons } from '../assets/scripts/online/progression-data';
-import { fighter, newProfile } from '../assets/scripts/online/progression';
+import { fighter, newProfile, stats } from '../assets/scripts/online/progression';
 import { addOrnament } from '../assets/scripts/online/pack';
+import { activateVip } from '../assets/scripts/online/vip';
 import { botFighter } from '../server/bots';
-import { botTurn } from '../server/duel';
+import { botTurn, duelView } from '../server/duel';
 
 const combo={extra:2,boost:50,fork:false} as const;
 const nine={...combo,fork:true};
@@ -46,7 +48,7 @@ function versus(p:Fighter,q:Fighter={...p,id:'B',name:'月'}) {
   return a;
 }
 
-test('只在竞技战局换算生命、伤害、体力，保留角色与远征原数值',()=>{
+test('只在竞技战局换算生命、伤害与行动延迟，保留角色与远征原数值',()=>{
   const hero=build(), before=structuredClone(hero);
   const a=versus(hero), p=a.players[0]!;
   act(a,p.id,{type:'shoot',...duelAim(a)!});
@@ -120,13 +122,53 @@ test('全武器高配打新号，连击、九弹和自带三叉必杀共用整�
   }
 });
 
+test('1v1、2v2、4v4 中真人与补位机器人均按各自的最终敏捷获得与副本相同的体力',()=>{
+  const profile=newProfile('星','male');
+  profile.level=70;
+  profile.weapons['16']={level:12,tier:3,active:true,bound:true};
+  profile.weapons['06']={level:12,tier:3,active:true,bound:true};
+  profile.pack.studies.train=5;
+  addOrnament(profile.pack,'jade');
+  addOrnament(profile.pack,'jade');
+  profile.pack.worn={bracelet1:'jade',bracelet2:'jade-2'};
+  activateVip(profile,7,100000);
+  const hero=fighter(profile,'A',100000);
+  const bot=botFighter({id:'bot:moon',name:'月',gender:'male',outfit:'31',
+    weapon:'16',level:35,enabled:true},hero,()=>.75);
+  const sheet=stats(profile);
+  assert.deepEqual([sheet.agility,sheet.maxStamina],[3150,345]);
+  const pve=createArena(duelMap,1,[hero,bot]);
+  assert.deepEqual(pve.players.map(p=>p.maxStamina),[345,353]);
+  for(const size of [2,4,8]) {
+    const others=Array.from({length:size-2},(_,i)=>({...build(),id:'P'+i}));
+    const arena=createArena(duelMap,1,[hero,bot,...others],size,'easy',true);
+    const view=duelView(arena,hero.id);
+    assert.deepEqual(view.players.map(p=>[p.stamina,p.maxStamina]),
+      [[345,345],[353,353],...others.map(()=>[260,260])]);
+  }
+});
+
+test('高敏捷玩家可在竞技场预留 340 点体力增伤，移动和投射扣费后下次行动回满',()=>{
+  const a=versus({...build(),agility:3150}), p=a.players[0]!;
+  const boosted=addComboCard({extra:0,fork:false,boost:0},'boost',p.stamina,false,true)!;
+  assert.deepEqual(boosted.boost,[50,50,50,50]);
+  const move=previewWalk(a,p,20,comboCost(boosted));
+  assert.deepEqual([move.distance,move.cost],[10,5]);
+  act(a,p.id,{type:'move',dx:move.distance});
+  act(a,p.id,{type:'shoot',...duelAim(a)!,combo:boosted});
+  assert.equal(a.events.find(e=>e.kind==='shoot')!.staminaAfter,0);
+  for(let i=0;i<2 && a.active!==p.id;i++) act(a,a.active,{type:'skip'});
+  assert.deepEqual([p.turns,p.stamina,p.maxStamina,p.moved],[2,345,345,0]);
+});
+
 test('体力门槛和移动共用，预览与行动顺序一致，同速平局不会固定偏向首座',()=>{
   const hero=build();
   const a=versus({...hero,agility:1950});
   const p=a.players[0]!;
   assert.equal(p.stamina,305);
   assert.equal(duelStats({...hero,agility:1949}).stamina,304);
-  assert.ok(duelStats({...hero,agility:1e6}).stamina<340);
+  assert.equal(duelStats({...hero,agility:1980}).stamina,306);
+  assert.equal(duelStats({...hero,agility:1e6}).stamina,33573);
   validateShot(p,'basic',nine);
   const delay=actionDelay(p);
   act(a,p.id,{type:'move',dx:2});

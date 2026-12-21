@@ -1,10 +1,12 @@
 import { $, el, button, group, matches, segments, table, options, playerCard, confirmAction } from './ui.js';
+import { createVipEditor, vipStatus } from './vip.js';
 
 const modes = { mute: '禁言', pve: '禁止 PVE', pvp: '禁止 PVP', login: '禁止登录' };
 const active = user => Object.keys(modes).filter(mode => user.until[mode] > Date.now());
 const timestamp = time => new Date(time).toLocaleString('zh-CN', { hour12: false });
 
 export function createPlayers(data, save, compose) {
+  const editVip = createVipEditor(data, save);
   const chosenCards = new Map();
   const search = $('#player-query'), form = $('#restrict'), dialog = $('#restrict-dialog');
   const { mode, duration, unit } = form.elements;
@@ -53,7 +55,12 @@ export function createPlayers(data, save, compose) {
       limits.append(pill);
     }
     const level = el('div', 'badges');
-    level.append('Lv.' + user.level, el('span', 'badge', user.vip ? 'VIP ' + user.vip : '未开通'));
+    const membership = el('div', 'membership');
+    membership.append(el('span', user.vip ? 'badge member' : 'badge', vipStatus(user)));
+    if (user.membership.trial) membership.append(el('small', '', '正式 VIP ' + user.membership.rank));
+    if (user.vip || user.membership.until || user.membership.xp)
+      membership.append(el('small', '', '成长值 ' + user.membership.xp));
+    level.append('Lv.' + user.level, membership);
     const card = el('select');
     card.setAttribute('aria-label', '选择 VIP 体验卡等级和天数');
     options(card, data.items.filter(item => item.kind === 'vipCard').map(item => [item.key, item.name.replace('VIP 体验卡 · ', '')]), chosenCards.get(user.id));
@@ -61,7 +68,8 @@ export function createPlayers(data, save, compose) {
     const actions = el('div','player-actions');
     const account = group(button('发邮件', () => compose(user)), button('限制管理', () => open(user)));
     if (user.online) account.append(button('踢下线', () => restrict(user, 'kick', 0), 'text danger'));
-    actions.append(account, group(card,button('发 VIP 体验卡', () => compose(user, card.value))));
+    actions.append(account, group(button('赠送 VIP', () => editVip(user, true), 'text caramel'),
+      button('修改 VIP 等级', () => editVip(user, false))), group(card,button('发 VIP 体验卡', () => compose(user, card.value))));
     return [playerCard(user), level, state, limits.childElementCount ? limits : '—', actions];
   }
   function render() {

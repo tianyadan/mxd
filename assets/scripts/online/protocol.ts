@@ -34,6 +34,7 @@ export interface Selection {
 export interface Listing extends Selection {
   code: string;
   host: string;
+  hostVipLevel?: number;
   count: number;
   locked: boolean;
 }
@@ -128,7 +129,7 @@ export interface DuelOptions {
 }
 export interface DuelHall {
   players: Pick<Seat,'id'|'name'|'gender'|'level'|'vipLevel'>[];
-  rooms: {code:string; host:string; count:number; mapId?:string; size:number; open:boolean}[];
+  rooms: {code:string; host:string; hostVipLevel?:number; count:number; mapId?:string; size:number; open:boolean}[];
 }
 export interface Room extends Selection {
   duelSettlement?: DuelSettlement;

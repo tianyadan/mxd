@@ -51,7 +51,8 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const feet=new Map(a.targets.map(t=>[t.id,[] as number[]]));
   const falls:Drop[]=[];
   const bullets=shot.bullets;
-  let nuclear=!!shot.soul?.nuke;
+  // A soul gift covers the entire shot, including retraced forks and repeats.
+  const nuclear=shot.soul?.nuke;
   for(let first=0;first<bullets.length;) {
     let last=first+1;
     while(last<bullets.length && bullets[last]!.delay===bullets[first]!.delay) last++;
@@ -74,7 +75,6 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       if(terrain.indestructible) continue;
       const crater=nuclear ? cut(branch,byId.get(branch.hit),58,158,false,true)
         : cut(branch,byId.get(branch.hit),traits.radius,r,square);
-      if(crater) nuclear=false;
       if(!crater || protectedPit(players,crater)) continue;
       branch.crater=crater;
       terrain.holes.push(crater);

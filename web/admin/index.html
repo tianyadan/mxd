@@ -264,6 +264,23 @@
     </form>
   </dialog>
 
+  <dialog id="vip-dialog" aria-labelledby="vip-title">
+    <form id="vip-form" autocomplete="off">
+      <header class="bar"><h2 id="vip-title"></h2><button type="button" data-close aria-label="关闭">×</button></header>
+      <div class="stack padded">
+        <div id="vip-player"></div>
+        <div id="vip-current"></div>
+        <div class="fields">
+          <label>正式 VIP 等级<select name="level" required></select></label>
+          <label>赠送天数<input name="days" type="number" min="1" max="365" required value="30"></label>
+        </div>
+        <div id="vip-preview" aria-live="polite"></div>
+        <small>正式 VIP 到期后停止特权，保留当时的等级。未续期每满 24 小时扣 10 点成长值，降至 VIP 1 后停止。</small>
+      </div>
+      <footer class="actions"><button type="button" data-close>取消</button><button class="primary"></button></footer>
+    </form>
+  </dialog>
+
   <dialog id="restrict-dialog" aria-labelledby="restrict-title">
     <form id="restrict">
       <header class="bar"><h2 id="restrict-title">玩家限制</h2><button type="button" data-close aria-label="关闭">×</button></header>

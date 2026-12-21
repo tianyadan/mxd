@@ -30,6 +30,8 @@ export const safe = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export const playerName = (name:string, level?:number) =>
   level ? `<span class="vip-name" style="${vipNameStyle(level)}">${safe(name)}</span>` : safe(name);
+export const playerLabel = (name:string, level?:number) =>
+  level ? `<span class="vip-label" title="${safe(name)}">${vipMark(level)}${playerName(name,level)}</span>` : safe(name);
 export const art = (name: string) => '/game-art/' + name + '.webp';
 export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="false" src="${art(name)}" alt="">`;
 export const button = (go: string, title: string, kind = '') =>
@@ -236,7 +238,7 @@ export function atlas(state: Snapshot, s: Selection) {
     .map(
       (
         r,
-      ) => `<button class="roomline" data-go="join:${r.code}"><span><b>${safe(r.host)}　${r.code}</b><small>${mode(r)}</small></span>
+      ) => `<button class="roomline" data-go="join:${r.code}"><span><b>${playerLabel(r.host,r.hostVipLevel)}　${r.code}</b><small>${mode(r)}</small></span>
       ${r.locked ? pic('ui/lock') : ''} ${r.count}/4　›</button>`,
     )
     .join('');
@@ -326,7 +328,7 @@ export function arrival(r: Room) {
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
-    <p>${r.duel?duelModeName(r.seats.length/2)+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <p>${r.duel?duelModeName(r.seats.length/2)+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${playerLabel(m.name,m.vipLevel)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {
@@ -341,7 +343,7 @@ export function result(r: Room, owner: boolean) {
   </section>`;
   return `<section class="arrival defeat" style="background-image:url(${scene})">
     <div class="finish-party">${r.seats.map((m,i)=>`<figure>
-      ${avatarHtml(m.look,'stand','finish-'+i,'idle',undefined,m.fashionGlow)}<figcaption>${safe(m.name)}</figcaption></figure>`).join('')}</div>
+      ${avatarHtml(m.look,'stand','finish-'+i,'idle',undefined,m.fashionGlow)}<figcaption>${playerLabel(m.name,m.vipLevel)}</figcaption></figure>`).join('')}</div>
     <div class="paper conclusion">${banner('挑战未完成')}
       <h2>${title}　·　第 ${a.stage} 关</h2>
       <p>${safe(a.message)}　·　${a.round} 回合</p>

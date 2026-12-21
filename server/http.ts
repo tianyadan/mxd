@@ -194,6 +194,7 @@ export function gameServer(database: string, dist = 'dist') {
           if(url==='/api/admin/manage') {
             if(posted) {
               validate(()=>manage(store,camp,input));
+              if(input.type==='vipGrant'||input.type==='vipLevel') push(undefined,undefined,'social');
               if(input.type==='mail'||input.type==='restrict') push(undefined,new Set([input.id]),'social');
               if(input.type!=='mail') push();
             }

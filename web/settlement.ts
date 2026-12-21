@@ -3,7 +3,7 @@ import { duelWon } from '../assets/scripts/online/duel';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { Prize, Room } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
-import { art, getDungeon, prizeIcon, pic, safe, stageArt } from './views';
+import { playerLabel, art, getDungeon, prizeIcon, pic, safe, stageArt } from './views';
 
 // Keep each physical card mounted across snapshots so only newly revealed cards turn.
 let clock = 0;
@@ -47,7 +47,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
   const list=area.querySelector('.loot-list');
   if (list) list.innerHTML = r.seats.map(s=>{
     const prize=board.cards.find(c=>c?.owner===s.id);
-    return `<p>${safe(s.name)}<span>${prize?prize.converted?'强化石 ×'+prize.converted:safe(prize.name)+' ×'+prize.count:'选牌中'}</span></p>`;
+    return `<p>${playerLabel(s.name,s.vipLevel)}<span>${prize?prize.converted?'强化石 ×'+prize.converted:safe(prize.name)+' ×'+prize.count:'选牌中'}</span></p>`;
   }).join('');
   const note=board.revealed?'即将返回房间':left?'点击翻卡　还可翻 '+left+' 张':'等待队友翻卡';
   const gained=mine.map(c=>c!.converted?'强化石 ×'+c!.converted:safe(c!.name)+' ×'+c!.count).join('　');

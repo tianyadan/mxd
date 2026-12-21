@@ -1,3 +1,4 @@
+import { vipInfo } from '../assets/scripts/online/vip';
 import { invitationCode, invitationText } from './duel-invite';
 import { giftable, type Attachment, type CatalogData, type Goods, type Letter, type StockRow } from '../assets/scripts/online/market';
 import { portrait, publicAttributes, selfHero } from './portrait';
@@ -8,7 +9,7 @@ import type { ChatChannel, ChatMessage, SocialData, SocialInput, SocialPlayer } 
 import { avatarHtml } from './avatar';
 import { levelBadge, xpBar } from './level';
 import { request, requestId } from './transport';
-import { safe, pic, genderIcon } from './views';
+import { playerLabel, safe, pic, genderIcon } from './views';
 
 type Page = 'friends' | 'mail' | 'chat';
 type Scene = 'town' | 'room' | 'battle' | 'other';
@@ -41,8 +42,8 @@ const status = (p: SocialPlayer) => `<span class="sc-status ${p.online ? 'is-onl
 const pending = (m: Letter) => m.attachments.length > 0 && !m.claimed;
 const rowKey = (row: StockRow) => row.key + '@' + (row.slot ?? '');
 const enhancement = (a: Attachment) => (a.level ? ' +' + a.level : '') + (a.tier ? ' · ' + a.tier + '阶' : '');
-const playerLink = (id: string, name: string) =>
-  `<button class="sc-player" data-sc="inspect" data-id="${safe(id)}" title="查看${safe(name)}的资料">${safe(name)}</button>`;
+const playerLink = (id: string, name: string, vipLevel?:number) =>
+  `<button class="sc-player" data-sc="inspect" data-id="${safe(id)}" title="查看${safe(name)}的资料">${playerLabel(name,vipLevel)}</button>`;
 
 const speechDuration = 5000;
 // The server returns chat in ascending message order. A refresh must not replay old lines.
@@ -137,6 +138,8 @@ export class SocialView extends EventTarget {
   update(s: Snapshot, catalog: CatalogData, scene: Scene) {
     const roomChanged = s.room?.code !== this.roomCode;
     const transition = scene !== this.scene || roomChanged;
+    const vipChanged = this.snapshot && vipInfo(s.profile,s.serverTime).level !==
+      vipInfo(this.snapshot.profile,this.snapshot.serverTime).level;
     const changed = catalog.revision !== this.catalog?.revision || s.profileKey !== this.snapshot?.profileKey;
     if (roomChanged) {
       this.roomGeneration++;
@@ -152,16 +155,26 @@ export class SocialView extends EventTarget {
     this.host.dataset.scene = scene;
     this.host.hidden = scene === 'other';
     if (transition) this.close();
-    else if (changed && this.page) this.draw();
+    else {
+      if (changed && this.page) this.draw();
+      if ((changed || vipChanged) && this.inspectId===s.self && this.el('.sc-player-title'))
+        this.fill('.sc-player-title',this.profileTitle(selfHero(s)));
+    }
     this.badges();
     // The normal state heartbeat also repairs a missed live notification.
-    if (scene !== 'other' && (transition || performance.now() - this.lastSync > 9500)) this.notify();
+    if (scene !== 'other' && (transition || vipChanged || performance.now() - this.lastSync > 9500)) this.notify();
   }
 
   notify() {
     if (!this.snapshot || this.listeners.signal.aborted) return;
     if (this.fetching) { this.dirty = true; return; }
-    void this.run({ action: 'list' });
+    const target=this.inspectId;
+    if(target && target!==this.snapshot.self && this.el('.sc-player-title')) {
+      void this.run({action:'inspect',target}, data=>{
+        if(this.inspectId===target && data.inspected && this.el('.sc-player-title'))
+          this.fill('.sc-player-title',this.profileTitle(data.inspected));
+      }, true);
+    } else void this.run({ action:'list' });
   }
 
   sendSignal(text?:string) {
@@ -173,8 +186,8 @@ export class SocialView extends EventTarget {
     data.chat = data.chat.filter(m => m.channel !== 'room');
   }
 
-  private async run(input: Action, onDone?: (data: Data) => void) {
-    const background = 'action' in input && input.action === 'list';
+  private async run(input: Action, onDone?: (data: Data) => void,
+      background = 'action' in input && input.action === 'list') {
     if (this.fetching === 'action') return this.toast('正在处理，请稍候');
     const id = ++this.sequence;
     const generation = this.roomGeneration;
@@ -385,7 +398,7 @@ export class SocialView extends EventTarget {
     this.fill('.sc-roster', list.map(p => `<div class="sc-person">
       <button class="sc-identity" data-sc="inspect" data-id="${safe(p.id)}" title="查看资料">
         <span class="sc-face inv-square">${avatarHtml(p.look,'face')}${levelBadge(p.level)}</span>
-        <span><b>${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</b><small>战力　<strong>${p.power.toLocaleString('en-US')}</strong></small></span>
+        <span><b>${playerLabel(p.name,p.vipLevel)} ${p.gender?genderIcon(p.gender):''}</b><small>战力　<strong>${p.power.toLocaleString('en-US')}</strong></small></span>
       </button>${status(p)}
       <div class="sc-options">${this.actions(p.id)}</div></div>`).join('') ||
       empty(none[this.roster], this.roster === 'friends' ? '搜索用户名或角色 ID，结识营地里的伙伴吧' :
@@ -450,6 +463,10 @@ export class SocialView extends EventTarget {
     this.profileCard(selfHero(this.snapshot));
   }
 
+  private profileTitle(p:SocialPlayer) {
+    return `${levelBadge(p.level)}${playerLabel(p.name,p.vipLevel)} ${p.gender?genderIcon(p.gender):''}`;
+  }
+
   private profileCard(p:NonNullable<SocialData['inspected']>) {
     const self=p.id===this.snapshot.self;
     const f = p.fighter;
@@ -458,7 +475,7 @@ export class SocialView extends EventTarget {
     const attrs=publicAttributes(f);
     this.popup(self?'个人资料':'冒险家资料', `<div class="sc-profile">
       <div class="sc-portrait">${portrait(p.look,f,f.display?.worn.flight)}<b>战力　${p.power.toLocaleString('en-US')}</b></div>
-      <div><div class="sc-player-title">${levelBadge(p.level)}${safe(p.name)} ${p.gender?genderIcon(p.gender):''}</div>
+      <div><div class="sc-player-title">${this.profileTitle(p)}</div>
         <div class="sc-profile-id">ID　${short(p.id)}　${status(p)}</div>
         <p>武器　${safe(weapon)} +${f.weaponLevel ?? 0}</p><p>宠物　${safe(pet)}</p>
         <div class="sc-attrs">${Object.entries(attrs).map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
@@ -466,7 +483,7 @@ export class SocialView extends EventTarget {
   }
 
   private message(m: ChatMessage, brief = false) {
-    const speaker = m.from ? playerLink(m.from, m.name) : '';
+    const speaker = m.from ? playerLink(m.from, m.name, m.vipLevel) : '';
     const code = !this.snapshot.room && invitationCode(m,this.snapshot.self);
     if(code) {
       const label=m.text===invitationText(code,true)?'邀你 4 对 4':'邀你组队';
@@ -574,7 +591,7 @@ export class SocialView extends EventTarget {
     const selected = d.friends.some(p => p.id === id);
     return `<option value="" ${selected ? '' : 'selected'}>请选择好友</option>` +
       d.friends.map(p => `<option value="${safe(p.id)}" ${p.id === id ? 'selected' : ''}>
-        ${chat && this.unreadChat.has(p.id) ? '● ' : ''}${safe(p.name)}（${p.online ? '在线' : '离线'}）</option>`).join('');
+        ${chat && this.unreadChat.has(p.id) ? '● ' : ''}${p.vipLevel?'VIP '+p.vipLevel+' ':''}${safe(p.name)}（${p.online ? '在线' : '离线'}）</option>`).join('');
   }
 
   private drawMail(d: Data) {
@@ -743,7 +760,7 @@ export class SocialView extends EventTarget {
       labels.push(safe(this.goods(row.key)?.name ?? row.key)+enhancement(row)+copy+' ×'+count);
     }
     const gifts = labels.length ? '<p>'+labels.join('、')+'</p>邮件发出后，附件将从背包中扣除。' : '';
-    this.ask('确认寄出', `将「${safe(subject)}」寄给 <b>${safe(recipient.name)}</b>？${gifts}`, '确认发送', () => {
+    this.ask('确认寄出', `将「${safe(subject)}」寄给 <b>${playerLabel(recipient.name,recipient.vipLevel)}</b>？${gifts}`, '确认发送', () => {
       // If a response was lost, retry the unchanged delivery with its original receipt.
       const content = JSON.stringify(delivery);
       if (this.receipt?.content !== content) this.receipt = { content, nonce:requestId() };
@@ -792,7 +809,7 @@ export class SocialView extends EventTarget {
       case 'request': case 'accept': case 'decline': return this.relation(sc,id);
       case 'remove': {
         const p = d?.friends.find(p => p.id === id);
-        if (p) this.ask('移除好友','确认从好友列表中移除 <b>'+safe(p.name)+'</b>？','确认移除',() => this.relation('remove',id));
+        if (p) this.ask('移除好友','确认从好友列表中移除 <b>'+playerLabel(p.name,p.vipLevel)+'</b>？','确认移除',() => this.relation('remove',id));
         return;
       }
       case 'roster':

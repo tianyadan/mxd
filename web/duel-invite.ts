@@ -1,7 +1,7 @@
 import type { Room } from '../assets/scripts/online/protocol';
 import type { ChatMessage, SocialData } from '../assets/scripts/online/social';
 import { request } from './transport';
-import { button, safe } from './views';
+import { playerLabel, button, safe } from './views';
 
 export const invitationText = (code:string,eight=false) => `邀请你参加星雪竞技场${eight?'4 对 4':'双人对战'}，房间号 ${code}`;
 
@@ -17,7 +17,7 @@ export async function inviteFriends(list:HTMLElement, room:Room, toast:(message:
   const {friends}=await request<SocialData>('social',{action:'list'});
   if(!list.isConnected) return;
   list.innerHTML=friends.filter(p=>!room.seats.some(m=>m.id===p.id)).sort((a,b)=>Number(b.online)-Number(a.online)).map(p=>
-    `<div><b>${safe(p.name)}</b><span>Lv.${p.level}　${p.online?'在线':'离线'}</span>
+    `<div><b>${playerLabel(p.name,p.vipLevel)}</b><span>Lv.${p.level}　${p.online?'在线':'离线'}</span>
       <button type="button" data-friend="${safe(p.id)}" class="wood teal">邀请</button></div>`
   ).join('') || '暂无可邀请的好友，可以分享房间号或链接。';
   list.onclick=async e=>{

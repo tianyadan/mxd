@@ -693,7 +693,7 @@ input::placeholder {
   border: 2px solid #e8bd80;
   font-size: 19px;
 }
-.roomline span {
+.roomline > span {
   text-align: left;
   flex: 1;
   min-width: 0;

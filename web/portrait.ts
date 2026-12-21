@@ -6,9 +6,9 @@ import type { SocialData } from '../assets/scripts/online/social';
 import { avatarHtml } from './avatar';
 import { profileHalo } from './weapon-halo';
 
-export function selfHero({profile:p,self:id}:Snapshot):NonNullable<SocialData['inspected']> {
-  const f=fighter(p,id);
-  return {id,name:p.name,look:f.look!,gender:p.gender,level:p.level,online:true,power:f.display!.power,fighter:f};
+export function selfHero({profile:p,self:id,serverTime}:Snapshot):NonNullable<SocialData['inspected']> {
+  const f=fighter(p,id,serverTime);
+  return {id,name:p.name,...(f.vipLevel?{vipLevel:f.vipLevel}:{}),look:f.look!,gender:p.gender,level:p.level,online:true,power:f.display!.power,fighter:f};
 }
 
 // Battle inspection shares the outfit and companion but omits the enhancement ring.

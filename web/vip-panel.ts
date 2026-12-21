@@ -1,13 +1,15 @@
 import type { Profile } from '../assets/scripts/online/progression';
 import { owned } from '../assets/scripts/online/market';
-import { vipTrialCards, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
+import { vipDailyDecay, vipDailyGrowth, vipTrialCards, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
 import { vipCrest } from './vip-crest';
 
 type Membership = ReturnType<typeof vipInfo>;
-const expiry = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+const dateOptions = {
+  timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+} as const;
+const expiry = new Intl.DateTimeFormat('zh-CN', { ...dateOptions, year: 'numeric' });
+const nextDate = new Intl.DateTimeFormat('zh-CN', dateOptions);
 const gifts: [keyof ReturnType<typeof vipRewards>, string, string][] = [
   ['sand', '强化石', 'market/sand'],
   ['stones', '进阶石', 'market/stones'],
@@ -46,12 +48,15 @@ const orbit = `<svg class="vip-orbit" viewBox="0 0 360 210" aria-hidden="true">
 </svg>`;
 
 function membership(info: Membership, p: Profile, cards:typeof vipTrialCards, card=vipTrialCards[0]!): string {
-  const { active, level, rank, until, xp, trial } = info;
+  const { active, level, rank, until, xp, trial, nextDecayAt } = info;
   const title = trial ? `VIP ${level} 体验中` : active ? `VIP ${rank} 已激活` : until ? 'VIP 已到期' : 'VIP 未激活';
   const subtitle = trial ? `${expiry.format(trial.until)} 体验结束（北京时间）` : active ? `${expiry.format(until)} 到期（北京时间）`
     : until || xp ? `已保留 VIP ${rank}，激活后恢复特权` : '激活后可领取每日专属礼包';
   const next = vipThresholds[rank];
   const progress = next ? xp * 100 / next : 100;
+  const hint = trial ? (until>trial.until ? `届时恢复 VIP ${rank}，至 ${expiry.format(until)}` : '体验期间保留原成长值，暂停成长')
+    : nextDecayAt ? `下次扣减 ${nextDate.format(nextDecayAt)}（北京时间）`
+    : next ? `再获 <b>${next - xp}</b> 点成长值升至 <b>VIP ${rank + 1}</b>` : '已达最高等级';
   return `<section class="vip-member">
     <div class="vip-sky">${orbit}${vipCrest(level)}</div>
     <h2>${title}</h2>
@@ -61,7 +66,7 @@ function membership(info: Membership, p: Profile, cards:typeof vipTrialCards, ca
       <div role="progressbar" aria-label="VIP 成长值" aria-valuemin="0" aria-valuenow="${xp}" aria-valuemax="${next ?? xp}">
         <i style="width:${progress}%"></i>
       </div>
-      <p>${trial ? (until>trial.until ? `届时恢复 VIP ${rank}，至 ${expiry.format(until)}` : '体验期间保留原成长值，暂停成长') : next ? `再获 <b>${next - xp}</b> 点成长值升至 <b>VIP ${rank + 1}</b>` : '已达最高等级'}</p>
+      <p>${hint}</p>
     </div>
     <div class="vip-activate">
       <div class="vip-card">
@@ -112,7 +117,7 @@ function rewards(info: Membership, preview?: number, trialLevel?: number): strin
 function growth({ battles, pvp, pve, trial }: Membership): string {
   return `<section class="vip-rules">
     <header>${art('ui/hourglass')}<h2>成长规则</h2><span>${trial?'体验期间不计成长，续期后按正式等级成长':`今日有效对局　PVP ${pvp} 局　PVE ${pve} 局`}</span></header>
-    <div class="vip-daily"><b>每日成长</b><strong>+10</strong>激活次日起生效，离线也能累积。到期保留等级。</div>
+    <div class="vip-daily"><b>每日成长</b><strong>+${vipDailyGrowth}</strong>零点计入。正式 VIP 到期每满 24 小时扣 ${vipDailyDecay} 点，降至 VIP 1 停止。</div>
     <div class="vip-matches"><b>对局成长</b>
       ${[1, 3, 5].map(n => `<span class="${battles >= n ? 'earned' : ''}">${battles >= n ? '✓ ' : ''}${n} 局 <strong>+${n === 5 ? 4 : 3}</strong></span>`).join('')}
     </div>

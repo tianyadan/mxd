@@ -16,9 +16,7 @@ export function duelStats(p:Fighter) {
   // count level, training and weapon bonuses twice.
   const damage=Math.round(138+104*growth(p.damage,420));
   const hp=Math.round(900+250*growth(p.hp,360)+70*growth(p.defense??0,100));
-  // Keep the 305-point combo breakpoint at 1950 agility. Beyond that,
-  // extra stamina is for movement and utility, not unlimited travel.
-  const stamina=agility<=1950 ? maxStamina(agility) : 305+Math.floor(35*growth(agility-1950,1050));
+  const stamina=maxStamina(agility);
   const duelTempo=Math.round(1570+55*growth(p.attack??0,100)-245*growth(agility,1200)-85*growth(p.speed??0,120));
   return {hp,maxHp:hp,damage,stamina,maxStamina:stamina,duelTempo};
 }

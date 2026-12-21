@@ -14,6 +14,7 @@ export interface SocialInput {
 export interface SocialPlayer {
   id: string;
   name: string;
+  vipLevel?: number;
   level: number;
   power: number;
   online: boolean;
@@ -26,6 +27,7 @@ export interface ChatMessage {
   channel: ChatChannel;
   from: string;
   name: string;
+  vipLevel?: number;
   to?: string;
   toName?: string;
   text: string;

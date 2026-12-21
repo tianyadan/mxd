@@ -7,6 +7,26 @@
   filter: drop-shadow(0 1px 1px #28113388);
 }
 .identity-name .vip-mark { width: 54px; height: 32px; }
+.vip-label {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.vip-label .vip-mark {
+  width: clamp(40px, 2.35em, 56px);
+  height: auto;
+  aspect-ratio: 5/3;
+}
+.vip-label .vip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.38;
+  padding: 0 2px;
+}
 .vip-name {
   color: var(--vip-ink);
   font-weight: 900;
@@ -17,10 +37,25 @@
 }
 @supports (background-clip: text) {
   .vip-name {
-    background: linear-gradient(var(--vip-light), var(--vip-ink) 42%, var(--vip-shade) 78%, var(--vip-ink));
+    background-image:
+      linear-gradient(111deg, transparent 36%, var(--vip-trail) 38%, transparent 40%,
+        var(--vip-rim) 45%, var(--vip-core) 50% 52%, transparent 60%),
+      linear-gradient(var(--vip-light) 8%, var(--vip-ink) 43%, var(--vip-shade) 71%, var(--vip-ink) 91%);
+    background-repeat: no-repeat;
+    background-size: 250% 100%, 100% 100%;
+    background-position: 100% 0, center;
+    -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
   }
+}
+@keyframes vip-reflection {
+  from { background-position: 100% 0, center; }
+  44%, to { background-position: 0 0, center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vip-name { animation: vip-reflection var(--vip-cycle) linear infinite; }
+  .mb-simple .vip-name { animation: none; }
 }
 .vip-rewards .vip-crest { width: 83px; height: 50px; filter: drop-shadow(0 2px 1px #8a4a2255); }
 

@@ -11,7 +11,7 @@ import { levelBadge } from './level';
 import { petArt } from './pet-art';
 import { roomCrown } from './room-crown';
 import { request } from './transport';
-import { art, button, duelModeName, genderIcon, pic, playerName, safe, roomChat } from './views';
+import { playerLabel, art, button, duelModeName, genderIcon, pic, playerName, safe, roomChat } from './views';
 import { profileHalo } from './weapon-halo';
 import { weaponKey } from './weapon-forms';
 import { mapIcon } from './duel-atlas';
@@ -22,7 +22,7 @@ const top=(title:string,action:string,extra:string)=>`<header class="ct-top">
   <button data-go="${action}" aria-label="返回">${pic('ui/back')}</button>
   <h1>${title}</h1>${extra}</header>`;
 const nameplate=(m:Pick<Seat,'name'|'gender'|'level'|'vipLevel'>)=>
-  `<span class="ct-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong>${playerName(m.name,m.vipLevel)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
+  `<span class="ct-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong title="${safe(m.name)}">${playerName(m.name,m.vipLevel)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
 
 type Display = Pick<Seat,'look'|'fashionGlow'|'weapon'|'form'|'weaponLevel'|'pet'|'petClothes'|'petLevel'>;
 function figure(m:Display) {
@@ -65,7 +65,7 @@ export function followContest(root:HTMLElement, self:string) {
       if(!active) return;
       if(JSON.stringify(data.rooms)!==JSON.stringify(previous?.rooms)) {
         list.innerHTML=data.rooms.map(r=>`<button class="ct-cols" data-go="contest-join:${r.code}" ${r.open?'':'disabled'}>
-          <span>${r.code}</span><span>${safe(r.host)}</span><span>${r.mapId?safe(getDuelMap(r.mapId).name):'随机地图'}</span>
+          <span>${r.code}</span><span>${playerLabel(r.host,r.hostVipLevel)}</span><span>${r.mapId?safe(getDuelMap(r.mapId).name):'随机地图'}</span>
           <span>${duelModeName(r.size)}</span><span>${r.open?'加入':r.count===(r.size||2)?'已满':'关闭'} ${r.count}/${r.size||2}</span></button>`).join('') ||
           '<div class="ct-empty">'+pic('pet/02')+'<span>还没有房间，来当第一位房主吧</span></div>';
       }

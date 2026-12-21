@@ -33,6 +33,7 @@
 .sc-brief .sc-line > span:first-of-type { padding:2px 4px; color:#b5f7ec; background:#25757b }
 .sc-brief .sc-line.system > span:first-of-type, .sc-brief .sc-line:has(.sc-news) > span:first-of-type { color:#ffe27e; background:#95601e }
 .sc-brief .sc-message { text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.sc-player:has(.vip-label) { text-decoration:none; vertical-align:middle }
 .sc-brief .sc-player { color:#a2f3ff; text-decoration:none }
 .sc-duel {display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .sc-brief .sc-duel {gap:5px;font-size:16px}
@@ -40,6 +41,7 @@
 .sc-brief .sc-duel .sc-btn {flex:none;height:35px;min-width:104px;padding:0 9px;font-size:16px}
 .sc-brief .sc-news { font-size:15px; display:flex; align-items:center; gap:4px }
 .sc-brief .sc-news .sc-player { min-width:43px; overflow:hidden; text-overflow:ellipsis; max-width:92px }
+.sc-brief :is(.sc-duel,.sc-news) .sc-player:has(.vip-label) { min-width:84px; max-width:124px }
 .sc-brief .sc-prize { min-width:94px; color:#ffd65b; overflow:hidden; text-overflow:ellipsis }
 .sc-dock-key { flex:none; display:grid; justify-items:center; width:62px; padding-right:6px }
 .sc-dock-key kbd {

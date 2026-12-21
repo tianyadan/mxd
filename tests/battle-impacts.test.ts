@@ -162,6 +162,54 @@ test('竞技投射与副本敌方造成的暴击都标记在实际命中事件',
   }
 });
 
+test('暴击数字在命中时弹出并收拢，减少动态效果时保留醒目轮廓且不移动',()=>{
+  const view=display(duel());
+  const ctx=createCanvas(480,400).getContext('2d');
+  view.ctx=ctx;
+  view.effect({kind:'hit',target:'B',to:{x:240,y:300},bullet:0,amount:789,critical:true},100);
+  const frame=(ms:number)=>{
+    ctx.clearRect(0,0,480,400);
+    view.drawFloatingText(ms);
+    assert.ok(ctx.getTransform().isIdentity);
+    assert.equal(ctx.globalAlpha,1);
+    return ctx.getImageData(0,0,480,400).data;
+  };
+  const width=(image:Uint8ClampedArray)=>{
+    let left=480,right=-1;
+    for(let i=3;i<image.length;i+=4) if(image[i]!>128){
+      const x=(i>>2)%480;
+      left=Math.min(left,x);right=Math.max(right,x);
+    }
+    return right-left+1;
+  };
+  const pop=frame(190),settled=frame(660);
+  assert.ok(width(pop)>width(settled)*1.25);
+  assert.ok(width(settled)>100);
+  view.reduced=true;
+  const still=frame(190);
+  assert.ok(width(still)>100);
+  assert.deepEqual(still,frame(660));
+  assert.ok(!frame(1400).some(v=>v));
+  assert.equal(view.floats.length,0);
+});
+
+test('三叉同拍暴击合并数字，相邻落点的多次暴击与普通伤害错开',()=>{
+  for(const y of [216,300,450]){
+    const view=display(duel());
+    const hit={kind:'hit',target:'B',to:{x:580,y},critical:true};
+    view.effect({...hit,bullet:0,amount:96},100);
+    view.effect({...hit,bullet:1,amount:102},100);
+    view.effect({...hit,bullet:2,amount:190},125);
+    view.effect({...hit,bullet:3,amount:155,critical:false},160);
+    view.effect({...hit,bullet:4,amount:125,to:{x:600,y}},170);
+    const labels: {text:string;x:number;y:number}[]=view.floats;
+    assert.deepEqual(labels.map(f=>f.text),['198','190','−155','125']);
+    for(const [i,a] of labels.entries()) for(const b of labels.slice(i+1)){
+      assert.ok(Math.abs(a.y-b.y)>94 || Math.abs(a.x-b.x)>146);
+    }
+  }
+});
+
 test('最后一击致死不会抹去前两击仍存活时的下落',()=>{
   const a=duel();
   a.players[1]!.hp=200;

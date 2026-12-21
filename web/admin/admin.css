@@ -208,6 +208,9 @@ td.empty { text-align:center; padding:60px 16px; color:var(--muted) }
 .player code { user-select:all; overflow-wrap:anywhere }
 #players .player { max-width:290px }
 #players td:last-child { width:280px }
+#players .membership { flex-basis:100%; min-width:0 }
+#players .badge.member { color:#8d4e10; background:#fff0cd }
+#players .membership small { margin-top:3px }
 .player-actions { display:grid; gap:4px }
 .player-actions .actions { flex-wrap:wrap }
 .player-actions select { width:115px; min-height:34px; padding:4px 6px }
@@ -233,6 +236,10 @@ dialog header { border-bottom:1px solid var(--line) }
 dialog footer { border-top:1px solid var(--line); position:sticky; bottom:0 }
 dialog header button { border:0; color:#637972; font-size:22px; padding:0; width:32px; min-height:32px; line-height:1; background:transparent }
 dialog .player,#recipient-card { background:#eef5ec; padding:13px 16px; border-radius:10px }
+#vip-preview { background:#f9f3e4; padding:14px 16px; border-radius:10px; color:#835219 }
+#vip-preview strong { margin-bottom:4px }
+#vip-preview p { color:inherit }
+#vip-preview.downgrade { color:var(--error); background:#ffefeb }
 #active-restrictions > div { border-bottom:1px solid var(--line); padding:6px 0; font-size:14px; gap:6px; flex-wrap:wrap }
 #active-restrictions button { margin-left:auto }
 #review { overflow-wrap:anywhere; gap:12px }

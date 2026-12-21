@@ -47,14 +47,14 @@
 .ct-heading {display:flex;align-items:center;justify-content:space-between;padding:0 8px}
 .ct-heading button {font-size:18px;padding:5px 16px}
 .ct-cols {display:grid;grid-template-columns:16% 25% 24% 17% 18%;align-items:center;font-size:19px}
-.ct-cols span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 4px}
+.ct-cols > span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 4px}
 .ct-rooms>div.ct-cols {background:linear-gradient(#b66229,#8c471e);color:#fff2c1;border-radius:9px;box-shadow:inset 0 2px #d7893e}
 .ct-room-list,.ct-people>div {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#cd8840 #edc993;scrollbar-width:thin}
 .ct-room-list {background:#e9c3884d;box-shadow:inset 0 2px 5px #99562345;border-radius:10px}
 .ct-room-list button {width:100%;min-height:54px;background:#fffdf077;border-bottom:1px solid #daa562}
 .ct-room-list button:nth-child(even) {background:#f5d49588}
 .ct-room-list button:enabled:hover,.ct-people button:hover {background:#ffe594;box-shadow:inset 0 0 0 2px #e3963a}
-.ct-room-list button:enabled span:last-child {color:#087863}
+.ct-room-list button:enabled > span:last-child {color:#087863}
 .ct-empty {display:grid;place-content:center;justify-items:center;height:100%;gap:10px;color:#ac6c31}
 .ct-empty img {width:98px;height:98px;filter:drop-shadow(0 5px 4px #b284405e)}
 .ct-controls {display:flex;gap:18px;justify-content:center;align-items:center}
@@ -82,9 +82,13 @@
 }
 .ct-seat .ct-name {font-size:19px;gap:4px;max-width:100%;justify-content:start;padding:0 7px}
 .ct-seat .ct-name .lv-badge {width:38px;height:38px}
-.ct-seat:has(.room-crown) .ct-name {padding-right:72px}
+.ct-seat:has(.room-crown) .ct-name:not(:has(.vip-mark)) {padding-right:72px}
+.ct-seat .ct-name .vip-mark,.ct-fighter .ct-name .vip-mark {width:44px;height:27px}
+.ct-seat:has(.ct-remove) .ct-name:has(.vip-mark) {font-size:17px;gap:3px}
 .ct-seat:has(.ct-remove) .ct-name {padding-right:44px}
 .ct-seat .room-crown,.ct-remove {position:absolute;top:4px;right:3px;width:72px;height:44px}
+/* Keep the entire first row for the level, VIP crest and name. The right side carries speech. */
+.ct-seat:has(.vip-mark) .room-crown {top:48px;left:5px;width:62px;height:38px;z-index:1}
 .ct-seat .room-speech {width:87px;top:61px;right:3px;font-size:16px;padding:7px 5px}
 .ct-seat:has(.room-speech:not([hidden])) .ct-avatar {transform:translateX(-13px)}
 .ct-remove {width:36px;height:36px;margin:4px;font-size:30px;line-height:30px;background:#dd4521;color:white;border:2px solid #ffbf59;border-radius:50%}

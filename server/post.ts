@@ -3,7 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dailyVouchers, validTune, type Attachment, type Letter } from '../assets/scripts/online/market';
 import type { SocialInput } from '../assets/scripts/online/social';
 import { walletSnapshot, type Profile } from '../assets/scripts/online/progression';
-import { vipInfo } from '../assets/scripts/online/vip';
+import { vipThresholds } from '../assets/scripts/online/vip';
+import { adminVip, manageVip, type VipManagement } from './admin-vip';
 import { amount, catalogFor, check, fields, patchItem, until, type Sanction } from './catalog';
 import { isFriend, online, social, socialTargets } from './relations';
 import { receive, withdraw } from './trade';
@@ -157,20 +158,24 @@ export function socialRequest(store:Store,id:string,input:PlayerInput) {
 
 export function dashboard(store:Store) {
   const now=Date.now();
-  const users=store.db.prepare(`SELECT id,name,json_extract(profile,'$.level') AS level, json_extract(profile,'$.vip') AS vip FROM users ORDER BY name`).all();
+  const users=store.db.prepare(`SELECT id,name,json_extract(profile,'$.level') AS level,
+    json_extract(profile,'$.vip') AS vip,json_extract(profile,'$.vipLevel') AS legacy FROM users ORDER BY name`).all();
   const sanctions=store.db.prepare('SELECT mode,expires FROM sanctions WHERE user_id=? AND expires>?');
-  return {...catalogFor(store).data,users:users.map(u=>({
-    id:String(u.id),name:String(u.name),level:Number(u.level),online:online(store,String(u.id)),
-    vip:vipInfo({vip:u.vip?JSON.parse(String(u.vip)):undefined},now).level,
-    until:Object.fromEntries(sanctions.all(String(u.id),now).map(r=>[r.mode,r.expires])),
-  }))};
+  return {...catalogFor(store).data,vipThresholds,users:users.map(u=>{
+    const id=String(u.id), name=String(u.name);
+    const vip=u.legacy!=null?store.profile(id).vip:u.vip?JSON.parse(String(u.vip)):undefined;
+    return {id,name,level:Number(u.level),online:online(store,id),...adminVip(id,name,vip,now),
+      until:Object.fromEntries(sanctions.all(id,now).map(r=>[r.mode,r.expires])),
+    };
+  })};
 }
 
-type Management = (MailBody & {type:'mail';attachments:Attachment[];order?:string}) |
+type Management = VipManagement | (MailBody & {type:'mail';attachments:Attachment[];order?:string}) |
   {type:'item';revision:number;key:string;patch:Parameters<typeof patchItem>[3]} |
   {type:'restrict';id:string;mode:Sanction|'kick';minutes:number};
 export function manage(store:Store,camp:Camp,input:Management) {
   store.transaction(()=>{
+    if(input.type==='vipGrant' || input.type==='vipLevel') return manageVip(store,input);
     if(input.type==='item') return patchItem(store,input.key,input.revision,input.patch);
     if(input.type==='mail') {
       if(input.order===undefined) return send(store,supervisor,input);

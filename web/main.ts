@@ -56,7 +56,7 @@ import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { bindPlaza } from './plaza';
 import { EquipmentDialog, type EquipmentTarget } from './inventory';
-import { prizeList, prizeDetails, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
+import { playerLabel, prizeList, prizeDetails, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
 import { duelVerdictMarkup, lockDuelPick, renderCards, renderDuelCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
@@ -684,10 +684,10 @@ function receive(next: Snapshot, board?:QuestBoard) {
     },150);
   }
   syncCatalog();
+  hall?.update(next);
   if (lastKey !== next.profileKey) {
     lastKey = next.profileKey;
     inventory?.update(next.profile);
-    hall?.update(next);
     market?.update(next.profile,listings);
     guide?.update(next.profile);
   }
@@ -1164,11 +1164,13 @@ async function choose(key: string) {
       return social?.sendSignal(signals[Number(arg)]);
     case 'skills':
       return controls();
-    case 'manage':
+    case 'manage': {
+      const member=r!.seats.find(m=>m.id===arg)!;
       return popup(
         '队员管理',
-        `<p>${safe(r!.seats.find((m) => m.id === arg)!.name)}</p>${button('transfer:' + arg, '移交房主', 'teal')}${button('kick:' + arg, '移出房间', 'red')}`,
+        `<p>${playerLabel(member.name,member.vipLevel)}</p>${button('transfer:' + arg, '移交房主', 'teal')}${button('kick:' + arg, '移出房间', 'red')}`,
       );
+    }
     case 'kick':
     case 'transfer':
       await send({ type: cmd, id: arg });

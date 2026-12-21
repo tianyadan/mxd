@@ -1,3 +1,4 @@
+import { vipInfo } from '../assets/scripts/online/vip';
 import { hallLimit, hallRanks, hallSize, type HallHero, type HallPage, type HallMetric, type HallRow } from '../assets/scripts/online/hall';
 import { accessories, slotKeys, slots } from '../assets/scripts/online/pack';
 import { offhands, pets, weapons } from '../assets/scripts/online/progression';
@@ -7,7 +8,7 @@ import { petArt } from './pet-art';
 import { portrait, publicAttributes, selfHero } from './portrait';
 import type { SocialView } from './social';
 import { request } from './transport';
-import { genderIcon, pic, safe } from './views';
+import { playerLabel, genderIcon, pic, safe } from './views';
 import { weaponKey } from './weapon-forms';
 
 const metrics=Object.entries(hallRanks) as [HallMetric,string][];
@@ -38,7 +39,7 @@ function ranking(page:HallPage, self:string) {
     return `<button class="hf-row" data-person="${safe(p.id)}" aria-label="第 ${p.rank} 名 ${safe(p.name)}" aria-pressed="false">
       <span class="hf-rank" data-rank="${p.rank}"><i>${p.rank}</i></span>
       <span class="hf-name"><i class="hf-status ${p.online?'on':''}" title="${p.online?'在线':'离线'}"></i>
-        <b>${safe(p.name)}</b>${self===p.id?'<em>我</em>':''}</span>
+        <b>${playerLabel(p.name,p.vipLevel)}</b>${self===p.id?'<em>我</em>':''}</span>
       <span class="hf-weapon">${pic('weapon/'+weaponKey(f.weapon,f.form))}${safe(title)}</span>
       <strong>${score(p,page.metric)}</strong>
     </button>`;
@@ -55,7 +56,7 @@ function displayHero(p:HallHero) {
   });
   const item=(slot:string,src:string,name?:string,extra='')=>`<button data-item="${safe(slot+' · '+(name??'无')+extra)}">
     ${name?pic(src):'<i>—</i>'}<span><small>${slot}${extra}</small>${safe(name??(slot==='宠物'?'未出战':'未装备'))}</span></button>`;
-  return `<div class="hf-player-title">${levelBadge(p.level)}<b>${safe(p.name)}</b>
+  return `<div class="hf-player-title">${levelBadge(p.level)}<b>${playerLabel(p.name,p.vipLevel)}</b>
       ${p.gender?genderIcon(p.gender):''}<small>${p.online?'在线':'离线'}</small></div>
     <div class="hf-stage">
       <div class="hf-rail">${gear.slice(0,4).join('')}</div>
@@ -125,6 +126,10 @@ export class Hall {
   }
 
   update(snapshot:Snapshot) {
+    // Expiry, the end of a trial and midnight growth can all change a badge without a save.
+    const previous=this.snapshot;
+    if(previous.profileKey===snapshot.profileKey &&
+       vipInfo(previous.profile,previous.serverTime).level===vipInfo(snapshot.profile,snapshot.serverTime).level) return;
     this.snapshot=snapshot;
     if(this.selected.id===snapshot.self) this.select(selfHero(snapshot));
     if(this.page) void this.load(this.page.metric,this.page.page);

@@ -17,6 +17,7 @@ import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
 import { offhands, offhandHeal } from '../assets/scripts/online/progression-data';
 import { drawBlessing, drawHealNumber, healDuration, healGreen } from './healing';
+import { criticalDuration, criticalMargin, criticalRed, drawCriticalNumber } from './crit-fx';
 import { canvasImage } from './scene-load';
 import { dangerZone, bossFrames } from './boss-fx';
 import { inDanger } from '../assets/scripts/online/arena-enemies';
@@ -77,8 +78,33 @@ type FloatText = Point & {
   start: number; text: string; color: string; id: string; amount: number; heal:boolean; critical:boolean;
   angel?: {x:number;y:number;side:-1|1};
 };
+const floatDuration = (f:FloatText) => f.heal ? healDuration : f.critical ? criticalDuration : 850;
+const floatMargin = (f:FloatText) => f.critical ? criticalMargin(f.text) : Math.min(85,14*f.text.length+6);
 
 const clamp = (n: number, min = 0, max = 1) => Math.min(max, Math.max(min, n));
+
+// Reserve space only on arrival. Anchoring each alternative to the first
+// occupied spot keeps the numbers apart even when several hits reach the HUD.
+function spaceCriticalHits(label:FloatText, floats:FloatText[], camera:number, width:number) {
+  const active=floats.filter(f=>label.start-f.start<floatDuration(f)*.8);
+  if(!label.critical && !active.some(f=>f.critical && Math.abs(f.x-label.x)<260)) return;
+  const margin=floatMargin(label);
+  const collision=(x:number,y:number)=>active.find(f=>{
+    const large=label.critical || f.critical;
+    return Math.abs(f.x-x)<margin+floatMargin(f)+(large?32:0) && Math.abs(f.y-y)<(large?108:45);
+  });
+  const anchor=collision(label.x,label.y);
+  if(!anchor) return;
+  const side=anchor.x-camera<screenWidth/2 ? 1 : -1;
+  const step=side*(margin+Math.max(...active.map(floatMargin))+42);
+  const visible=anchor.x>=camera && anchor.x<=camera+screenWidth;
+  const left=visible ? camera : 0, right=visible ? camera+screenWidth : width;
+  for(const [col,row] of [[0,-1],[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1],[0,1],[0,-2],[0,2]] as const) {
+    const x=clamp(anchor.x+step*col,left+margin,right-margin),y=clamp(anchor.y+row*120,185,466);
+    if(!collision(x,y)) { label.x=x; label.y=y; return; }
+  }
+}
+
 const src = (name: string) => '/game-art/' + name + '.webp';
 const skills: Record<Move, string> = {
   basic:'普通投射', offhand:'副手', ultimate:'必杀',
@@ -372,6 +398,14 @@ export class BattleView {
     this.selfId = selfId;
     this.room = room;
     this.latest = arena;
+    // A grant or expiry can arrive without a new turn. Keep the portrait and its HP bar in place.
+    if (!first) for (const player of arena.players) {
+      if (previous.players.find(p=>p.id===player.id)?.vipLevel===player.vipLevel) continue;
+      const button=this.portraits.get(player.id);
+      if(!button) continue;
+      button.querySelector('.vip-mark')?.remove();
+      if(player.vipLevel) button.insertAdjacentHTML('beforeend',vipMark(player.vipLevel));
+    }
     const actionableMs=chargingId ? chargeCycleMs-(room?.chargeMs ?? 0) : remainingMs;
     this.deadline = actionableMs > 0 ? now + actionableMs + left : 0;
     if (this.charging !== chargingId) this.chargeStart = now - (room?.chargeMs ?? 0);
@@ -699,8 +733,10 @@ export class BattleView {
       button.onclick = () => {
         if (this.gesture) return;
         this.hold = undefined;
-        if (!this.self.hp && p.hp) this.chooseFriend(p.id);
-        this.hud.openMenu(p,button);
+        const member=this.arena.players.find(player=>player.id===p.id);
+        if(!member) return;
+        if (!this.self.hp && member.hp) this.chooseFriend(member.id);
+        this.hud.openMenu(member,button);
       };
       this.portraits.set(p.id,button);
       (rival?opponents:team).append(button);
@@ -938,7 +974,7 @@ export class BattleView {
       const critical = hit && !!e.critical;
       const text = critical ? String(n) : hit ? (e.source==='poison'?'毒 −':'−') + n : heal ? '+' + n :
         blocked ? '抵挡' + (n || '') : e.text || '护盾';
-      const color = critical ? '#ff3131' : e.source==='poison'?'#e6a8ff':hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
+      const color = critical ? criticalRed : e.source==='poison'?'#e6a8ff':hit ? p || e.target === 'cart' || e.target === 'ship' ? '#ff8064' : '#ffe94e' :
         heal ? healGreen : '#b3faff';
       if (e.bullet !== undefined) {
         const simultaneous = this.floats.find(f => f.id === e.target && f.start === now && f.color === color);
@@ -955,10 +991,12 @@ export class BattleView {
       // Keep healing clear of the aim readout and the player's name at the edges too.
       const side = pos.x - this.camera < 640 ? 1 : -1;
       const angel = heal && p?.offhand==='03' && e.source===p.id && !!e.cast;
-      this.floats.push({ id:e.target, start:now, text, color, amount:n, heal, critical,
+      const label:FloatText={ id:e.target, start:now, text, color, amount:n, heal, critical,
         angel:angel ? {x:pos.x,y:p?.y??ground,side} : undefined,
         x:clamp(pos.x + (heal && p ? side*106 : (near % 3 - 1)*18),70,this.arena.width-90),
-        y:angel ? (p?.y??ground)-133 : clamp(pos.y-clearance-(near % 3)*38,185,466) });
+        y:angel ? (p?.y??ground)-133 : clamp(pos.y-clearance-(near % 3)*38,185,466) };
+      spaceCriticalHits(label,this.floats,this.camera,this.arena.width);
+      this.floats.push(label);
     }
   }
 
@@ -2113,20 +2151,25 @@ export class BattleView {
 
   private drawFloatingText(now:number) {
     const c=this.ctx;
-    this.floats = this.floats.filter(f => now - f.start < (f.heal ? healDuration : 850));
+    this.floats = this.floats.filter(f => now - f.start < floatDuration(f));
     for (const f of this.floats) {
       if (now < f.start) continue;
+      const age = (now - f.start) / floatDuration(f);
       if (f.heal) {
-        const age=(now-f.start)/healDuration;
         if(f.angel) drawBlessing(c,this.image('offhand/03'),f.angel.x,f.angel.y,f.angel.side,age,this.reduced);
         drawHealNumber(c,f.text,f.x,f.y,age,this.reduced);
         continue;
       }
-      const age = (now - f.start) / 850;
+      if(f.critical) {
+        const edge=criticalMargin(f.text);
+        const x=f.x-this.camera;
+        if(x>=-18 && x<=screenWidth+18)
+          drawCriticalNumber(c,f.text,this.camera+clamp(x,edge,screenWidth-edge),f.y,age,this.reduced);
+        continue;
+      }
       c.save();
       c.globalAlpha = clamp(3 * (1 - age));
-      if(f.critical) this.label(f.text, f.x, f.y - age * 76, 48, f.color, '#fff2d6', 185);
-      else this.label(f.text, f.x, f.y - age * 76, f.text.length > 5 ? 21 : 33, f.color, '#61250e', 170);
+      this.label(f.text, f.x, f.y - age * 76, f.text.length > 5 ? 21 : 33, f.color, '#61250e', 170);
       c.restore();
     }
   }
@@ -2629,7 +2672,7 @@ export class BattleView {
       replay.sounded|=1<<i;
       if(after<250) sound=true;
     }
-    if(sound) gameAudio.impact(player.weapon,shot.skill==='ultimate');
+    if(sound) gameAudio.impact(player.weapon,shot.skill==='ultimate',nuke);
   }
 
   private positionTools(a: Arena) {

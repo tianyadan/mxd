@@ -31,6 +31,18 @@ test('各版 SQLite 升级后与新库及 MySQL 建表参考保持同名同序�
   }
 });
 
+test('管理台 VIP 操作编号全服唯一，普通账本编号仍按玩家隔离',t=>{
+  const store=new Store(':memory:');
+  t.after(()=>store.close());
+  const insert=store.db.prepare("INSERT INTO ledger VALUES(?,?,'{}','{}','{}',0)");
+  for(const id of ['first','second']) {
+    store.db.prepare("INSERT INTO users VALUES(?,?,zeroblob(16),zeroblob(32),'{}')").run(id,id);
+    insert.run(id,'battle:42');
+  }
+  insert.run('first','vip-admin:42');
+  assert.throws(()=>insert.run('second','vip-admin:42'),/UNIQUE/);
+});
+
 test('旧竞技结算按场次导入胜率，只导入有明确胜负的真人记录',t=>{
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());

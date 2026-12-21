@@ -186,8 +186,8 @@ export class Camp {
     this.visitors.set(id,{at:now,player:{id,name,level,gender,...(vip.active?{vipLevel:vip.level}:{})}});
     const players=Array.from(this.visitors.values()).filter(v=>now-v.at<10_000)
       .map(v=>v.player).sort((a,b)=>Number(b.id===id)-Number(a.id===id)||b.level-a.level||a.name.localeCompare(b.name,'zh'));
-    const rooms=this.rooms().filter(r=>r.duel && !r.duel.lesson && r.phase==='lobby' && !r.duel.searching)
-      .map(r=>({code:r.code,host:r.seats.find(s=>s.id===r.owner)!.name,count:r.seats.length+r.duel!.bots.length,
+    const rooms=this.listedRooms(true)
+      .map(({r,host})=>({code:r.code,...host,count:r.seats.length+r.duel!.bots.length,
         size:r.duel!.size??0,mapId:r.duel!.chosenMap,open:this.openParty(r)}))
       .sort((a,b)=>Number(b.open)-Number(a.open)||a.code.localeCompare(b.code));
     return {players,rooms};
@@ -285,6 +285,21 @@ export class Camp {
       .prepare('SELECT body FROM rooms')
       .all()
       .map((row) => JSON.parse(String(row.body)));
+  }
+  // Project just the active badge for each host, in one lookup for the room list.
+  private listedRooms(duels=false) {
+    const waiting=this.rooms().filter(r=>r.phase==='lobby' &&
+      (duels ? r.duel && !r.duel.lesson && !r.duel.searching : !r.solo));
+    if(!waiting.length) return [];
+    const now=this.clock();
+    const levels=new Map(this.db.prepare(`SELECT id,json_extract(profile,'$.vip') AS vip
+        FROM users WHERE id IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(waiting.map(r=>r.owner))).map(row=>
+        [String(row.id), row.vip ? vipInfo({vip:JSON.parse(String(row.vip))},now).level : 0]));
+    return waiting.map(r=>{
+      const hostVipLevel=levels.get(r.owner);
+      return {r,host:{host:r.seats.find(s=>s.id===r.owner)!.name,...(hostVipLevel?{hostVipLevel}:{})}};
+    });
   }
   private find(code: string): RecordRoom | undefined {
     const row = this.db.prepare('SELECT body FROM rooms WHERE code=?').get(code);
@@ -1314,6 +1329,13 @@ export class Camp {
         ...makeSeat(bot.id,bot.name),team:bot.team,slot:bot.slot,ready:true,loaded:true,online:true,
         eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,...botAppearance(bot),
         outfit:bot.outfit,look:presetLook(bot.outfit)});
+      // A long battle can outlast a trial. Refresh the public title without changing combat stats.
+      if (room.arena) for (const player of room.arena.players) {
+        const seat=room.seats.find(member=>member.id===player.id);
+        if (!seat) continue;
+        if (seat.vipLevel) player.vipLevel=seat.vipLevel;
+        else delete player.vipLevel;
+      }
       if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {
         const row = this.db
           .prepare('SELECT won,stars,rounds,reward FROM results WHERE user=? AND match=?')
@@ -1326,15 +1348,8 @@ export class Camp {
         };
       }
     } else {
-      for (const item of this.rooms()) {
-        if (!item.solo && item.phase === 'lobby')
-          rooms.push({
-            ...checkpoint(item),
-            code: item.code,
-            host: item.seats.find((s) => s.id === item.owner)!.name,
-            count: item.seats.length,
-            locked: Boolean(item.secret),
-          });
+      for (const {r:item,host} of this.listedRooms()) {
+        rooms.push({...checkpoint(item),code:item.code,...host,count:item.seats.length,locked:Boolean(item.secret)});
       }
     }
     const serverTime=this.clock();

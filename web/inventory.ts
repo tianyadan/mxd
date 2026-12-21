@@ -1,4 +1,5 @@
 import { vipPanel } from './vip-panel';
+import { playerLabel } from './views';
 import { vipCardFor, vipInfo } from '../assets/scripts/online/vip';
 import { CardsView, type CardDialog } from './cards-view';
 import { cardUnlock, cardStarter, cardPackIds } from '../assets/scripts/online/cards';
@@ -440,7 +441,7 @@ export class EquipmentDialog {
     if(this.current==='vip' || (this.current==='bag' && (this.player.vip || this.player.level>=trainingUnlock))) {
       const now=this.now();
       const info=vipInfo(this.player,now), until=info.trial?.until??info.until;
-      const next=Math.min((trainingDay(now)+1)*86400000-8*3600000,until && until>now?until:Infinity);
+      const next=Math.min((trainingDay(now)+1)*86400000-8*3600000,until && until>now?until:Infinity,info.nextDecayAt??Infinity);
       this.midnight=window.setTimeout(()=>{
         if(this.popup?.kind==='training') this.popup=null;
         if(info.trial && info.trial.until<=this.now()) this.vipPreview=undefined;
@@ -702,6 +703,11 @@ export class EquipmentDialog {
     this.render();
   }
 
+  private nickname() {
+    const p=this.player;
+    return playerLabel(p.name,p.vip ? vipInfo(p,this.now()).level : undefined);
+  }
+
   private hero(): string {
     const p = this.player, style = this.bag === 'style' && !this.section;
     const gender = p.gender ? genderIcon(p.gender) :
@@ -751,7 +757,7 @@ export class EquipmentDialog {
     const bottom = style ? '' : gear('weapon') + gear('offhand');
     const badge = style ? '' : '战力 ' + stats(p).power;
     return `<div class="inv-lead pack-lead" ${this.selection ? 'inert' : ''}>
-      <div class="inv-id">${style ? this.button('保存方案',()=>this.perform({type:'saveLook',slot:p.activeLook,look:p.look}),'inv-save-plan inv-teal','保存方案',!p.gender) : levelBadge(p.level)}<b title="${escapeText(p.name)}">${escapeText(p.name)}</b>
+      <div class="inv-id">${style ? this.button('保存方案',()=>this.perform({type:'saveLook',slot:p.activeLook,look:p.look}),'inv-save-plan inv-teal','保存方案',!p.gender) : levelBadge(p.level)}<b title="${escapeText(p.name)}">${this.nickname()}</b>
         ${this.button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21l-5 1zM17 3l1-1q1-1 2 0l2 2q1 1 0 2l-1 1z" fill="currentColor"/><path d="M11 21h11" stroke="currentColor" stroke-width="2"/></svg>',
           ()=>this.openRename(),'inv-pencil','修改昵称')}${gender}
         ${this.button('方案 ' + (p.activeLook + 1) + ' ▾', () => { this.flash=''; this.popup={kind:'plans'}; this.render(); }, 'inv-sub', '切换方案', !p.gender)}</div>
@@ -1755,7 +1761,7 @@ export class EquipmentDialog {
     const submit=()=>confirm?this.perform({type:'rename',nickname:confirm,purchase}):next();
     return `<div class="inv-title">${confirm?'确认新昵称':'修改昵称'}</div>
       <div class="rename-offer">${img(card.art)}<div><b>${escapeText(card.name)}</b><span>${cost}</span></div></div>
-      <label class="rename-line">当前昵称<b>${escapeText(this.player.name)}</b></label>
+      <label class="rename-line">当前昵称<b>${this.nickname()}</b></label>
       <label class="rename-line">新昵称${confirm?`<strong>${escapeText(confirm)}</strong>`:
         `<input name="new-nickname" placeholder="1–12 个字" autocomplete="off" spellcheck="false" maxlength="12" value="${escapeText(view.draft)}">`}</label>
       <p class="rename-hint" role="status">${escapeText(view.error || (unavailable?'请稍后再试':shortage?'钻石不足，请先补充钻石':

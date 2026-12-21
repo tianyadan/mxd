@@ -196,9 +196,9 @@ class GameAudio {
     if(ultimate) this.duck();
     this.fx?.launch(weapon,ultimate);
   }
-  impact(weapon:string,ultimate=false) {
-    if(ultimate) this.duck();
-    this.fx?.impact(weapon,ultimate);
+  impact(weapon:string,ultimate=false,nuke=false) {
+    if(nuke || ultimate) this.duck(nuke?.68:undefined);
+    this.fx?.impact(weapon,ultimate,nuke);
   }
   chime(from:number,to:number,duration:number,alert=false) {
     if(!this.active || !(alert?prefs.alerts:prefs.volume)) return;
