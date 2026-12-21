@@ -213,8 +213,8 @@ export class Camp {
         const previousGrove=r.version?.match(/^grove-[6-9]\+/);
         const compatible = r.version?.replace(/^grove-[6-9]\+/, 'grove-10+').replace(/\+combat-1[1-6]\+/, '+combat-17+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
-          .replace('+market-3+quests-2','+market-6+quests-3')
-          .replace(/\+market-[45]\+quests-3/,'+market-6+quests-3');
+          .replace('+market-3+quests-2','+market-7+quests-3')
+          .replace(/\+market-[456]\+quests-3/,'+market-7+quests-3');
         const pve = compatible?.replace(/\+duel-[12345]$/, '');
         const previousDuel = compatible?.endsWith('+duel-3') || compatible?.endsWith('+duel-4') || compatible?.endsWith('+duel-5');
         if (previousDuel && CONTENT_VERSION===pve+'+duel-6') {

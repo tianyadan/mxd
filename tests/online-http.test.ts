@@ -419,3 +419,30 @@ test('注册独立昵称，账号与昵称分别查重，记住密码仍返回�
   const again=await browser.snapshot('login',{name:'sky_1',password:'',remember:true,useSaved:true});
   assert.equal(again.profile.name,'星月A');
 });
+
+test('VIP 上线全服可见，重连和轮询不会重复生成，公告只使用公开昵称',async t=>{
+  const {client,database}=await fixture(t,true);
+  const star=client(), observer=client(), credentials={name:'gueststar',password:'forest-123'};
+  const initial=await star.snapshot('register',{...credentials,nickname:'星河旅人',gender:'male'});
+  await observer.snapshot('register',{name:'沿途观星',password:'forest-123',gender:'female'});
+  assert.equal((await observer.snapshot()).horns,undefined);
+  const store=new Store(database);
+  try {
+    const p=store.profile(initial.self);
+    p.vip={until:Date.now()+86400000,day:Math.floor((Date.now()+28800000)/86400000),xp:6020,
+      pve:0,pvp:0,draws:0,bossPasses:0};
+    store.save(initial.self,p);
+  } finally {store.close();}
+  await star.request('logout',{});
+  const logged=await star.snapshot('login',credentials);
+  const notice=logged.horns?.[0];
+  assert.ok(notice);
+  assert.equal(notice.name,'星河旅人');
+  assert.equal(notice.level,14);
+  assert.ok(!JSON.stringify(notice).includes(initial.self));
+  assert.ok(!JSON.stringify(notice).includes(credentials.name));
+  assert.deepEqual((await observer.snapshot()).horns,[notice]);
+  assert.equal((await star.snapshot('resume',{})).horns,undefined);
+  assert.equal((await star.snapshot('login',credentials)).horns,undefined);
+  assert.deepEqual((await observer.snapshot()).horns,[notice]);
+});

@@ -1,5 +1,5 @@
 import { vipPanel } from './vip-panel';
-import { vipCardDays, vipInfo } from '../assets/scripts/online/vip';
+import { vipCardFor, vipInfo } from '../assets/scripts/online/vip';
 import { CardsView, type CardDialog } from './cards-view';
 import { cardUnlock, cardStarter, cardPackIds } from '../assets/scripts/online/cards';
 import { armorBase, armorGear, armorValue, fashionBonus, fashionGlow, smithGilded, type ArmorPart } from '../assets/scripts/online/smith';
@@ -10,7 +10,7 @@ import { trainingDay, trainingNames, trainingUnlock, trainingXp, trainingDaily }
 import { OrbView, type OrbDialog } from './orb-view';
 import { orbUnlock, orbDay, orbRewards, rubyEssence, type OrbAction } from '../assets/scripts/online/orbs';
 import { formName, mainArt, steps } from './weapon-forms';
-import { bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
+import { owned, bagKind, bagLimits, bagRows, maxSaleRows, quote, doses, type StockRow } from '../assets/scripts/online/market';
 import { listings, goods } from './catalog';
 import { type Line, traitNames, agilityScale, bestBoosts, comboTotal } from '../assets/scripts/online/combat';
 import { comboCost } from '../assets/scripts/online/arena';
@@ -212,6 +212,7 @@ export class EquipmentDialog {
   private disposed = false;
   private readonly opener = document.activeElement;
   private vipPreview?:number;
+  private vipCard?:string;
   private vipDraft='';
   private vipMessage='';
   private flash = '';
@@ -390,7 +391,7 @@ export class EquipmentDialog {
       if (action.type==='petCare' && action.op==='hatch') this.current='pet';
       if (action.type==='star') this.petView.select(action.id);
       this.notify({
-        vipClaim:'今日 VIP 奖励已领取',vipActivate:'VIP 有效期已增加 '+vipCardDays+' 天',
+        vipClaim:'今日 VIP 奖励已领取',vipActivate:'已激活 VIP '+this.player.vip?.trial?.level+' 体验特权',
         equipTactics:'战斗道具已保存', upgradeTactic:'战斗道具升级成功',
         petCare:action.type==='petCare'?this.petView.success(this.player,before,action):'',
         cards: action.type==='cards' ? {
@@ -436,12 +437,13 @@ export class EquipmentDialog {
   private render(): void {
     this.clicks = [];
     window.clearTimeout(this.midnight);
-    if(this.current==='vip' || (this.current==='bag' && this.player.level>=trainingUnlock)) {
+    if(this.current==='vip' || (this.current==='bag' && (this.player.vip || this.player.level>=trainingUnlock))) {
       const now=this.now();
-      const until=this.current==='vip' && this.player.vip?.until;
+      const info=vipInfo(this.player,now), until=info.trial?.until??info.until;
       const next=Math.min((trainingDay(now)+1)*86400000-8*3600000,until && until>now?until:Infinity);
       this.midnight=window.setTimeout(()=>{
         if(this.popup?.kind==='training') this.popup=null;
+        if(info.trial && info.trial.until<=this.now()) this.vipPreview=undefined;
         if(!this.disposed) this.render();
       },next-now+50);
     }
@@ -456,6 +458,8 @@ export class EquipmentDialog {
       ${this.pending || this.flash ? `<div class="inv-toast" role="status">${this.pending ? '正在保存…' : escapeText(this.flash)}</div>` : ''}`;
     if(this.current==='vip') {
       const input=this.root.querySelector<HTMLInputElement>('[data-vip-code]')!;
+      const card=this.root.querySelector<HTMLSelectElement>('[data-vip-card]');
+      if(card) card.onchange=()=>{this.vipCard=card.value;this.vipPreview=undefined;this.render();};
       input.value=this.vipDraft;
       input.oninput=()=>{this.vipDraft=input.value;};
       input.disabled=this.pending;
@@ -496,7 +500,7 @@ export class EquipmentDialog {
   }
 
   private inventoryWindow(tab: Tab, wallet: string): string {
-    if(tab==='vip') return vipPanel(this.player,this.vipPreview,this.now());
+    if(tab==='vip') return vipPanel(this.player,this.vipPreview,this.now(),this.vipCard);
     const pages = {
       bag: () => this.bagPage(),
       pet: () => this.petPage(), shop: () => '',
@@ -1170,7 +1174,8 @@ export class EquipmentDialog {
         this.bag='items';this.section='train';this.pageIndex=0;this.popup=null;this.render();
       },'teal',locked);
     } else if (item.kind==='vipCard') {
-      use=this.action('前往 VIP',()=>this.go('vip'),'teal');
+      const active=vipInfo(this.player,this.now()).active;
+      use=this.action(active?'VIP 生效中':'使用体验卡',()=>this.useVipCard(item.key),'teal',active);
     } else if (item.kind==='renameCard') {
       use=this.action('修改昵称',()=>this.openRename(),'teal');
     } else if (item.kind==='genderCard') {
@@ -1678,6 +1683,15 @@ export class EquipmentDialog {
     });
   }
 
+  private useVipCard(key:string) {
+    const card=vipCardFor(key);
+    if(!card || vipInfo(this.player,this.now()).active) return;
+    this.vipPreview=undefined;
+    this.order('体验 VIP '+card.level,
+      `立即享受 VIP ${card.level} 特权 ${card.days} 天。体验期间保留原成长值，暂停成长。优先消耗绑定卡。`,
+      {type:'vipActivate',key},[['VIP '+card.level+' 体验卡',owned(this.player,key),1]]);
+  }
+
   private async vipAction(key:string) {
     if(key==='close') return this.back();
     this.vipMessage='';
@@ -1688,10 +1702,9 @@ export class EquipmentDialog {
     this.vipPreview=undefined;
     if(key==='claim') return this.perform({type:'vipClaim'});
     if(key==='card') {
-      const active=vipInfo(this.player,this.now()).active;
-      return this.order(active?'续期 VIP':'激活 VIP',
-        '消耗 1 张 VIP 体验卡，'+(active?'在当前有效期后增加':'开通')+vipCardDays+' 天。优先使用绑定卡。',
-        {type:'vipActivate'},[['VIP 体验卡',this.player.trade.vipCards??0,1]]);
+      const card=this.root.querySelector<HTMLSelectElement>('[data-vip-card]');
+      if(card) this.useVipCard(card.value);
+      return;
     }
     if(key!=='redeem' || !this.activateCode) return;
     const code=this.vipDraft.trim();

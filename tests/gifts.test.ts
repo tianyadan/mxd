@@ -352,3 +352,23 @@ test('拒绝伪造 VIP 时长或混合奖励，事务回滚后允许持原码重
   assert.equal(redeemGift(store,id,{code,vipOnly:true}).vipDays,30);
   assert.equal(admin({type:'detail',id:batch.id}).batch.used,1);
 });
+
+test('高级体验卡从礼包到账，激活码只续正式期限，不延长临时等级',t=>{
+  const {admin,player,store,claim}=game(t), id=player('云岚'), key='vipCard:6-3';
+  const cards=admin({...issue(),rewards:[{key,count:2,bound:true}]});
+  claim(id,String(cards.codes[0]!.code));
+  const p=store.profile(id);
+  assert.equal(boundCount(p,key),2);
+  tradeAction(store,p,{type:'vipActivate',key});
+  assert.equal(boundCount(p,key),1);
+  store.save(id,p);
+  const gift=admin(activation(30));
+  const code=String(gift.codes[0]!.code);
+  assert.match(redeemGift(store,id,{code,vipOnly:true}).message,/体验结束后生效/);
+  const after=store.profile(id);
+  assert.equal(after.vip!.trial?.level,6);
+  assert.equal(after.vip!.trial?.until,p.vip!.until);
+  assert.equal(after.vip!.until,p.vip!.until+30*86400000);
+  assert.throws(()=>tradeAction(store,after,{type:'vipActivate',key}),/不可使用/);
+  assert.equal(boundCount(after,key),1);
+});

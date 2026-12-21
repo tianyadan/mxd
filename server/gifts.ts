@@ -144,7 +144,7 @@ export function redeemGift(store:Store,user:string,input:{code:string;vipOnly?:t
     store.db.prepare('INSERT INTO ledger(user,source,item,previous,balance,created) VALUES(?,?,?,?,?,?)')
       .run(user,'gift:'+id,row.rewards!,JSON.stringify(before),JSON.stringify(walletSnapshot(profile)),now);
     if(vipDays) return {name:String(row.name),vipDays,rewards:['VIP '+vipDays+' 天'],overflow:false,
-      message:`激活成功，VIP 时长增加 ${vipDays} 天。`};
+      message:profile.vip?.trial ? `正式 VIP 续期 ${vipDays} 天，体验结束后生效。` : `激活成功，VIP 时长增加 ${vipDays} 天。`};
     const rewards=attachments.map(a=>keyed.get(a.key)!.name+(a.level?' +'+a.level:'')+' × '+a.count);
     const overflow=excess.length>0;
     return {name:String(row.name),rewards,overflow,

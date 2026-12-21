@@ -1,3 +1,4 @@
+import { HornChannel } from './horns';
 import { contestHall, contestRoom, contestLoading, followContest, openDuelSeats, paintProgress } from './contest';
 import { fieldKit, bindFieldKit } from './field-kit';
 import { Hall } from './hall';
@@ -85,6 +86,8 @@ const panel = document.querySelector<HTMLElement>('#panel')!;
 const dialog = document.querySelector<HTMLElement>('#dialog')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
 const curtain = new SceneLoad(host);
+const horns = new HornChannel(document.querySelector<HTMLElement>('#horns')!,
+  ()=>curtain.busy || !panel.hidden || !dialog.hidden, ()=>serverNow());
 const initialLoad = curtain.begin('正在点亮星轨');
 function reveal(title:string,host:HTMLElement,paths:string[]=[],jobs:Promise<unknown>[]=[],ticket=curtain.begin(title)){
   return curtain.prepare(ticket,paths,jobs,host).catch(failure).finally(()=>curtain.end(ticket));
@@ -285,6 +288,7 @@ function reset(name?:string) {
   stopTown = undefined;
   unsubscribe?.();
   unsubscribe = undefined;
+  horns.clear();
   session = undefined;
   overflowSeen='';
   social?.destroy();
@@ -379,7 +383,8 @@ function show(markup: string) {
   if (scene && session) {
     const stopLife=animateTown(scene);
     const stopPlaza=bindPlaza(scene.parentElement!,session.profile);
-    const now=serverNow(), until=session.profile.vip?.until;
+    const now=serverNow(), vip=session.profile.vip;
+    const until=vip?.trial && vip.trial.until>now ? vip.trial.until : vip?.until;
     const midnight=(Math.floor((now+28_800_000)/86_400_000)+1)*86_400_000-28_800_000;
     const boundary=until && until>now?window.setTimeout(refresh,Math.min(until,midnight)-now+100):undefined;
     stopTown=()=>{clearTimeout(boundary);stopLife();stopPlaza();};
@@ -611,6 +616,7 @@ function receive(next: Snapshot, board?:QuestBoard) {
   if(quests && (board || session?.questRevision!==next.questRevision ||
     session?.questClaimable!==next.questClaimable || lastKey!==next.profileKey)) void syncQuests(board);
   session = next;
+  horns.receive(next.horns,next.serverTime??Date.now());
   // If the socket drops, the regular heartbeat can miss an entire bot
   // flight. Recheck just after its deadline and the server's 100 ms tick.
   clearTimeout(botTimer);

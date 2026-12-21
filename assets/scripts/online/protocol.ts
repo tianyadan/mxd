@@ -5,7 +5,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-6+quests-3+duel-6';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-7+quests-3+duel-6';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -157,7 +157,17 @@ export interface Room extends Selection {
   chargingSkill?: ShotSkill;
   notice: string;
 }
+export interface HornNotice {
+  id:string;
+  at:number;
+  kind:'vip';
+  level:number;
+  lead:string;
+  name:string;
+  tail:string;
+}
 export interface Snapshot {
+  horns?:HornNotice[];
   journey?: Journey;
   serverTime?:number;
   marketRevision?: number;

@@ -17,7 +17,8 @@ import { adminGifts, redeemGift } from './gifts';
 import { adminBots, saveBot } from './bots';
 import { dashboard, manage, socialRequest, validate } from './post';
 import { catalogFor } from './catalog';
-import { touch } from './relations';
+import { online, touch } from './relations';
+import { HornFeed } from './horns';
 import { Camp } from './camp';
 import { CONTENT_VERSION } from '../assets/scripts/online/protocol';
 
@@ -91,6 +92,17 @@ export function gameServer(database: string, dist = 'dist') {
       }
     }
   };
+  const horns=new HornFeed();
+  function enter(id:string,resume=false) {
+    const reconnecting=resume && online(store,id);
+    touch(store,id);
+    camp.reconnect(id);
+    const state=camp.state(id);
+    const notice=!reconnecting && horns.login(id,state.profile,state.serverTime??Date.now());
+    if(notice) state.horns=[notice];
+    push(id);
+    return state;
+  }
   const attempts = new Map<string, { until: number; count: number }>();
   const server = createServer(async (req, res) => {
     const url = (req.url ?? '/').split('?')[0]!;
@@ -194,11 +206,8 @@ export function gameServer(database: string, dist = 'dist') {
             });
             cookies.push(cookie('moss_remember',value));
           }
-          touch(store,id);
-          camp.reconnect(id);
-          push(id);
           res.setHeader('Set-Cookie',cookies);
-          json(camp.state(id));
+          json(enter(id));
           return;
         }
         if (posted && url === '/api/logout') {
@@ -211,6 +220,10 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         const id = store.authenticate(session);
+        if (posted && url === '/api/resume') {
+          json(enter(id,true));
+          return;
+        }
         touch(store,id);
         if(posted && url==='/api/redeem') {
           const result=validate(()=>redeemGift(store,id,input));
@@ -260,14 +273,9 @@ export function gameServer(database: string, dist = 'dist') {
           return;
         }
         if (!posted && url === '/api/state') {
-          json(camp.state(id));
-          return;
-        }
-        if (posted && url === '/api/resume') {
-          touch(store,id);
-          camp.reconnect(id);
-          push(id);
-          json(camp.state(id));
+          const state=camp.state(id);
+          state.horns=horns.read(state.serverTime??Date.now());
+          json(state);
           return;
         }
         if (posted && url === '/api/command') {

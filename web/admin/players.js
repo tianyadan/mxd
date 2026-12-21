@@ -5,6 +5,7 @@ const active = user => Object.keys(modes).filter(mode => user.until[mode] > Date
 const timestamp = time => new Date(time).toLocaleString('zh-CN', { hour12: false });
 
 export function createPlayers(data, save, compose) {
+  const chosenCards = new Map();
   const search = $('#player-query'), form = $('#restrict'), dialog = $('#restrict-dialog');
   const { mode, duration, unit } = form.elements;
   let status = '', page = 1;
@@ -53,9 +54,14 @@ export function createPlayers(data, save, compose) {
     }
     const level = el('div', 'badges');
     level.append('Lv.' + user.level, el('span', 'badge', user.vip ? 'VIP ' + user.vip : '未开通'));
-    const actions = group(button('发邮件', () => compose(user)), button('发 VIP 体验卡', () => compose(user, 'vipCard')),
-      button('限制管理', () => open(user)));
-    if (user.online) actions.append(button('踢下线', () => restrict(user, 'kick', 0), 'text danger'));
+    const card = el('select');
+    card.setAttribute('aria-label', '选择 VIP 体验卡等级和天数');
+    options(card, data.items.filter(item => item.kind === 'vipCard').map(item => [item.key, item.name.replace('VIP 体验卡 · ', '')]), chosenCards.get(user.id));
+    card.onchange = () => chosenCards.set(user.id, card.value);
+    const actions = el('div','player-actions');
+    const account = group(button('发邮件', () => compose(user)), button('限制管理', () => open(user)));
+    if (user.online) account.append(button('踢下线', () => restrict(user, 'kick', 0), 'text danger'));
+    actions.append(account, group(card,button('发 VIP 体验卡', () => compose(user, card.value))));
     return [playerCard(user), level, state, limits.childElementCount ? limits : '—', actions];
   }
   function render() {

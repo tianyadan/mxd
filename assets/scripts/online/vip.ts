@@ -2,18 +2,27 @@ import type { Profile } from './progression';
 
 const dayMs = 86_400_000;
 const dayAt = (now:number) => Math.floor((now + 8 * 3_600_000) / dayMs);
-export const vipCardDays = 7;
+// Keep the old item key and inventory stack for existing cards.
+export const vipTrialCards = [1,2,3,4,5,6].flatMap(level=>[1,3,7].map(days=>({
+  key:level===1 && days===7 ? 'vipCard' : `vipCard:${level}-${days}`,
+  level,days,art:`market/vip-card-${level}-${days}`,
+})));
+export const vipCardFor = (key:string) => vipTrialCards.find(card=>card.key===key);
 export const vipThresholds = [0,40,110,210,360,560,830,1180,1620,2180,2880,3740,4780,6020] as const;
 export const maxVipLevel = vipThresholds.length;
 const cap = vipThresholds[maxVipLevel-1]!;
 export interface VipState {
+  // until includes any normal membership purchased after the fixed trial window.
+  trial?:{level:number;until:number};
   until:number; xp:number; day:number; claimedDay?:number;
   pvp:number; pve:number; bossPasses:number; draws:number;
 }
 
 export function validVip(v:VipState) {
   return !!v && [v.until,v.xp,v.day,v.claimedDay??0,v.pvp,v.pve,v.bossPasses,v.draws]
-    .every(n=>Number.isSafeInteger(n) && n>=0) && v.xp<=cap && v.pvp+v.pve<=5 && v.until<=8.64e15;
+    .every(n=>Number.isSafeInteger(n) && n>=0) && v.xp<=cap && v.pvp+v.pve<=5 && v.until<=8.64e15 &&
+    (v.trial===undefined || (!!v.trial && vipTrialCards.some(card=>card.level===v.trial!.level)
+      && Number.isSafeInteger(v.trial.until) && v.trial.until>0 && v.trial.until<=v.until));
 }
 
 export function vipRewards(rank:number) {
@@ -28,14 +37,29 @@ export function vipRewards(rank:number) {
 function current(p:Pick<Profile,'vip'>,now:number):VipState {
   const day=dayAt(now), v=p.vip;
   if(!v) return {day,until:0,xp:0,pvp:0,pve:0,bossPasses:0,draws:0};
-  const days=Math.max(0,dayAt(Math.min(now,v.until-1))-v.day);
-  return {...v,day,xp:Math.min(cap,v.xp+10*days),...(day!==v.day?{pvp:0,pve:0}:{})};
+  // Trial days never count towards real growth, even on the first read after a long absence.
+  const from=v.trial ? Math.max(v.day,dayAt(v.trial.until)) : v.day;
+  const days=Math.max(0,dayAt(Math.min(now,v.until-1))-from);
+  const result={...v,day,xp:Math.min(cap,v.xp+10*days),...(day!==v.day?{pvp:0,pve:0}:{})};
+  if(result.trial && result.trial.until<=now) delete result.trial;
+  return result;
 }
 
 export function vipInfo(p:Pick<Profile,'vip'>,now=Date.now()) {
-  const {until,xp,day,pvp,pve,claimedDay,bossPasses,draws}=current(p,now);
+  const {trial,until,xp,day,pvp,pve,claimedDay,bossPasses,draws}=current(p,now);
   const rank=vipThresholds.filter(n=>n<=xp).length, active=until>now;
-  return {active,level:active?rank:0,rank,xp,until,claimed:day===claimedDay,battles:pvp+pve,pvp,pve,bossPasses,draws};
+  return {active,trial,level:trial?.level??(active?rank:0),rank,xp,until,claimed:day===claimedDay,battles:pvp+pve,pvp,pve,bossPasses,draws};
+}
+
+export function activateTrial(p:Profile,key:string,now=Date.now()) {
+  const card=vipCardFor(key);
+  if(!card) throw Error('VIP 体验卡无效');
+  const v=current(p,now);
+  if(v.until>now) throw Error('VIP 生效期间不可使用体验卡，请用激活码续期');
+  v.until=now+card.days*dayMs;
+  v.trial={level:card.level,until:v.until};
+  if(!validVip(v)) throw Error('VIP 有效期超出范围');
+  p.vip=v;
 }
 
 export function activateVip(p:Profile,days:number,now=Date.now()) {
@@ -49,7 +73,7 @@ export function activateVip(p:Profile,days:number,now=Date.now()) {
 export function vipBattle(p:Profile,mode:'pvp'|'pve',now=Date.now()) {
   if(!p.vip || p.vip.until<=now) return false;
   const v=current(p,now);
-  if(v.pvp+v.pve>=5) return false;
+  if(v.trial || v.pvp+v.pve>=5) return false;
   v[mode]++;
   const battles=v.pvp+v.pve;
   v.xp=Math.min(cap,v.xp+(battles===5 ? 4 : battles%2 ? 3 : 0));
@@ -61,7 +85,7 @@ export function claimVip(p:Profile,now=Date.now()) {
   const info=vipInfo(p,now);
   if(!info.active) throw Error('请先激活 VIP');
   if(info.claimed) throw Error('今日 VIP 奖励已领取');
-  const v=current(p,now), rewards=vipRewards(info.rank);
+  const v=current(p,now), rewards=vipRewards(info.level);
   v.claimedDay=v.day;
   v.bossPasses+=rewards.bossPasses;
   v.draws+=rewards.draws;

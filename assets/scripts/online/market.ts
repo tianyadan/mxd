@@ -1,6 +1,6 @@
 import { rubyEssence,orbUnlock } from './orbs';
 import { trainingUnlock, trainingXp } from './training';
-import { vipCardDays } from './vip';
+import { vipTrialCards } from './vip';
 import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
 import type { Difficulty } from './arena';
 import { craterShape, normalizeCraterStars } from './duel-shapes';
@@ -72,18 +72,18 @@ const smithMaterials=[
   {id:'ore',name:'星辉矿砂',description:'铁匠铺分解所得，可合成四象石、祝福宝珠、灵魂石或启灵珠。',quality:'优秀',price:0,source:'salvage'},
 ] as const;
 const supplyKeys=new Set([
-  'petPill',
+  'petPill', ...vipTrialCards.filter(card=>card.key!=='vipCard').map(card=>card.key),
   ...cardPackIds.map(id=>'cardPack:'+id), ...smithMaterials.map(it=>'smith:'+it.id),
 ]);
 export function validateSupplies(trade:TradeState) {
   const {supplies,bound}=trade;
   if(supplies!==undefined && (!supplies || typeof supplies!=='object' || Array.isArray(supplies)
     || Object.entries(supplies).some(([key,n])=>!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0))) {
-    throw Error('卡盒、铁匠铺材料或洗髓丹存档无效');
+    throw Error('卡盒、铁匠铺材料、体验卡或洗髓丹存档无效');
   }
-  for(const [key,n] of Object.entries(bound)) if(key==='petPill' || /^(cardPack|smith):/.test(key)) {
+  for(const [key,n] of Object.entries(bound)) if(key==='petPill' || /^(cardPack|smith|vipCard):/.test(key)) {
     if(!supplyKeys.has(key) || !Number.isSafeInteger(n) || n<0 || n>(supplies?.[key]??0))
-      throw Error('卡盒、铁匠铺材料或洗髓丹绑定数量无效');
+      throw Error('卡盒、铁匠铺材料、体验卡或洗髓丹绑定数量无效');
   }
 }
 
@@ -136,7 +136,9 @@ export function defaultCatalog():CatalogData {
   }
   add('renameCard','改名卡','market/rename-card','消耗一张，修改角色昵称。登录账号、好友和冒险进度保持不变。','史诗','道具',98,'diamonds',0,{stack:true});
   add('genderCard','变性卡','market/gender-card','改变角色性别，保留已购时装。使用后将自动下线，需重新输入密码登录。','史诗','道具',198,'diamonds',0,{stack:true});
-  add('vipCard','VIP 体验卡','market/vip-card',`使用后开通或续期 ${vipCardDays} 天 VIP。优先消耗绑定卡。`,'史诗','道具',0,'diamonds',0,{stack:true});
+  for(const {key,level,days,art} of vipTrialCards) add(key,`VIP 体验卡 · V${level}（${days}天）`,art,
+    `体验 VIP ${level} 特权 ${days} 天。真实成长值保留，体验期内不增长。VIP 生效期间不可使用。`,
+    '史诗','道具',0,'diamonds',0,{stack:true});
   doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
     '使用后增加 '+xp.toLocaleString('en-US')+' 点角色经验。',qualities[i]!,'道具',
     [50,200,350,18,12][i]!,i<3?'gold':i===3?'pollen':'diamonds',[5,20,35,90,250][i]!,{stack:true}));
@@ -195,7 +197,7 @@ export function owned(p:Profile,key:string):number {
     case 'egg': return p.pack.eggs[id]??0;
     case 'renameCard': return p.trade.renameCards??0;
     case 'genderCard': return p.trade.genderCards??0;
-    case 'vipCard': return p.trade.vipCards??0;
+    case 'vipCard': return key==='vipCard' ? p.trade.vipCards??0 : p.trade.supplies?.[key]??0;
     case 'trainingPotion': return p.trade.trainingPotions??0;
     case 'petPill': case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;
     case 'orb': return p.trade.jewels;

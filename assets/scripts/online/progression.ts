@@ -99,7 +99,7 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
-  | { type: 'vipActivate' } | { type: 'vipClaim' }
+  | { type: 'vipActivate'; key?:string } | { type: 'vipClaim' }
   | { type: 'equipTactics'; skills:Tactic[] }
   | { type: 'upgradeTactic'; id:TacticId }
   | { type: 'drinkXp'; bound?:boolean }

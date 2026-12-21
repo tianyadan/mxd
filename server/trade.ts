@@ -1,4 +1,4 @@
-import { activateVip, claimVip, vipCardDays } from '../assets/scripts/online/vip';
+import { activateTrial, claimVip, vipCardFor, vipInfo } from '../assets/scripts/online/vip';
 import { rollPetBase } from '../assets/scripts/online/pet-growth';
 import { equipPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
@@ -40,10 +40,10 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'egg': if(next) p.pack.eggs[id]=next; else delete p.pack.eggs[id]; break;
     case 'renameCard': p.trade.renameCards=next; break;
     case 'genderCard': p.trade.genderCards=next; break;
-    case 'vipCard': p.trade.vipCards=next; break;
     case 'trainingPotion': p.trade.trainingPotions=next; break;
-    case 'petPill': case 'cardPack': case 'smith':
-      if(next) (p.trade.supplies??={})[key]=next;
+    case 'vipCard': case 'petPill': case 'cardPack': case 'smith':
+      if(key==='vipCard') p.trade.vipCards=next; // The original stack is the seven-day level 1 card.
+      else if(next) (p.trade.supplies??={})[key]=next;
       else if(p.trade.supplies) delete p.trade.supplies[key];
       break;
     case 'orb': p.trade.jewels=next; break;
@@ -54,9 +54,9 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
   setBound(p,key,locked);
 }
 
-export function consumeVipCard(p:Profile) {
-  check(owned(p,'vipCard')>0,'请先领取 VIP 体验卡');
-  change(p,'vipCard',-1,boundCount(p,'vipCard')>0);
+export function consumeVipCard(p:Profile,key='vipCard') {
+  check(vipCardFor(key) && owned(p,key)>0,'未持有该 VIP 体验卡');
+  change(p,key,-1,boundCount(p,key)>0);
 }
 
 function wardrobe(p:Profile,key:string,add:boolean,bound:boolean) {
@@ -316,11 +316,14 @@ function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachme
 export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = [],now=Date.now()) {
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
-    case 'vipActivate':
-      check(fields(a,['type']),'激活参数无效');
-      consumeVipCard(p);
-      activateVip(p,vipCardDays,now);
+    case 'vipActivate': {
+      check(fields(a,['type','key']),'激活参数无效');
+      const key=a.key===undefined?'vipCard':a.key;
+      check(!vipInfo(p,now).active,'VIP 生效期间不可使用体验卡，请用激活码续期');
+      consumeVipCard(p,key);
+      activateTrial(p,key,now);
       return;
+    }
     case 'vipClaim': {
       check(fields(a,['type']),'领取参数无效');
       const {sand,stones,pollen,diamonds}=claimVip(p,now);

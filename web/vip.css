@@ -168,7 +168,18 @@
 }
 .vip-card { grid-template-columns: 66px minmax(0, 1fr) 112px; height: 75px; }
 .vip-card img { width: 70px; height: 70px; filter: drop-shadow(0 3px 2px #080d26); }
-.vip-card b { color: #ffe16f; }
+.vip-card select {
+  display: block;
+  width: 100%;
+  padding: 3px 2px;
+  color: #ffe16f;
+  background: #132760;
+  border: 1px solid #688ecc;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
 .vip-card small { display: block; color: #d3eaff; margin-top: 3px; }
 .vip-code { margin-top: 5px; }
 .vip-code input {

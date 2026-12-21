@@ -1,5 +1,6 @@
 import type { Profile } from '../assets/scripts/online/progression';
-import { vipCardDays, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
+import { owned } from '../assets/scripts/online/market';
+import { vipTrialCards, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
 import { vipCrest } from './vip-crest';
 
 type Membership = ReturnType<typeof vipInfo>;
@@ -44,10 +45,10 @@ const orbit = `<svg class="vip-orbit" viewBox="0 0 360 210" aria-hidden="true">
   </g>
 </svg>`;
 
-function membership(info: Membership, cards: number): string {
-  const { active, level, rank, until, xp } = info;
-  const title = active ? `VIP ${rank} 已激活` : until ? 'VIP 已到期' : 'VIP 未激活';
-  const subtitle = active ? `${expiry.format(until)} 到期（北京时间）`
+function membership(info: Membership, p: Profile, cards:typeof vipTrialCards, card=vipTrialCards[0]!): string {
+  const { active, level, rank, until, xp, trial } = info;
+  const title = trial ? `VIP ${level} 体验中` : active ? `VIP ${rank} 已激活` : until ? 'VIP 已到期' : 'VIP 未激活';
+  const subtitle = trial ? `${expiry.format(trial.until)} 体验结束（北京时间）` : active ? `${expiry.format(until)} 到期（北京时间）`
     : until || xp ? `已保留 VIP ${rank}，激活后恢复特权` : '激活后可领取每日专属礼包';
   const next = vipThresholds[rank];
   const progress = next ? xp * 100 / next : 100;
@@ -56,17 +57,20 @@ function membership(info: Membership, cards: number): string {
     <h2>${title}</h2>
     <div class="vip-expiry">${subtitle}</div>
     <div class="vip-growth">
-      <div><span>成长值</span><b>${xp}${next ? ' / ' + next : ''}</b></div>
+      <div><span>${trial ? '正式 VIP '+rank+' · 成长值' : '成长值'}</span><b>${xp}${next ? ' / ' + next : ''}</b></div>
       <div role="progressbar" aria-label="VIP 成长值" aria-valuemin="0" aria-valuenow="${xp}" aria-valuemax="${next ?? xp}">
         <i style="width:${progress}%"></i>
       </div>
-      <p>${next ? `再获 <b>${next - xp}</b> 点成长值升至 <b>VIP ${rank + 1}</b>` : '已达最高等级'}</p>
+      <p>${trial ? (until>trial.until ? `届时恢复 VIP ${rank}，至 ${expiry.format(until)}` : '体验期间保留原成长值，暂停成长') : next ? `再获 <b>${next - xp}</b> 点成长值升至 <b>VIP ${rank + 1}</b>` : '已达最高等级'}</p>
     </div>
     <div class="vip-activate">
       <div class="vip-card">
-        <img src="/vip-card.svg" alt="">
-        <div>VIP 体验卡 <b title="持有 ${cards} 张">×${cards > 999 ? '999+' : cards}</b><small>每张增加 ${vipCardDays} 天</small></div>
-        <button data-vip="card" ${cards > 0 ? '' : 'disabled'}>使用 1 张</button>
+        ${art(card.art)}
+        <div>${cards.length ? `<select data-vip-card aria-label="选择 VIP 体验卡">
+          ${cards.map(c=>`<option value="${c.key}" ${c===card?'selected':''}>VIP ${c.level} · ${c.days} 天</option>`).join('')}
+        </select>` : 'VIP 体验卡'}
+        <small>${active ? '生效期间不可用卡' : cards.length ? '持有 '+owned(p,card.key)+' 张' : '暂无体验卡'}</small></div>
+        <button data-vip="card" ${cards.length && !active ? '' : 'disabled'}>使用 1 张</button>
       </div>
       <div class="vip-code">
         <input data-vip-code aria-label="VIP 激活码" placeholder="16 位 VIP 激活码" maxlength="64"
@@ -78,14 +82,16 @@ function membership(info: Membership, cards: number): string {
   </section>`;
 }
 
-function rewards(info: Membership, preview?: number): string {
-  const { active, rank, claimed } = info;
-  const selected = preview && Number.isInteger(preview) && preview > 0 && preview <= vipThresholds.length ? preview : rank;
+function rewards(info: Membership, preview?: number, trialLevel?: number): string {
+  const { active, claimed } = info;
+  const rank=info.level || info.rank;
+  const selected = preview && Number.isInteger(preview) && preview > 0 && preview <= vipThresholds.length ? preview : (trialLevel??rank);
   const items = vipRewards(selected);
   const current = rank === selected;
-  const condition = current && active ? '当前等级'
+  const trialPreview = selected===trialLevel;
+  const condition = trialPreview ? '体验可享' : current && active ? '当前等级'
     : selected === 1 || current ? '激活即享' : `累计 ${vipThresholds[selected - 1]} 点成长值解锁`;
-  const claim = claimed ? '今日已领取' : active ? '领取礼包' : '激活后领取';
+  const claim = !claimed && trialPreview ? '体验后领取' : claimed ? '今日已领取' : active ? '领取礼包' : '激活后领取';
   return `<section class="vip-rewards">
     <header>${art('market/gift')}<h2>VIP ${selected} 每日礼包</h2><span>${condition}</span></header>
     <div class="vip-tiers" role="group" aria-label="预览各等级礼包">
@@ -97,15 +103,15 @@ function rewards(info: Membership, preview?: number): string {
     </div>
     <div class="vip-claim">
       <p>每日限领一次，北京时间 0 点重置</p>
-      ${current ? `<button data-vip="claim" ${active && !claimed ? '' : 'disabled'}>${claim}</button>`
+      ${current || trialPreview ? `<button data-vip="claim" ${active && !claimed ? '' : 'disabled'}>${claim}</button>`
         : `<button data-vip="${rank}">返回 VIP ${rank}</button>`}
     </div>
   </section>`;
 }
 
-function growth({ battles, pvp, pve }: Membership): string {
+function growth({ battles, pvp, pve, trial }: Membership): string {
   return `<section class="vip-rules">
-    <header>${art('ui/hourglass')}<h2>成长规则</h2><span>今日有效对局　PVP ${pvp} 局　PVE ${pve} 局</span></header>
+    <header>${art('ui/hourglass')}<h2>成长规则</h2><span>${trial?'体验期间不计成长，续期后按正式等级成长':`今日有效对局　PVP ${pvp} 局　PVE ${pve} 局`}</span></header>
     <div class="vip-daily"><b>每日成长</b><strong>+10</strong>激活次日起生效，离线也能累积。到期保留等级。</div>
     <div class="vip-matches"><b>对局成长</b>
       ${[1, 3, 5].map(n => `<span class="${battles >= n ? 'earned' : ''}">${battles >= n ? '✓ ' : ''}${n} 局 <strong>+${n === 5 ? 4 : 3}</strong></span>`).join('')}
@@ -114,12 +120,14 @@ function growth({ battles, pvp, pve }: Membership): string {
   </section>`;
 }
 
-export function vipPanel(p: Profile, preview?: number, now?: number): string {
+export function vipPanel(p: Profile, preview?: number, now?: number, card?: string): string {
   const info = vipInfo(p, now);
+  const cards=vipTrialCards.filter(card=>owned(p,card.key)>0);
+  const chosen=cards.find(c=>c.key===card) ?? cards[0];
   return `<div class="vip-window">
     <h1><span>${jewel} VIP 特权 ${jewel}</span></h1>
     <button data-vip="close" aria-label="关闭">${art('ui/close')}</button>
-    ${membership(info, p.trade.vipCards ?? 0)}
-    <div class="vip-parchment">${rewards(info, preview)}${growth(info)}</div>
+    ${membership(info, p, cards, chosen)}
+    <div class="vip-parchment">${rewards(info, preview, info.active?undefined:chosen?.level)}${growth(info)}</div>
   </div>`;
 }

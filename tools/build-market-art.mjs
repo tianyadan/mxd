@@ -2,7 +2,7 @@
 // are separate so the silhouette stays legible on both paper and dark HUDs.
 import { potionIcon } from '../web/training-art.mts';
 import { createCanvas, Path2D, loadImage } from '@napi-rs/canvas';
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const ink = '#532031', bronze = '#943914', grape = '#442057', pine = '#2e4926';
@@ -732,10 +732,56 @@ function marketStamps(canvas) {
   };
 }
 
+// A tier seal drawn with paths keeps the digits legible on small icons and fontless builds.
+async function buildVipCards(dir) {
+  const source = await readFile(new URL('../web/vip-card.svg',import.meta.url),'utf8');
+  const palette = [
+    ['#44fff2','#088c99','#075663','#042e44'],
+    ['#7defff','#1180ed','#163dab','#201658'],
+    ['#ffc7ff','#a94ffa','#6927aa','#290954'],
+    ['#ff95c8','#f42c7e','#a00b48','#510d2d'],
+    ['#ffe966','#ff8b00','#c23209','#66101f'],
+    ['#ffad75','#fb342e','#ab1318','#540e2d'],
+  ];
+  const digits = [
+    'M-9 -10L1 -17V17M-7 17H10',
+    'M-11 -9 C-11 -22 12 -21 11 -8 Q11 -2 3 4L-11 17H12',
+    'M-10 -13 C2 -24 21 -11 3 -1 C21 3 10 26 -11 14M-3 -1H4',
+    'M7 17V-17H4L-13 6H13',
+    'M10 -16H-8L-10 -1 C15 -12 18 17 1 18Q-6 19 -11 13',
+    'M9 -15Q-10 -24 -11 6 C-11 22 11 22 11 7 C11 -5 -4 -6 -10 4',
+    'M-11 -17H11L-5 17',
+  ];
+  for (const [i,colors] of palette.entries()) for(const days of [1,3,7]) {
+    const seal = `<g transform="translate(153 48)">
+      <circle r="35" stroke="#541329" stroke-width="5" fill="url(#foil)"/>
+      <circle r="28" fill="url(#sky)" stroke="#86351a" stroke-width="3"/>
+      <path d="${digits[i]}" stroke="#611331" fill="none" stroke-linecap="round" stroke-width="13"/>
+      <path d="${digits[i]}" stroke="#fff9bb" fill="none" stroke-linecap="round" stroke-width="8"/>
+      <use href="#spark" transform="translate(25 -24) scale(.7)"/>
+    </g>
+    <g transform="translate(56 164)">
+      <rect x="-49" y="-26" width="98" height="53" rx="12" fill="url(#gold)" stroke="#64240f" stroke-width="5"/>
+      <g stroke="#631c20" fill="none" stroke-linecap="round" stroke-width="7">
+        <path transform="translate(-23 0) scale(.9)" d="${digits[days-1]}"/>
+        <path d="M5 -15H33M1 -3H37M19 -14Q19 9 2 17M20 -2Q24 11 36 17"/>
+      </g>
+    </g></svg>`;
+    const svg = ['#00dbff','#0878e6','#2834a4','#251161']
+      .reduce((s,color,k)=>s.replace(color,colors[k]),source)
+      .replace('</svg>',seal).replace('viewBox=', 'width="512" height="512" viewBox=');
+    const canvas=createCanvas(256,256);
+    canvas.getContext('2d').drawImage(await loadImage(Buffer.from(svg)),0,0,256,256);
+    await writeFile(path.join(dir,`vip-card-${i+1}-${days}.webp`),await canvas.encode('webp',95));
+  }
+}
+
+
 export async function buildMarketArt(out) {
   const dir = path.join(out, 'market');
   const changed = (await stat(new URL(import.meta.url))).mtimeMs;
   await mkdir(dir, { recursive:true });
+  await buildVipCards(dir);
   // Keep the same bottle in the bag, shop, mailbox and training panel.
   const potion=await loadImage(Buffer.from(potionIcon()));
   const bottle=createCanvas(potion.width,potion.height);

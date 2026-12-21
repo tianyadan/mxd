@@ -1,0 +1,51 @@
+#horns {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  transform: translateX(-50%);
+  z-index: 11;
+  pointer-events: none;
+  width: max-content;
+  max-width: 1120px;
+}
+#stage:has(.mb) #horns { bottom: 188px; }
+.horn-strip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+  padding: 0 33px 0 0;
+  max-width: 1120px;
+  color: #fff7ce;
+  font-size: 23px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-shadow: 0 2px 2px #210723;
+  border: 2px solid #ffe186;
+  border-radius: 30px;
+  background: radial-gradient(ellipse at 24% 0, #9b356096, transparent 72%),
+    linear-gradient(180deg,#361443f7,#29123cef 58%,#490e2ff5);
+  box-shadow: inset 0 0 0 2px #a44d27, inset 0 0 14px #ef814345, 0 4px 8px #220b3099;
+  animation: horn-display 5s ease both;
+}
+.horn-strip::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  background: #ffe894;
+  height: 21px;
+  width: 15px;
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+}
+.horn-strip strong { color: #ffe369; font-weight: 900; }
+.horn-strip .vip-crest { flex: 0 0 100px; height: 60px; filter: drop-shadow(0 2px 3px #240624); }
+.horn-icon { flex: 0 0 84px; height: 78px; margin: 0 -10px 0 -18px; filter: drop-shadow(0 3px 2px #26092caa); }
+@keyframes horn-display {
+  0% {opacity:0; transform:translateY(12px) scale(.95)}
+  7%,91% {opacity:1; transform:translateY(0) scale(1)}
+  100% {opacity:0; transform:translateY(-6px)}
+}
+@media (prefers-reduced-motion: reduce) {
+  .horn-strip { animation:none; }
+}

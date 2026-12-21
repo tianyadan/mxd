@@ -66,8 +66,10 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.ok(after.players.find(p=>p.id===second)!.hp<a.players.find(p=>p.id===second)!.hp);
   assert.equal(after.active,second);
   // Earlier versions keep the original terrain and turn when upgrading.
-  for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+','+pack-6+combat-15+','+pack-6+combat-16+']) {
-    const old=CONTENT_VERSION.replace('+pack-6+combat-17+',previous).replace('+market-6+quests-3','+market-3+quests-2');
+  const oldVersions=['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+','+pack-6+combat-15+','+pack-6+combat-16+']
+    .map(previous=>CONTENT_VERSION.replace('+pack-6+combat-17+',previous).replace('+market-7+quests-3','+market-3+quests-2'));
+  oldVersions.push(CONTENT_VERSION.replace('+market-7+', '+market-6+'));
+  for(const old of oldVersions) {
     assert.notEqual(old,CONTENT_VERSION);
     store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
     restart();

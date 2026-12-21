@@ -1,8 +1,12 @@
+import { HornFeed } from '../server/horns';
+import { catalogFor } from '../server/catalog';
+import { receive } from '../server/trade';
+import { owned, boundCount } from '../assets/scripts/online/market';
 import { test, type TestContext } from 'node:test';
 import { randomUUID, randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { editProfile, fighter, newProfile, upgradeProfile, type ProfileAction } from '../assets/scripts/online/progression';
-import { activateVip, claimVip, vipBattle, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
+import { activateTrial, activateVip, claimVip, vipBattle, vipInfo, vipRewards, vipThresholds } from '../assets/scripts/online/vip';
 import { CONTENT_VERSION, type Command } from '../assets/scripts/online/protocol';
 import { Camp } from '../server/camp';
 import { Store } from '../server/store';
@@ -144,4 +148,103 @@ test('VIP 排行自动失效，面板只显示专属内容，独立展示当前�
   assert.doesNotMatch(vipPanel(p),/商城|inv-nav|背包|宠物/);
   assert.match(vipPanel(p,14),/VIP 14 每日礼包/);
   assert.match(vipPanel(p),/data-vip="claim"/);
+});
+
+test('18 种体验卡按等级和天数独立存放、扣除和计时，使用绑定卡后仍可领取对应等级礼包',t=>{
+  const {store,id,camp,p,edit}=game(t);
+  const {items}=catalogFor(store).data;
+  const cards=items.filter(i=>i.kind==='vipCard');
+  assert.equal(cards.length,18);
+  assert.equal(new Set(cards.map(i=>i.art)).size,18);
+  for(const item of cards) {
+    assert.equal(item.listed,false);
+    assert.equal(item.sell,0);
+    for(const bound of [false,true]) receive(p,items,{key:item.key,bound,count:1},[]);
+  }
+  for(const [idx,card] of cards.entries()) {
+    store.save(id,p);
+    const key=card.key;
+    const action={type:'vipActivate',key} as const;
+    const state=camp.execute(id,edit(action)).profile;
+    const level=Math.floor(idx/3)+1, duration=[1,3,7][idx%3]!;
+    assert.equal(key,level===1 && duration===7?'vipCard':`vipCard:${level}-${duration}`);
+    assert.ok(card.name.includes(duration+'天'));
+    assert.equal(owned(state,key),1);
+    assert.equal(state.trade.trainingPotions,0);
+    assert.equal(boundCount(state,key),0);
+    for(const other of cards) if(other!==card) assert.equal(owned(state,other.key),2);
+    assert.equal(vipInfo(state,start).level,level);
+    assert.equal(fighter(state,'me',start).vipLevel,level);
+    assert.match(vipPanel(state,undefined,start),new RegExp('VIP '+level+' 每日礼包'));
+    assert.match(vipPanel(state,undefined,start),/data-vip="card" disabled/);
+    assert.throws(()=>camp.execute(id,edit({type:'vipActivate',key:'vipCard'})),/不可使用/);
+    assert.equal(owned(store.profile(id),key),1);
+    assert.deepEqual(claimVip(state,start),vipRewards(level));
+    assert.equal(vipInfo(state,start+duration*day-1).level,level);
+    assert.equal(vipInfo(state,start+duration*day).level,0);
+  }
+});
+
+test('激活码的正式会员期与体验期独立，到期立即恢复真实等级，离线跨天不补体验期成长',()=>{
+  const p=newProfile('星羽','male');
+  const noon=start-12*3600000;
+  activateVip(p,1,noon-day);
+  p.vip!.xp=108;
+  const real=vipInfo(p,noon);
+  assert.equal(real.rank,3);
+  activateTrial(p,'vipCard:6-7',noon);
+  assert.equal(vipInfo(p,noon).rank,3);
+  assert.equal(vipBattle(p,'pvp',noon+day),false);
+  assert.equal(vipBattle(p,'pve',noon+day),false);
+  activateVip(p,3,noon+2*day);
+  activateVip(p,4,noon+4*day);
+  const boundary=noon+7*day;
+  assert.equal(p.vip!.trial!.until,boundary);
+  assert.equal(p.vip!.until,boundary+7*day);
+  assert.equal(vipInfo(p,boundary-1).xp,real.xp);
+  assert.equal(vipInfo(p,boundary-1).level,6);
+  assert.equal(vipInfo(p,boundary).level,3);
+  assert.equal(vipInfo(p,boundary).xp,real.xp);
+  assert.equal(vipInfo(p,boundary+10*day).xp,real.xp+70);
+  assert.deepEqual(claimVip(p,boundary-1),vipRewards(6));
+  assert.throws(()=>claimVip(p,boundary),/已领取/);
+  assert.equal(vipBattle(p,'pve',boundary),true);
+  assert.equal(vipInfo(p,boundary).xp,real.xp+3);
+  assert.equal(p.vip!.trial,undefined);
+  assert.deepEqual(claimVip(p,boundary+day),vipRewards(3));
+});
+
+test('正式会员不可用卡，不接受伪造卡号、参数和异常体验存档',t=>{
+  const {store,id,p,camp,edit}=game(t);
+  p.trade.vipCards=2;
+  store.save(id,p);
+  for(const key of ['vipCard:1-7','vipCard:14-7','vipCard:2-1','vipCard:6-99','material:sand',null,1]) {
+    assert.throws(()=>camp.execute(id,edit({type:'vipActivate',key} as never)));
+  }
+  assert.throws(()=>camp.execute(id,edit({type:'vipActivate',key:'vipCard',level:14} as never)));
+  activateVip(p,3,start);
+  store.save(id,p);
+  assert.throws(()=>camp.execute(id,edit({type:'vipActivate'})),/不可使用/);
+  assert.equal(store.profile(id).trade.vipCards,2);
+  for(const trial of [{level:14,until:start+1},{level:3,until:start+4*day},{level:0,until:0}])
+    assert.throws(()=>upgradeProfile({...p,vip:{...p.vip,trial}}));
+  assert.throws(()=>upgradeProfile({...p,trade:{...p.trade,bound:{'vipCard:2-3':1}}}));
+});
+
+test('VIP 10 起各有专属称颂，仅播报有效等级，同用户短时去重且通知会过期',()=>{
+  const feed=new HornFeed();
+  const p=newProfile('云端','female');
+  activateVip(p,7,start);
+  for(let level=1;level<=14;level++) {
+    p.vip!.xp=vipThresholds[level-1]!;
+    const item=feed.login(String(level),p,start);
+    assert.equal(item?.level,level>=10?level:undefined);
+    assert.equal(feed.login(String(level),p,start+5000),undefined);
+  }
+  assert.equal(new Set(feed.read(start)!.map(n=>n.lead)).size,5);
+  assert.equal(feed.read(start+30000),undefined);
+  assert.equal(feed.login('14',p,start+60000)?.level,14);
+  assert.equal(feed.login('14',p,start+7*day),undefined);
+  activateTrial(p,'vipCard:6-7',start+8*day);
+  assert.equal(feed.login('14',p,start+8*day),undefined);
 });
