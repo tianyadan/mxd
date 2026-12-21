@@ -7,7 +7,7 @@ import {
   type Aim, type Arena, type Fighter,
 } from '../assets/scripts/online/arena';
 import { duelAim, duelMap, duelTarget } from '../assets/scripts/online/duel';
-import { duelMaps } from '../assets/scripts/online/duel-maps';
+import { duelMaps, ordinaryMaps } from '../assets/scripts/online/duel-maps';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { botTurn } from '../server/duel';
 
@@ -55,7 +55,7 @@ for (const d of dungeons) for (const difficulty of ['easy','normal','hard'] as c
 
 // Each seed fixes a map, side and both seats. Use the temporary hit volume
 // that the authoritative duel resolver builds only when a player fires.
-for (const [index,map] of duelMaps.entries()) for (let seat=0; seat<8; seat++) {
+for (const [index,map] of ordinaryMaps.entries()) for (let seat=0; seat<8; seat++) {
   const seed = index+seat*duelMaps.length;
   const a = createArena(duelMap,1,[hero,{...hero,id:'B'}],2,'easy',true,seed);
   assert.equal(a.terrain?.mapId,map.id);
@@ -93,5 +93,5 @@ for (const [index,map] of duelMaps.entries()) for (let seat=0; seat<8; seat++) {
   }
 }
 
-console.log({ dungeons:dungeons.length, maps:duelMaps.length, weapons:weapons.length, ...totals, failures });
+console.log({ dungeons:dungeons.length, maps:ordinaryMaps.length, weapons:weapons.length, ...totals, failures });
 if (failures) process.exitCode = 1;

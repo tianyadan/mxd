@@ -3,7 +3,7 @@ import { firstDuelExperience } from '../assets/scripts/online/quests';
 import { botWaitMs, duelWon, sameTeam } from '../assets/scripts/online/duel';
 import { type Snapshot } from '../assets/scripts/online/protocol';
 import { avatarHtml } from './avatar';
-import { pic, safe } from './views';
+import { duelModeName, pic, safe } from './views';
 import { request } from './transport';
 
 const closeButton = '<button type="button" class="star-close" data-go="dismiss" aria-label="关闭">'+pic('ui/close')+'</button>';
@@ -32,7 +32,7 @@ export function festival(showArena:boolean) {
         ${showArena?pic('ui/star'):pic('market/gift')}
       </header>
       ${showArena?`<div class="star-details"><h3>星雪竞技场</h3>
-        <p>单人直接匹配，或邀请好友一起参加 2 对 2。<br>优先匹配在线玩家，等待 ${botWaitMs/1000} 秒后可由机器人补位。</p>
+        <p>单人匹配，或邀请好友组队参加 2 对 2、4 对 4。<br>优先匹配在线玩家，等待 ${botWaitMs/1000} 秒后可由机器人补位。</p>
         <button data-go="pvp" class="star-cta">前往竞技场</button></div>`:
       `<form id="redeem" class="star-details" autocomplete="off">
         <h3>礼包兑换码</h3>
@@ -86,8 +86,8 @@ export function versus(s:Snapshot) {
   };
   const hint=!r.duel?.lesson?'自由对战不消耗副本道具。':s.journey?.duelPrize?
     '回大厅后在任务中领取 '+firstDuelExperience+' 经验，开启第一段冒险。':'请在教学赛完成至少一次发射，再来试试。';
-  return `<section class="star-versus full" aria-label="竞技结算" role="dialog">
-    <small>战斗结算　·　第 ${arena.turn} 回合　·　${arena.players.length===4?'2 对 2':'1 对 1'}</small>
+  return `<section class="star-versus full${arena.players.length===8?' vs-eight':''}" aria-label="竞技结算" role="dialog">
+    <small>战斗结算　·　第 ${arena.turn} 回合　·　${duelModeName(arena.players.length/2)}</small>
     <h1>${verdict}</h1>
     <div class="star-duel">${side(true)}<em>VS</em>${side(false)}</div>
     <footer><b>${safe(arena.message)}</b><p>${hint}</p><div><button type="button" data-go="leave" class="star-cta">返回大厅</button></div></footer>

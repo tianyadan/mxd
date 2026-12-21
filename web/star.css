@@ -99,6 +99,12 @@
 .star-versus footer>div {display:flex;gap:28px;align-items:center;justify-content:center}
 .star-versus time {font-variant-numeric:tabular-nums}
 .star-versus .star-cta {min-width:218px}
+.star-versus.vs-eight {--seat:244px;padding-top:16px}
+.vs-eight .star-duel {margin:24px 0 16px}
+.vs-eight .vs-side {display:grid;grid-template-columns:1fr 1fr}
+.vs-eight .vs-seat {width:auto;min-width:0;height:168px}
+.vs-eight .vs-seat strong {font-size:18px;line-height:30px}
+.vs-eight footer p {margin-bottom:12px}
 .vs-friends {max-height:302px;overflow:auto;margin:10px auto 18px;min-height:55px}
 .vs-friends div {display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:9px;margin:6px;background:#f9dfaf}
 .vs-friends b {flex:1;overflow:hidden;text-overflow:ellipsis;text-align:left;white-space:nowrap}
@@ -106,7 +112,7 @@
 
 .duel-atlas {
   position:relative;width:1200px;height:646px;display:grid;gap:12px;
-  grid-template:62px 1fr / 348px 1fr;padding:8px 17px 18px;
+  grid-template:62px minmax(0,1fr) / 348px 1fr;padding:8px 17px 18px;
   border:5px solid #ffdf8a;border-radius:30px;outline:3px solid #8c531f;
   color:#fffad2;box-shadow:inset 0 0 0 2px #fff3b1,0 8px #753723,0 20px 40px #14103eb3;
   background:linear-gradient(115deg,#113369e6,#153766d9 45%,#2a3e7be8),url(/game-art/stage/05-1.webp) center/cover;
@@ -116,14 +122,14 @@
 .duel-atlas h1 {letter-spacing:3px;font-size:38px;transform:skew(-7deg);text-shadow:0 3px #3874ab,0 6px #092757}
 .duel-atlas header span {font-size:19px;color:#dbf8ff;margin-left:17px;letter-spacing:1px;text-shadow:0 2px 2px #082052}
 .duel-atlas nav {
-  display:grid;grid-template-rows:42px minmax(0,1fr);gap:9px;
+  min-height:0;display:grid;grid-template-rows:42px minmax(0,1fr);gap:9px;
   background:#081b48ad;border:2px solid #77b3d998;border-radius:21px;padding:10px;
 }
 .duel-atlas nav button[hidden] {display:none}
 .da-pools {display:flex;gap:8px}
 .duel-atlas .da-pools button {flex:1;justify-content:center;font-size:20px}
-.duel-atlas .da-list {display:grid;grid-template:repeat(11,minmax(0,1fr)) / 1fr 1fr;grid-auto-flow:column;gap:6px 8px}
-.duel-atlas .da-list.da-team {grid-template:repeat(10,minmax(0,1fr)) / 1fr}
+.duel-atlas .da-list {display:grid;position:relative;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:41px;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;padding:2px;gap:6px 8px}
+.duel-atlas .da-list.da-team {grid-template:repeat(5,65px) / 1fr}
 .da-team small {margin-left:auto;font-size:16px;padding-right:9px}
 .duel-atlas nav button {
   display:flex;align-items:center;font-size:19px;padding:0 7px;gap:8px;
@@ -135,7 +141,7 @@
   font-variant-numeric:tabular-nums;color:#bddfff;background:#122d6299;
 }
 .duel-atlas .da-season {
-  grid-area:11/1/12/3;justify-content:center;
+  grid-column:1/-1;justify-content:center;
   background:linear-gradient(#289c92,#135d67);border-color:#9de7d8
 }
 .duel-atlas .da-season::after {content:'❄';color:#efffff;text-shadow:0 1px 3px #05668c}

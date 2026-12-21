@@ -29,7 +29,9 @@ import {
   type Tactic,
 } from '../assets/scripts/online/protocol';
 import { pickBot, botFighter, botAppearance } from './bots';
-import { duelMaps, pickDuelMap } from '../assets/scripts/online/duel-maps';
+import { tacticState } from '../assets/scripts/online/tactics';
+import { isComboExtension, tally } from '../assets/scripts/online/combat';
+import { duelMaps, duelPool, pickDuelMap } from '../assets/scripts/online/duel-maps';
 import { botTurn, duelView } from './duel';
 import { botWaitMs, duelMap, duelWon } from '../assets/scripts/online/duel';
 import { awardXp, xpNeeded } from '../assets/scripts/online/experience';
@@ -49,8 +51,9 @@ import { seedPools, deal, duelBaseRewards, duelRewardPool, face, grantCard, mark
 import { Store, AuthError, recordHash as digest } from './store';
 
 type Team = 0 | 1;
-type DuelBot = NonNullable<ReturnType<typeof pickBot>> & { team: Team };
+type DuelBot = NonNullable<ReturnType<typeof pickBot>> & { team: Team; slot?:number };
 interface Member {
+  slot?: number;
   team?: Team;
   id: string;
   name: string;
@@ -80,6 +83,7 @@ interface RecordRoom extends Selection {
   chargingPlane?: boolean;
   lastMatch?: string;
   chargingCombo?: Combo;
+  committed?: { plane:boolean; skill:ShotSkill; combo?:Combo };
   pendingVolley?: PendingVolley;
   chargingSkill?: ShotSkill;
   opensAt: number;
@@ -143,10 +147,29 @@ function sameCombo(a = emptyCombo, b = emptyCombo) {
 export class Camp {
   private seen = new Map<string, number>();
   private visitors = new Map<string, {at:number; player:DuelHall['players'][number]}>();
+  private freeSlots(r:RecordRoom) {
+    const d=r.duel!;
+    const members=[...r.seats,...d.bots];
+    if(d.size!==4) return d.size===1 || d.partnerSlot===0 || members.length>=2 ? [] : [d.partnerSlot??1];
+    return [1,2,3].filter(i=>!d.closedSlots?.includes(i) && !members.some(s=>s.slot===i));
+  }
+  private setDuelSize(r:RecordRoom,size:0|1|2|4) {
+    const d=r.duel!, members=[...r.seats,...d.bots];
+    if(members.length>(size||2)) fail('请先移出队友');
+    if((d.size===4)!==(size===4)) {
+      delete d.chosenMap;
+      delete d.closedSlots;
+      let index=1;
+      for(const s of members) s.slot=size===4 ? (s.id===r.owner?0:index++) : undefined;
+    }
+    d.size=size;
+    d.partnerSlot=size===1?0:1;
+    r.partySize=size===4 ? 8 : members.length*2;
+  }
   private openParty(r:RecordRoom) {
     const d=r.duel;
     return !!d && !d.searching && !d.lesson && r.phase==='lobby' &&
-      d.size!==1 && d.partnerSlot!==0 && r.seats.length+d.bots.length<2 && this.online(r.owner);
+      this.freeSlots(r).length>0 && this.online(r.owner);
   }
   // Only authenticated visitors to this scene, never everyone logged into the town.
   duelHall(id:string,leave=false):DuelHall {
@@ -191,18 +214,19 @@ export class Camp {
           .replace(/\+pack-[45]\+/, '+pack-6+')
           .replace('+market-3+quests-2','+market-5+quests-3')
           .replace('+market-4+quests-3','+market-5+quests-3');
-        const pve = compatible?.replace(/\+duel-[1234]$/, '');
-        const previousDuel = compatible?.endsWith('+duel-3') || compatible?.endsWith('+duel-4');
-        if (previousDuel && CONTENT_VERSION===pve+'+duel-5') {
+        const pve = compatible?.replace(/\+duel-[12345]$/, '');
+        const previousDuel = compatible?.endsWith('+duel-3') || compatible?.endsWith('+duel-4') || compatible?.endsWith('+duel-5');
+        if (previousDuel && CONTENT_VERSION===pve+'+duel-6') {
           r.version=CONTENT_VERSION;
           // A prepared lobby stores a seed, not a map. Keep both the selected
-          // field and the three spawn bits when the pool grows from 21 to 31.
+          // field and the three spawn bits when the pool grows from 21 or 31.
           if(r.duel && r.phase==='loading' && r.duel.seed!==undefined) {
             const seed=r.duel.seed>>>0;
-            r.duel.seed=(Math.floor(seed/21)%8)*duelMaps.length+seed%21;
+            const n=compatible?.endsWith('+duel-5') ? 31 : 21;
+            r.duel.seed=(Math.floor(seed/n)%8)*duelMaps.length+seed%n;
           }
         }
-        if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===pve+'+duel-5') {
+        if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===pve+'+duel-6') {
           // A v3 duel was always 1v1. Keep the original combatants, terrain
           // and outcome, even if the first player has already left a result.
           const old=r.duel as {bot?:DuelBot};
@@ -214,7 +238,7 @@ export class Camp {
             for(const member of group) member.team=member.id===first ? 0 : 1;
           r.version=CONTENT_VERSION;
         }
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-5')) r.version=CONTENT_VERSION;
+        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-6')) r.version=CONTENT_VERSION;
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
           this.db
@@ -349,7 +373,7 @@ export class Camp {
   }
   private loading(r: RecordRoom) {
     if(r.duel) {
-      const pool=duelMaps.filter(m=>r.partySize===4 || !m.fourOnly);
+      const pool=duelPool(r.partySize);
       const map=pool.find(m=>m.id===r.duel!.chosenMap) ?? pool[randomInt(pool.length)]!;
       const index=duelMaps.indexOf(map);
       r.duel.indestructible=!r.duel.lesson && randomInt(2)===1;
@@ -374,7 +398,7 @@ export class Camp {
   private stopSearch(r: RecordRoom, notice:string) {
     const duel=r.duel!;
     duel.searching=false;
-    r.partySize=2*(r.seats.length+duel.bots.length);
+    r.partySize=duel.size===4 ? 8 : 2*(r.seats.length+duel.bots.length);
     r.deadline=0;
     r.notice=notice;
   }
@@ -391,13 +415,17 @@ export class Camp {
       this.loading(r);
       return this.persist(r);
     }
-    if(duel.size===2 && r.partySize===2) {
-      if(duel.partnerSlot===0) fail('请先开放队友席位');
-      const bot=pickBot(this.store,this.busyBots());
-      if(!bot) return fail('暂无空闲机器人，请邀请一名好友');
-      duel.bots.push({...bot,team:0});
-      r.partySize=4;
+    const target=duel.size || r.seats.length+duel.bots.length;
+    const busyTeam=this.busyBots();
+    while(r.seats.length+duel.bots.length<target) {
+      const slot=this.freeSlots(r)[0];
+      if(!slot) fail('请先开放队友席位');
+      const bot=pickBot(this.store,busyTeam);
+      if(!bot) return fail('暂无空闲机器人，请邀请好友');
+      busyTeam.add(bot.id);
+      duel.bots.push({...bot,team:0,slot:duel.size===4?slot:undefined});
     }
+    r.partySize=target*2;
     duel.searching=true;
     if(duel.chosenMap) {
       const busy=this.busyBots();
@@ -437,7 +465,7 @@ export class Camp {
         return;
       }
       reserved.add(bot.id);
-      opponents.push({...bot,team:1});
+      opponents.push({...bot,team:1,slot:r.partySize===8?i:undefined});
     }
     for(const bot of opponents) busy.add(bot.id);
     duel.bots.push(...opponents);
@@ -458,22 +486,25 @@ export class Camp {
       if(duel.lesson) fail('教学赛使用固定场景');
       const occupied=r.seats.length+duel.bots.length>1;
       if(c.type==='duelMode') {
-        if(![0,1,2].includes(c.size)) fail('比赛人数无效',400);
-        if(c.size===1 && occupied) fail('请先移出队友');
-        if(c.size!==2 && duelMaps.some(m=>m.id===duel.chosenMap && m.fourOnly)) delete duel.chosenMap;
-        duel.size=c.size;
-        duel.partnerSlot=c.size===1?0:1;
+        if(![0,1,2,4].includes(c.size)) fail('比赛人数无效',400);
+        this.setDuelSize(r,c.size);
       } else if(c.type==='duelSeat') {
         if(!Number.isInteger(c.slot)||c.slot<1||c.slot>3) fail('席位无效',400);
-        if(occupied) fail('请先移出队友');
-        if(duel.size===1 || (duel.size===2 && c.slot!==1)) fail('该席位在当前模式下不可用');
-        duel.partnerSlot=(duel.partnerSlot??1)===c.slot ? 0 : c.slot;
-      } else {
-        if(c.mapId!=='' && !duelMaps.some(m=>m.id===c.mapId)) fail('竞技地图不存在',400);
-        if(duelMaps.some(m=>m.id===c.mapId && m.fourOnly)) {
-          duel.size=2;
-          duel.partnerSlot=1;
+        if(duel.size===4) {
+          if([...r.seats,...duel.bots].some(s=>s.slot===c.slot)) fail('请先移出队友');
+          const slots=new Set(duel.closedSlots);
+          if(!slots.delete(c.slot)) slots.add(c.slot);
+          duel.closedSlots=[...slots];
+        } else {
+          if(occupied) fail('请先移出队友');
+          if(duel.size===1 || (duel.size===2 && c.slot!==1)) fail('该席位在当前模式下不可用');
+          duel.partnerSlot=(duel.partnerSlot??1)===c.slot ? 0 : c.slot;
         }
+      } else {
+        const map=duelMaps.find(m=>m.id===c.mapId);
+        if(c.mapId!=='' && !map) fail('竞技地图不存在',400);
+        if(map?.eightOnly && duel.size!==4) this.setDuelSize(r,4);
+        if(map && !map.eightOnly && duel.size===4) this.setDuelSize(r,2);
         duel.chosenMap=c.mapId||undefined;
       }
     } else if(c.type==='duelBot') {
@@ -481,11 +512,18 @@ export class Camp {
       if(typeof c.enabled!=='boolean') fail('机器人选项无效',400);
       if(c.enabled) {
         if(duel.partnerSlot===0 || duel.size===1) fail('席位已关闭');
-        if(r.seats.length+duel.bots.length>=2) fail('己方队伍已满');
+        const slots=this.freeSlots(r);
+        if(!slots.length) fail('己方队伍已满');
+        const slot=c.slot??slots[0]!;
+        if(!slots.includes(slot)) fail('席位已关闭或已占用');
         const bot=pickBot(this.store,this.busyBots());
         if(!bot) return fail('暂无空闲机器人，请稍后再试');
-        duel.bots.push({...bot,team:0});
-      } else duel.bots=[];
+        duel.bots.push({...bot,team:0,slot:duel.size===4?slot:undefined});
+      } else {
+        const index=c.id===undefined?duel.bots.length-1:duel.bots.findIndex(b=>b.id===c.id);
+        if(index<0) fail('该机器人已离队');
+        duel.bots.splice(index,1);
+      }
       this.stopSearch(r,c.enabled?'机器人已加入队伍':'机器人已离队');
     } else if(c.type==='kick' && c.id!==id) this.remove(r,c.id);
     else fail('当前竞技房间不可执行此操作');
@@ -545,7 +583,10 @@ export class Camp {
     const a = r.arena!;
     const playback=Math.max(0,playbackDuration(a,seq)-elapsed);
     if (a.status === 'playing') {
-      if (a.turn !== turn) this.nextTurn(r, playback);
+      if (a.turn !== turn) {
+        delete r.committed;
+        this.nextTurn(r, playback);
+      }
       return;
     }
     r.opensAt = this.clock() + playback;
@@ -788,6 +829,13 @@ export class Camp {
         if (input.combo !== undefined || input.skill !== undefined) fail('飞行不能组合技能');
         rule(() => validatePlane(actor));
       } else rule(() => validateShot(actor, input.skill, input.combo));
+      if(r.duel) {
+        const locked=r.committed;
+        if(locked && (locked.plane!==r.chargingPlane || (locked.skill==='ultimate' && input.skill!=='ultimate') ||
+           !isComboExtension(locked.combo,input.combo))) fail('本回合已使用的道具不可撤销');
+        if(r.chargingPlane || input.skill==='ultimate' || (input.combo && tally(input.combo)>0))
+          r.committed={plane:r.chargingPlane,skill:input.skill??'basic',combo:input.combo};
+      }
       r.chargingSkill = input.skill ?? 'basic';
       r.chargingCombo = input.combo;
       r.charge = Math.max(now, 1);
@@ -821,7 +869,20 @@ export class Camp {
       }
       rule(()=>act(a,id,release));
       r.charge = 0;
-    } else rule(() => act(a, id, input));
+    } else {
+      const locked=r.committed;
+      if(locked) {
+        if(input.type==='skill') fail('本回合已选定技能，不能更换');
+        if(input.type==='tactic' && rule(()=>tacticState(a.players.find(p=>p.id===id)!,input.id)).endsTurn)
+          fail('本回合已选定技能，不能更换');
+      }
+      rule(() => act(a, id, input));
+      // Moves and instant tactics must leave enough stamina to complete the locked shot.
+      if(locked && a.turn===turn && a.active===id && a.status==='playing' && input.type!=='skip') {
+        const actor=a.players.find(p=>p.id===id)!;
+        rule(()=>locked.plane ? validatePlane(actor) : validateShot(actor,locked.skill,locked.combo));
+      }
+    }
     this.recordLesson(r,input);
     this.check(r, turn, seq);
   }
@@ -839,6 +900,7 @@ export class Camp {
     if (r.owner === id) r.owner = (r.seats.find((s) => this.online(s.id)) ?? r.seats[0]!).id;
     r.notice = seat.name + ' 离开了房间';
     if(r.duel && r.phase==='lobby') {
+      if(r.duel.size===4) r.seats.find(s=>s.id===r.owner)!.slot=0;
       // A change of team size always cancels the queued request.
       this.stopSearch(r,r.notice);
       return;
@@ -849,7 +911,7 @@ export class Camp {
       const bot=pickBot(this.store,this.busyBots());
       if(!bot) r.seats=[];
       else {
-        r.duel.bots.push({...bot,team:seat.team!});
+        r.duel.bots.push({...bot,team:seat.team!,slot:seat.slot});
         if(r.seats.every(s=>s.loaded)) this.launch(r);
       }
       return;
@@ -1051,7 +1113,9 @@ export class Camp {
         if (r.duel) {
           if(r.duel.partnerSlot===0 || r.duel.size===1) fail('席位已关闭');
           if(r.duel.lesson || needsMentor(this.store,id)) fail('请先单人完成首场教学赛，再组队对战');
-          if(r.seats.length+r.duel.bots.length>=2) fail('己方队伍已满');
+          const slot=this.freeSlots(r)[0];
+          if(!slot) fail('己方队伍已满');
+          if(r.duel.size===4) seat.slot=slot;
           seat.team=0;
           r.seats.push(seat);
           this.stopSearch(r,seat.name+' 加入了队伍');
@@ -1172,6 +1236,7 @@ export class Camp {
         });
       }
       const now = this.clock(), duelAward=r.duelAwards?.find(entry=>entry.id===id);
+      const locked=r.phase==='battle' && r.arena?.active===id && !r.pendingVolley ? r.committed : undefined;
       room = {
         ...checkpoint(r),
         code: r.code,
@@ -1185,7 +1250,7 @@ export class Camp {
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
         duel: r.duel && {
           mapId:r.arena?.terrain?.mapId ?? (r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id),
-          indestructible:r.duel.indestructible, size:r.duel.size, partnerSlot:r.duel.partnerSlot, chosenMap:r.duel.chosenMap,
+          indestructible:r.duel.indestructible, size:r.duel.size, closedSlots:r.duel.closedSlots, partnerSlot:r.duel.partnerSlot, chosenMap:r.duel.chosenMap,
           searching:r.duel.searching,lesson:r.duel.lesson,
           waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
         },
@@ -1194,10 +1259,10 @@ export class Camp {
         partySize: r.partySize,
         paused: false,
         playbackMs: Math.max(0, r.opensAt - now),
-        chargingPlane: !!r.charge && r.chargingPlane,
+        chargingPlane: r.charge ? r.chargingPlane : !!locked?.plane,
         chargingId: r.charge ? r.arena!.active : '',
-        chargingCombo: r.charge ? r.chargingCombo : undefined,
-        chargingSkill: r.charge ? r.chargingSkill : undefined,
+        chargingCombo: r.charge ? r.chargingCombo : locked?.combo,
+        chargingSkill: r.charge ? r.chargingSkill : locked?.skill,
         chargeMs: r.charge ? now-r.charge : undefined,
         remainingMs: r.charge ? r.frozen! : Math.max(0, r.deadline - Math.max(now, r.opensAt)),
         duelSettlement: duelAward && r.deck && {
@@ -1230,7 +1295,7 @@ export class Camp {
         }),
       };
       for(const bot of r.duel?.bots??[]) room.seats.push({
-        ...makeSeat(bot.id,bot.name),team:bot.team,ready:true,loaded:true,online:true,
+        ...makeSeat(bot.id,bot.name),team:bot.team,slot:bot.slot,ready:true,loaded:true,online:true,
         eligible:true,gender:bot.gender,level:bot.level,weapon:bot.weapon,...botAppearance(bot),
         outfit:bot.outfit,look:presetLook(bot.outfit)});
       if (r.lastMatch && (r.phase === 'result' || r.phase === 'lobby')) {

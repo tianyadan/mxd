@@ -1,3 +1,4 @@
+import { highlandSky, highlandWeather, upperSky } from './duel-highland-sky';
 import { frontierSky, frontierWeather } from './duel-frontier-sky';
 import { winterSky, holidayLights } from './duel-christmas';
 import type { Crater, DuelMap, Terrain } from '../assets/scripts/online/duel-shapes';
@@ -9,9 +10,20 @@ type Ctx = CanvasRenderingContext2D;
 const tau = Math.PI*2;
 const viewport = 1280;
 const depth = 720;
+const skyParallax = .4;
+
+// Rise with a high shot, easing into the upper screen without changing the
+// trajectory. Keep the lower branch of a fork in view as it approaches land.
+export function highlandLift(previous:number,points:readonly {y:number}[],elapsed:number) {
+  const dy=points.length ? Math.max(0,200-Math.max(...points.map(p=>p.y))) : 0;
+  const goal=Math.min(depth,dy<120 ? dy*dy/240 : dy-60);
+  const step=Math.max(0,elapsed)*3;
+  return Math.round(Math.max(previous-step,Math.min(previous+step,goal)));
+}
 
 function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
-  if(map.fourOnly)return frontierSky(c,map,bg,width,noise(Number(map.id)*1601));
+  if(map.eightOnly)return highlandSky(c,map,bg,width,noise(Number(map.id)*1601));
+  if(map.frontier)return frontierSky(c,map,bg,width,noise(Number(map.id)*1601));
   if(map.id==='21')return winterSky(c,bg,width,noise(1225));
   const [cap,mid,deep,accent] = map.colors;
   const night = ['04','06','07','11','14','15','18','19','20'].includes(map.id);
@@ -49,7 +61,8 @@ function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
 }
 
 function motes(c:Ctx,map:DuelMap,camera:number,now:number) {
-  if(map.fourOnly)return frontierWeather(c,map,camera,now,effectScale());
+  if(map.eightOnly)return highlandWeather(c,map,camera,now,effectScale());
+  if(map.frontier)return frontierWeather(c,map,camera,now,effectScale());
   const flakes=map.material==='ice', bubble=map.material==='coral', holiday=map.id==='21';
   const t=now/1000;
   const n=effectScale()*(holiday?137:flakes?98:45);
@@ -196,22 +209,25 @@ export class DuelRenderer {
     this.holes=[];this.bursts=[];this.id='';
   }
 
-  draw(c:Ctx, terrain:Terrain, bg:HTMLImageElement, camera:number, now:number, reduced:boolean) {
+  draw(c:Ctx, terrain:Terrain, bg:HTMLImageElement, camera:number, now:number, reduced:boolean,rise=0) {
     const {mapId,holes}=terrain, map=getDuelMap(mapId);
     const quality=qualityScale();
     const density=Math.min(quality,c.getTransform().a,1.5);
     const skyDensity=quality===1 ? .625 : .9;
     const skyWidth=viewport+(map.width-viewport)*.36;
+    const extra=map.eightOnly?depth*skyParallax:0;
     const ready=!!bg.naturalWidth;
     if(this.id!==mapId || this.density!==density) {
       this.clear(); this.density=density; this.id=mapId;
     }
-    if(!this.sky || ready!==this.skyReady || this.sky.canvas.height!==Math.ceil(depth*skyDensity)) {
+    if(!this.sky || ready!==this.skyReady || this.sky.canvas.height!==Math.ceil((depth+extra)*skyDensity)) {
       this.skyReady=ready;
       // Bake the distant soft-focus plane once, independently of hits.
       if(this.sky) this.sky.canvas.width=0;
-      this.sky=layer(skyWidth,depth,skyDensity);
+      this.sky=layer(skyWidth,depth+extra,skyDensity);
+      if(extra) this.sky.translate(0,extra);
       backdrop(this.sky,map,bg,skyWidth);
+      if(extra) upperSky(this.sky,map,skyWidth,noise(Number(map.id)*233));
     }
     const rebuild=!this.land || holes.length<this.holes.length || this.holes.some((h,i)=>{
       const next=holes[i]!;
@@ -236,7 +252,7 @@ export class DuelRenderer {
       if(!rebuild && !reduced)this.bursts.push({hole,at:now});
     }
     c.save();
-    c.drawImage(this.sky.canvas,camera*.64,0,skyWidth,depth);
+    c.drawImage(this.sky.canvas,camera*.64,-extra-rise*(1-skyParallax),skyWidth,depth+extra);
     if(!reduced)motes(c,map,camera,now);
     c.drawImage(this.land!.canvas,0,this.landY,map.width,this.landHeight);
     if(!reduced && map.id==='21' && effectScale()>0)holidayLights(c,map,holes,now);

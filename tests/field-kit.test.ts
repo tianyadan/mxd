@@ -10,12 +10,13 @@ import { tacticButtonState } from '../web/battle-hud';
 import { equipTactic, fieldKit } from '../web/field-kit';
 import { tile } from '../web/skill-art';
 
-test('道具整备的九张图标各不相同，快捷槽与匹配锁定均来自当前房间',()=>{
+test('道具整备的图标各不相同，快捷槽与匹配锁定均来自当前房间',()=>{
   const p=newProfile('春星');
   const ids=Object.keys(tactics) as TacticId[];
   const html=fieldKit(p);
-  assert.equal((html.match(/class="fk-item"/g)??[]).length,9);
-  assert.equal(new Set(ids.map(id=>tile(id))).size,9);
+  assert.match(html,/data-kit="guide"/);
+  assert.equal((html.match(/class="fk-item"/g)??[]).length,ids.length);
+  assert.equal(new Set(ids.map(id=>tile(id))).size,ids.length);
   assert.notEqual(tile('enrage'),tile('ultimate'));
   for(const id of ids) assert.ok(html.includes(tile(id)) && html.includes(tactics[id]));
   assert.match(html,/携带到 C/);
@@ -30,6 +31,22 @@ test('道具整备的九张图标各不相同，快捷槽与匹配锁定均来�
   assert.doesNotMatch(locked,/data-kit="(equip|preview|confirm)"/);
 });
 
+test('引导在战斗道具栏显示升级后的体力和生效状态，发射后恢复冷却提示',()=>{
+  const p=newProfile('春星');
+  p.skills=equipTactic(defaultSkills(),'guide',2);
+  p.tacticLevels={guide:3};
+  assert.match(fieldKit(p),/引导 3 级，已携带到 C/);
+  const a=createArena(duelMap,1,[fighter(p,'A'),fighter(p,'B')],2,'easy',true,0);
+  const self=a.players.find(q=>q.id===a.active)!;
+  const state=(reserved=0)=>tacticButtonState(a,self,'guide',reserved,false,false);
+  assert.equal(state().cost,tacticInfo('guide',3).cost);
+  assert.match(state(self.stamina-state().cost+1).reason,/体力/);
+  act(a,self.id,{type:'tactic',id:'guide'});
+  assert.equal(state().status,'引导中');
+  act(a,self.id,{type:'shoot',angle:48,power:46});
+  assert.match(state().status,/冷却/);
+});
+
 test('移动、交换、卸下和替换道具不修改原有的三槽配置',()=>{
   const slots=defaultSkills();
   assert.deepEqual(equipTactic(slots,'fly',2),['','hide','fly']);
@@ -39,7 +56,7 @@ test('移动、交换、卸下和替换道具不修改原有的三槽配置',()=
   assert.deepEqual(slots,defaultSkills());
 });
 
-for(const duel of [false,true]) test((duel?'竞技场':'副本')+'道具按键会校验体力，激怒补充怒气，纸飞机可取消且按升级后价格预留体力',()=>{
+for(const duel of [false,true]) test((duel?'竞技场锁定':'副本可取消')+'纸飞机，按升级后价格预留体力，激怒补充怒气',()=>{
   const p=newProfile('春星');
   p.skills=['enrage','fly','teamHeal'];
   p.tacticLevels={enrage:3,fly:5};
@@ -67,8 +84,11 @@ for(const duel of [false,true]) test((duel?'竞技场':'副本')+'道具按键�
   view.useTactic('fly');
   assert.equal(view.flying,true);
   assert.equal(view.reserved,tacticInfo('fly',5).cost);
+  const fly=tacticButtonState(arena,self,'fly',view.reserved,true,false);
+  assert.equal(fly.cancel,!duel);
+  assert.equal(fly.label.includes('取消'),!duel);
   view.useTactic('fly');
-  assert.equal(view.flying,false);
+  assert.equal(view.flying,duel);
   assert.equal(calls.length,1);
   self.tacticUses!.enrage!.used=info.limit;
   assert.equal(state('enrage').status,'已用完');

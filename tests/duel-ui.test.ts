@@ -5,10 +5,10 @@ import { createArena } from '../assets/scripts/online/arena';
 import { screenWidth } from '../assets/scripts/online/arena-aim';
 import { duelMap } from '../assets/scripts/online/duel';
 import { newProfile, fighter } from '../assets/scripts/online/progression';
-import type { Snapshot } from '../assets/scripts/online/protocol';
+import { tactics, type Room, type Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatMessage } from '../assets/scripts/online/social';
-import { invitationCode, invitationText } from '../web/duel-invite';
-import { contestHall, contestRoom, contestLoading } from '../web/contest';
+import { invitationCode, invitationPanel, invitationText } from '../web/duel-invite';
+import { contestHall, contestRoom, contestLoading, openDuelSeats } from '../web/contest';
 import { versus } from '../web/star';
 import { BattleView } from '../web/battle';
 import { hudMarkup } from '../web/battle-hud';
@@ -19,6 +19,11 @@ function match() { return createArena(duelMap,1,party,4,'easy',true,13); }
 test('竞技邀请只在收件人的对应私聊中转为一键入队，房间号保留前导零',()=>{
   const m:ChatMessage={id:1,from:'A',name:'北风',to:'B',channel:'private',created:1,text:invitationText('00432')};
   assert.equal(invitationCode(m,'B'),'00432');
+  const team={...m,text:invitationText('00432',true)};
+  assert.match(team.text,/4 对 4/);
+  assert.equal(invitationCode(team,'B'),'00432');
+  assert.equal(invitationCode({...team,channel:'world'},'B'),'');
+  assert.match(invitationPanel('00432',3),/data-open-seats>3</);
   assert.equal(invitationCode(m,'A'),'');
   assert.equal(invitationCode(m,'C'),'');
   assert.equal(invitationCode({...m,channel:'world'},'B'),'');
@@ -37,12 +42,64 @@ test('竞技大厅与整备分开，四席按模式开关，加载按阵营分�
   const html=contestRoom({self:'北风',profile,room} as unknown as Snapshot);
   assert.equal(html.match(/class="ct-seat/g)?.length,4);
   assert.equal(html.match(/已关闭/g)?.length,2);
-  assert.equal(html.match(/class="fk-item"/g)?.length,9);
+  assert.equal(html.match(/class="fk-item"/g)?.length,Object.keys(tactics).length);
+  assert.match(html,/data-kit="guide"/);
   for(const key of ['duel-invite','match','duel-bot:on','duel-atlas']) assert.ok(html.includes('data-go="'+key+'"'));
   const load=contestLoading({...room,duel:{mapId:'21'},seats} as unknown as NonNullable<Snapshot['room']>,'松子');
   assert.equal(load.match(/role="progressbar"/g)?.length,4);
   assert.equal(load.match(/class="weapon-halo"/g)?.length,4);
   assert.ok(load.indexOf('松子')<load.indexOf('北风'));
+});
+
+test('4 对 4 各席独立开关，保留空位，房主能逐个添加和移出机器人',()=>{
+  const profile=newProfile('北风');
+  const seats:Room['seats']=party.map((p,slot)=>({...p,slot,id:slot>1?'bot:'+slot:p.id,
+    look:p.look!,skills:p.skills??[],online:true,level:20,gender:null,eligible:true,loaded:false,ready:true}));
+  const room={phase:'lobby',code:'00321',owner:'北风',duel:{size:4},seats:seats.slice(0,1)} as unknown as Room;
+  const render=(self='北风')=>contestRoom({self,profile,room} as Snapshot);
+  const empty=render();
+  assert.match(empty,/data-go="duel-mode:4" aria-pressed="true"/);
+  assert.equal(openDuelSeats(room),3);
+  assert.equal(empty.match(/空闲席位/g)?.length,3);
+  assert.match(empty,/机器人补位/);
+  room.seats.push(seats[3]!);
+  room.duel!.closedSlots=[1];
+  const partial=render();
+  assert.equal(openDuelSeats(room),1);
+  assert.match(partial,/开放第2席[\s\S]*关闭第3席[\s\S]*duel-bot:bot:3/);
+  assert.match(partial,/请先开放所有队友席位/);
+  assert.match(partial,/data-go="match" disabled/);
+  assert.match(partial,/duel-bot:on/);
+  assert.doesNotMatch(partial,/data-go="duel-invite" disabled/);
+  room.duel!.closedSlots=[];
+  room.seats.push(seats[1]!,seats[2]!);
+  const full=render();
+  assert.equal(openDuelSeats(room),0);
+  assert.match(full,/duel-kick:松子[\s\S]*duel-bot:bot:2[\s\S]*duel-bot:bot:3/);
+  assert.doesNotMatch(full,/duel-bot:on|空闲席位/);
+  assert.match(full,/data-go="duel-invite" disabled/);
+  assert.doesNotMatch(render('松子'),/ct-remove|duel-bot:on/);
+});
+
+test('4 对 4 加载显示全部八人进度，结算保留离场的队员并按阵营判定胜负',()=>{
+  const fighters=[...party,...['西风','橙子','晨光','细雨'].map(name=>fighter(newProfile(name),name))];
+  const arena=createArena(duelMap,1,fighters,8,'easy',true);
+  const seats=arena.players.map(p=>({...p,level:20,online:true}));
+  const room={duel:{mapId:arena.terrain!.mapId},arena,seats} as unknown as Room;
+  const html=contestLoading(room,'松子');
+  assert.match(html,/4 对 4/);
+  assert.equal(html.match(/role="progressbar"/g)?.length,8);
+  const [allies,enemies]=html.split('ct-enemy');
+  for(const p of seats) assert.ok((p.team===1?allies:enemies)!.includes('data-entrant="'+p.id+'"'));
+  arena.duel!.winner='北风';
+  room.seats.pop();
+  for(const [i,p] of fighters.entries()) {
+    const result=versus({room,profile:newProfile(p.name),self:p.id} as Snapshot);
+    assert.match(result,/4 对 4/);
+    assert.equal(result.match(/class="vs-seat"/g)?.length,8);
+    assert.match(result,/细雨/);
+    assert.ok(result.includes(i%2===0?'<h1>胜利</h1>':'<h1>惜败</h1>'));
+  }
 });
 
 test('竞技结算时两名队员看到同一结果',()=>{
@@ -140,7 +197,7 @@ test('竞技道具 1234、装备 ZXCV 和必杀 B 使用互不冲突的键位', 
   arena.active=view.self.id;
   view.self.skills=['fly','hide','', ''];
   view.self.offhand='01';
-  for(const code of ['Digit1','Digit2','Digit3','Digit4','KeyZ','KeyX','KeyC','KeyV','KeyB','KeyR']){
+  for(const code of ['Digit1','Digit2','Digit3','Digit4','KeyZ','KeyX','KeyC','KeyV','KeyB','KeyR','Backspace']){
     view.key({code,preventDefault(){}});
   }
   assert.deepEqual(calls,['plus1','plus2','fork','boost','.mb-fly','.mb-hide','offhand','ultimate']);

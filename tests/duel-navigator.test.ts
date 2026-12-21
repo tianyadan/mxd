@@ -10,7 +10,8 @@ import { drawDuelMini, miniX } from '../web/battle-map';
 
 function duel(index:number) {
   const a:Fighter={id:'a',name:'甲',hp:150,damage:120,form:0,weapon:'16',outfit:'01',pet:''};
-  return createArena(duelMap,1,[a,{...a,id:'b',name:'乙'}],2,'easy',true,index);
+  const count=duelMaps[index]?.eightOnly ? 8 : 2;
+  return createArena(duelMap,1,Array.from({length:count},(_,i)=>({...a,id:String.fromCharCode(97+i)})),count,'easy',true,index);
 }
 
 function navigator(a:Arena,self='a') {

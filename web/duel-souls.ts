@@ -1,8 +1,36 @@
-import type { Arena, Player, Point } from '../assets/scripts/online/arena';
-import { companion, giftReason, soulGifts, spiritLimit, soulLimit, type Gift } from '../assets/scripts/online/duel-souls';
+import type { Arena, BattleEvent, Player, Point } from '../assets/scripts/online/arena';
+import { sameTeam } from '../assets/scripts/online/duel';
+import { companion, giftReason, giftUnavailable, soulGifts, spiritLimit, soulLimit, type Gift } from '../assets/scripts/online/duel-souls';
 import { tile } from './skill-art';
 
 const gifts=Object.keys(soulGifts) as Gift[];
+// Immediate effects (healing, stealth and wards) live in this turn's events.
+// Unspent gifts can carry over from an earlier turn. Both sources can refer
+// to the same gift, and multiple souls may support the same active ally.
+export function activeGifts(a:Arena,actor:Player,viewer:Player,events:BattleEvent[]=a.events) {
+  const result=new Set<Gift>();
+  if(!a.duel || !sameTeam(actor,viewer)) return result;
+  for(const e of events) {
+    if(e.turn===a.turn && e.target===actor.id && e.soulGift) result.add(e.soulGift);
+  }
+  const b=actor.soulBuff;
+  if(b?.boost) result.add(('boost'+b.boost) as Gift);
+  if(b?.plane) result.add('plane');
+  if(b?.guide) result.add('guide');
+  if(b?.nuke) result.add('nuke');
+  return result;
+}
+export function appendGiftBadges(used:HTMLElement,active:Set<Gift>) {
+  for(const id of active) {
+    const tag=document.createElement('b');
+    tag.className='mb-soul-badge';
+    tag.dataset.soulGift=id;
+    tag.innerHTML=icon(id);
+    tag.title='灵魂助战 · '+soulGifts[id][0];
+    tag.setAttribute('aria-label',tag.title);
+    used.append(tag);
+  }
+}
 function icon(id:Gift) {
   switch(id) {
     case 'plane':return tile('fly');
@@ -20,32 +48,32 @@ export const soulPanel=`<section class="mb-soul" aria-label="灵魂助战" hidde
   <aside><header><span></span><em></em></header>
   <nav>${gifts.map(id=>`<button data-gift="${id}">${icon(id)}<small>${id.startsWith('boost')?'增伤':soulGifts[id][0]}</small><i>${soulGifts[id][1]}</i></button>`).join('')}</nav></aside>
 </section>
-<div class="mb-spirited" hidden><span></span><button data-airlift>免费飞行</button></div>`;
+<button class="mb-spirited" data-airlift hidden>免费飞行</button>`;
 
-export function syncSoul(root:HTMLElement,a:Arena,p:Player,busy:boolean,flying:boolean) {
+export function syncSoul(root:HTMLElement,a:Arena,p:Player,busy:boolean,flying:boolean,pending?:Point,conflict='') {
   const panel=root.querySelector<HTMLElement>('.mb-soul')!;
-  const buff=root.querySelector<HTMLElement>('.mb-spirited')!;
-  const b=p.soulBuff,s=p.soul;
-  const text=[b?.boost?'增伤 '+b.boost+'%':'',b?.guide?'引导':'',b?.nuke?'核弹':''].filter(Boolean).join(' · ');
-  buff.hidden=!p.hp || !a.duel || !text && !b?.plane;
-  if(!buff.hidden) {
-    buff.querySelector('span')!.textContent='灵魂助战　'+text;
-    const fly=buff.querySelector('button')!;
-    fly.hidden=!b?.plane;
-    fly.textContent=flying?'取消飞行':'免费飞行';
-    fly.disabled=busy || a.active!==p.id;
+  const fly=root.querySelector<HTMLButtonElement>('[data-airlift]')!;
+  const s=p.soul;
+  fly.hidden=!p.hp || !a.duel || !p.soulBuff?.plane || a.active!==p.id || a.status!=='playing';
+  if(!fly.hidden) {
+    fly.textContent=flying?'飞行已选定':'免费飞行';
+    fly.title=conflict || help.plane!;
+    fly.disabled=busy || flying || !!conflict;
   }
-  const ally=s && companion(a,p);
-  panel.hidden=!s || !ally || a.status!=='playing';
-  if(!s || !ally || panel.hidden) return;
+  panel.hidden=!s || a.status!=='playing';
+  if(!s || panel.hidden) return;
+  const ally=companion(a,p);
+  panel.classList.toggle('enemy-turn',!ally);
   panel.querySelector('b')!.textContent='灵力 '+p.spirit+' / '+spiritLimit;
   panel.querySelector('div span')!.textContent='助战 '+s.total+' / '+soulLimit;
-  panel.querySelector('header span')!.textContent=busy?'等待出手结束':s.movedTurn===a.turn?
-    '本回合已移动':p.spirit===spiritLimit?'灵力已满，可兑换道具':'点击战场移动，沿途拾取灵力';
-  panel.querySelector('em')!.textContent='支援 '+ally.name+'　·　本回合 '+s.used.length+' / 2';
+  panel.querySelector('header span')!.textContent=s.queued?'下回合自动移动，点击战场可改选':
+    pending?'已选落点，点击战场可改选':s.movedTurn===a.turn?'点击战场预选下回合落点':
+    busy?'点击战场预选落点':'点击战场移动，沿途拾取灵力';
+  panel.querySelector('em')!.textContent=ally?'支援 '+ally.name+'　·　本回合 '+s.used.length+' / 2':
+    '敌方回合　·　'+giftUnavailable;
   for(const button of Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-gift]'))) {
     const id=button.dataset.gift as Gift;
-    const reason=busy?'出手中':giftReason(a,p,ally,id);
+    const reason=busy && ally?'出手中':giftReason(a,p,ally,id);
     button.title=soulGifts[id][0]+' · '+(help[id]??'下次射击生效')+(reason?' · '+reason:'');
     button.setAttribute('aria-label',button.title+' · 消耗 '+soulGifts[id][1]+' 灵力');
     button.setAttribute('aria-disabled',String(!!reason));
@@ -79,9 +107,23 @@ export class SoulArt {
       if(s && old && (s.x!==old.x || s.y!==old.y)) this.trails.set(p.id,{x:old.x,y:old.y,start:now});
     }
   }
-  draw(c:Ctx,p:Player,self:boolean,now:number) {
+  draw(c:Ctx,p:Player,self:boolean,now:number,pending?:Point) {
     const s=p.soul!;
     if(self) s.points.forEach((b,i)=>wisp(c,b,now/340+i));
+    const to=pending??s.queued;
+    if(self && to) {
+      c.save();
+      c.strokeStyle='#ffef98';
+      c.shadowColor='#613203';
+      c.shadowBlur=4;
+      c.lineWidth=3;
+      c.setLineDash([8,8]);
+      c.beginPath(); c.moveTo(s.x,s.y); c.lineTo(to.x,to.y); c.stroke();
+      c.setLineDash([]);
+      c.beginPath(); c.arc(to.x,to.y,21+2*Math.sin(now/200),0,2*Math.PI); c.stroke();
+      c.fillStyle='#fff4b8'; sparkle(c,to.x,to.y,8,11);
+      c.restore();
+    }
     const from=this.trails.get(p.id);
     const u=from && now ? Math.min(1,Math.max(0,(now-from.start)/400)) : 1;
     const x=s.x+((from?.x??s.x)-s.x)*(1-u)**2;

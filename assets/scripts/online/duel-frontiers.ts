@@ -15,7 +15,7 @@ function field(id:string,name:string,distances:number,sky:string,material:DuelMa
   for(const solid of cover) for(const p of solid.points)p[1]-=rise;
   const spawn=(x:number)=>({x,y:rim.find(([end])=>end>=x)![1]});
   const [a,b]=seats;
-  return {id,name,width,fourOnly:true,sky:'stage/'+sky,material,colors,
+  return {id,name,width,frontier:true,sky:'stage/'+sky,material,colors,
     spawns:[spawn(a),spawn(b),spawn(width-b),spawn(width-a)],
     solids:[floor,...cover]};
 }

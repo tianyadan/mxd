@@ -53,20 +53,20 @@ function preview(canvas:HTMLCanvasElement,map:DuelMap,photo:HTMLImageElement) {
   c.scale(scale,scale);
   drawPanorama(c,map,photo);
   c.restore();
-  map.spawns.forEach(({x,y},i)=>pin(c,x*scale,y*scale,i<2));
+  map.spawns.forEach(({x,y},i)=>pin(c,x*scale,y*scale,i<map.spawns.length/2));
 }
 
 export function openDuelAtlas(dialog:HTMLElement, selection?:string) {
   const total=duelMaps.length;
-  const firstTeam=duelMaps.findIndex(m=>m.fourOnly);
+  const firstTeam=duelMaps.findIndex(m=>m.eightOnly);
   dialog.hidden=false;
   dialog.innerHTML=`<section class="duel-atlas" aria-label="竞技地图图鉴" role="dialog" aria-modal="true">
-    <header>${mapIcon}<h1>${selection===undefined?'地图图鉴':'选择地图'}</h1><span>1 对 1 / 2 对 2　·　随机地图优先真人，指定地图匹配机器人</span></header>
+    <header>${mapIcon}<h1>${selection===undefined?'地图图鉴':'选择地图'}</h1><span>1 对 1 / 2 对 2 / 4 对 4　·　随机地图优先真人，指定地图匹配机器人</span></header>
     <button type="button" class="star-close" data-go="dismiss" aria-label="返回竞技场">${pic('ui/close')}</button>
     <nav aria-label="地图列表">
-      <div class="da-pools"><button data-pool="all">通用场景</button><button data-pool="team">四人专属</button></div>
+      <div class="da-pools"><button data-pool="all">通用场景</button><button data-pool="team">4 对 4</button></div>
       <div class="da-list">${duelMaps.map((map,i)=>
-      `<button data-chart="${i}"${map.id==='21'?' class="da-season"':''}><b>${map.id}</b>${safe(map.name)}${map.fourOnly?'<small>'+map.width/distanceUnit+' 距</small>':''}</button>`).join('')}</div>
+      `<button data-chart="${i}"${map.id==='21'?' class="da-season"':''}><b>${map.id}</b>${safe(map.name)}${map.eightOnly?'<small>'+map.width/distanceUnit+' 距</small>':''}</button>`).join('')}</div>
     </nav>
     <article>
       <div class="da-heading"><h2></h2><span></span>
@@ -76,7 +76,7 @@ export function openDuelAtlas(dialog:HTMLElement, selection?:string) {
       </div>
       <div class="da-field"><canvas role="img"></canvas><button class="da-load" disabled></button></div>
       ${selection===undefined?`<div class="da-rules">
-        <p><b>出生点</b>双方分居两侧。单人随机选一席，双人同侧相邻出生。</p>
+        <p><b>出生点</b>双方分居两侧，队友在同侧相邻位置随机出生。</p>
         <p><b>地形规则</b>开局随机决定能否破坏地形，固定地形无法挖坑。</p>
       </div>`:`<div class="ct-choose">
         <button class="wood cream" data-go="duel-map">随机地图</button>
@@ -95,16 +95,20 @@ export function openDuelAtlas(dialog:HTMLElement, selection?:string) {
     const select=panel.querySelector<HTMLButtonElement>('[data-select-map]');
     if(select) {
       select.dataset.go='duel-map:'+map.id;
-      select.textContent=map.fourOnly?'选定并切至双人':'选定地图';
+      select.textContent=map.eightOnly?'选定并切至 4 对 4':'选定地图';
     }
-    panel.querySelector('.da-list')!.classList.toggle('da-team',!!map.fourOnly);
-    panel.querySelector('[data-pool=all]')!.setAttribute('aria-pressed',String(!map.fourOnly));
-    panel.querySelector('[data-pool=team]')!.setAttribute('aria-pressed',String(!!map.fourOnly));
+    panel.querySelector('.da-list')!.classList.toggle('da-team',!!map.eightOnly);
+    panel.querySelector('[data-pool=all]')!.setAttribute('aria-pressed',String(!map.eightOnly));
+    panel.querySelector('[data-pool=team]')!.setAttribute('aria-pressed',String(!!map.eightOnly));
     buttons.forEach((button,n)=>{
-      button.hidden=!!duelMaps[n]!.fourOnly!==!!map.fourOnly;
+      button.hidden=!!duelMaps[n]!.eightOnly!==!!map.eightOnly;
       button.setAttribute('aria-pressed',String(n===index));
     });
-    panel.querySelector('h2')!.textContent=map.name+(map.fourOnly?' · 仅 2 对 2':'');
+    const active=buttons[index]!, list=active.parentElement!;
+    const offset=active.offsetTop-list.scrollTop;
+    if(offset<0) list.scrollTop=active.offsetTop;
+    if(offset+active.offsetHeight>list.clientHeight) list.scrollTop=active.offsetTop+active.offsetHeight-list.clientHeight;
+    panel.querySelector('h2')!.textContent=map.name+(map.eightOnly?' · 仅 4 对 4':'');
     panel.querySelector('.da-heading span')!.textContent=map.width/distanceUnit+' 距';
     panel.querySelector('.da-heading b')!.textContent=map.id+' / '+total;
     canvas.setAttribute('aria-label',map.name+'全景，左右各有两个出生点');

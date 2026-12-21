@@ -4,7 +4,7 @@ import { impactMs, type ProjectileStyle } from './projectile';
 
 // All visual themes share the same clock. Older snapshots and the equipment
 // preview only specify a duration for the entire wave.
-export function branchFrame(b:Bullet,elapsed:number,fallbackMs:number,lastDelay:number,fx:ProjectileStyle) {
+export function branchFrame(b:Bullet,elapsed:number,fallbackMs:number,lastDelay:number,fx:Pick<ProjectileStyle,'length'|'radius'>) {
   const end=b.path[b.path.length-1], age=elapsed-b.delay;
   const after=age-(b.flightMs??fallbackMs), duration=b.delay<lastDelay?300:impactMs;
   if(!end || age<0 || after>=duration || (b.offMap && after>=0)) return;

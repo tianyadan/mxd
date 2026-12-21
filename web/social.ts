@@ -1,4 +1,4 @@
-import { invitationCode } from './duel-invite';
+import { invitationCode, invitationText } from './duel-invite';
 import { giftable, type Attachment, type CatalogData, type Goods, type Letter, type StockRow } from '../assets/scripts/online/market';
 import { portrait, publicAttributes, selfHero } from './portrait';
 import { pets, weapons } from '../assets/scripts/online/progression';
@@ -468,7 +468,10 @@ export class SocialView extends EventTarget {
   private message(m: ChatMessage, brief = false) {
     const speaker = m.from ? playerLink(m.from, m.name) : '';
     const code = !this.snapshot.room && invitationCode(m,this.snapshot.self);
-    if(code) return `<span class="sc-message sc-duel">${speaker} 邀你组队 ${button('duel-accept','加入 '+code,'gold',String(m.id))}</span>`;
+    if(code) {
+      const label=m.text===invitationText(code,true)?'邀你 4 对 4':'邀你组队';
+      return `<span class="sc-message sc-duel">${speaker} ${label} ${button('duel-accept','加入 '+code,'gold',String(m.id))}</span>`;
+    }
     const item = m.item;
     if (item) {
       const link = `<button class="sc-prize" data-sc="loot" data-id="${m.id}">【${safe(item.name)}】×${item.count}</button>`;

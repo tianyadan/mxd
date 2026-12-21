@@ -4,6 +4,7 @@ import { monkeyKing } from './monkey-king';
 import { petArt } from './pet-art';
 import { classicFury } from './classic-fury';
 import { branchFrame } from './flight-fx';
+import { nukeVolley, warhead } from './nuke-fx';
 import { broomWake } from './broom-fx';
 import { festival, festivalMote, festivalFlight, festivalImpact, festivalRelease } from './festival-fx';
 import { litTorch, torchVolley } from './torch-fx';
@@ -640,7 +641,8 @@ export class BattleArt {
   /** Each branch plays its own flight. Only actual landings have an impact. */
   // A small, unlit model fits the palm. Spin, satellites, trails and flashes
   // are reserved for the flight renderer after the fingers open.
-  heldProjectile(p:Shooter, split:boolean, angle:number, scale:number, skill:ShotSkill) {
+  heldProjectile(p:Shooter, split:boolean, angle:number, scale:number, skill:ShotSkill, nuke=false) {
+    if(nuke) return warhead(this.c,angle,split,scale);
     const fx=projectileStyle(p,split), r=fx.radius*scale;
     const torch=fx.motif==='torch';
     const long=fx.motif==='scalpel' || fx.motif==='comet';
@@ -650,10 +652,11 @@ export class BattleArt {
     if(!this.sprite(fx.image,0,0,size)) this.spark(0,0,r,fx.accent);
   }
 
-  volley(p: Shooter, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean, skill: ShotSkill = 'basic') {
+  volley(p: Shooter, bullets: Bullet[], elapsed: number, flightMs: number, reduced: boolean, skill: ShotSkill = 'basic', nuke=false) {
     if (!bullets.length) return;
     const lastBeat = bullets[bullets.length - 1]!.delay;
     const split = bullets.length > 1 && bullets[0]!.delay === bullets[1]!.delay;
+    if(nuke) return nukeVolley(this.c,this.pool,bullets,elapsed,flightMs,reduced,split);
     const style = projectileStyle(p, split);
     const id = p.effect ?? p.weapon;
     if (skill==='ultimate' && Number(id)>=1 && Number(id)<=10) {

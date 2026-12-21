@@ -71,22 +71,29 @@ function chartSpeed(power:number) {
 
 // Release power is quantized, so the solver can invert the exact same table.
 const launchSpeeds = Array.from({length:101},(_,power)=>chartSpeed(power));
-function powerFor(speed:number) {
-  let lo = 0, hi = launchSpeeds.length-1;
+// Keep short throws unchanged. The top half of the charge bar extends
+// the maximum level-ground range by 55% on the 24–28 distance maps.
+const highlandSpeeds=launchSpeeds.map((v,i)=>v*(1+Math.max(0,i-50)/50*(Math.sqrt(1.55)-1)));
+function speedTable(a:Arena) {
+  return a.duel && a.partySize===8 ? highlandSpeeds : launchSpeeds;
+}
+function powerFor(speed:number,table=launchSpeeds) {
+  let lo = 0, hi = table.length-1;
   while (hi-lo > 1) {
     const mid = (lo+hi) >> 1;
-    if (launchSpeeds[mid]! < speed) lo = mid; else hi = mid;
+    if (table[mid]! < speed) lo = mid; else hi = mid;
   }
-  return speed-launchSpeeds[lo]! < launchSpeeds[hi]!-speed ? lo : hi;
+  return speed-table[lo]! < table[hi]!-speed ? lo : hi;
 }
 
 // Same-elevation, zero-wind reference for the in-game power chart.
-export function referencePower(angle:number, distance:number):number|null {
+export function referencePower(angle:number, distance:number,highland=false):number|null {
   const dx=distance*distanceUnit-26;
   const rad=angle*Math.PI/180, cos=Math.cos(rad);
   if (!Number.isFinite(dx) || dx<=0 || !Number.isFinite(rad) || cos<=0 || angle<0 || angle>=90) return null;
   const required=dx*Math.sqrt(GRAVITY/(2*cos*cos*(34+dx*Math.tan(rad))));
-  return required>launchSpeeds[100]! ? null : powerFor(required);
+  const table=highland ? highlandSpeeds : launchSpeeds;
+  return required>table[100]! ? null : powerFor(required,table);
 }
 
 // Signed world acceleration per displayed wind unit. A long high arc drifts
@@ -114,6 +121,11 @@ export function targetable(t:Target) {
   return t.kind!=='plate' && (t.hp>0 || t.kind==='ground' || t.kind==='mechanism' || t.stance!==undefined);
 }
 
+// Suppressed sentinels still intercept a shot, but cannot be selected by a tactic.
+export function visibleEnemy(t:Target) {
+  return !t.hidden && (t.kind==='enemy'||t.kind==='boss') && (t.hp>0 || !!t.stance);
+}
+
 // The hand position and hit volumes are independent of the costume and VFX.
 export function trajectory(a: Arena, angle: number, power: number, direction: Direction = 1, afterMs=0): Flight {
   const player = a.players.find(p => p.id === a.active);
@@ -125,7 +137,7 @@ export function trajectory(a: Arena, angle: number, power: number, direction: Di
 // integration horizon and replay samples all belong to the same flight.
 function traceFlight(a:Arena, player:Player, angle:number, power:number, direction:Direction, mode:'shot'|'plane', afterMs=0):Flight {
   const acceleration = windAcceleration(a.wind);
-  const velocity = launchVelocity(angle, launchSpeeds[power] ?? chartSpeed(power), direction);
+  const velocity = launchVelocity(angle, speedTable(a)[power] ?? chartSpeed(power), direction);
   const start = { x: player.x + 26 * direction, y: launchHeight(player) };
   const path: Point[] = [start];
   const radius = weaponTraits(player.weapon).radius;
@@ -152,8 +164,8 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
   const resume=afterMs/(FIXED_STEP*1000);
   // Once within reach, steer towards the nearest visible body. Keep
   // sweeping the curved path at the same frequency, including against walls.
-  const seekers=mode==='shot' && a.duel && player.soulBuff?.guide ?
-    a.targets.filter(t=>t.kind==='enemy' && !t.hidden && targetable(t)) : [];
+  const seekers=mode==='shot' && (player.guided || player.soulBuff?.guide) ?
+    a.targets.filter(visibleEnemy) : [];
   let lock:Target|undefined;
   let tangent:Point|undefined;
   let prev = start;
@@ -250,7 +262,7 @@ export function aim(a: Arena, targetId = a.recommended): Aim | null {
       if (time2 <= 0 || !Number.isFinite(time2)) continue;
       const speed = (dx - direction * acceleration * time2 / 2) / (Math.cos(radians) * Math.sqrt(time2));
       if (speed<0) continue;
-      const nearest = powerFor(speed);
+      const nearest = powerFor(speed,speedTable(a));
       // An adjacent integer can just clear a ledge blocking the center line.
       for (const power of [nearest,nearest-1,nearest+1]) {
         if (power < 0 || power > 100) continue;

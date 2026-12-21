@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { act, createArena, tactics, type Arena, type Fighter, type Tactic } from '../assets/scripts/online/arena';
+import { act, createArena, tactics, trajectory, type Arena, type Fighter, type Tactic } from '../assets/scripts/online/arena';
 import { incoming } from '../assets/scripts/online/arena-enemies';
 import { duelRecovery } from '../assets/scripts/online/combat';
-import { duelAim, duelMap } from '../assets/scripts/online/duel';
+import { duelAim, duelMap, duelTargets } from '../assets/scripts/online/duel';
+import { soulTurn } from '../assets/scripts/online/duel-souls';
 import { editProfile, fighter, newProfile, upgradeProfile, type ProfileAction } from '../assets/scripts/online/progression';
 import { CONTENT_VERSION, type Command, type Input } from '../assets/scripts/online/protocol';
 import { tacticInfo, tacticMaxLevel, tacticState, type TacticId } from '../assets/scripts/online/tactics';
@@ -53,6 +54,73 @@ test('旧档一级可用，升级提升效果和场次上限，拒绝伪造等�
   q.gold=0;
   assert.throws(()=>editProfile(q,{type:'upgradeTactic',id:'hide'}),/金币/);
   assert.deepEqual(q.tacticLevels,{heal:tacticMaxLevel});
+});
+
+test('引导可主动携带和升级，只为下一次射击追踪可见对手',()=>{
+  const profile=newProfile('春星');
+  assert.throws(()=>editProfile(profile,{type:'equipTactics',skills:['guide','guide']}),/重复/);
+  editProfile(profile,{type:'equipTactics',skills:['guide','heal']});
+  editProfile(profile,{type:'upgradeTactic',id:'guide'});
+  const saved=upgradeProfile(JSON.parse(JSON.stringify(profile)));
+  const a=createArena(duelMap,1,[{...fighter(saved,'A'),weapon:'16'},member('B')],2,'easy',true,0);
+  a.wind=0;
+  const me=a.players[0]!,rival=a.players[1]!;
+  const info=tacticInfo('guide',2);
+  rival.hidden=true;
+  assert.throws(()=>use(a,'guide'),/可见/);
+  assert.equal(me.stamina,me.maxStamina);
+  rival.hidden=false;
+  const fire={type:'shoot',angle:48,power:46} as const;
+  const route=()=>trajectory({...a,targets:duelTargets(a)},fire.angle,fire.power);
+  const miss=route();
+  assert.equal(miss.hit,'');
+  use(a,'guide');
+  assert.equal(a.active,me.id);
+  assert.equal(me.stamina,me.maxStamina-info.cost);
+  assert.equal(tacticState(me,'guide').remaining,info.limit-1);
+  assert.throws(()=>use(a,'heal'),/本回合/);
+  rival.hidden=true;
+  assert.deepEqual(route(),miss);
+  rival.hidden=false;
+  const hit=route();
+  assert.equal(hit.hit,rival.id);
+  act(a,me.id,fire);
+  assert.equal(a.lastShot!.hit,rival.id);
+  assert.deepEqual(a.lastShot!.path,hit.path);
+  assert.ok(a.lastShot!.soul?.guide);
+  assert.equal(me.guided,undefined);
+});
+
+test('道具引导与灵魂引导不可叠加，重复使用不消耗体力、次数或灵力',()=>{
+  for(const soulFirst of [false,true]) {
+    const a=duel(['guide'],4);
+    const me=a.players[0]!,ghost=a.players[2]!;
+    ghost.hp=0;
+    soulTurn(a);
+    ghost.spirit=3;
+    const gift=()=>act(a,ghost.id,{type:'soulGift',gift:'guide'});
+    const own=()=>use(a,'guide');
+    (soulFirst?gift:own)();
+    const before=structuredClone(a);
+    assert.throws(soulFirst?own:gift,/引导|尚未使用/);
+    assert.deepEqual(a,before);
+  }
+});
+
+test('副本引导只锁定敌人，机关和落点提示不受影响',()=>{
+  const a=createArena('first-seed',2,[member('A',['guide'])]);
+  a.wind=0;
+  assert.equal(trajectory(a,48,41).hit,'');
+  use(a,'guide');
+  assert.equal(a.players[0]!.guide,false);
+  act(a,'A',{type:'shoot',angle:48,power:41});
+  assert.equal(a.lastShot!.hit,'mob3');
+  assert.equal(a.players[0]!.guided,undefined);
+  const b=createArena('first-seed',1,[member('A',['guide'])]);
+  b.targets.find(t=>t.stance)!.stance=0;
+  assert.equal(b.players[0]!.guide,true);
+  assert.throws(()=>use(b,'guide'),/可见/);
+  assert.equal(b.players[0]!.tacticUses,undefined);
 });
 
 test('个人加血不能溢出，组队加血只治疗存活队友，行动结束且竞技压力抑疗',()=>{

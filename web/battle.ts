@@ -1,8 +1,9 @@
 import { companion, giftReason, type Gift } from '../assets/scripts/online/duel-souls';
-import { soulPanel, SoulArt, syncSoul } from './duel-souls';
+import { activeGifts, appendGiftBadges, soulPanel, SoulArt, syncSoul } from './duel-souls';
 import { cartX } from '../assets/scripts/online/mushroom';
 import { drawPetCast, drawPetShell, drawPetStrike, type PetStrike } from './pet-cast';
 import { petButtons, syncPetButtons } from './pet-battle';
+import { rememberSelection, restoreSelection } from './duel-items';
 import { petAttackState } from '../assets/scripts/online/pet-attack';
 import { petShell, petSkillCost } from '../assets/scripts/online/pets';
 import { petArt, petPosition } from './pet-art';
@@ -10,7 +11,7 @@ import { sameTeam, duelWon } from '../assets/scripts/online/duel';
 import { throwFrame } from './throw-motion';
 import { arrivalMs, flightProgress, windupMs, type TimedFlight } from '../assets/scripts/online/flight-clock';
 import { drawFlightGuide, drawPaperPlane } from './flight-guide';
-import { DuelRenderer } from './duel-render';
+import { DuelRenderer, highlandLift } from './duel-render';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import { DialogueHistory, npcReaction, npcWarning, placeBubble, type NpcCue, type ScreenRect } from './battle-dialogue';
 import { offhands, offhandHeal } from '../assets/scripts/online/progression-data';
@@ -24,7 +25,7 @@ import { levelBadge } from './level';
 import { stride, strideMs, WalkBuffer } from './walk';
 import { BattleHud, hudMarkup, hpFraction, tacticButtonState } from './battle-hud';
 import { tacticInfo, type TacticId } from '../assets/scripts/online/tactics';
-import { powerTableMarkup, refreshPowerTable } from './battle-reference';
+import { powerTableMarkup, referenceRange, refreshPowerTable } from './battle-reference';
 import { BattleMap, viewportX, followX, nearHome, atProgress } from './battle-map';
 import { rendered } from './metrics';
 import { changes, FrameGate, prefs, qualityScale, effectScale } from './preferences';
@@ -112,7 +113,6 @@ const markup = `
       ${cards.map(([key, hotkey, caption, cost]) => `<button data-combo="${key}" aria-label="${caption}" aria-keyshortcuts="${hotkey}">
         <b>${tile(key)}</b><em>${hotkey}</em><small>${cost || ''}</small></button>`).join('')}
     </div>
-    <button class="mb-clear" title="清空组合 (Backspace)" hidden>清空</button>
     <button class="mb-item" hidden><img alt=""><span></span></button>
     <div class="mb-slots" role="group" aria-label="战斗道具"></div>
     <div class="mb-moves">
@@ -209,6 +209,7 @@ export class BattleView {
   private playback?: Presentation;
   private waitingUntil = 0;
   private combo = clearCombo();
+  private clearButton?: HTMLButtonElement;
   private bubble?: Bubble;
   private speech = new DialogueHistory();
   private speaker?: Point;
@@ -216,9 +217,11 @@ export class BattleView {
   private map: BattleMap;
   private landscape = new DuelRenderer();
   private camera = 0;
+  private lift = 0;
   private cameraAt = 0;
   private manual?: number;
   private souls?:SoulArt;
+  private pendingSoulMove?:Extract<Input,{type:'soulMove'}>;
   private locator = '';
   private hold?: {owner: string | number; dx:number; next:number};
   private predictedWalk?: WalkBuffer;
@@ -400,6 +403,7 @@ export class BattleView {
       this.petStrikes=[];
       this.noteUntil = 0;
       this.watch = '';
+      this.pendingSoulMove=undefined;
       this.nextDuelAngle = undefined;
       this.liveVolley = undefined;
     }
@@ -553,10 +557,15 @@ export class BattleView {
     const before = this.arena, arena = this.latest;
     const next = first || before.turn !== arena.turn || before.active !== arena.active ||
       before.origin !== arena.origin || before.status !== arena.status;
-    if(arena.duel && arena.players.length===4)
+    if(arena.duel && arena.players.length>2)
       (this.souls??=new SoulArt()).sync(first?undefined:before,arena,performance.now());
+    const previousSpirit=!first && this.self.soul ? this.self.spirit : undefined;
     this.arena = arena;
     this.self = arena.players.find(p => p.id === this.selfId)!;
+    if(previousSpirit!==undefined && this.self.soul && this.self.spirit>previousSpirit) {
+      gameAudio.chime(660,1320,.22);
+      this.notice('灵力 +'+(this.self.spirit-previousSpirit));
+    }
     this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
     if (first) {
       this.prepare();
@@ -586,6 +595,12 @@ export class BattleView {
       this.currentPower = 0;
       this.combo = clearCombo();
       this.mode = 'basic';
+      const choice=first && this.room && restoreSelection(arena,this.self,this.room);
+      if(choice) {
+        this.combo=choice.combo;
+        this.flying=choice.flying;
+        this.mode=this.reason(choice.mode)?'basic':choice.mode;
+      }
       this.aid = this.active.guide ? 'shield' : 'guide';
       // Restore the actual center angle (including fork clamping) per player.
       // A fresh wind, a new target or a reconnect must never re-aim their shot.
@@ -652,7 +667,7 @@ export class BattleView {
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (bossStage(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (bossStage(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title',field ? field.name+(a.terrain?.indestructible?' · 地形固定':' · 可破坏') : d.stages[a.stage - 1]!);
+    this.write('.mb-title',field ? field.name : d.stages[a.stage - 1]!);
     for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(bossStage(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     const opponents = this.el('.mb-opponents');
@@ -691,6 +706,16 @@ export class BattleView {
     }
 
     this.hud.equip(this.self,equipmentKeys,id=>this.useTactic(id));
+    this.clearButton?.remove();
+    this.clearButton=undefined;
+    if(!a.duel) {
+      const clear=this.clearButton=document.createElement('button');
+      clear.className='mb-clear';
+      clear.title='清空组合 (Backspace)';
+      clear.textContent='清空';
+      clear.onclick=()=>this.changeCombo('clear');
+      this.el('.mb-live').append(clear);
+    }
     const row = this.el('.mb-actions');
     row.replaceChildren();
     if(this.self.offhand) {
@@ -1066,9 +1091,8 @@ export class BattleView {
     onClick('.mb-gear', () => this.toggleMenu(true));
     const reference = this.el<HTMLDetailsElement>('.mb-power-table');
     reference.addEventListener('toggle', () => {
-      if(this.arena) refreshPowerTable(reference,this.dialCenter);
+      if(this.arena) refreshPowerTable(reference,this.dialCenter,referenceRange(this.arena));
     },opts);
-    onClick('.mb-clear', () => this.changeCombo('clear'));
     onClick('.mb-item', () => {
       if (!this.ready || this.arena.relicUsed) return;
       const mob = this.arena.targets.find(t => t.id === this.target && t.name.startsWith('芽灵'));
@@ -1095,7 +1119,7 @@ export class BattleView {
     this.root.querySelectorAll<HTMLButtonElement>('[data-gift]').forEach(btn=>btn.onclick=()=>{
       const gift=btn.dataset.gift as Gift;
       const q=companion(this.arena,this.self);
-      if(!q || !this.self.soul || this.soulBusy) return;
+      if(!this.self.soul || (q && this.soulBusy)) return;
       const reason=giftReason(this.arena,this.self,q,gift);
       if(reason) return this.notice(reason);
       this.commit({type:'soulGift',gift});
@@ -1176,7 +1200,7 @@ export class BattleView {
     if (e.repeat && (!chargeKeys.includes(e.code) || e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return;
     if (e.code === 'Escape') {
       if (this.gesture) this.cancel();
-      else if (!this.menu && this.mode !== 'basic') this.select('basic');
+      else if (!this.arena.duel && !this.menu && this.mode !== 'basic') this.select('basic');
       else this.toggleMenu(!this.menu);
       return;
     }
@@ -1204,7 +1228,7 @@ export class BattleView {
     switch (e.code) {
       case 'KeyP': this.skipTurn(); break;
       case 'Space':
-        if(e.target instanceof HTMLElement && e.target.tagName==='BUTTON' && e.target.classList.contains('mb-pet-shell')) this.castPet('space');
+        if(e.target instanceof HTMLElement && e.target.tagName==='BUTTON' && e.target.classList.contains('mb-pet-shell') && !this.conflict('pet')) this.castPet('space');
         else if (!this.instant) this.start('space');
         break;
       case 'Enter': if (this.instant) this.cast(); break;
@@ -1214,7 +1238,7 @@ export class BattleView {
       case 'KeyD': this.adjust(0, 1); break;
       case 'KeyF': this.castPet('pet'); break;
       case 'KeyB': this.select('ultimate'); break;
-      case 'Backspace': this.changeCombo('clear'); break;
+      case 'Backspace': if (!this.arena.duel) this.changeCombo('clear'); break;
       case 'KeyT': {
         const viable = this.arena.targets.filter(targetable);
         const index = viable.findIndex(t => t.id === this.target);
@@ -1356,10 +1380,12 @@ export class BattleView {
       this.pan(g.camera, released);
       return;
     }
-    if(released && !g.drag && this.self.soul && !this.soulBusy) {
-      if(this.self.soul.movedTurn===this.arena.turn) return this.notice('本回合已移动');
+    if(released && !g.drag && !this.self.hp && this.arena.duel &&
+      (this.self.soul || this.latest.players.find(p=>p.id===this.selfId)?.soul)) {
       const {x,y}=this.position(e);
-      this.commit({type:'soulMove',x:clamp(x,0,this.arena.width),y:clamp(y,0,720)});
+      this.pendingSoulMove={type:'soulMove',x:clamp(x,0,this.arena.width),y:clamp(y,0,720)};
+      if(this.soulBusy) this.refresh();
+      else this.flushSoulMove();
       return;
     }
     if (!g.canAim || !this.mine || (!released && !g.drag)) return;
@@ -1457,7 +1483,8 @@ export class BattleView {
   }
 
   private get reserved() {
-    return this.flying ? tacticInfo('fly',this.self.tacticLevels?.fly).cost : comboCost(this.combo);
+    if(!this.flying) return comboCost(this.combo);
+    return this.self.soulBuff?.plane ? 0 : tacticInfo('fly',this.self.tacticLevels?.fly).cost;
   }
 
   private get canStep() {
@@ -1480,7 +1507,7 @@ export class BattleView {
     const p = buffer.projected;
     if (!availableWalk(p, this.reserved)) {
       this.hold = undefined;
-      return this.notice(this.reserved ? '体力不足，可清空组合或取消飞行' : '移动体力不足');
+      return this.notice(this.reserved && !this.arena.duel ? '体力不足，可清空组合或取消飞行' : '移动体力不足');
     }
     if (!buffer.enqueue(this.arena,dx,this.reserved)) {
       this.hold = undefined;
@@ -1528,6 +1555,21 @@ export class BattleView {
     }
   }
 
+  private conflict(next:Move|'pet'|'combo'|'fly') {
+    if(!this.arena.duel) return '';
+    if(next==='ultimate' && this.combo.fork) return '三叉不可叠加必杀';
+    if(this.flying || this.instant || next!=='combo' && this.mode==='ultimate' ||
+      (next==='pet' || next==='offhand' || next==='fly') && this.reserved) return '本回合已选定技能，不能更换';
+    return '';
+  }
+
+  private selected() {
+    if(this.arena.duel && this.room) rememberSelection(this.room.match,this.arena.turn,this.self.id,
+      {mode:this.mode,combo:this.combo,flying:this.flying});
+    gameAudio.item();
+    this.refresh();
+  }
+
   private useTactic(id:TacticId) {
     if(!this.ready) return;
     const {reason}=tacticButtonState(this.arena,this.self,id,this.reserved,this.flying,this.mode!=='basic');
@@ -1537,12 +1579,13 @@ export class BattleView {
     if(this.flying) this.target='';
     this.auto=false;
     this.prediction='';
-    gameAudio.item();
-    this.refresh();
+    this.selected();
   }
 
   private castPet(id:Gesture['id']) {
     if(!this.ready) return;
+    const conflict=this.conflict('pet');
+    if(conflict) return this.notice(conflict);
     const state=petAttackState(this.self);
     if(!state) return;
     if(state.reason) return this.notice(state.reason);
@@ -1557,7 +1600,7 @@ export class BattleView {
 
   private select(key: Move) {
     if (!this.ready) return;
-    const reason = this.reason(key);
+    const reason = this.conflict(key) || this.reason(key);
     if (reason) return this.notice(reason);
     this.flying = false;
     if(this.mode===key && key!=='basic') key='basic';
@@ -1569,14 +1612,16 @@ export class BattleView {
     this.mode=key;
     this.prediction='';
     if(this.target) this.choose(this.target,false);
-    gameAudio.item();
-    this.refresh();
+    this.selected();
   }
 
   private changeCombo(key: ComboCard | 'clear') {
     if (!this.ready) return;
+    if(this.arena.duel && key==='clear') return;
+    const conflict=this.conflict('combo');
+    if(conflict) return this.notice(conflict);
     const candidate = key === 'clear' ? clearCombo() :
-      addComboCard(this.combo, key, this.self.stamina, this.mode === 'ultimate');
+      addComboCard(this.combo, key, this.self.stamina, this.mode === 'ultimate', !!this.arena.duel);
     if (!candidate) {
       if (key === 'fork' && this.mode === 'ultimate') return this.notice('必杀不可叠加三叉');
       if (key === 'fork' && this.combo.fork) return this.notice('三叉每回合限用一次');
@@ -1596,8 +1641,8 @@ export class BattleView {
       if (this.target) this.choose(this.target, false);
       if (shifted) this.notice('三叉自动向内收角，请确认中路');
     }
-    if(key!=='clear') gameAudio.item();
-    this.refresh();
+    if(key==='clear') this.refresh();
+    else this.selected();
   }
 
   private get pattern() {
@@ -1629,7 +1674,10 @@ export class BattleView {
     const skill = fired?.skill ?? (spectator ? this.room?.chargingSkill : this.playback ? undefined : local);
     const used = this.el('.mb-used');
     const extras = comboPicks(c.extra), boosts = comboPicks(c.boost);
-    const badges = [skill==='ultimate' && '必杀', this.active.hidden && '隐身', plane && '飞行',
+    const gifts=activeGifts(a,this.active,this.self,this.playback?this.latest.events:a.events);
+    const badges = [skill==='ultimate' && '必杀', this.active.hidden && !gifts.has('hide') && '隐身',
+      plane && !gifts.has('plane') && '飞行',
+      (this.active.guided || fired?.soul?.guide) && !gifts.has('guide') && '引导',
       this.active.noPit && '免坑 '+this.active.noPit, this.active.weaken && '弱化 −'+this.active.weaken+'%',
       ...extras.map(n => '+' + n), c.fork && '三叉', ...boosts.map(n => n + '%'),
       skill==='pet'?petShell.name:skill==='offhand'&&skills.offhand];
@@ -1641,7 +1689,7 @@ export class BattleView {
       if (!label) continue;
       const tag = document.createElement('b');
       const icon = label==='必杀'?'ultimate':label==='三叉'?'fork':label==='隐身'?'hide':label==='飞行'?'fly':
-        label==='+1'?'plus1':label==='+2'?'plus2':/^\d+%$/.test(label)?'boost':undefined;
+        label==='引导'?'guide':label==='+1'?'plus1':label==='+2'?'plus2':/^\d+%$/.test(label)?'boost':undefined;
       if (icon) tag.innerHTML=tile(icon, icon==='boost' ? parseInt(label,10) : 0);
       else tag.textContent = label;
       tag.title=label==='必杀'?'必杀 · '+finisher(this.active.weapon).name:label;
@@ -1649,17 +1697,18 @@ export class BattleView {
       tag.className = label==='必杀'?'mb-rage-item':label === '三叉' || plane ? 'aqua' : label.startsWith('+') ? 'red' : 'violet';
       used.append(tag);
     }
+    appendGiftBadges(used,gifts);
     const cost = comboCost(c);
     const stamina = fired ? this.active.stamina + cost : spectator ? this.active.stamina :
       this.predictedWalk?.projected.stamina ?? this.self.stamina;
     const special=skill==='ultimate';
-    this.el('.mb-clear').hidden = (!cost && !special) || !this.mine || !!this.gesture;
-    const canAdd = this.mine && this.gesture?.role !== 'charge';
+    if(this.clearButton) this.clearButton.hidden = (!cost && !special) || !this.mine || !!this.gesture;
+    const canAdd = this.mine && this.gesture?.role !== 'charge' && !this.conflict('combo');
     for (const [key, hotkey, caption, price] of cards) {
       const button = this.el<HTMLButtonElement>('[data-combo="'+key+'"]');
       const uses = key === 'fork' ? Number(c.fork) : key === 'boost' ? boosts.length :
         extras.filter(level=>level===(key==='plus1'?1:2)).length;
-      const next = canAdd ? addComboCard(c, key, stamina, special) : undefined;
+      const next = canAdd ? addComboCard(c, key, stamina, special, !!a.duel) : undefined;
       button.classList.toggle('chosen', uses > 0);
       button.setAttribute('aria-pressed', String(uses > 0));
       button.disabled = !next;
@@ -1751,6 +1800,7 @@ export class BattleView {
   private start(id: Gesture['id'], pet=false) {
     if (!this.ready || this.instant) return;
     if (comboCost(this.combo) > this.self.stamina) {
+      if(this.arena.duel) return this.notice('体力不足，无法使用本回合组合');
       return this.notice('体力还差 ' + (comboCost(this.combo) - this.self.stamina) + ' 点，请调整组合');
     }
     this.hud.showConditions(false);
@@ -1811,18 +1861,20 @@ export class BattleView {
     return !!(this.locked || this.room?.volley || this.playback || this.waitingUntil || this.arena.status!=='playing');
   }
 
+  // Coalesce taps during a volley, replay or in-flight command. The server
+  // decides whether the next accepted destination moves now or on turn change.
+  private flushSoulMove() {
+    if(this.pendingSoulMove && this.self.soul && !this.soulBusy && this.deadline>performance.now())
+      this.commit(this.pendingSoulMove);
+  }
+
   private commit(action: Input) {
     if (this.locked || this.disposed) return;
     this.locked = true;
-    const spiritBefore=action.type==='soulMove' ? this.self.spirit : 0;
     if(action.type==='hide' || action.type==='item' || action.type==='assist') gameAudio.item();
     this.refresh();
     void this.send(action).then(()=>{
       if(!this.disposed && action.type==='soulGift') gameAudio.item();
-      if(!this.disposed && action.type==='soulMove' && this.self.spirit>spiritBefore) {
-        gameAudio.chime(660,1320,.22);
-        this.notice('灵力 +'+(this.self.spirit-spiritBefore));
-      }
       if(action.type==='tactic' && !this.disposed) {
         if(action.id==='heal' || action.id==='teamHeal' || action.id==='cleanse') gameAudio.chime(520,1100,.29);
         else if(action.id==='enrage') gameAudio.chime(200,790,.26);
@@ -1834,6 +1886,7 @@ export class BattleView {
       this.notice(error instanceof Error ? error.message : String(error));
       this.hold = undefined;
     }).finally(() => {
+      if(action===this.pendingSoulMove) this.pendingSoulMove=undefined;
       this.locked = false;
       this.releasingVolley=false;
       if(!this.room?.volley) {
@@ -1863,7 +1916,7 @@ export class BattleView {
     const a = this.arena, p = this.self;
     const holding = this.gesture?.role === 'charge';
     this.refreshCards();
-    refreshPowerTable(this.el<HTMLDetailsElement>('.mb-power-table'),this.dialCenter);
+    refreshPowerTable(this.el<HTMLDetailsElement>('.mb-power-table'),this.dialCenter,referenceRange(a));
     this.hud.sync(a,this.target);
     this.root.classList.toggle('mb-wait', !this.mine);
     this.root.classList.toggle('mb-held', holding);
@@ -1873,7 +1926,7 @@ export class BattleView {
     this.el('.mb-spirit').hidden = !!a.duel || p.hp > 0;
     this.el('.mb-note').hidden = this.noteUntil <= performance.now();
     this.refreshPortraits();
-    syncSoul(this.root,a,p,this.soulBusy,this.flying);
+    syncSoul(this.root,a,p,this.soulBusy,this.flying,this.pendingSoulMove,this.conflict('fly'));
     if(!p.hp && a.duel) return;
     if (!p.hp) {
       const reason = this.assistReason(this.aid);
@@ -1891,25 +1944,29 @@ export class BattleView {
     }
     const offhand=this.root.querySelector<HTMLButtonElement>('.mb-actions button');
     if(offhand) {
-      const why=this.reason('offhand');
+      const why=this.conflict('offhand') || this.reason('offhand');
       offhand.title=why||this.description('offhand');
       offhand.classList.toggle('chosen',this.mode==='offhand');
-      offhand.classList.toggle('dim',!!why);
+      offhand.classList.toggle('dim',!!why && !this.instant);
+      offhand.setAttribute('aria-disabled',String(!!why));
       offhand.querySelector('i')!.textContent='×'+p.uses;
     }
     const walker = this.predictedWalk?.projected ?? p;
     const stamina = Math.max(0, walker.stamina - this.reserved);
     const canWalk = availableWalk(walker, this.reserved) > 0;
-    syncPetButtons(this.el('.mb-pet-attacks'),p,this.gesture?.role==='charge' && !!this.gesture.pet);
+    syncPetButtons(this.el('.mb-pet-attacks'),p,this.gesture?.role==='charge' && !!this.gesture.pet,this.conflict('pet'));
     this.el('.mb-v2').hidden=!p.pet;
     [p.hp, stamina, p.petEnergy].forEach((v, i) => {
       const max = [p.maxHp, p.maxStamina, 60][i]!;
       this.write('.mb-v' + i + ' b', v + '/' + max);
       this.el('.mb-v' + i + ' i').style.width = clamp(v / max) * 100 + '%';
     });
-    this.write('.mb-ultimate b', this.mode==='ultimate'?'取消':p.rage===100?'可用':p.rage+'%');
-    this.el('.mb-ultimate').classList.toggle('fired-up',p.rage===100);
-    this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100);
+    const locked=this.conflict('ultimate');
+    this.write('.mb-ultimate b', this.mode==='ultimate'?(a.duel?'已选定':'取消'):p.rage===100?(locked?'不可用':'可用'):p.rage+'%');
+    this.el('.mb-ultimate').title=locked || '必杀 · 消耗全部怒气 (B)';
+    this.el('.mb-ultimate').classList.toggle('fired-up',p.rage===100 && !locked);
+    this.el('.mb-ultimate').classList.toggle('dim', p.rage < 100 || !!locked && this.mode!=='ultimate');
+    this.el('.mb-ultimate').setAttribute('aria-disabled',String(!!locked || p.rage<100));
     this.el('.mb-ultimate').classList.toggle('chosen', this.mode === 'ultimate');
     this.el('.mb-ultimate').setAttribute('aria-pressed',String(this.mode==='ultimate'));
     this.root.querySelectorAll('[data-step]').forEach(b => b.classList.toggle('dim', !canWalk));
@@ -1963,6 +2020,7 @@ export class BattleView {
     if (!this.arena || !this.gate.due(now)) return;
     rendered(now);
     this.tickPlayback(now);
+    if(this.pendingSoulMove) this.flushSoulMove();
     this.paintLiveTerrain(now);
     if (this.hold && this.canStep && now >= this.hold.next) this.step(this.hold.dx);
     if (this.noteUntil < now && !this.el('.mb-note').hidden) this.el('.mb-note').hidden = true;
@@ -1992,10 +2050,10 @@ export class BattleView {
     c.setTransform(this.board.width / 1280, 0, 0, this.board.height / 720, 0, 0);
     c.clearRect(0, 0, 1280, 720);
     c.save();
-    c.translate(-this.camera,0);
+    c.translate(-this.camera,this.lift);
     this.speaker = undefined;
     this.cartZone = undefined;
-    if(scene.terrain) this.landscape.draw(c,scene.terrain,this.image(this.scenePath),this.camera,now,this.reduced);
+    if(scene.terrain) this.landscape.draw(c,scene.terrain,this.image(this.scenePath),this.camera,now,this.reduced,this.lift);
     else this.environment(scene, now);
     if (this.flying || this.playback?.actions.some(e=>e.action.flight)) {
       c.save();
@@ -2037,8 +2095,10 @@ export class BattleView {
     } else if (!this.cinematic.hidden) this.cinematic.hidden=true;
     this.drawFloatingText(now);
     c.restore();
-    if(live.some(p=>p.y<0)) {
-      drawFlightGuide(c,live,this.camera,this.replay ? this.image(projectileStyle(this.replay.player,false).image) : undefined);
+    if(live.some(p=>p.y+this.lift<0)) {
+      const icon=this.replay?.shot.soul?.nuke ? 'nuke' :
+        this.replay ? this.image(projectileStyle(this.replay.player,false).image) : undefined;
+      drawFlightGuide(c,live.map(p=>({x:p.x,y:p.y+this.lift})),this.camera,icon);
     }
 
     for (const p of scene.players) {
@@ -2361,7 +2421,7 @@ export class BattleView {
     if(rival && p.hidden) return;
     if(!p.hp && this.arena.duel && this.cue(p.id,now).kind!=='dead') {
       if(p.soul && this.souls) {
-        const at=this.souls.draw(this.ctx,p,p.id===this.selfId,this.reduced?0:now);
+        const at=this.souls.draw(this.ctx,p,p.id===this.selfId,this.reduced?0:now,this.pendingSoulMove);
         this.label(p.name,at.x,at.y+46,16,'#d1ffff','#0d3267',100);
       }
       return;
@@ -2521,30 +2581,24 @@ export class BattleView {
     if (now >= replay.end) { this.replay = undefined; return; }
     const bullets = shot.bullets;
     const elapsed=now-start, fallback=fallbackMs(replay);
-    if(shot.skill==='pet') {
+    const nuke=!!shot.soul?.nuke;
+    if(shot.skill==='pet' && !nuke) {
       drawPetShell(this.ctx,player,shot,this.image(petArt(player)),elapsed,fallback,this.arena.width,this.reduced);
-    } else this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
-    if(shot.soul?.guide || shot.soul?.nuke) {
+    } else this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill,nuke);
+    if(shot.soul?.guide) {
       const c=this.ctx;
       c.save();
       c.lineWidth=3;
-      c.strokeStyle=shot.soul.nuke?'#ffc542':'#6affff';
+      c.strokeStyle='#6affff';
       c.shadowBlur=9;c.shadowColor=c.strokeStyle;
+      const r=nuke?48:26;
       for(const point of livePoints(replay,now)) {
-        c.beginPath();c.arc(point.x,point.y,26,0,Math.PI*2);c.stroke();
-        if(shot.soul.guide) for(let i=0;i<4;i++){
+        c.beginPath();c.arc(point.x,point.y,r,0,Math.PI*2);c.stroke();
+        for(let i=0;i<4;i++){
           const angle=i*Math.PI/2;
           c.beginPath();
-          c.moveTo(point.x+Math.cos(angle)*19,point.y+Math.sin(angle)*19);
-          c.lineTo(point.x+Math.cos(angle)*33,point.y+Math.sin(angle)*33);c.stroke();
-        }
-      }
-      if(shot.soul.nuke) for(const b of bullets) {
-        if(!b.crater || b.crater.r<150) continue;
-        const t=(elapsed-arrivalMs(b,fallback))/350;
-        if(t>=0 && t<=1) {
-          c.globalAlpha=1-t; c.lineWidth=14*(1-t);
-          c.beginPath();c.arc(b.crater.x,b.crater.y,b.crater.r*Math.sqrt(t),0,Math.PI*2);c.stroke();
+          c.moveTo(point.x+Math.cos(angle)*(r-7),point.y+Math.sin(angle)*(r-7));
+          c.lineTo(point.x+Math.cos(angle)*(r+7),point.y+Math.sin(angle)*(r+7));c.stroke();
         }
       }
       c.restore();
@@ -2628,6 +2682,11 @@ export class BattleView {
     // to reach the firing hand before the projectile leaves it.
     if(a.duel && replay && now>=replay.start && this.cameraAt<launch)
       limit=Math.max(limit,Math.abs(goal-this.camera)*Math.min(1,dt/(launch-this.cameraAt)));
+    // Staggered volleys and souls need a stable view of the landing area.
+    // The minimap tracks world coordinates throughout a camera excursion.
+    const climb=a.partySize===8 && a.terrain && !this.reduced && this.manual==null && !this.self.soul &&
+      !replay?.shot.bullets.some(b=>b.delay!==replay.shot.bullets[0]!.delay);
+    this.lift=climb ? highlandLift(this.lift,live,dt) : 0;
     this.cameraAt=now;
     const camera = Math.round(this.manual ?? (this.camera + clamp(goal-this.camera,-limit,limit)));
     if (camera !== this.camera) {

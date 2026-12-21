@@ -1,9 +1,9 @@
-import { soulTurn, useSoul, type Soul, type SoulAction, type SoulBuff } from './duel-souls';
+import { soulTurn, useSoul, type Gift, type Soul, type SoulAction, type SoulBuff } from './duel-souls';
 import { petShell, petSkillCost, petTurn } from './pets';
 import { followPet, petAttackState } from './pet-attack';
 import { arrivalMs, scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
 import type { Terrain, Crater } from './duel-shapes';
-import { pickDuelMap, duelSpawns } from './duel-maps';
+import { pickDuelMap, duelSpawns, duelPool, duelMaps } from './duel-maps';
 import { carveVolley } from './duel-craters';
 import { type Ratings, actionDelay, boostLevels, comboTotal, critBonus, critRate, duelRecovery, enemyPeriod, maxStamina,
   spiritUltimate, toolsCost, waveMultiplier, perBullet, poisonTick, stolen, tally } from './combat';
@@ -51,6 +51,7 @@ export interface BattleEvent {
   source: string; target: string; duration: number;
   from?: Point; to?: Point; before?: number; after?: number; amount?: number;
   petSkill?: string;
+  soulGift?: Gift;
   petStrike?: 'ram';
   critical?: boolean;
   craterTimes?: number[]; // public impact clock when the shooter is concealed
@@ -83,6 +84,7 @@ export interface Fighter extends Ratings {
 export interface Player extends Fighter {
   tacticUses?:TacticUses;
   tacticTurn?:number;
+  guided?:true; // Next shot tracks visible enemies. The guide flag below only previews landings.
   noPit?:number;
   weaken?:number;
   petBoost?: number;
@@ -215,8 +217,8 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   const dungeon = dungeonFor(dungeonId,difficulty);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
   if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
-  if (!players.length || players.length > partySize || partySize > 4 || !Number.isInteger(partySize) ||
-    new Set(players.map(p => p.id)).size !== players.length) throw new Error('队伍需要 1 至 4 名不同的玩家');
+  if (!players.length || players.length > partySize || partySize > (duel?8:4) || !Number.isInteger(partySize) ||
+    new Set(players.map(p => p.id)).size !== players.length) throw new Error(duel?'竞技场需要人数对等且不重复的玩家':'队伍需要 1 至 4 名不同的玩家');
   const seats: Player[] = players.map((p, i) => {
     const prev = p as Partial<Player>;
     const hp = prev.maxHp ?? p.hp;
@@ -228,10 +230,10 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
       ...p, orbReady:{}, skills, ...(p.look ? { look: { ...p.look } } : {}), maxHp: hp, hp,
       ...(p.tacticLevels ? {tacticLevels:Object.fromEntries(Object.entries(p.tacticLevels)
         .filter(([id])=>skills.includes(id as Tactic)))} : {}),
-      x: seatX(dungeon.rule, stage, i, players.length),
+      x: duel ? 0 : seatX(dungeon.rule, stage, i, players.length),
       facing: 1, moved: 0, stamina:maxStamina(p.agility), maxStamina:maxStamina(p.agility),
       hideUses:prev.hideUses??0, hideUntil:remaining(prev.hideUntil), hidden:remaining(prev.hideUntil)>1,
-      tacticTurn:undefined, noPit:undefined, weaken:undefined,
+      tacticTurn:undefined, guided:undefined, noPit:undefined, weaken:undefined,
       ...(prev.tacticUses ? {tacticUses:Object.fromEntries(Object.entries(prev.tacticUses)
         .map(([id,{used,readyAt}])=>[id,{used,readyAt:remaining(readyAt)}]))} : {}),
       extraDelay:0, hideAt:remaining(prev.hideAt), flyAt:remaining(prev.flyAt), readyAt:0, turns:0, poison:undefined, protection: 0, rage: 0, petEnergy:p.pet?30:0, spirit: 0, assisted: false,
@@ -249,7 +251,7 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     windSeed: dungeon.level * 83 + stage * 17, critSeed: Math.floor(Math.random() * 4294967296),
   };
   if(duel) {
-    if (seats.length!==2 && seats.length!==4) throw new Error('竞技场仅支持 1v1 或 2v2');
+    if (![2,4,8].includes(seats.length) || seats.length!==partySize) throw new Error('竞技场仅支持 1v1、2v2 或 4v4');
     const assigned=seats.some(p=>p.team!==undefined);
     seats.forEach((p,i)=>{
       if(!assigned) p.team=i%2===0?0:1;
@@ -258,8 +260,12 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     });
     if(seats.filter(p=>p.team===0).length!==seats.length/2) throw new Error('双方人数必须相等');
     a.duel={};
-    const seed=mapSeed??Math.floor(Math.random()*4294967296);
-    const map=pickDuelMap(seed), slots=duelSpawns(map,seed);
+    const pool=duelPool(seats.length);
+    const seed=mapSeed??(Math.floor(Math.random()*1152)*duelMaps.length+
+      duelMaps.indexOf(pool[Math.floor(Math.random()*pool.length)]!));
+    const map=pickDuelMap(seed);
+    if(!!map.eightOnly!==(seats.length===8)) throw Error('地图与竞技场人数不符');
+    const slots=duelSpawns(map,seed);
     a.terrain={mapId:map.id,holes:[]};
     a.width=map.width;
     a.windSeed=a.critSeed ^ 0x56c4179a;
@@ -287,7 +293,7 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
 // Take the high bit of the already committed wind seed on exact ties;
 // nextActor, reconnects and settlement all see the same order.
 function soonest(a:Arena, ready=(p:Player)=>p.readyAt):Player {
-  const actor=a.duel && a.players.length===4 && a.players.find(p=>p.id===a.active);
+  const actor=a.duel && a.players.length>=4 && a.players.find(p=>p.id===a.active);
   return a.players.filter(p=>p.hp>0).reduce((x,y)=>{
     const delta=ready(x)-ready(y);
     // At equal readiness give the opposing side a reply, then break
@@ -689,6 +695,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     if(attack.boost || attack.guide || attack.nuke) shot.soul=attack;
     unit*=1+(attack.boost??0)/100;
   }
+  if(p.guided) (shot.soul??={}).guide=true;
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
   const contacts=traceContacts(a,p,shot,unit,range,orb,dig?.feet);
   const first=bullets[0]!;
@@ -738,6 +745,7 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     if(p.soulBuff?.plane) p.soulBuff={plane:true};
     else delete p.soulBuff;
   }
+  delete p.guided;
   delete p.weaken;
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }

@@ -1,4 +1,4 @@
-import { contestHall, contestRoom, contestLoading, followContest, paintProgress } from './contest';
+import { contestHall, contestRoom, contestLoading, followContest, openDuelSeats, paintProgress } from './contest';
 import { fieldKit, bindFieldKit } from './field-kit';
 import { Hall } from './hall';
 import { PetEffects } from './pet-effects';
@@ -6,6 +6,7 @@ import { LevelEffects } from './level-effects';
 import { Coach } from './coach';
 import { petArt } from './pet-art';
 import { duelWon } from '../assets/scripts/online/duel';
+import { duelPool } from '../assets/scripts/online/duel-maps';
 import { inviteFriends, invitationPanel } from './duel-invite';
 import { openDuelAtlas } from './duel-atlas';
 import { gameAudio } from './game-audio';
@@ -592,7 +593,12 @@ function receive(next: Snapshot, board?:QuestBoard) {
       phaseTimer = 0;
     }
   }
-  if (next.room?.duel && (next.room.duel.searching || next.room.seats.length > 1) && dialog.querySelector('.vs-friends')) dismiss();
+  const free=dialog.querySelector('[data-open-seats]');
+  if (free && next.room?.duel) {
+    const count=openDuelSeats(next.room);
+    if (next.room.duel.searching || !count || next.room.owner!==next.self) dismiss();
+    else free.textContent=String(count);
+  }
   if (before?.owner === session?.self && next.room && next.room.owner !== next.self) picking = false;
   if (disconnected) {
     disconnected = false;
@@ -832,7 +838,9 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   };
 }
 async function choose(key: string) {
-  const [cmd, arg = ''] = key.split(':');
+  // Bot IDs include a colon. Only the first separator belongs to the action.
+  const [cmd,...parts] = key.split(':');
+  const arg = parts.join(':');
   if (cmd === 'flip' && session?.room?.board) {
     const room=session.room, index=Number(arg);
     if (!room.duelSettlement) return send({type:'flip',token:room.token,index});
@@ -928,7 +936,10 @@ async function choose(key: string) {
       return;
     case 'duel-atlas':
       if(!r) openDuelAtlas(dialog);
-      else if(r.duel && r.phase==='lobby' && r.owner===s.self && !r.duel.searching) openDuelAtlas(dialog,r.duel.chosenMap??'');
+      else if(r.duel && r.phase==='lobby' && r.owner===s.self && !r.duel.searching) {
+        const first=r.duel.size===4?duelPool(8)[0]!.id:'';
+        openDuelAtlas(dialog,r.duel.chosenMap??first);
+      }
       return;
     case 'pvp':
       if (r) return dismiss();
@@ -945,7 +956,7 @@ async function choose(key: string) {
       return;
     case 'contest-join': return send({type:'join',duel:true,code:arg,password:''});
     case 'duel-quick': return send({type:'duelQuick'});
-    case 'duel-mode': return send({type:'duelMode',size:Number(arg) as 0|1|2});
+    case 'duel-mode': return send({type:'duelMode',size:Number(arg) as 0|1|2|4});
     case 'duel-seat': return send({type:'duelSeat',slot:Number(arg)});
     case 'duel-map':
       await send({type:'duelMap',mapId:arg});
@@ -963,11 +974,12 @@ async function choose(key: string) {
       if (!r) await send({type:'duelCreate'});
       const room=session?.room;
       if (!room?.duel || room.phase!=='lobby' || room.duel.searching) return;
-      if (cmd==='duel-bot') return send({type:'duelBot',enabled:arg==='on'});
-      if (room.seats.length>1) return toast('队伍已满');
-      popup('邀请好友',invitationPanel(room.code));
+      if (cmd==='duel-bot') return send(arg==='on'?{type:'duelBot',enabled:true}:{type:'duelBot',enabled:false,id:arg});
+      const count=openDuelSeats(room);
+      if (!count) return toast('没有空闲席位');
+      popup('邀请好友',invitationPanel(room.code,count));
       const list=dialog.querySelector<HTMLElement>('.vs-friends')!;
-      try { await inviteFriends(list,room.code,toast); }
+      try { await inviteFriends(list,room,toast); }
       catch(err) { list.textContent=errorText(err); }
       return;
     }

@@ -31,7 +31,7 @@ function score(row:HallRow,metric:HallMetric) {
 
 function ranking(page:HallPage, self:string) {
   if(!page.total) return `<div class="hf-empty">${pic('dock/team')}<b>还没有正式赛战绩</b>
-    <span>完成一场 1 对 1 或 2 对 2 竞技赛即可上榜</span></div>`;
+    <span>完成一场 1 对 1、2 对 2 或 4 对 4 竞技赛即可上榜</span></div>`;
   return page.rows.map(p=>{
     const f=p.fighter;
     const title=weapons.find(w=>w.id===f.weapon)?.name??'';

@@ -1,5 +1,5 @@
 import { emit, type Arena, type Player } from './arena';
-import { ground } from './arena-aim';
+import { ground, visibleEnemy } from './arena-aim';
 import { hideLimit, isTactic, tactics } from './arena-data';
 import { duelRecovery, toolsCost } from './combat';
 import { duelRivals, sameTeam } from './duel';
@@ -44,6 +44,7 @@ export function tacticInfo(id:TacticId,level=1) {
       return info(20,3,2,n,'自身怒气 +'+n+'，满怒可选择必杀');
     }
     case 'cleanse': return info(40-5*rank,2,3,0,'解除全队中毒、定身、寒霜和弱化');
+    case 'guide': return info(60-3*rank,3,2,0,'下次射击靠近可见敌人时追踪，无法穿墙');
   }
 }
 
@@ -51,9 +52,9 @@ function allies(a:Arena,p:Player) {
   return a.players.filter(q=>q.hp>0 && (!a.duel || sameTeam(p,q)));
 }
 
-function weakenTargets(a:Arena,p:Player) {
+function visibleEnemies(a:Arena,p:Player) {
   if(a.duel) return duelRivals(a,p.id).filter(t=>!t.hidden);
-  return a.targets.filter(t=>(t.hp>0 || t.stance) && (t.kind==='enemy'||t.kind==='boss'));
+  return a.targets.filter(visibleEnemy);
 }
 
 function debuffed(p:Player) {
@@ -66,13 +67,14 @@ export function tacticState(p:Player,id:TacticId,reserved=0,a?:Arena) {
   const info=tacticInfo(id,level);
   if(id==='fly' && p.soulBuff?.plane) return {...info,level,cost:0,remaining:1,cd:0,
     reason:!p.hp?'已倒下':p.rooted?'定身中':''};
-  const enemies=a && id==='weaken' ? weakenTargets(a,p) : undefined;
+  const enemies=a && (id==='weaken' || id==='guide') ? visibleEnemies(a,p) : undefined;
   const uses=p.tacticUses?.[id];
   const remaining=info.limit-(id==='hide'?p.hideUses:uses?.used??0);
   const readyAt=id==='fly'?p.flyAt:id==='hide'?p.hideAt:uses?.readyAt??0;
   const cd=Math.max(0,readyAt-p.turns);
   const reason=!p.skills.includes(id) ? '未携带'+tactics[id] :
     !p.hp ? '已倒下' :
+    id==='guide' && (p.guided || p.soulBuff?.guide) ? '已有引导' :
     remaining<=0 ? '本场'+tactics[id]+'次数已用完' :
     cd ? tactics[id]+'冷却中' :
     id!=='fly' && p.tacticTurn===p.turns ? '本回合已使用道具' :
@@ -86,7 +88,7 @@ export function tacticState(p:Player,id:TacticId,reserved=0,a?:Arena) {
     a && id==='teamHeal' && allies(a,p).every(q=>q.hp>=q.maxHp) ? '全队生命已满' :
     a && id==='teamHide' && allies(a,p).every(q=>q.hidden) ? '全队已隐身' :
     enemies && !enemies.length ? '没有可见的敌人' :
-    enemies?.every(t=>(t.weaken??0)>=info.value) ? '敌人已被弱化' : '';
+    id==='weaken' && enemies?.every(t=>(t.weaken??0)>=info.value) ? '敌人已被弱化' : '';
   return {...info,level,remaining,cd,reason};
 }
 
@@ -131,8 +133,12 @@ export function useTactic(a:Arena,p:Player,id:TacticId) {
       emit(a,{kind:'shield',source,target:source,text:'免坑 '+duration+' 回合',before,after:p.barrier,amount:p.barrier-before});
       break;
     }
+    case 'guide':
+      p.guided=true;
+      emit(a,{kind:'skill',source,target:source,text:text+' · 下次射击追踪可见敌人'});
+      break;
     case 'weaken': {
-      for(const enemy of weakenTargets(a,p)) {
+      for(const enemy of visibleEnemies(a,p)) {
         if((enemy.weaken??0)>=value) continue;
         enemy.weaken=value;
         emit(a,{kind:'skill',source,target:enemy.id,text:text+' · 下次攻击 −'+value+'%'});

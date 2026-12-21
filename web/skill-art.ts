@@ -1,7 +1,7 @@
 import type { TacticId } from '../assets/scripts/online/tactics';
 
 // Shared vector tiles for the action rail, preflight kit and queued-shot strip.
-type Tile = 'guide' | 'nuke' | 'plus1' | 'plus2' | 'fork' | 'boost' | TacticId | 'ultimate';
+type Tile = 'nuke' | 'plus1' | 'plus2' | 'fork' | 'boost' | TacticId | 'ultimate';
 const colors = {
   nuke:['#fffce2','#ffbb3c','#ff451e'], guide:['#edffff','#85faff','#127bd7'],
   ultimate:['#fffbbb','#ffb509','#e1280a'],

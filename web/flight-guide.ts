@@ -1,5 +1,8 @@
 import type { Point } from '../assets/scripts/online/arena';
 import { screenWidth } from '../assets/scripts/online/arena-aim';
+import { nukeSeal } from './nuke-fx';
+
+type FlightIcon = HTMLImageElement | 'nuke';
 
 // The replay hides the clock. Run the indicators below the wind and portraits,
 // curving below the map/skip button and the upper-right row of combo cards.
@@ -16,7 +19,7 @@ export function drawPaperPlane(c:CanvasRenderingContext2D) {
   c.fillStyle='#6fd6ff'; c.beginPath(); c.moveTo(-11,0); c.lineTo(22,0); c.lineTo(-13,8); c.fill();
 }
 
-function badge(c:CanvasRenderingContext2D,x:number,count:number,image?:HTMLImageElement) {
+function badge(c:CanvasRenderingContext2D,x:number,count:number,image?:FlightIcon) {
   const cx=diskX(x);
   c.save();
   c.translate(cx,guideY(cx));
@@ -36,7 +39,10 @@ function badge(c:CanvasRenderingContext2D,x:number,count:number,image?:HTMLImage
   c.strokeStyle=ink;c.lineWidth=5;c.stroke();
   c.strokeStyle='#fffbc7';c.lineWidth=1.8;c.stroke();
   c.fillStyle='#ffb31b';c.fill();
-  if(!image) {
+  if(image==='nuke') {
+    c.translate(0,1);
+    nukeSeal(c);
+  } else if(!image) {
     c.save();
     c.rotate(-.38); c.scale(.6,.6);
     drawPaperPlane(c);
@@ -64,7 +70,7 @@ function badge(c:CanvasRenderingContext2D,x:number,count:number,image?:HTMLImage
 
 /** Current world samples only. Laterally off-screen branches remain on the
  * minimap; clamping them to a corner would suggest a false re-entry point. */
-export function drawFlightGuide(c:CanvasRenderingContext2D,points:readonly Point[],camera:number,image?:HTMLImageElement) {
+export function drawFlightGuide(c:CanvasRenderingContext2D,points:readonly Point[],camera:number,image?:FlightIcon) {
   if(!points.some(p=>p.y<0)) return;
   const xs=points.filter(p=>p.y<0 && p.x>=camera && p.x<=camera+screenWidth)
     .map(p=>p.x-camera).sort((a,b)=>a-b);

@@ -12,18 +12,40 @@ import { fighter, newProfile } from '../assets/scripts/online/progression';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { gameServer } from '../server/http';
 import { Store } from '../server/store';
+import { highlandBots } from '../server/bots-schema';
 
 test('新服预置可参战的机器人，不创建任何玩家账号', () => {
   const store = new Store(':memory:');
   try {
     const { bots, count } = adminBots(store);
-    assert.ok(count > 0 && count === bots.length);
+    assert.ok(count >= 7 && count === bots.length);
     for (const bot of bots) {
       assert.equal(genderForSet(bot.outfit), bot.gender);
       assert.ok(weapons.some(w => w.id === bot.weapon));
     }
     assert.equal(store.db.prepare('SELECT count(*) AS n FROM users').get()!.n, 0);
   } finally { store.close(); }
+});
+
+test('只有原封不动的默认名单扩充，旧服禁用、改名和自定义数量均保留', t => {
+  const store = new Store(':memory:');
+  t.after(()=>store.close());
+  const db=store.db;
+  db.exec("DELETE FROM pvp_bots WHERE id>'bot:04'");
+  const original=adminBots(store).bots;
+  assert.equal(original.length,4);
+  for(const change of ["UPDATE pvp_bots SET enabled=0", "UPDATE pvp_bots SET name='海盐' WHERE id='bot:01'",
+    "DELETE FROM pvp_bots WHERE id='bot:04'"]) {
+    db.exec('SAVEPOINT custom');
+    db.exec(change);
+    const config=adminBots(store).bots;
+    db.exec(highlandBots);
+    assert.deepEqual(adminBots(store).bots,config);
+    db.exec('ROLLBACK TO custom; RELEASE custom');
+  }
+  db.exec(highlandBots);
+  db.exec(highlandBots);
+  assert.equal(adminBots(store).count,8);
 });
 
 test('管理接口读写均校验密钥，普通玩家不能关闭机器人', async t => {

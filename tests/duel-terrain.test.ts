@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { act, createArena, trajectory, type Fighter } from '../assets/scripts/online/arena';
 import { distanceUnit } from '../assets/scripts/online/arena-aim';
 import { duelAim, duelMap, duelTarget } from '../assets/scripts/online/duel';
-import { duelMaps, duelSpawns, getDuelMap } from '../assets/scripts/online/duel-maps';
+import { duelMaps, ordinaryMaps, duelSpawns, getDuelMap } from '../assets/scripts/online/duel-maps';
 import { standingY } from '../assets/scripts/online/duel-physics';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { botTurn, duelView } from '../server/duel';
@@ -17,16 +17,16 @@ function match(seed:number,weapon='16') {
   return a;
 }
 
-test('31 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、上有趴姿净空',()=>{
-  assert.equal(duelMaps.length,31);
-  assert.equal(new Set(duelMaps.map(map=>map.name)).size,31);
-  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,31);
+test('36 张实体地图覆盖 10 到 28 距，全部出生点下有落脚面、上有趴姿净空',()=>{
+  assert.equal(duelMaps.length,36);
+  assert.equal(new Set(duelMaps.map(map=>map.name)).size,36);
+  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,36);
   assert.deepEqual(new Set(duelMaps.map(map=>map.width/distanceUnit)),
-    new Set(Array.from({length:11},(_,i)=>i+10)));
+    new Set([...Array.from({length:11},(_,i)=>i+10),24,25,26,27,28]));
   for(const [index,map] of duelMaps.entries()) {
     assert.equal(map.id,String(index+1).padStart(2,'0'));
     const terrain={mapId:map.id,holes:[]};
-    assert.equal(new Set(map.spawns.map(p=>p.x)).size,4);
+    assert.equal(new Set(map.spawns.map(p=>p.x)).size,map.eightOnly?8:4);
     for(const {x,y} of map.spawns) {
       assert.ok(x>=100 && x<=map.width-100,map.name);
       for(const dx of [-35,0,35]) assert.equal(standingY(terrain,x+dx,y-95),y,map.name);
@@ -48,7 +48,7 @@ test('圣诞夜树顶、礼盒、拐杖糖可破坏，雪村背景不提供支�
 });
 
 test('随机换边和调整座位不会拆散队伍，1v1 使用每侧一席，余下两席各留给一名队友',()=>{
-  for(const [index,map] of duelMaps.entries()) {
+  for(const [index,map] of ordinaryMaps.entries()) {
     const pairs=new Set<string>();
     for(let permutation=0;permutation<8;permutation++) {
       const seed=index+permutation*duelMaps.length;
@@ -72,7 +72,7 @@ test('随机换边和调整座位不会拆散队伍，1v1 使用每侧一席，�
 });
 
 test('八种站位、双向强风和无风时，每张图开局所有武器都有越过实体的命中解',()=>{
-  for(const [index,map] of duelMaps.entries()) {
+  for(const [index,map] of ordinaryMaps.entries()) {
     for(let permutation=0;permutation<8;permutation++) {
       const a=match(index+permutation*duelMaps.length);
       const actor=a.players[0]!;
@@ -186,8 +186,8 @@ test('三叉连发混合命中角色和平台，每次按实际到达顺序扣�
 });
 
 test('原有薄地形连续挖同侧脚下，后续炮弹随地表下降，仍有剩余生命时坠落判负',()=>{
-  for(const [index,map] of duelMaps.entries()) {
-    if(map.fourOnly) continue; // Thick fields have their own survival checks in duel-frontiers.
+  for(const [index,map] of ordinaryMaps.entries()) {
+    if(map.frontier) continue; // Thick fields have their own survival checks in duel-frontiers.
     let a=match(index);
     const start=a.players[1]!;
     let direct=0;

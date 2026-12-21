@@ -302,6 +302,15 @@
 .mb-rage-item:after {content:'必杀';position:absolute;bottom:-3px;right:-4px;color:#fffbea;paint-order:stroke;
   font-size:17px;letter-spacing:1px;-webkit-text-stroke:3px #801507;text-shadow:0 1px 2px #461522}
 .mb-used .violet {background:linear-gradient(#f4a2ff,#b02ace 60%,#571990)}
+.mb-used b.mb-soul-badge {
+  position:relative; border-color:#b6ffff; background:linear-gradient(#267d9b,#152149);
+  box-shadow:0 0 0 2px #15475e,0 0 8px #75fbff,inset 0 2px 4px #7fffff;
+}
+.mb-used .mb-soul-badge::before {
+  content:'灵'; position:absolute; left:-5px; top:-5px; padding:1px 2px;
+  color:#062953; background:#99ffff; border:1px solid #0c4868; border-radius:6px;
+  font:900 15px/1 system-ui; text-shadow:none;
+}
 .mb-track,.mb-track>div,.mb-track>div::before,.mb-track svg {position:absolute;inset:0;width:1280px;height:720px;pointer-events:none}
 .mb-track>div::before {content:'';background:var(--plate) var(--placement) no-repeat}
 .mb-track>div:nth-child(2)::before {transform:scaleX(-1)}
@@ -671,7 +680,9 @@
   width:1.38em;height:1.38em
 }
 .fk-slots button[aria-pressed=true] b {background:#10597b;color:white}
-.fk-grid {display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(3,minmax(0,1fr));gap:.46em}
+.fk-grid {display:grid;grid-template:repeat(3,minmax(0,1fr))/repeat(12,minmax(0,1fr));gap:.46em}
+.fk-grid .fk-item {grid-column:span 4}
+.fk-grid .fk-item:nth-child(n+7) {grid-column:span 3}
 .field-kit .fk-item {
   overflow:hidden;isolation:isolate;border-color:#773f20;color:#fffce7;text-shadow:0 .08em .16em #120320;
   background:radial-gradient(ellipse at center 32%,#ffffff52,transparent 68%),linear-gradient(155deg,var(--glint,#50c6f1),var(--deep,#135491) 78%);
@@ -707,6 +718,7 @@
 .fk-item[data-kit=weaken],.mb-tactic.mb-weaken {--glint:#ad6cc9;--deep:#512370}
 .fk-item[data-kit=enrage],.mb-tactic.mb-enrage {--glint:#ffbf32;--deep:#c43712}
 .fk-item[data-kit=cleanse],.mb-tactic.mb-cleanse {--glint:#6adeff;--deep:#026184}
+.fk-item[data-kit=guide],.mb-tactic.mb-guide {--glint:#83f7ff;--deep:#174d9b}
 
 .mb-pet-attacks {position:absolute;left:564px;top:39px;display:flex}
 .mb .mb-pet-attacks button {
@@ -726,7 +738,7 @@
 .bp-pet p b {color:#8e420a}
 
 /* Team support stays below the playable ground and leaves the map draggable. */
-.mb-soul,.mb-spirited {
+.mb-soul {
   position:absolute; z-index:2; display:flex; align-items:center;
   background:linear-gradient(180deg,#223d66f7,#0d1e3cf5 74%);
   border:2px solid #ffdf93; box-shadow:0 3px 0 #5f330e,0 5px 16px #0b0b29a8,inset 0 0 0 3px #49718b;
@@ -761,11 +773,13 @@
   font-style:normal; color:#a1ffff; border-radius:50%; height:25px; width:25px; font-size:16px;
 }
 .mb-soul button[aria-disabled=true] { filter:saturate(.4) brightness(.73); cursor:help }
+.mb-soul.enemy-turn button[data-gift] { filter:grayscale(1) brightness(.72); cursor:not-allowed }
+.mb-soul.enemy-turn header em { color:#ffcc99; font-weight:bold }
 .mb-soul button.spent::after { content:'✓'; position:absolute; font-size:45px; color:#7effbe }
 .mb-soul button[aria-disabled=false]:hover { filter:brightness(1.2) }
-.mb-soul button[data-grave],.mb-spirited button {
+.mb-soul button[data-grave],.mb button.mb-spirited {
   padding:3px 16px; color:white; border-radius:18px; border:1.5px solid #92fcff;
   background:linear-gradient(#35b9cd,#15659b); box-shadow:0 2px 0 #082242; margin-top:3px;
 }
-.mb-spirited { left:50%; transform:translateX(-50%); bottom:184px; padding:5px 15px; gap:6px; font-size:17px }
-.mb-spirited button { margin:0 }
+.mb button.mb-spirited { position:absolute; z-index:2; right:300px; bottom:168px; padding:6px 15px; font-size:17px }
+.mb button.mb-spirited:disabled { filter:saturate(.5) brightness(.83); cursor:default }

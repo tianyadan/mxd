@@ -30,6 +30,7 @@ export const pic = (name: string, cls = '') => `<img class="${cls}" draggable="f
 export const button = (go: string, title: string, kind = '') =>
   `<button type="button" class="wood ${kind}" data-go="${go}">${title}</button>`;
 export const getDungeon = dungeonFor;
+export const duelModeName = (size:number) => size ? `${size} 对 ${size}` : '自由组队';
 export const number = (d: Dungeon) => d.art;
 const banner = (text: string) => `<h1 class="banner"><span>✦</span>${text}<span>✦</span></h1>`;
 const back = (go: string) =>
@@ -321,7 +322,7 @@ export function arrival(r: Room) {
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
     <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
-    <p>${r.duel?(r.seats.length===4?'2 对 2':'1 对 1')+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <p>${r.duel?duelModeName(r.seats.length/2)+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${safe(m.name)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
 export function result(r: Room, owner: boolean) {

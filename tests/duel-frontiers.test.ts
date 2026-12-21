@@ -17,7 +17,7 @@ const seats=Array.from({length:4},(_,i):Fighter=>({
 test('四人长图全宽有实心地层，地标与地表镜像对称，出生平台有双向移动空间',()=>{
   assert.equal(frontierMaps.length,10);
   for(const map of frontierMaps) {
-    assert.equal(map.fourOnly,true);
+    assert.equal(map.frontier,true);
     assert.ok([18,19,20].includes(map.width/distanceUnit));
     const ground=duelSurface({mapId:map.id,holes:[]});
     for(let x=.5;x<map.width;x++) {

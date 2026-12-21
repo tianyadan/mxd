@@ -210,7 +210,7 @@ export function weaponTraits(id: string): WeaponTraits {
 
 export const tactics = {
   fly:'纸飞机', hide:'隐身', heal:'个人加血', teamHide:'组队隐身', teamHeal:'组队加血',
-  noPit:'免坑', weaken:'弱化', enrage:'激怒', cleanse:'净化',
+  noPit:'免坑', weaken:'弱化', enrage:'激怒', cleanse:'净化', guide:'引导',
 } as const;
 export type Tactic = keyof typeof tactics | '';
 export const skillSlots=3;

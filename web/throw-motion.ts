@@ -41,7 +41,7 @@ export function throwFrame(shot:Shot, elapsed:number, feet:Point) {
     y:mix(ball.y+10-6*u*dy+follow*(2+5*dy),-6,settle),
   };
   const open=ease(t,-16,26)*(1-ease(t,58,recoveryMs));
-  return {bullet,skill:shot.skill,split:shot.bullets[index+1]?.delay===bullet.delay,
+  return {bullet,skill:shot.skill,nuke:!!shot.soul?.nuke,split:shot.bullets[index+1]?.delay===bullet.delay,
     t,coil:coil*effort,extend,recoil:recoil*effort,ball,wrist,open,
     show:ease(t,-windupMs,-windupMs+52)*(1-ease(t,118,recoveryMs)),
     size:(.48+.52*u**4)*ease(t,-windupMs,-124)};

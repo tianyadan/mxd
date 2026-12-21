@@ -1,3 +1,4 @@
+import { duelModeName } from './views';
 import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
 import { twilight, isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
@@ -8,16 +9,19 @@ import { tile } from './skill-art';
 
 export function tacticButtonState(a:Arena,p:Player,id:TacticId,reserved:number,flying:boolean,special:boolean) {
   const state = tacticState(p,id,id==='fly'?0:reserved,a);
-  const cancel = id==='fly' && flying;
-  const reason = cancel ? '' : state.endsTurn && (special || reserved) ?
-    '请先取消飞行或特殊技能并清空组合' : state.reason;
+  const selected = id==='fly' && flying;
+  const cancel = selected && !a.duel;
+  const reason = cancel ? '' : state.endsTurn && (special || reserved || flying) ?
+    a.duel ? '本回合已选定技能，不能更换' : '请先取消飞行或特殊技能并清空组合' : state.reason;
   const charges = Number.isFinite(state.remaining) ? '×'+state.remaining : '';
   const label = cancel ? '取消飞行' : tactics[id]+charges;
   const hidden = (id==='hide' || id==='teamHide' && !!state.reason) && p.hidden;
-  const status = !state.remaining ? '已用完' : hidden ? '隐身 '+(p.hideUntil-p.turns) :
+  const status = selected && a.duel ? '已选定' :
+    id==='guide' && (p.guided || p.soulBuff?.guide) ? '引导中' :
+    !state.remaining ? '已用完' : hidden ? '隐身 '+(p.hideUntil-p.turns) :
     id==='noPit' && p.noPit ? '免坑 '+p.noPit : state.cd ? '冷却 '+state.cd : '';
   const title = label+' Lv.'+state.level+' · '+state.description+' · '+state.cost+' 体力'+(reason?' · '+reason:'');
-  return {label,title,status,reason,cancel,cost:state.cost,endsTurn:state.endsTurn && id!=='fly'};
+  return {label,title,status,reason,selected,cancel,cost:state.cost,endsTurn:state.endsTurn && id!=='fly'};
 }
 
 export function lossConditions(a: Arena) {
@@ -111,8 +115,8 @@ export class BattleHud {
       const state=tacticButtonState(a,p,id,reserved,flying,special);
       button.disabled=!ready;
       button.setAttribute('aria-disabled',String(!ready || !!state.reason));
-      button.classList.toggle('selected',state.cancel);
-      if(id==='fly') button.setAttribute('aria-pressed',String(state.cancel));
+      button.classList.toggle('selected',state.selected);
+      if(id==='fly') button.setAttribute('aria-pressed',String(state.selected));
       button.title=state.title+' ('+button.getAttribute('aria-keyshortcuts')+')';
       button.setAttribute('aria-label',state.title);
       button.dataset.cost=String(state.cost);
@@ -250,7 +254,7 @@ export class BattleHud {
       boss.querySelector('span')!.textContent = role ? leader.hp+' / '+leader.maxHp : leader.maxHp ? Math.ceil(ratio*100)+'%' : leader.stance ? '架势' : '已压制';
     }
     this.quest.querySelector('.mb-round')!.textContent = '回合 '+(a.round+a.roundOffset)+' / '+(a.limit+a.roundOffset);
-    this.quest.querySelector('.mb-stage')!.textContent = a.duel?(a.players.length===4?'2 对 2':'1 对 1'):'第 '+a.stage+' 关';
+    this.quest.querySelector('.mb-stage')!.textContent = a.duel?duelModeName(a.players.length/2):'第 '+a.stage+' 关';
     this.quest.querySelector('.mb-goal')!.textContent = leader?.maxHp && a.objective.startsWith(leader.name) ?
       '击败'+leader.name : a.objective;
     this.quest.querySelector('.mb-ritual')!.textContent=twilight(a) || (a.dungeonId==='mushroom-crossing' && a.stage===2) ? a.hint : '';

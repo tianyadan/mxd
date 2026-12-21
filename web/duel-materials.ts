@@ -1,3 +1,4 @@
+import { highlandArt } from './duel-highland-art';
 import { frontierArt } from './duel-frontier-art';
 import { christmasArt } from './duel-christmas';
 import type { DuelMap, Solid, XY } from '../assets/scripts/online/duel-shapes';
@@ -341,7 +342,8 @@ function platform(c:Ctx,map:DuelMap,solid:Solid,index:number) {
     trim(f,points.slice(0,rim));
   }
   c.save();
-  if(map.fourOnly) frontierArt(c,map,solid,left,top,right-left,bottom-top,surface,rng);
+  if(map.eightOnly) highlandArt(c,map,solid,left,top,right-left,bottom-top,surface,rng);
+  else if(map.frontier) frontierArt(c,map,solid,left,top,right-left,bottom-top,surface,rng);
   else if(map.id==='21') christmasArt(c,solid,left,top,right-left,bottom-top,surface);
   else (Number(map.id)<=10?earlyArt:lateArt)(c,map,solid,index);
   c.restore();

@@ -9,7 +9,7 @@ export const petButtons=`<div class="mb-pet-attacks">
   </button>
 </div>`;
 
-export function syncPetButtons(row:HTMLElement,p:Player,holding:boolean) {
+export function syncPetButtons(row:HTMLElement,p:Player,holding:boolean,conflict='') {
   const button=row.querySelector('button')!;
   const state=petAttackState(p);
   button.hidden=!state;
@@ -22,8 +22,9 @@ export function syncPetButtons(row:HTMLElement,p:Player,holding:boolean) {
   }
   button.querySelector('span')!.textContent=holding?'松开发射':petShell.name;
   button.querySelector('i')!.textContent=state.reason?p.petEnergy+'/'+petSkillCost:'';
-  button.classList.toggle('dim',!!state.reason);
+  const reason=conflict || state.reason;
+  button.classList.toggle('dim',!!reason);
   button.classList.toggle('chosen',holding);
-  button.setAttribute('aria-disabled',String(!!state.reason));
-  button.title=state.reason||petShell.name+' (F) · 按住蓄力，松开发射 · '+petShell.amount+'% 暴击 · 消耗 '+petSkillCost+' 能量';
+  button.setAttribute('aria-disabled',String(!!reason));
+  button.title=reason||petShell.name+' (F) · 按住蓄力，松开发射 · '+petShell.amount+'% 暴击 · 消耗 '+petSkillCost+' 能量';
 }

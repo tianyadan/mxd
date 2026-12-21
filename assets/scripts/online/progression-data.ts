@@ -7,7 +7,7 @@ export const limits = {
 
 export const extensions = {
   vip: { name: 'VIP', enabled: false, description: '特权系统暂未开放' },
-  pvp: { name: 'PVP', enabled: true, description: '星雪竞技场 · 1 对 1 / 2 对 2 实时对战' },
+  pvp: { name: 'PVP', enabled: true, description: '星雪竞技场 · 1 对 1 / 2 对 2 / 4 对 4 实时对战' },
 } as const;
 
 // 新币种在这里登记，并提升存档版本以便旧档补齐余额。商品价格与图鉴费使用同一币种。

@@ -346,6 +346,25 @@ export class GameCues {
         this.note(.56,2349,1810,.272,.031,.02,-.22);
         chimes([740,988],.74,.023);
         break;
+      case '32': // Tuscan campanile
+        for(const t of [0,.68]) for(const hz of [330,664,983]) this.note(t,hz,hz*.998,1.28,.043,.009,.3-t);
+        break;
+      case '33': // canyon echo
+        air(163,630,.098);
+        for(const t of [0,.39,.78]) this.note(t,376,286,.32,.07/(1+t*5),.046,t-.45,'triangle');
+        break;
+      case '34': air(1851,4510,.05); chimes([1480,2217,2794,1865],.153,.027); break;
+      case '35':
+        air(640,1430,.058);
+        for(const t of [.06,.16,.74]) this.note(t,1800,2640,.076,.025,.02,-.35+t);
+        chimes([587,880],.46,.027);
+        break;
+      case '36':
+        for(const t of [0,.22,.55,.77]) {
+          this.wind(t,3720,1150,.082,.067,.005,t-.47);
+          this.note(t,682,340,.12,.035,.015,t-.47);
+        }
+        break;
       case '21': // sleigh bells over the snow
         for(const t of [0,.227,.34,.45,.68,.91,1.02]) {
           for(const hz of [2286,2921,3664,4119,5019]) {

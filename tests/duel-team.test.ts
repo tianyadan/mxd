@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { abandon, act, createArena, ground, nextActor, type Fighter } from '../assets/scripts/online/arena';
 import { duelAim, duelMap, duelRivals, duelWon, sameTeam } from '../assets/scripts/online/duel';
-import { duelMaps } from '../assets/scripts/online/duel-maps';
+import { duelMaps, ordinaryMaps } from '../assets/scripts/online/duel-maps';
 
 function member(id:string,team:0|1):Fighter {
   return {id,name:id,weapon:'02',hp:300,damage:200,agility:2000,pet:'',form:0,outfit:'01',team};
@@ -19,7 +19,7 @@ test('竞技场拒绝不对等阵容，任意合法地图换边或调整入队�
   assert.throws(()=>pair(0,players.slice(0,3)),/1v1|2v2/);
   assert.throws(()=>pair(0,[member('A',1),...players.slice(1)]),/人数/);
   const joined=[players[1]!,players[3]!,players[0]!,players[2]!];
-  for(const [i,map] of duelMaps.entries()) for(let side=0;side<8;side++){
+  for(const [i,map] of ordinaryMaps.entries()) for(let side=0;side<8;side++){
     const a=pair(i+side*duelMaps.length,joined);
     assert.equal(a.terrain!.mapId,map.id);
     assert.equal(new Set(a.players.map(p=>p.x)).size,4);

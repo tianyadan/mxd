@@ -118,13 +118,13 @@ class PlayerLayer {
           throwArm(c,look,cast);
           c.restore();
         }
-        if(cast.skill!=='pet' && cast.t<0 && cast.size>0) {
+        if((cast.skill!=='pet' || cast.nuke) && cast.t<0 && cast.size>0) {
           const {bullet,ball,size,skill,split}=cast;
           const angle=(dir===1?0:Math.PI)-dir*(bullet.angle*Math.PI/180+cast.coil*1.3);
           c.save();
           const held=maple ? mapleHeldPoint(cast.t,ball,scale) : ball;
           c.translate(dir*held.x,held.y);
-          this.art.heldProjectile(p,split,angle,size,skill);
+          this.art.heldProjectile(p,split,angle,size,skill,cast.nuke);
           c.restore();
         }
       }

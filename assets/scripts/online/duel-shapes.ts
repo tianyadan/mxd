@@ -10,14 +10,15 @@ export interface Solid {
 }
 export interface DuelMap {
   id: string;
-  fourOnly?:true;
+  frontier?:true;
+  eightOnly?:true;
   name: string;
   width: number; // world units, 128 per distance
   sky: string; // e.g. 'stage/06-1'
   material: 'grass'|'timber'|'brass'|'ice'|'stone'|'sand'|'crystal'|'cloud'|'volcanic'|'coral';
   colors: [string,string,string,string]; // lit rim, mid, rock shadow, accent
   solids: Solid[];
-  spawns: [Point,Point,Point,Point]; // left pair, then right pair
+  spawns: [Point,Point,Point,Point] | [Point,Point,Point,Point,Point,Point,Point,Point]; // left side first
 }
 // Old room snapshots store only x, y and r. Keep the compact representation
 // for circles. For a square cut, r is half the side length.

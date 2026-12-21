@@ -47,6 +47,20 @@ export function comboPicks<T extends number>(value: T | readonly T[]): readonly 
 export function comboTotal(value: number | readonly number[]) {
   return typeof value === 'number' ? value : value.reduce((sum, n) => sum + n, 0);
 }
+// A second charge may add cards but cannot trade two +1s for a +2.
+export function isComboExtension(old: Combo | undefined, next: Combo | undefined) {
+  if (!old) return true;
+  if (old.fork && !next?.fork) return false;
+  for (const key of ['extra', 'boost'] as const) {
+    const available = [...comboPicks<number>(next?.[key] ?? 0)];
+    for (const value of comboPicks<number>(old[key])) {
+      const index = available.indexOf(value);
+      if (index < 0) return false;
+      available.splice(index, 1);
+    }
+  }
+  return true;
+}
 export function tally(c: Combo, table = comboPrices) {
   let cost = c.fork ? table.fork : 0;
   for (const n of comboPicks(c.extra)) cost += table.extra[n]!;
@@ -87,9 +101,14 @@ export function bestBoosts(stamina: number): number[] {
 
 export type ComboCard = 'plus1' | 'plus2' | 'fork' | 'boost';
 /** 预览、点击和快捷键共用。不可追加时保留当前组合。 */
-export function addComboCard(c: Combo, key: ComboCard, stamina: number, ultimate = false): Combo | undefined {
+export function addComboCard(c: Combo, key: ComboCard, stamina: number, ultimate = false, preserveBoosts = false): Combo | undefined {
   if (key === 'boost') {
-    // 改选必杀会退回手动三叉的体力，可再次按新预算优化。
+    // 竞技场保留已选档位，只用剩余体力追加。副本切换必杀时可重新优化。
+    if (preserveBoosts && c.boost) {
+      const more = bestBoosts(stamina - tally(c));
+      if (!more.length) return;
+      return { ...c, boost: [...comboPicks(c.boost), ...more] };
+    }
     const boosts = bestBoosts(stamina - tally({ ...c, boost: 0 }));
     if (comboTotal(boosts) <= comboTotal(c.boost)) return;
     return { ...c, boost: boosts.length === 1 ? boosts[0]! : boosts };

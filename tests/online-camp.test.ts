@@ -942,7 +942,7 @@ test('新春版升级接续上一版双人远征，保留装备和角色，旧�
   assert.deepEqual(next.room?.arena?.players,before.room!.arena!.players);
   assert.equal(next.profileKey,before.profileKey);
   assert.equal(next.room?.code,h.room(guest).code);
-  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pvp_bots').get()?.n,4);
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pvp_bots').get()?.n,8);
   assert.throws(()=>h.execute(host,{...h.packet(host,{type:'leave'}),version:old}),/刷新/);
 });
 

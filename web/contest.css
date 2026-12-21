@@ -90,6 +90,7 @@
 .ct-remove {width:36px;height:36px;margin:4px;font-size:30px;line-height:30px;background:#dd4521;color:white;border:2px solid #ffbf59;border-radius:50%}
 .ct-seat small {position:absolute;bottom:5px;left:6px;color:#fff;background:#633b25c9;padding:3px 8px;border-radius:12px}
 .ct-vacant {grid-template-rows:auto auto;gap:6px;align-content:center;justify-items:center;color:#a86832;background:#ffe4b7}
+.ct-vacant span {font-size:16px;color:#914e22}
 .ct-vacant svg {width:41px;height:46px}
 .ct-vacant i {font:900 54px/1 sans-serif}
 .ct-vacant:disabled {filter:none;background:#e6c699;color:#ac7d49;box-shadow:inset 0 3px 10px #99542a3d;border-color:#c3915c}
@@ -107,7 +108,10 @@
 .ct-cover span {display:flex;align-items:center;font-size:18px;gap:6px;margin-bottom:14px}
 .ct-cover svg {width:32px;height:32px}
 .ct-map nav {width:96%;display:flex;align-items:center;border-radius:12px;overflow:hidden;background:#e8bf84}
-.ct-map nav button {flex:1;line-height:48px;font-size:18px}
+.ct-map nav button {flex:1;line-height:48px;font-size:17px;white-space:nowrap}
+.ct-map nav button+button {box-shadow:inset 1px 0 #b9763d88}
+.ct-map nav button:first-child {flex:1.45}
+.ct-map nav button:enabled:hover {background-color:#ffda8a}
 .ct-map nav [aria-pressed=true] {background:linear-gradient(#ffb433,#e96c10);text-shadow:0 2px #ad4413;color:#fff}
 .ct-map b {font-size:20px;color:#995421}
 .ct-map .wood {height:62px;font-size:22px}
@@ -144,9 +148,9 @@
 .ct-fighter .ct-name {font-size:20px;gap:3px}
 .ct-fighter .ct-name .lv-badge {width:36px;height:36px}
 .ct-fighter .ct-name .gender-mark {text-shadow:0 1px 2px white}
-.ct-fighter:not(:only-of-type) .ct-figure .ct-avatar {height:82%}
-.ct-fighter:not(:only-of-type) .ct-figure .weapon-halo {top:41%;height:85%}
-.ct-fighter:not(:only-of-type) .ct-gun,.ct-fighter:not(:only-of-type) .ct-companion {width:35%;height:29%;bottom:0}
+.ct-loading:not(.ct-eight) .ct-fighter:not(:only-of-type) .ct-figure .ct-avatar {height:82%}
+.ct-loading:not(.ct-eight) .ct-fighter:not(:only-of-type) .ct-figure .weapon-halo {top:41%;height:85%}
+.ct-loading:not(.ct-eight) .ct-fighter:not(:only-of-type) .ct-gun,.ct-loading:not(.ct-eight) .ct-fighter:not(:only-of-type) .ct-companion {width:35%;height:29%;bottom:0}
 .ct-percent {
   color:#fff;font-size:20px;line-height:29px;text-shadow:0 2px 2px #14234e;
   background:linear-gradient(#fff471,#ffad1a 53%,#ea790b 54%,#ffaf1f) no-repeat,#071733;
@@ -157,3 +161,11 @@
 .ct-count em {font:italic 1000 113px/.95 Arial,sans-serif;letter-spacing:-10px;padding-right:12px;color:#fff5b5;-webkit-text-stroke:3px #ffe392;text-shadow:0 6px #ff9300,0 11px #ac3808,0 16px 20px #52110a}
 .ct-count time {font-size:42px;font-variant-numeric:tabular-nums;margin:15px 0 -16px}
 .ct-count b {font-size:22px;color:#ffde84}
+
+/* With four on each side, keep both rows and all eight progress bars in view. */
+.ct-eight {padding-top:110px}
+.ct-eight h1 {top:14px}
+.ct-eight .ct-side {height:548px;display:grid;grid-template:1fr 1fr / 1fr 1fr;gap:9px}
+.ct-eight .ct-fighter {min-height:0;grid-template-rows:1fr 44px 32px}
+.ct-eight .ct-percent {line-height:26px;font-size:18px}
+.ct-count strong {color:#fff5b5;font-size:30px;letter-spacing:3px}

@@ -198,7 +198,7 @@ test('旧版竞技房归档，玩家保留原档案并可重新匹配',async t=>
   const key=state(alice).profileKey;
   match(alice); match(bob); load(alice);
   const before=load(bob);
-  const old=CONTENT_VERSION.replace(/duel-5$/, 'duel-2');
+  const old=CONTENT_VERSION.replace(/duel-6$/, 'duel-2');
   store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
   restart();
   assert.equal(room(alice),null);
@@ -498,7 +498,7 @@ test('旧 duel-3 机器人战保留原图、玩家和机器人，房间号不变
   match(alice);
   tick(7000);
   const r=load(alice);
-  const old=CONTENT_VERSION.replace(/duel-5$/, 'duel-3');
+  const old=CONTENT_VERSION.replace(/duel-6$/, 'duel-3');
   store.db.prepare(`UPDATE rooms SET body=json_remove(
     json_set(body,'$.version',?,'$.duel.bot',json_extract(body,'$.duel.bots[0]'),'$.duel.seed',?),
     '$.duel.bots','$.duel.searching','$.duel.bot.team','$.seats[0].team',
@@ -695,28 +695,28 @@ for (const humanWins of [true,false]) {
   });
 }
 
-test('四人专用地图切换模式，加载和开战继承服务端地形规则，旧加载保持原图',async t=>{
+test('八人专用地图切换模式，加载和开战继承服务端地形规则，旧加载保持原图',async t=>{
   const {alice,send,match,load,store,restart,room}=await pair(t);
   send(alice,{type:'duelCreate'});
-  const selected=send(alice,{type:'duelMap',mapId:'31'})!;
-  assert.equal(selected.duel!.size,2);
+  const selected=send(alice,{type:'duelMap',mapId:'36'})!;
+  assert.equal(selected.duel!.size,4);
   assert.equal(selected.duel!.indestructible,undefined);
   const solo=send(alice,{type:'duelMode',size:1})!;
   assert.equal(solo.duel!.chosenMap,undefined);
-  send(alice,{type:'duelMap',mapId:'22'});
+  send(alice,{type:'duelMap',mapId:'32'});
   const lobby=match(alice);
-  assert.equal(lobby.seats.length,4);
+  assert.equal(lobby.seats.length,8);
   assert.equal(typeof lobby.duel!.indestructible,'boolean');
-  assert.equal(lobby.duel!.mapId,'22');
+  assert.equal(lobby.duel!.mapId,'32');
   restart();
   const arena=load(alice).arena!;
   assert.equal(!!arena.terrain!.indestructible,lobby.duel!.indestructible);
-  assert.equal(arena.terrain!.mapId,'22');
+  assert.equal(arena.terrain!.mapId,'32');
   send(alice,{type:'leave'});
   send(alice,{type:'duelCreate'});
   send(alice,{type:'duelMap',mapId:'20'});
   const old=match(alice);
-  const version=CONTENT_VERSION.replace(/duel-5$/, 'duel-4');
+  const version=CONTENT_VERSION.replace(/duel-6$/, 'duel-4');
   store.db.prepare(`UPDATE rooms SET body=json_remove(json_set(body,'$.version',?,'$.duel.seed',?),'$.duel.indestructible') WHERE code=?`)
     .run(version,21*15+19,old.code);
   restart();
@@ -742,7 +742,10 @@ test('灵魂指令走真实房间，队友蓄力时可移动助战，不改行�
   advance(120);
   const move={type:'soulMove',x:p.x+80,y:250} as const;
   play(bob,move);
-  assert.throws(()=>play(bob,move),/已移动/);
+  const next={x:p.x+12,y:262};
+  const queued=play(bob,{...move,...next}).arena!.players.find(u=>u.id===bob)!.soul!;
+  assert.equal(queued.x,move.x);
+  assert.deepEqual(queued.queued,next);
   play(bob,{type:'soulGift',gift:'boost10'});
   const after=room(alice);
   assert.equal(after.token,charging.token);
@@ -753,4 +756,128 @@ test('灵魂指令走真实房间，队友蓄力时可移动助战，不改行�
   const release=play(alice,{type:'shoot',angle:48,power:1,direction:1});
   assert.equal(release.arena!.lastShot!.soul?.boost,10);
   assert.equal(release.arena!.players.find(u=>u.id===alice)!.soulBuff,undefined);
+});
+
+test('4v4 席位关闭、补位、换房主和离队不会挤走其他席位',async t=>{
+  const {alice,bob,room,match,send,load}=await pair(t);
+  send(alice,{type:'duelCreate'});
+  send(alice,{type:'duelMode',size:4});
+  send(alice,{type:'duelSeat',slot:1});
+  send(alice,{type:'duelBot',enabled:true,slot:3});
+  assert.throws(()=>send(alice,{type:'duelBot',enabled:true,slot:3}),/占用/);
+  const joined=send(bob,{type:'duelQuick'})!;
+  assert.equal(joined.seats.find(s=>s.id===bob)!.slot,2);
+  assert.deepEqual(joined.duel?.closedSlots,[1]);
+  assert.throws(()=>send(alice,{type:'duelMode',size:2}),/移出/);
+  assert.throws(()=>match(alice),/开放/);
+  assert.equal(room(alice).seats.length,3);
+  send(alice,{type:'duelSeat',slot:1});
+  const full=send(alice,{type:'duelBot',enabled:true,slot:1})!;
+  const bot=full.seats.find(s=>s.slot===1)!;
+  send(alice,{type:'duelBot',enabled:false,id:bot.id});
+  send(alice,{type:'leave'});
+  const left=room(bob);
+  assert.equal(left.owner,bob);
+  assert.deepEqual(left.seats.map(s=>s.slot),[0,3]);
+  send(bob,{type:'duelMap',mapId:'35'});
+  const lobby=match(bob);
+  assert.equal(lobby.partySize,8);
+  assert.equal(new Set(lobby.seats.map(s=>s.id)).size,8);
+  for(const team of [0,1]) assert.deepEqual(lobby.seats.filter(s=>s.team===team).map(s=>s.slot).sort(),[0,1,2,3]);
+  const a=load(bob).arena!;
+  assert.equal(a.terrain?.mapId,'35');
+  assert.equal(a.players.length,8);
+});
+
+test('4v4 两支真人与机器人混队合房，保留八个独立出生位及重连状态',async t=>{
+  const {alice,bob,send,room,match,load,restart,advance,play,tick}=await pair(t);
+  for(const id of [alice,bob]) {
+    send(id,{type:'duelCreate'});
+    send(id,{type:'duelMode',size:4});
+    match(id);
+  }
+  const ready=room(bob);
+  assert.equal(ready.phase,'loading');
+  assert.match(ready.duel!.mapId!,/^3[2-6]$/);
+  assert.equal(new Set(ready.seats.map(s=>s.id)).size,8);
+  restart();
+  load(bob);
+  const a=load(alice).arena!;
+  assert.equal(new Set(a.players.map(p=>p.x)).size,8);
+  const host=a.players.find(p=>p.id===alice)!;
+  assert.notEqual(host.team,a.players.find(p=>p.id===bob)!.team);
+  for(const p of a.players) assert.equal(p.team===host.team,(p.x<a.width/2)===(host.x<a.width/2));
+  for(let i=0;i<8;i++) {
+    const r=room(alice);
+    const actor=r.arena!.active;
+    if(actor.startsWith('bot:')) tick(r.playbackMs+r.remainingMs+1);
+    else { advance(r.playbackMs); play(actor,{type:'skip'}); }
+    assert.ok(room(alice).arena!.turn>r.arena!.turn,actor);
+  }
+});
+
+test('普通地图可单挑，duel-5 加载房重启后保留原图和随机换边',async t=>{
+  const {alice,send,room,store,restart,match,load}=await pair(t);
+  send(alice,{type:'duelCreate'});
+  send(alice,{type:'duelMode',size:1});
+  const regular=send(alice,{type:'duelMap',mapId:'31'})!;
+  assert.equal(regular.duel?.size,1);
+  const q=match(alice);
+  const old=CONTENT_VERSION.replace(/duel-6$/,'duel-5');
+  store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?,'$.duel.seed',?) WHERE code=?")
+    .run(old,31*13+30,q.code);
+  restart();
+  assert.equal(room(alice).duel!.mapId,'31');
+  const arena=load(alice).arena!;
+  assert.equal(arena.players.length,2);
+  assert.equal(arena.terrain!.mapId,'31');
+  assert.equal(arena.players[0]!.facing,-1);
+});
+
+test('竞技取消蓄力只取消动作，跨重连保留组合，允许追加，下一行动清空',async t=>{
+  const {alice,bob,match,load,play,room,restart}=await pair(t);
+  match(alice);match(bob);load(alice);
+  const active=load(bob).arena!.active;
+  const combo={extra:1,boost:0,fork:false} as const;
+  play(active,{type:'charge',combo});
+  const canceled=play(active,{type:'cancel'});
+  assert.equal(canceled.chargingId,'');
+  assert.deepEqual(canceled.chargingCombo,combo);
+  restart();
+  assert.deepEqual(room(active).chargingCombo,combo);
+  assert.throws(()=>play(active,{type:'charge'}),/不可撤销/);
+  assert.throws(()=>play(active,{type:'charge',plane:true}),/不可撤销/);
+  assert.throws(()=>play(active,{type:'charge',combo:{...combo,extra:2}}),/不可撤销/);
+  assert.throws(()=>play(active,{type:'skill',skill:'offhand'}),/不能更换/);
+  play(active,{type:'charge',combo:{...combo,boost:10}});
+  play(active,{type:'cancel'});
+  const next=play(active,{type:'skip'}).arena!.active;
+  assert.equal(room(next).chargingCombo,undefined);
+  play(next,{type:'charge',plane:true});
+  assert.equal(play(next,{type:'cancel'}).chargingPlane,true);
+  assert.throws(()=>play(next,{type:'charge'}),/不可撤销/);
+});
+
+test('八名真人可以分队邀请、合房并全部加载，只有最后一名对手离开才结束',async t=>{
+  const {alice,bob,store,send,match,room,load}=await pair(t);
+  const members=await Promise.all(Array.from({length:6},(_,i)=>player(store,'星空旅人'+i)));
+  const left=[alice,...members.slice(0,3)],right=[bob,...members.slice(3)];
+  for(const [host,...team] of [left,right]) {
+    const {code}=send(host!,{type:'duelCreate'})!;
+    send(host!,{type:'duelMode',size:4});
+    for(const id of team) send(id,{type:'join',duel:true,inviter:host!,code,password:''});
+    assert.equal(room(host!).seats.length,4);
+    match(host!);
+  }
+  const all=[...left,...right];
+  for(const [i,id] of all.entries()) assert.equal(load(id).phase,i===7?'battle':'loading');
+  const a=room(alice).arena!;
+  assert.equal(a.players.length,8);
+  assert.ok(a.players.every(p=>p.team===(left.includes(p.id)?0:1)));
+  for(const [i,id] of right.entries()) {
+    send(id,{type:'leave'});
+    assert.equal(room(alice).phase,i===3?'result':'battle');
+  }
+  assert.equal(store.db.prepare('SELECT count(*) AS n FROM duel_records WHERE won=1').get()?.n,4);
+  assert.equal(store.db.prepare('SELECT count(*) AS n FROM duel_records WHERE won=0').get()?.n,4);
 });

@@ -210,7 +210,8 @@ export class Coach {
     const subject=lesson?(state.flying?'飞到前方':state.mode==='ultimate'?'必杀一击':'瞄准教练'):
       a.stage===3 && a.phase===2?'击中亮根，解除藤圈':a.stage===3 && a.progress<2?'接露，让鹿角开花':
       a.stage===1?'播种':a.stage===2?'清除芽灵':'击败鹿王';
-    if(!aim) return tip('.mb-dial',subject,state.flying?'换个角度，找一块空地降落。':'调整位置或清空组合，避开障碍后再瞄准。');
+    if(!aim) return tip('.mb-dial',subject,state.flying?'换个角度，找一块空地降落。':
+      a.duel?'调整角度或位置，避开障碍后再瞄准。':'调整位置或清空组合，避开障碍后再瞄准。');
     const target=name?'瞄准'+name+'，':'';
     const line=target+aim.angle+'°，'+aim.power+' 力。';
     if(state.direction!==aim.direction && !state.holding)

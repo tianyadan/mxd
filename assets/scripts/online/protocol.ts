@@ -5,7 +5,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-5';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-6';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -52,6 +52,7 @@ export interface Seat {
   petClothes?: string;
   petLevel?: number;
   team?: 0 | 1;
+  slot?: number;
   level: number;
   skills: Tactic[];
   ready: boolean;
@@ -117,8 +118,9 @@ export interface DuelSettlement {
 }
 export const duelLoadingMs = 90_000;
 export interface DuelOptions {
-  // 0 follows the actual party size. 1/2 are explicit 1v1 and 2v2.
-  size?: 0 | 1 | 2;
+  // 0 follows the actual party size. 1, 2 and 4 select a fixed team size.
+  size?: 0 | 1 | 2 | 4;
+  closedSlots?:number[];
   partnerSlot?: number; // 1 to 3, or 0 when the host closed the slot
   indestructible?: boolean;
   chosenMap?: string; // a selected map is a bot match, never a public queue
@@ -177,12 +179,12 @@ export type Command =
   | { type: 'match' }
   | { type: 'duelCreate' }
   | { type: 'duelQuick' }
-  | { type: 'duelMode'; size: 0 | 1 | 2 }
+  | { type: 'duelMode'; size: 0 | 1 | 2 | 4 }
   | { type: 'duelSeat'; slot: number }
   | { type: 'duelMap'; mapId: string }
   | { type: 'duelProgress'; token:string; percent:number }
   | { type: 'duelCancel' }
-  | { type: 'duelBot'; enabled: boolean }
+  | { type: 'duelBot'; enabled: boolean; id?:string; slot?:number }
   | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)
   | ({ type: 'map'; boss?: ExpeditionCurrency } & Selection)
   | { type: 'revive'; currency: ExpeditionCurrency; token: string }

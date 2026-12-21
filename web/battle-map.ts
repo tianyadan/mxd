@@ -258,7 +258,7 @@ export class BattleMap {
     }
     if (key === this.previous && this.previousArena === a) return;
     this.previousArena = a;
-    this.panel.classList.toggle('mb-pairs',!!terrain && a.players.length===4);
+    this.panel.classList.toggle('mb-pairs',!!terrain && a.players.length>=4);
     this.previous = key;
     view.style.width = 100*frameRatio(a.width)+'%';
     const c = this.mini.getContext('2d')!;
