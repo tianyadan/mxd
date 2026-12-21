@@ -5,7 +5,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-6';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-6+quests-3+duel-6';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -15,7 +15,7 @@ export const expeditionPrices = {
   revive:{pollen:20, diamonds:2},
   boss:{pollen:50, diamonds:5},
 } as const;
-export type ExpeditionCurrency = keyof typeof expeditionPrices.boss;
+export type ExpeditionCurrency = keyof typeof expeditionPrices.boss | 'vip';
 import type { Tactic } from './arena-data';
 export { tactics, type Tactic } from './arena-data';
 export const difficultyNames = { easy: '简单', normal: '普通', hard: '困难' } as const;
@@ -38,6 +38,7 @@ export interface Listing extends Selection {
   locked: boolean;
 }
 export interface Seat {
+  vipLevel?: number;
   fashionGlow?: import('./smith').FashionGlow;
   gender: Gender | null;
   bubble?: Profile['pack']['bubble'];
@@ -187,7 +188,7 @@ export type Command =
   | { type: 'duelBot'; enabled: boolean; id?:string; slot?:number }
   | ({ type: 'create'; password: string; solo: boolean; boss?: ExpeditionCurrency } & Selection)
   | ({ type: 'map'; boss?: ExpeditionCurrency } & Selection)
-  | { type: 'revive'; currency: ExpeditionCurrency; token: string }
+  | { type: 'revive'; currency: keyof typeof expeditionPrices.revive; token: string }
   | { type: 'join'; code: string; password: string; duel?: boolean; inviter?: string }
   | { type: 'password'; password: string }
   | { type: 'kick' | 'transfer'; id: string }

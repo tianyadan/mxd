@@ -1,3 +1,4 @@
+import { activateVip } from '../assets/scripts/online/vip';
 import { test, type TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -66,7 +67,7 @@ test('竞技匹配与远征隔离，真人优先、双方加载、服务器判�
   assert.equal(after.active,second);
   // Earlier versions keep the original terrain and turn when upgrading.
   for(const previous of ['+pack-4+combat-11+','+pack-5+combat-12+','+pack-6+combat-13+','+pack-6+combat-15+','+pack-6+combat-16+']) {
-    const old=CONTENT_VERSION.replace('+pack-6+combat-17+',previous).replace('+market-5+quests-3','+market-3+quests-2');
+    const old=CONTENT_VERSION.replace('+pack-6+combat-17+',previous).replace('+market-6+quests-3','+market-3+quests-2');
     assert.notEqual(old,CONTENT_VERSION);
     store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,room(second).code);
     restart();
@@ -103,6 +104,9 @@ test('禁赛、取消、加载超时和机器人数量归零，不会造成卡�
 
 test('补位机器人不占玩家表，没有公开档案。服务器自动出手直到正常结算',async t=>{
   const {alice,match,tick,store,room,load,fire}=await pair(t);
+  const member=store.profile(alice);
+  activateVip(member,7,100000);
+  store.save(alice,member);
   match(alice);tick(5000);
   assert.equal(room(alice).phase,'lobby');
   tick(2000);
@@ -126,6 +130,9 @@ test('补位机器人不占玩家表，没有公开档案。服务器自动出�
     }
   }
   assert.ok(counter);
+  assert.equal(r.arena!.players.find(p=>p.id===alice)!.vipLevel,1);
+  assert.equal(store.profile(alice).vip?.pvp,1);
+  assert.equal(store.profile(alice).vip?.xp,3);
   assert.equal(r.phase,'result');
   assert.ok(r.arena!.duel?.winner);
   assert.equal(r.arena!.status,r.arena!.duel?.winner===alice?'won':'lost');

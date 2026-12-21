@@ -1,3 +1,4 @@
+import { vipBattle, vipInfo } from '../assets/scripts/online/vip';
 import { beginVolley, launchVolleyWave, validateVolleyAngle, volleyView, type PendingVolley } from './live-volley';
 import { refresh } from '../assets/scripts/online/arena-rules';
 import { cartX } from '../assets/scripts/online/mushroom';
@@ -212,8 +213,8 @@ export class Camp {
         const previousGrove=r.version?.match(/^grove-[6-9]\+/);
         const compatible = r.version?.replace(/^grove-[6-9]\+/, 'grove-10+').replace(/\+combat-1[1-6]\+/, '+combat-17+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
-          .replace('+market-3+quests-2','+market-5+quests-3')
-          .replace('+market-4+quests-3','+market-5+quests-3');
+          .replace('+market-3+quests-2','+market-6+quests-3')
+          .replace(/\+market-[45]\+quests-3/,'+market-6+quests-3');
         const pve = compatible?.replace(/\+duel-[12345]$/, '');
         const previousDuel = compatible?.endsWith('+duel-3') || compatible?.endsWith('+duel-4') || compatible?.endsWith('+duel-5');
         if (previousDuel && CONTENT_VERSION===pve+'+duel-6') {
@@ -331,8 +332,14 @@ export class Camp {
       .run(id, source, JSON.stringify(action), JSON.stringify(before), JSON.stringify(wallet(p)), this.clock());
   }
   private pay(r:RecordRoom, action:keyof typeof expeditionPrices, currency:ExpeditionCurrency, nonce:string) {
-    if (currency!=='pollen' && currency!=='diamonds') fail('支付货币无效',400);
     const p=this.store.profile(r.owner);
+    if(currency==='vip' && action==='boss') {
+      if(!p.vip || !p.vip.bossPasses) return fail('BOSS 战次数不足');
+      const before=wallet(p);
+      p.vip.bossPasses--;
+      return this.audit(r.owner,nonce,{type:action,currency,cost:1,dungeon:r.dungeon,stage:r.stage,room:r.code},before,p);
+    }
+    if (currency!=='pollen' && currency!=='diamonds') return fail('支付货币无效',400);
     const cost=expeditionPrices[action][currency];
     if (p[currency]<cost) fail(currency==='pollen'?'点券不足':'钻石不足');
     const before=wallet(p);
@@ -545,7 +552,7 @@ export class Camp {
       const p=this.store.profile(s.id);
       if (!r.duel && !eligible(p,r)) fail('队员尚未解锁该副本');
       const previous=r.carry?.[s.id];
-      const current=fighter(p,s.id);
+      const current=fighter(p,s.id,this.clock());
       if(r.duel) current.team=s.team;
       const spent=previous?.spent[p.offhand]??0;
       return {...current,...previous?.cooldowns,uses:Math.max(0,(current.uses??0)-spent),skills:s.skills};
@@ -592,7 +599,11 @@ export class Camp {
     r.opensAt = this.clock() + playback;
     if(r.duel) {
       if(!r.duel.lesson) {
-        for(const seat of r.seats) recordDuel(this.store,r.match,seat.id,duelWon(a,seat.id));
+        for(const {id} of r.seats) {
+          recordDuel(this.store,r.match,id,duelWon(a,id));
+          const p=this.store.profile(id);
+          if(vipBattle(p,'pvp',this.clock())) this.store.save(id,p);
+        }
       }
       if(r.duel.lesson?.shots) {
         const graduate=this.db.prepare('UPDATE journeys SET graduated=1 WHERE user_id=? AND graduated=0').run(r.owner);
@@ -641,9 +652,10 @@ export class Camp {
     const stars = won ? (hp >= r.initialHp * 0.65 ? 3 : hp >= r.initialHp * 0.3 ? 2 : 1) : 0;
     for (const s of r.seats) {
       let reward = '本次未通关，再试一次吧';
+      const p=this.store.profile(s.id);
+      const grew=vipBattle(p,'pve',this.clock());
       if (won) {
-        const p = this.store.profile(s.id),
-          before = wallet(p);
+        const before=wallet(p);
         const ticket = r.difficulty === 'hard' && r.dungeon === 'mushroom-crossing' && a.durability >= 70;
         reward = grantVictory(p, r.dungeon, rounds, stars, r.difficulty, ticket);
         const now=this.clock();
@@ -661,7 +673,7 @@ export class Camp {
         }
         storeOverflow(this.store,s.id,excess);
         this.audit(s.id, r.match, { dungeon: r.dungeon, difficulty: r.difficulty, stars, rounds, ticket, tasks, trainingPotions, supplies }, before, p);
-      }
+      } else if(grew) this.store.save(s.id,p);
       if (r.smallLoot?.[s.id]) reward += ' · 小关翻卡 '+r.smallLoot[s.id];
       this.db
         .prepare('INSERT INTO results(user,match,dungeon,won,stars,rounds,reward,created,difficulty) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -1277,8 +1289,10 @@ export class Camp {
         },
         seats: r.seats.map((s) => {
           const p = s.id === id ? profile : this.store.profile(s.id);
+          const vip=vipInfo(p,this.clock());
           return {
             ...s,
+            ...(vip.active?{vipLevel:vip.level}:{}),
             online: this.online(s.id),
             eligible: !!r.duel || eligible(p, r),
             gender: p.gender,

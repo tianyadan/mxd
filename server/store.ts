@@ -249,7 +249,7 @@ export class Store {
     const saved = JSON.parse(row.profile as string);
     const current = upgradeProfile(saved);
     // Persist a valid upgrade once. Invalid saves fail before the original bytes are touched.
-    if (current.version !== saved.version) this.save(id, current);
+    if (current.version !== saved.version || saved.vipLevel !== undefined) this.save(id, current);
     const tunes=catalogFor(this).tuning;
     if(Object.keys(tunes).length) current.tuning=tunes;
     return current;

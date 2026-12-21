@@ -1,3 +1,4 @@
+import { vipInfo } from '../assets/scripts/online/vip';
 import { farmLevel } from '../assets/scripts/online/farm';
 import { hallLimit, hallSize, hallRanks, type HallPage, type HallMetric } from '../assets/scripts/online/hall';
 import { stats, upgradeProfile } from '../assets/scripts/online/progression';
@@ -20,7 +21,7 @@ function refreshScores(store:Store, catalog:ReturnType<typeof catalogFor>) {
   for(const row of stale.iterate(catalog.data.revision)) {
     const p=upgradeProfile(JSON.parse(String(row.profile)));
     p.tuning=catalog.tuning;
-    save.run(row.id!,catalog.data.revision,stats(p).power,p.level,p.xp,p.vipLevel??0);
+    save.run(row.id!,catalog.data.revision,stats(p).power,p.level,p.xp,vipInfo(p).level);
   }
 }
 
@@ -38,6 +39,16 @@ export function hallPage(store:Store,id:string,input:{metric?:unknown;page?:unkn
   return store.transaction(()=>{
     const catalog=catalogFor(store);
     refreshScores(store,catalog);
+    if(metric==='vip') {
+      // Midnight growth and expiry do not require a profile write.
+      const now=Date.now(), update=store.db.prepare('UPDATE hall_scores SET vip=? WHERE user_id=?');
+      const states=store.db.prepare(`SELECT u.id,h.vip,json_extract(u.profile,'$.vip') state
+        FROM users u JOIN hall_scores h ON h.user_id=u.id WHERE state IS NOT NULL OR h.vip>0`);
+      for(const row of states.all()) {
+        const level=row.state?vipInfo({vip:JSON.parse(String(row.state))},now).level:0;
+        if(row.vip!==level) update.run(level,row.id!);
+      }
+    }
     const sort=order[metric]+',u.rowid';
     // Count only the top 100. Read the full public profiles for this page alone.
     const sql=`WITH leaders AS (

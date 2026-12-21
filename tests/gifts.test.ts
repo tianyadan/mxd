@@ -2,18 +2,25 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { test, type TestContext } from 'node:test';
-import { type Attachment } from '../assets/scripts/online/market';
+import { boundCount, giftable, owned, type Attachment } from '../assets/scripts/online/market';
 import { newProfile } from '../assets/scripts/online/progression';
+import { Camp } from '../server/camp';
+import { catalogFor, patchItem } from '../server/catalog';
 import { adminGifts, redeemGift } from '../server/gifts';
-import { socialRequest } from '../server/post';
+import { dashboard, manage, socialRequest } from '../server/post';
 import { Store } from '../server/store';
-import { bindStarter } from '../server/trade';
+import { bindStarter, consumeVipCard, tradeAction } from '../server/trade';
 import { gameServer } from '../server/http';
 
+const nonce=()=>randomBytes(16).toString('hex');
 const issue = () => ({
-  type:'create' as const, nonce:randomBytes(16).toString('hex'), name:'星轨启程',
+  type:'create' as const, nonce:nonce(), name:'星轨启程',
   mode:'single' as const, quantity:2, expires:Date.now()+86400000,
   rewards:[{key:'currency:diamonds',count:30,bound:false}],
+});
+const activation = (vipDays=30) => ({
+  type:'create' as const, nonce:nonce(), name:'星轨会员', mode:'single' as const,
+  quantity:2, expires:Date.now()+86400000, vipDays,
 });
 
 test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码仅一人到账', async t => {
@@ -70,6 +77,19 @@ test('只有管理端能生成 SDK，登录玩家并发抢兑同一张单次码�
   assert.equal(detail.claims.length,1);
   assert.equal(detail.claims[0].code,code);
   assert.equal((await (await admin()).json()).batches[0].used,1);
+
+  const vip=activation(21);
+  assert.equal((await request('admin/gifts',vip,cookies[0])).status,403);
+  const issued=await (await admin(vip)).json();
+  const redeem={code:issued.codes[0].code,vipOnly:true};
+  assert.equal((await request('redeem',{...redeem,vipDays:365},cookies[0])).status,400);
+  const activations=await Promise.all(cookies.map(cookie=>request('redeem',redeem,cookie)));
+  assert.deepEqual(activations.map(r=>r.status).sort(),[200,400]);
+  assert.equal((await activations.find(r=>r.ok)!.json()).vipDays,21);
+  for(const [i,response] of activations.entries()) {
+    const state=await (await request('state',undefined,cookies[i])).json();
+    assert.equal(!!state.profile.vip?.until,response.ok);
+  }
 });
 
 function game(t:TestContext) {
@@ -223,4 +243,112 @@ test('拒绝无效批次及非法奖励，整套服装和同套散件不能重�
   ]) assert.throws(()=>admin({...issue(),...patch}),JSON.stringify(patch));
   const list=adminGifts(store);
   assert('batches' in list && list.batches.length===0);
+});
+
+test('邮件和礼包发放 VIP 体验卡，绑定卡优先消耗，普通礼包不能从激活入口误领', t=>{
+  const {admin,player,store,claim}=game(t), id=player('月光'), key='vipCard';
+  const camp=new Camp(store);
+  const items=catalogFor(store).data.items;
+  const old=store.profile(id);
+  delete old.trade.vipCards;
+  assert.equal(owned(old,key),0);
+  assert.throws(()=>consumeVipCard(old),/体验卡/);
+  store.save(id,old);
+  const mail={type:'mail' as const,id,subject:'VIP 体验卡',body:'',nonce:nonce(),
+    attachments:[{key,count:2,bound:true}]};
+  manage(store,camp,mail);
+  manage(store,camp,mail);
+  socialRequest(store,id,{type:'claimAll'});
+  const batch=admin({...issue(),rewards:[{key,count:1,bound:false}]});
+  const code=String(batch.codes[0]!.code);
+  assert.throws(()=>redeemGift(store,id,{code,vipOnly:true}),/VIP 激活码/);
+  assert.equal(boundCount(store.profile(id),key),2);
+  assert.match(claim(id,code).rewards[0]!,/VIP 体验卡/);
+  const p=store.profile(id);
+  assert.equal(dashboard(store).users[0]!.vip,0);
+  assert.equal(owned(p,key),3);
+  assert.equal(giftable(p,items).find(r=>r.key===key)?.count,1);
+  consumeVipCard(p);
+  assert.equal(boundCount(p,key),1);
+  consumeVipCard(p);
+  assert.equal(p.trade.bound[key],undefined);
+  assert.equal(owned(p,key),1);
+  consumeVipCard(p);
+  assert.equal(owned(p,key),0);
+  assert.throws(()=>consumeVipCard(p),/体验卡/);
+});
+
+test('禁止上架、买卖 VIP 体验卡和手工设置 VIP 等级', t=>{
+  const {store,player}=game(t), id=player('月光'), key='vipCard';
+  const item=catalogFor(store).keyed.get(key)!;
+  assert.deepEqual([item.stack,item.shop,item.listed,item.sell,item.price],[true,false,false,0,0]);
+  assert.throws(()=>patchItem(store,key,0,{price:1,listed:true}));
+  assert.throws(()=>patchItem(store,key,0,{sell:50}));
+  const p=store.profile(id);
+  p.trade.vipCards=1;
+  assert.throws(()=>tradeAction(store,p,{type:'checkout',lines:[{key,count:1}],revision:0}),/下架/);
+  const row={key,count:1,bound:false};
+  assert.throws(()=>tradeAction(store,p,{type:'sell',...row,revision:0}),/不可出售/);
+  assert.throws(()=>tradeAction(store,p,{type:'sellMany',lines:[row],revision:0}),/不可出售/);
+  assert.equal(owned(p,key),1);
+  assert.throws(()=>manage(store,new Camp(store),{type:'vip',id,level:6} as never),/操作无效/);
+  assert.equal(dashboard(store).users[0]!.vip,0);
+});
+
+test('VIP 激活码按批次设置时长，单码限兑，跨批续期，过期后管理端等级归零', t=>{
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const {store,admin,player,claim}=game(t), a=player('月光'), b=player('星光');
+  const input={...activation(1),starts:now+1};
+  const {batch,codes}=admin(input);
+  assert.equal(batch.vipDays,1);
+  assert.deepEqual(batch.rewards,[]);
+  assert.deepEqual(admin(input).codes,codes);
+  assert.throws(()=>admin({...input,vipDays:2}),/编号/);
+  const code=String(codes[0]!.code), second=String(codes[1]!.code);
+  const level=()=>dashboard(store).users.find(u=>u.id===a)!.vip;
+  assert.throws(()=>claim(a,code),/尚未开始/);
+  now++;
+  const result=redeemGift(store,a,{code,vipOnly:true});
+  assert.equal(result.vipDays,1);
+  assert.equal(result.overflow,false);
+  assert.match(result.message,/VIP.*1 天/);
+  assert(level()>0);
+  assert.equal(owned(store.profile(a),'vipCard'),0);
+  assert.throws(()=>claim(b,code),/已被兑换/);
+  assert.throws(()=>claim(a,second),/已领取/);
+  const disabled=admin({type:'disable',id:batch.id});
+  assert.equal(disabled.batch.used,1);
+  assert.equal(disabled.claims[0]!.id,a);
+  assert.throws(()=>claim(b,second),/停用/);
+  const renewed=admin(activation(365));
+  assert.equal(claim(a,String(renewed.codes[0]!.code)).vipDays,365);
+  now+=366*86400000-1;
+  assert(level()>0);
+  now++;
+  assert.equal(level(),0);
+  assert.throws(()=>claim(b,String(renewed.codes[1]!.code)),/过期/);
+});
+
+test('拒绝伪造 VIP 时长或混合奖励，事务回滚后允许持原码重试', t=>{
+  const {store,admin,player}=game(t), id=player('星光');
+  for(const vipDays of [-1,0,1.5,366,Infinity,'7',null]) {
+    assert.throws(()=>admin({...activation(),vipDays} as never));
+  }
+  assert.throws(()=>admin({...activation(),mode:'shared'} as never));
+  assert.throws(()=>admin({...activation(),rewards:issue().rewards} as never));
+  assert.throws(()=>admin({...issue(),rewards:[{vipDays:365}]} as never));
+  const {batch,codes}=admin(activation());
+  const code=String(codes[0]!.code);
+  const before=store.profile(id);
+  for(const extra of [{vipDays:365},{days:1},{level:8},{vipOnly:'true'},{vipOnly:false}]) {
+    assert.throws(()=>redeemGift(store,id,{code,...extra} as never));
+  }
+  store.db.exec("CREATE TEMP TRIGGER fail BEFORE INSERT ON ledger BEGIN SELECT RAISE(ABORT,'无法记账'); END");
+  assert.throws(()=>redeemGift(store,id,{code,vipOnly:true}),/无法记账/);
+  assert.deepEqual(store.profile(id),before);
+  assert.equal(admin({type:'detail',id:batch.id}).batch.used,0);
+  store.db.exec('DROP TRIGGER fail');
+  assert.equal(redeemGift(store,id,{code,vipOnly:true}).vipDays,30);
+  assert.equal(admin({type:'detail',id:batch.id}).batch.used,1);
 });

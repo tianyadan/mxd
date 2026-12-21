@@ -379,7 +379,10 @@ function show(markup: string) {
   if (scene && session) {
     const stopLife=animateTown(scene);
     const stopPlaza=bindPlaza(scene.parentElement!,session.profile);
-    stopTown=()=>{stopLife();stopPlaza();};
+    const now=serverNow(), until=session.profile.vip?.until;
+    const midnight=(Math.floor((now+28_800_000)/86_400_000)+1)*86_400_000-28_800_000;
+    const boundary=until && until>now?window.setTimeout(refresh,Math.min(until,midnight)-now+100):undefined;
+    stopTown=()=>{clearTimeout(boundary);stopLife();stopPlaza();};
   }
   if(!curtain.busy && oldScene!==view.firstElementChild?.className) {
     if(scene) void reveal('返回浮岛营地',view,['town']);
@@ -788,10 +791,14 @@ function openEquipment(target: EquipmentTarget, study: Study | '' = '', group?:'
       if(place==='quests') return openQuests();
       closeBag();
       if(!session?.room) pick();
-    },serverNow,
+    },serverNow,async code=>{
+      const receipt=await request<{message:string}>('redeem',{code,vipOnly:true});
+      refresh();
+      return receipt.message;
+    },
   );
   inventory.update(session!.profile);
-  void reveal(typeof target !== 'string' && 'forge' in target ? '打开铁匠铺' : '整理冒险背包',panel);
+  void reveal(typeof target !== 'string' && 'forge' in target ? '打开铁匠铺' : target==='vip'?'打开 VIP 特权':'整理冒险背包',panel);
 }
 async function invite(code: string) {
   const { urls } = await client.status();
@@ -827,6 +834,9 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
       ${pic('market/'+currency)}<b>${cost} ${currency==='pollen'?'点券':'钻石'}</b>
       <small>${balance<cost?'余额不足':'持有'} ${balance}</small></label>`;
   });
+  const passes=s.profile.vip?.bossPasses??0;
+  if(boss && passes) choices.unshift(`<label class="vip-pass"><input type="radio" name="currency" value="vip" required>
+    ${pic('market/smith-dragon')}<b>次数 ×1</b><small>持有 ${passes}</small></label>`);
   popup(boss?'直达 Boss 战':'复活重试',
     `<p>${d.name} · ${difficultyNames[route.difficulty??'easy']} · 第 ${stage} 关「${d.stages[stage-1]}」</p>
      <p>${boss?(s.room?'将重置当前进度，':'')+'直达最终首领，不领取跳过的翻卡奖励。':classicRetry?'旧版首领已轮换，全队满血回房挑战本档最终首领。':'回到原房间，整备后全队满血重试本关。'}<br>房主为全队支付一次，请选择支付方式。</p>
@@ -1173,10 +1183,10 @@ host.addEventListener('submit', (e) => {
     case 'revive':
     case 'boss': {
       const currency = values.get('currency');
-      if (currency!=='pollen' && currency!=='diamonds') return;
+      if (currency!=='pollen' && currency!=='diamonds' && !(currency==='vip' && target.id==='boss')) return;
       const r = session?.room;
       if (target.id==='revive') {
-        if(!r) return;
+        if(!r || currency==='vip') return;
         command = { type:'revive', currency, token:r.token };
       } else {
         command = r ? { type:'map', ...selection, stage:1, boss:currency }

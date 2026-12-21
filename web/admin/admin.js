@@ -13,8 +13,8 @@ const data = { items: [], users: [], revision: 0 };
 let key = '', page, busy = false, generation = 0;
 const catalog = createCatalog(data, save);
 const mail = createMail(data, save);
-const players = createPlayers(data, save, async player => {
-  if (await mail.address(player)) navigate('mail');
+const players = createPlayers(data, save, async (player, itemKey) => {
+  if (await mail.address(player, itemKey)) navigate('mail');
 });
 const pools = createPools(pool => update('pools', pool, '已保存，新牌局将使用此版本'));
 const gacha = createGacha(data, payload => update('gacha', payload, '农场扭蛋配置已生效'));

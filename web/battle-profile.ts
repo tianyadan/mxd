@@ -1,3 +1,4 @@
+import { vipMark } from './vip-effects';
 import { armorParts, armorValue, spiritParts } from '../assets/scripts/online/smith';
 import { portrait } from './portrait';
 import { petArt } from './pet-art';
@@ -82,7 +83,7 @@ function row({name,icon,detail}: Entry) {
 function combat(p: Player) {
   const rows = effectRows(p);
   return `<div class="bp-combat">
-    <div class="bp-show"><h2>${safe(p.name)}</h2>
+    <div class="bp-show"><h2>${vipMark(p.vipLevel)}${safe(p.name)}</h2>
       <div class="bp-plinth">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       <div class="bp-gear"><h3>装备展示</h3>${gear(p).map(g =>
@@ -118,7 +119,7 @@ function info(p: Player) {
   });
   return `<div class="bp-info">
     <div class="bp-equipped">
-      <h2>${safe(p.name)} ${levelBadge(level)}</h2>
+      <h2>${vipMark(p.vipLevel)}${safe(p.name)} ${levelBadge(level)}</h2>
       <div class="bp-halo">${portrait(p.look ?? presetLook(p.outfit),null,p.display?.worn.flight,p.fashionGlow)}</div>
       <strong>战力 ${p.display?.power ?? '—'}</strong>
       ${boxes.join('')}

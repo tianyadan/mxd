@@ -418,7 +418,7 @@ input::placeholder {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(#123c5d45,transparent 16% 82%,#16344e66);
 }
-.identity,.currency,.journal {
+.identity,.currency {
   color:#fff; background:linear-gradient(105deg,#112e39d9,#1c4958be);
   box-shadow:inset 0 1px #fff4,0 2px 3px #182d3355;
   text-shadow:0 1px 2px #1d2531;
@@ -445,11 +445,6 @@ input::placeholder {
   background:linear-gradient(#76d8fd,#145694 60%);border:2px solid #ffe494;
   font-size:18px;text-align:center;line-height:27px;
 }
-.vip {
-  position:absolute;top:30px;left:238px;width:40px;height:34px;
-  background:linear-gradient(#fc8b1f,#c73910 60%);color:#fff591; border:2px solid #ffcb52;
-  font-size:15px;border-radius:8px 8px 48% 48%;text-shadow:0 1px #742213;
-}
 .balances {display:flex;gap:31px;position:absolute;top:20px;left:355px}
 .currency {
   position:relative;display:flex;align-items:center;justify-content:center;
@@ -474,12 +469,6 @@ input::placeholder {
   top:-5px;animation:bob 1s ease-in-out infinite alternate;
 }
 @keyframes bob {to {transform:translateY(8px)}}
-.journal {
-  position:absolute;display:grid;gap:2px;text-align:left;bottom:12px;left:12px;
-  font-size:16px;min-width:227px;padding:8px 17px;border-radius:7px;
-  border-left:3px solid #fdd775;
-}
-.journal b {color:#ffe079}
 .dock {
   position:absolute;bottom:4px;right:7px;width:636px;
   height:80px;display:flex;align-items:end;justify-content:space-around;
@@ -1388,5 +1377,5 @@ button[data-go=skills]:not(.skill-row) .cast-icon {width:54px;height:54px}
 @media (prefers-reduced-motion:reduce) { .weapon-halo { animation:none } }
 .portrait-flight {position:absolute;right:1%;top:3%;width:29%;z-index:0;filter:drop-shadow(0 0 6px gold);animation:pack-fly 4s ease-in-out infinite alternate}
 @keyframes pack-fly { to { transform:translate(-8px,24px) rotate(9deg); } }
-.town .vip {width:auto;min-width:42px;padding:0 4px}
+
 @media (prefers-reduced-motion:reduce) { .portrait-flight {animation:none} }

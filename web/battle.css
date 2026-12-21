@@ -783,3 +783,14 @@
 }
 .mb button.mb-spirited { position:absolute; z-index:2; right:300px; bottom:168px; padding:6px 15px; font-size:17px }
 .mb button.mb-spirited:disabled { filter:saturate(.5) brightness(.83); cursor:default }
+
+.vip-mark {
+  display:inline-block;flex:none;vertical-align:middle;min-width:32px;padding:0 5px;
+  color:var(--ink-v);background:linear-gradient(165deg,#ffdb983d,transparent 55%),var(--bg-v);
+  font:italic 950 16px/1.22 system-ui,sans-serif;text-align:center;letter-spacing:-.4px;
+  border:1.6px solid var(--rim-v);border-radius:9px 3px;box-shadow:0 1px 2px #4a140cbd,inset 0 1px #fff6;
+  text-shadow:0 1px #4e101a;
+}
+.mb-team button .vip-mark {position:absolute;left:-3px;top:-10px;font-size:13px;padding:0 3px;pointer-events:none}
+.ct-name .vip-mark,.seat-name .vip-mark {font-size:14px;padding:0 3px}
+.mb h2 .vip-mark {margin-right:6px}

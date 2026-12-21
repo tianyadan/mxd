@@ -200,7 +200,7 @@ td.empty { text-align:center; padding:60px 16px; color:var(--muted) }
 .player { min-width:130px }
 .player code { user-select:all; overflow-wrap:anywhere }
 #players .player { max-width:290px }
-#players td:last-child { width:220px }
+#players td:last-child { width:340px }
 
 /* Dialogs */
 body:has(dialog[open]) { overflow:hidden }

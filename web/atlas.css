@@ -1,6 +1,8 @@
 .town .identity {width:289px;height:80px;--xp-height:21px;padding-right:45px}
 .town .face .lv-badge {position:absolute;left:-14px;bottom:-12px;--badge-size:48px}
-.town .vip {left:289px;top:37px}
+.town .vip {position:absolute;left:281px;top:23px;width:94px;height:62px;display:grid;place-items:center;padding:0;background:none}
+.town .vip i {position:absolute;right:7px;top:6px;width:15px;height:15px;background:radial-gradient(at 35% 20%,#fff2c0,#f33 40%,#b90000);border-radius:50%;border:2px solid #ffdc65;box-shadow:0 1px 3px #501108}
+.town .vip:hover {filter:brightness(1.14)}
 .town .balances {left:382px}
 .mb-team small {padding:0;bottom:-9px;left:-14px;--badge-size:35px;background:none;border:none}
 img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 var(--edge)) drop-shadow(0 1.5px var(--edge)) drop-shadow(0 -1.5px var(--edge)) drop-shadow(0 2px 2px #4b2013)}
@@ -77,3 +79,7 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .loot-values {display:flex;gap:8px;flex-wrap:wrap}
 .loot-values span {padding:6px 14px;background:#fffae4;border:1px solid #dfac72;border-radius:9px}
 .loot-values b {color:#218356}
+
+.expedition-pay:has(.vip-pass) label {grid-template-columns:auto auto 1fr;column-gap:4px;padding:8px 4px}
+.expedition-pay:has(.vip-pass) img {width:32px}
+.expedition-pay:has(.vip-pass) b {font-size:17px;white-space:nowrap}

@@ -1,3 +1,4 @@
+import { activateVip, claimVip, vipCardDays } from '../assets/scripts/online/vip';
 import { rollPetBase } from '../assets/scripts/online/pet-growth';
 import { equipPet, eggInfo, hatch } from '../assets/scripts/online/pets';
 import { randomInt } from 'node:crypto';
@@ -39,6 +40,7 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     case 'egg': if(next) p.pack.eggs[id]=next; else delete p.pack.eggs[id]; break;
     case 'renameCard': p.trade.renameCards=next; break;
     case 'genderCard': p.trade.genderCards=next; break;
+    case 'vipCard': p.trade.vipCards=next; break;
     case 'trainingPotion': p.trade.trainingPotions=next; break;
     case 'petPill': case 'cardPack': case 'smith':
       if(next) (p.trade.supplies??={})[key]=next;
@@ -50,6 +52,11 @@ function change(p:Profile,key:string,n:number,bound:boolean) {
     default: throw Error('不能叠加此类物品');
   }
   setBound(p,key,locked);
+}
+
+export function consumeVipCard(p:Profile) {
+  check(owned(p,'vipCard')>0,'请先领取 VIP 体验卡');
+  change(p,'vipCard',-1,boundCount(p,'vipCard')>0);
 }
 
 function wardrobe(p:Profile,key:string,add:boolean,bound:boolean) {
@@ -309,6 +316,21 @@ function craftOrUse(p:Profile,action:ProfileAction,items:Goods[],excess:Attachme
 export function tradeAction(store:Store,p:Profile,a:ProfileAction,excess:Attachment[] = [],now=Date.now()) {
   check(!!a&&typeof a.type==='string','物品操作无效');
   switch(a.type) {
+    case 'vipActivate':
+      check(fields(a,['type']),'激活参数无效');
+      consumeVipCard(p);
+      activateVip(p,vipCardDays,now);
+      return;
+    case 'vipClaim': {
+      check(fields(a,['type']),'领取参数无效');
+      const {sand,stones,pollen,diamonds}=claimVip(p,now);
+      const items=catalogFor(store).data.items;
+      for(const [key,count] of Object.entries({'material:sand':sand,'material:stones':stones,
+        'currency:pollen':pollen,'currency:diamonds':diamonds})) {
+        receive(p,items,{key,count,bound:true},excess);
+      }
+      return;
+    }
     case 'petCare': {
       if(a.op==='buy' || a.op==='wear' || a.op==='remove') return equipPet(p,a);
       if(a.op==='wash' || a.op==='accept' || a.op==='keep') {

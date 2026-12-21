@@ -1,3 +1,4 @@
+import { vipMark } from './vip-effects';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { DuelHall, Room, Seat, Snapshot } from '../assets/scripts/online/protocol';
 import { weaponForm, weapons, pets } from '../assets/scripts/online/progression';
@@ -19,8 +20,8 @@ const lock='<svg viewBox="0 0 48 52" aria-hidden="true"><path d="M11 23V16a13 13
 const top=(title:string,action:string,extra:string)=>`<header class="ct-top">
   <button data-go="${action}" aria-label="返回">${pic('ui/back')}</button>
   <h1>${title}</h1>${extra}</header>`;
-const nameplate=(m:Pick<Seat,'name'|'gender'|'level'>)=>
-  `<span class="ct-name">${levelBadge(m.level)}<strong>${safe(m.name)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
+const nameplate=(m:Pick<Seat,'name'|'gender'|'level'|'vipLevel'>)=>
+  `<span class="ct-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong>${safe(m.name)}</strong>${m.gender?genderIcon(m.gender):''}</span>`;
 
 type Display = Pick<Seat,'look'|'fashionGlow'|'weapon'|'form'|'weaponLevel'|'pet'|'petClothes'|'petLevel'>;
 function figure(m:Display) {

@@ -1,3 +1,4 @@
+import { activateVip, vipThresholds } from '../assets/scripts/online/vip';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../server/store';
@@ -36,7 +37,7 @@ test('名人堂使用同服实名次，稳定分页到第 100 名，单页不泄
   for(const metric of ['__proto__','constructor','name','win;']) assert.throws(()=>hallPage(s,'user1',{metric,page:1}));
 });
 
-test('战力跟随装备和运营数值，农场按经验，VIP 只由管理端登记',t=>{
+test('战力跟随装备和运营数值，农场按经验，VIP 按有效期内的等级排名',t=>{
   const s=fixture(t);
   const list=(metric:string)=>hallPage(s,'user1',{metric,page:1});
   assert.equal(list('power').rows[0]!.id,'user3');
@@ -47,8 +48,12 @@ test('战力跟随装备和运营数值，农场按经验，VIP 只由管理端�
   assert.equal(list('power').rows[0]!.value,stats(s.profile('user1')).power);
   assert.equal(list('vip').rows[0]!.value,0);
   const camp=new Camp(s);
-  manage(s,camp,{type:'vip',id:'user2',level:6});
-  assert.throws(()=>manage(s,camp,{type:'vip',id:'user2',level:-1}));
+  assert.throws(()=>manage(s,camp,{type:'vip',id:'user2',level:6} as never));
+  const member=s.profile('user2');
+  activateVip(member,7);
+  member.vip!.xp=vipThresholds[5];
+  s.save('user2',member);
+  assert.throws(()=>manage(s,camp,{type:'vip',id:'user2',level:-1} as never));
   assert.equal(list('vip').rows[0]!.value,6);
   s.db.prepare('INSERT INTO farms VALUES(?,?)').run('user3',JSON.stringify({xp:2048}));
   assert.equal(list('farm').rows[0]!.value,farmLevel(2048));

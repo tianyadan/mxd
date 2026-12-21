@@ -67,6 +67,7 @@ export interface BattleProfile {
   studies: Record<Study, number>; worn: Partial<Record<Slot, string>>;
 }
 export interface Fighter extends Ratings {
+  vipLevel?: number;
   fashionGlow?: import('./smith').FashionGlow;
   tacticLevels?:TacticLevels;
   team?:0|1;

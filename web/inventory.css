@@ -109,7 +109,7 @@
   gap: 9px;
   min-height: 0;
 }
-.inventory .inv-panel, .inventory .inv-info, .inventory .inv-vip {
+.inventory .inv-panel, .inventory .inv-info {
   background: #fff0d9; border-radius: 9px; padding: 12px 15px;
   box-shadow: inset 0 0 0 2px #cfb38e, inset 0 0 0 4px #fff9e9, 0 2px #fff7e6;
 }
@@ -381,17 +381,7 @@
 .inventory .inv-stars { align-self: center; }
 .inventory .inv-stars img { width: 46px; height: 46px; }
 .inventory .inv-faded { filter: grayscale(1); opacity: .44; }
-.inventory .inv-vip {
-  position: relative;
-  grid-column: 1 / -1;
-  width: 780px;
-  place-self: center;
-  text-align: center;
-  padding: 28px;
-  box-shadow: inset 0 0 0 3px #dfa343, inset 0 0 0 9px #fffcdf, 0 5px 0 #c07027;
-}
-.inventory .inv-vip > img { width: 154px; filter: drop-shadow(0 10px 12px #ffbe18); }
-.inventory .inv-vip .inv-title { margin: 15px auto 25px; width: 210px; font-size: 38px; }
+
 .inventory .inv-overlay {
   position: absolute; inset: 0; display: grid; place-items: center; background: #271509a6; z-index: 5;
 }

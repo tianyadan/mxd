@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="foil" x1=".1" y1="0" x2=".77" y2="1">
+      <stop stop-color="#ffcd22"/><stop offset=".16" stop-color="#fffeba"/>
+      <stop offset=".37" stop-color="#ffad08"/><stop offset=".49" stop-color="#ffdb28"/>
+      <stop offset=".6" stop-color="#fffca8"/><stop offset=".78" stop-color="#f68b1a"/>
+      <stop offset=".9" stop-color="#ffbb20"/><stop offset="1" stop-color="#fffca4"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".48" cy=".42" r=".66">
+      <stop stop-color="#00dbff"/><stop offset=".45" stop-color="#0878e6"/>
+      <stop offset=".78" stop-color="#2834a4"/><stop offset="1" stop-color="#251161"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset=".38" stop-color="#fff978"/>
+      <stop offset=".58" stop-color="#ffc411"/><stop offset=".88" stop-color="#ff9815"/>
+      <stop offset="1" stop-color="#fff17a"/>
+    </linearGradient>
+    <g id="corner">
+      <path d="M31 77V48H63L42 56Z" fill="url(#foil)" stroke="#f5b433" stroke-width="2"/>
+      <path d="M30 49Q42 45 49 50L37 60Z" fill="#fffef6"/>
+      <path d="M29 45L41 48L45 60L33 57Z" fill="#dd2144" stroke="#911932" stroke-width="2"/>
+      <path d="M30 46L40 49L33 56Z" fill="#ffb467"/>
+      <path d="M36 79Q45 66 51 67Q59 68 54 74Q49 80 49 71Q44 71 36 79M48 63Q58 57 68 55L58 63Z" fill="#ffd546"/>
+    </g>
+    <g id="pearl">
+      <circle r="6" stroke="#842413" stroke-width="3" fill="url(#gold)"/>
+      <circle cx="-1" cy="-2" r="2.6" fill="white"/>
+    </g>
+    <path id="spark" d="M0 -18L4 -4L16 0L4 4L0 18L-4 4L-16 0L-4 -4Z" fill="white"/>
+  </defs>
+  <g transform="rotate(-14 100 100)">
+    <rect x="15" y="39" width="170" height="131" rx="15" fill="#c1501e" stroke="#4d1427" stroke-width="4"/>
+    <rect x="15" y="32" width="170" height="131" rx="15" fill="url(#foil)" stroke="#58152c" stroke-width="4"/>
+    <rect x="23" y="40" width="154" height="115" rx="10" fill="url(#sky)" stroke="#923416" stroke-width="3"/>
+    <rect x="28" y="45" width="144" height="105" rx="9" fill="none" stroke="#ffdf52" stroke-width="2"/>
+    <path d="M36 113L93 47H120L38 137ZM46 140L129 47H135L55 139Z" fill="#65e0ff" opacity=".24"/>
+    <path d="M51 79H148M53 129H145" fill="none" stroke="#69e4f7" stroke-width="1.5" stroke-dasharray="5 7"/>
+    <use href="#corner"/><use href="#corner" transform="translate(200 0) scale(-1 1)"/>
+    <use href="#corner" transform="translate(0 195) scale(1 -1)"/>
+    <use href="#corner" transform="translate(200 195) scale(-1)"/>
+    <path d="M65 84L55 52Q79 74 100 37Q121 74 145 52L135 84Q100 77 65 84Z"
+      fill="url(#gold)" stroke="#74201a" stroke-width="4"/>
+    <path d="M61 59L73 71L89 62L82 72H68ZM139 59L127 71L111 62L118 72H132Z" fill="#dc5905"/>
+    <path d="M67 80Q100 73 133 80" fill="none" stroke="#ffffba" stroke-width="3"/>
+    <use href="#pearl" x="55" y="51"/><use href="#pearl" x="145" y="51"/><use href="#pearl" x="100" y="36"/>
+    <path d="M100 44L113 61L100 77L87 61Z" fill="#314bd4" stroke="#903318" stroke-width="3"/>
+    <path d="M100 46L111 61H89Z" fill="#17e8ff"/>
+    <path d="M100 46V61H89Z" fill="white"/>
+    <path d="M100 61V75L111 61Z" fill="#048efa"/>
+    <path d="M100 54L105 61L100 68L95 61Z" fill="#19a8fa"/>
+    <path d="M61 139H139L100 150Z" fill="#ffd94b"/>
+    <path d="M100 132L114 140L100 148L86 140Z" fill="#ec264e" stroke="#811133" stroke-width="3"/>
+    <path d="M100 134L110 140H90Z" fill="#ff9866"/>
+    <path transform="translate(43 88) scale(1.24 1.14) skewX(-6)" fill-rule="evenodd"
+      d="M1 0H16L15 4L22 25L29 4L28 0H40L39 4L26 36H15L4 4H1Z
+      M43 0H61V4H57V32H61V36H43V32H47V4H43Z
+      M64 0H84C105 0 102 25 84 25H78V32H82V36H64V32H68V4H64Z
+      M78 7V18H82C90 18 91 7 83 7Z"
+      paint-order="stroke fill" stroke="#6a1628" stroke-width="5" fill="url(#gold)"/>
+  </g>
+  <use href="#spark" x="24" y="62"/><use href="#spark" x="152" y="151"/>
+  <use href="#spark" transform="translate(125 23) scale(.6)"/>
+  <use href="#spark" transform="translate(68 171) scale(.51)"/>
+</svg>

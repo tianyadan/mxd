@@ -55,13 +55,15 @@ export function drawGacha(store:Store,id:string,p:Profile,f:Barn,config:GachaCon
   check(a.currency==='coins'||a.currency==='diamonds','请选择农场币或钻石');
   check(a.count===1||a.count===10,'只能单抽或十连抽');
   check(a.configVersion===config.version,'奖池已更新，请重新确认');
-  const {price,rewards}=config[a.currency], cost=price*a.count;
+  const free=a.currency==='diamonds'?Math.min(a.count,p.vip?.draws??0):0;
+  const {price,rewards}=config[a.currency], cost=price*(a.count-free);
   const currency=a.currency==='coins'?'农场币':'钻石';
   if(a.currency==='coins') {
     check(f.coins>=cost,'农场币不足，收获作物可获得农场币');
     f.coins-=cost;
   } else {
     check(p.diamonds>=cost,'钻石不足');
+    if(free) p.vip!.draws-=free;
     p.diamonds-=cost;
   }
   const total=rewards.reduce((n,r)=>n+r.weight,0);
@@ -87,6 +89,6 @@ export function drawGacha(store:Store,id:string,p:Profile,f:Barn,config:GachaCon
   }
   storeOverflow(store,id,excess);
   const draw:GachaDraw={currency:a.currency,cost,rewards:draws,mailed:excess.length>0};
-  const message='扭蛋 '+a.count+' 次，花费 '+cost+' '+currency+'，获得'+names.join('、')+(draw.mailed?'，背包放不下的奖励已寄至邮箱':'');
+  const message='扭蛋 '+a.count+' 次，'+(free?'抵扣 '+free+' 次，':'')+'花费 '+cost+' '+currency+'，获得'+names.join('、')+(draw.mailed?'，背包放不下的奖励已寄至邮箱':'');
   return {draw,message};
 }

@@ -1,3 +1,6 @@
+import { vipColors, vipMark } from './vip-effects';
+import { vipInfo } from '../assets/scripts/online/vip';
+import { vipCrest } from './vip-crest';
 import { accessories as rewardAccessories } from '../assets/scripts/online/pack';
 import { goods as rewardGoods } from './catalog';
 import { visibleLook } from '../assets/scripts/online/suits';
@@ -146,14 +149,15 @@ export function town(state: Snapshot) {
     ['friends', '好友'],
     ['quests', '任务'],
   ];
-  const done = Object.keys(p.cleared).length;
-  const next = dungeons.find((d) => canEnter(p, d.id) && !p.cleared[d.id]);
+  const vip=vipInfo(p,state.serverTime);
+  const [ink,rim]=vipColors(vip.level);
   return `<div class="town">
     ${townLife}
     <button class="identity" data-go="profile" aria-label="查看个人资料"><div class="face">${avatarHtml(visibleLook(p),'face')}${levelBadge(p.level)}</div>
-      <b>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
+      <b${vip.active?` style="color:${ink};text-shadow:0 1px 2px #10203a,0 0 7px ${rim}a6"`:''}>${safe(p.name)}</b>${xpBar(p.level,p.xp)}
       <strong>战力 ${stats(p).power}</strong></button>
-    <button class="vip" data-go="vip">VIP${p.vipLevel||''}</button>
+    <button class="vip" data-go="vip" aria-label="VIP${vip.active?' '+vip.level:''}${vip.active&&!vip.claimed?'，奖励可领取':''}">
+      ${vipCrest(vip.level)}${vip.active&&!vip.claimed?'<i></i>':''}</button>
     <div class="balances">${counter('gold', p.gold, '金币', 'shop')}${counter('pollen', p.pollen, '点券', 'wallet:pollen')}${counter('diamonds', p.diamonds, '钻石', 'wallet:diamonds')}</div>
     <nav class="town-links">
       <button data-go="events" aria-label="活动">${pic('market/gift')}<b>活动</b></button>
@@ -177,7 +181,6 @@ export function town(state: Snapshot) {
       </nav>
       <nav class="stance-menu" aria-label="选择动作" hidden></nav>
     </div>
-    <button class="journal" data-go="adventure"><b>冒险进度　${done} / ${dungeons.length}</b><span>${next ? '下一站　' + next.name : done===dungeons.length ? '星树重生，重温冒险' : '提升等级，解锁下一站'}　›</span></button>
     <nav class="dock">${dock.map(([go, name]) => go==='quests'?questButton('dock',state.questClaimable):
       `<button data-go="${go}">${pic(go==='shop'||go==='friends'?'market/'+go:'dock/'+go)}<b>${name}</b>${go==='friends'?'<span data-friend-requests hidden></span>':''}</button>`).join('')}</nav>
   </div>`;
@@ -259,7 +262,7 @@ export function atlas(state: Snapshot, s: Selection) {
         <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
           `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>
         <div class="route-options"><b>关卡预览</b>
-          <button type="button" data-go="boss" title="消耗点券或钻石直达首领关">Boss 战 ›</button>
+          <button type="button" data-go="boss" title="选择次数、点券或钻石直达首领关">Boss 战 ›</button>
         </div>
         <div class="atlas-stages">${stageOrder(d)
           .map(
@@ -293,7 +296,7 @@ export function team(s: Snapshot) {
     const host=r.owner===m.id;
     const status=!m.online ? '离线' : !m.eligible ? '未解锁' : host ? '' : m.ready ? '已准备' : '整备中';
     return `<div class="space occupied">
-      <div class="seat-name">${levelBadge(m.level)}<strong title="${safe(m.name)}">${safe(m.name)}</strong>${m.gender ? genderIcon(m.gender) : ''}</div>
+      <div class="seat-name">${levelBadge(m.level)}${vipMark(m.vipLevel)}<strong title="${safe(m.name)}">${safe(m.name)}</strong>${m.gender ? genderIcon(m.gender) : ''}</div>
       ${host ? roomCrown : ''}
       ${status ? `<span data-skin="${m.bubble ?? ''}" class="${m.ready && m.online && m.eligible ? 'ready' : ''}">${status}</span>` : ''}
       ${profileHalo(m)}${avatarHtml(m.look, 'stand', 'member seat-' + i,'idle',undefined,m.fashionGlow)}${m.pet ? pic(petArt(m), 'sidekick pet-' + m.pet) : ''}${prizeIcon('weapon/' + weaponKey(m.weapon, m.form), 'gear')}

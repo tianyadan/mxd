@@ -11,7 +11,7 @@
   background:radial-gradient(ellipse,#985517,#d9913b 59%,#ffe290 60%,#ffd460 65%,#ab5017 66%,#793513 70%,transparent 71%);
   box-shadow:0 9px 0 #9b4217,0 13px 0 #572908,0 17px 9px #552f1088}
 .fm-device {position:relative;width:285px;margin-top:-8px;filter:drop-shadow(0 6px 3px #5d230960)}
-.fm-device img {display:block;width:100%}
+.fm-device img {display:block;width:100%;aspect-ratio:800/1268}
 .fm-device i {position:absolute;width:29%;aspect-ratio:1;left:35.75%;top:56.65%;border-radius:50%;
   background:url(/game-art/farm/machine.webp) 50.35% 69.35% /344.83% auto;
   animation:fm-crank .88s cubic-bezier(.45,-.05,.4,1.15) forwards}
@@ -33,6 +33,8 @@
 .fm-pools img {width:56px;height:56px;filter:drop-shadow(0 2px 1px #82410d4a)}
 .fm-pools span {font-size:18px;line-height:1.25}
 .fm-pools b {display:block;font-size:23px;font-variant-numeric:tabular-nums}
+.fm-pools small {display:inline-block;margin-left:7px;padding:2px 7px;border-radius:9px;font-size:15px;
+  color:#88370f;background:linear-gradient(#fff9ce,#ffcd54);box-shadow:0 1px #a86920;text-shadow:none}
 .fm-pools [aria-pressed=true] {background:linear-gradient(#59cb91,#128570);border-color:#27633c;color:#fffde2;
   text-shadow:0 2px 2px #175834;box-shadow:0 3px #206137,inset 0 0 0 2px #beffb7}
 .fm-offer h3 {font-size:22px;display:flex;align-items:center;justify-content:center;gap:14px;margin:19px 0 12px;color:#8a4617}
@@ -57,22 +59,31 @@
 .fm-pay,.fm-result {display:flex;flex-direction:column;align-items:center;width:100%}
 .fm-pay>img {width:114px;height:110px}
 .fm-pay h3,.fm-result h3 {font-size:30px;margin:5px auto 20px;color:#b5430c}
-.fm-pay p {font-size:22px;margin:5px}
+.fm-pay p {font-size:22px;margin:5px;overflow-wrap:anywhere}
 .fm-pay strong {color:#c54311;font-size:28px}
 .fm-pay .fm-draw-actions {margin-top:36px;height:62px}
-.fm-rolling {position:absolute;top:44px;color:#93532c}
+.fm-show {position:absolute;inset:0;z-index:-2;
+  background:radial-gradient(ellipse closest-side,#fefac9 5%,#8ce6bd 39%,#209895 78%,#15667b 122%,#173157 158%);
+  box-shadow:inset 0 0 0 3px #ffdc73,inset 0 0 30px #142c4d}
+.fm-show img {display:none}
+.fm-rolling {position:absolute;top:31px;color:#fff5b6;letter-spacing:2px;text-shadow:0 2px 2px #072b4d}
+.fm-rolling:before,.fm-rolling:after {content:'';display:inline-block;vertical-align:middle;margin:0 15px;
+  width:67px;height:2px;background:linear-gradient(90deg,transparent,#ffdc73)}
+.fm-rolling:after {transform:rotate(180deg)}
 .fm-rolling+button {position:absolute;bottom:19px;right:22px;z-index:1}
 .fm-prizes.ten {display:grid;height:auto;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-bottom:16px}
-.fm-prizes.ten .fm-prize {width:100%;height:119px;font-size:15px;text-align:center}
+.fm-prizes.ten .fm-prize {width:100%;height:119px;font-size:15px;line-height:1.13;text-align:center;gap:3px}
+.fm-prizes.ten b {display:grid;place-items:center;height:34px;word-break:keep-all}
 .fm-prizes.ten img {width:66px;height:66px}
 .fm-prizes.one {height:224px}
 .fm-prizes.one .fm-prize {width:224px;font-size:24px}
 .fm-prizes.one img {width:142px;height:142px}
-.fm-result .fm-prize {animation:fm-win .36s var(--delay) cubic-bezier(.18,.86,.28,1.3) both}
+.fm-result[aria-hidden] {visibility:hidden}
+.fm-result[role=status]>:not(.fm-prizes),.fm-result[role=status] b {animation:fm-win .23s ease-out both}
 .fm-result .fm-cta {min-width:208px;font-size:24px}
 .fm-result p {margin:9px 0 16px}
-@keyframes fm-win {from {transform:translateY(16px) scale(.48);opacity:0}}
-@media(prefers-reduced-motion:reduce){.fm-result .fm-prize,.fm-device i,.fm-rays {animation:none}}
+@keyframes fm-win {from {transform:translateY(6px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.fm-result[role=status]>:not(.fm-prizes),.fm-result[role=status] b,.fm-device i,.fm-rays {animation:none}}
 .fm-pity {position:absolute;bottom:12px;left:32px;right:32px;display:flex;gap:12px;align-items:center;
   padding:5px 16px 5px 10px;background:linear-gradient(#ae571b,#6d2813);border:3px solid #ffc85e;
   border-radius:16px;box-shadow:0 2px #77310f;z-index:1;color:#fff9c8;text-shadow:0 2px #733019}
@@ -82,8 +93,10 @@
   background:linear-gradient(to right,#ffde49 var(--done),#421b1d var(--done))}
 .fm-pity + .fm-device {transform:scale(.84);margin-top:-73px}
 .fm-diamond-draw .fm-prizes.many {grid-template-columns:repeat(4,minmax(0,1fr));height:213px}
-.fm-diamond-draw .many .fm-prize {display:flex;flex-direction:column;height:102px;gap:0;padding:2px 0}
-.fm-diamond-draw .many .fm-prize img {height:45px}
+.fm-diamond-draw .many .fm-prize {display:flex;flex-direction:column;height:102px;gap:1px;padding:1px 0}
+.fm-diamond-draw .fm-base {bottom:78px;height:66px;width:77%}
+.fm-diamond-draw .many .fm-prize img {height:41px}
+.fm-diamond-draw .many b {font-size:15px;line-height:1.13;text-align:center;word-break:keep-all}
 .fm-diamond-draw .many small {line-height:19px;padding:1px 9px}
 .fm-diamond-draw .fm-offer p {margin:11px 0}
 .fm-diamond-draw .fm-prize[data-rare] {background:radial-gradient(ellipse,#fffbe2 12%,#ffcd4f 69%,#ee7e0b);border-color:#ea7e18}

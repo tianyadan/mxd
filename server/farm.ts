@@ -192,7 +192,7 @@ function tend(store:Store,id:string,p:Profile,f:Farm,a:FarmAction,now:number) {
       const pet=p.pets[a.pet];
       if(a.type==='follow') {
         editProfile(p,{type:'equip',kind:'pet',id:a.pet});
-        return species?species.name+' 已出战':'伙伴已休息';
+        return species?species.name+' 已出战':'宠物已休息';
       }
       check(pet,'尚未拥有这只宠物');
       const room=petXpRoom(pet);
@@ -280,7 +280,7 @@ export function farmRequest(store:Store,id:string,input:FarmRequest,now=Date.now
     const buddy=host.pet||Object.keys(host.pets)[0]||'';
     return {owner,name:host.name,now,revision:f.revision,xp:f.xp,plots:f.plots.map(x=>visible(x,id)),
       buddy,buddyLevel:host.pets[buddy]?.level,message,draw,
-      home:visiting?undefined:{eggDraws:f.eggDraws??0,gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
+      home:visiting?undefined:{vipDraws:p.vip?.draws,eggDraws:f.eggDraws??0,gold:p.gold,coins:f.coins,diamonds:p.diamonds,gacha,
         active:p.pet,seeds:f.seeds,stock:f.stock,fertilizer:f.fertilizer,log:f.log,
         pets:p.pets,friends:friends(store,id,now)}};
   });

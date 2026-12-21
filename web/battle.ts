@@ -1,3 +1,4 @@
+import { battleName, vipMark } from './vip-effects';
 import { companion, giftReason, type Gift } from '../assets/scripts/online/duel-souls';
 import { activeGifts, appendGiftBadges, soulPanel, SoulArt, syncSoul } from './duel-souls';
 import { cartX } from '../assets/scripts/online/mushroom';
@@ -686,7 +687,7 @@ export class BattleView {
       if (p.pet) this.image(petArt(p));
       if (p.trial) this.image('relic/' + p.trial);
       const button = document.createElement('button');
-      button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>';
+      button.innerHTML = '<canvas width="100" height="100"></canvas><small></small><span><i></i></span>'+vipMark(p.vipLevel);
       button.querySelector('small')!.innerHTML = levelBadge(p.display?.level ?? this.room?.seats.find(s=>s.id===p.id)?.level ?? 1);
       const privateBot=!!a.duel && p.id.startsWith('bot:');
       const rival=!!a.duel && !sameTeam(p,this.self);
@@ -1908,7 +1909,7 @@ export class BattleView {
       btn.classList.toggle('current', player.id === a.active);
       btn.classList.toggle('chosen', this.self.hp <= 0 && player.id === this.watch);
       btn.querySelector('i')!.style.width = hpFraction(player)*100+'%';
-      btn.title = player.name+' · '+player.hp+'/'+player.maxHp;
+      btn.title = (player.vipLevel?'VIP '+player.vipLevel+' · ':'')+player.name+' · '+player.hp+'/'+player.maxHp;
     }
   }
 
@@ -2538,12 +2539,17 @@ export class BattleView {
     c.restore();
     if(breach || this.arena.terrain && y>520) return;
     this.healthBar(p,x,y);
-    if(this.arena.duel) this.label(p.name + (p.guide ? ' ✧' : ''),clamp(x,76,this.arena.width-76),y+26,19,
-      rival?'#ffd2ae':'#dbffef',rival?'#911b20':'#003858',150);
+    const name=p.name+(p.guide?' ✧':'');
+    const nameX=clamp(x,85,this.arena.width-85);
+    if(this.arena.duel || actor) {
+      const nameY=this.arena.duel?y+26:y-146-(aiming?46:0);
+      const outline=rival?'#911b20':'#003858', size=this.arena.duel?19:20;
+      if(p.vipLevel) battleName(c,p.vipLevel,name,nameX,nameY,size,outline,now,this.reduced);
+      else this.label(name,nameX,nameY,size,rival?'#ffd2ae':this.arena.duel?'#dbffef':'#eaffff',outline,150);
+    }
     if (actor) {
       const liftTag = aiming ? 46 : 0;
       this.label('▼', x, y - 124 - liftTag + bob * 4, 24, rival?'#ff7d78':'#32ceff', rival?'#8c092a':'#083f8a');
-      if (!this.arena.duel) this.label(p.name + (p.guide ? ' ✧' : ''), clamp(x, 73, this.arena.width - 90), y - 146 - liftTag, 20, rival?'#ffd2ae':'#eaffff', rival?'#911b20':'#003858', 150);
       if (aiming) {
         const cx = clamp(x-dir*27,48,this.arena.width-48);
         this.label('上回合 ' + (p.lastAim?.angle ?? 0) + '°', cx, y - 142, 16, '#fff', '#1d1518');

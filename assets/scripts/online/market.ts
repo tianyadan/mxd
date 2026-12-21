@@ -1,5 +1,6 @@
 import { rubyEssence,orbUnlock } from './orbs';
 import { trainingUnlock, trainingXp } from './training';
+import { vipCardDays } from './vip';
 import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
 import type { Difficulty } from './arena';
 import { craterShape, normalizeCraterStars } from './duel-shapes';
@@ -36,12 +37,13 @@ export interface TradeState {
   jewels:number;
   genderCards?:number; // Omitted in pre-card inventories.
   renameCards?:number;
+  vipCards?:number;
   trainingPotions?:number;
   /** Stack totals keyed by catalog code. No individual card is a tradable item. */
   supplies?:Record<string,number>;
   reserve:Attachment[];
 }
-export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,renameCards:0,trainingPotions:0,reserve:[]});
+export const newTrade = ():TradeState => ({bound:{},potions:[0,0,0,0,0],jewels:0,genderCards:0,renameCards:0,vipCards:0,trainingPotions:0,reserve:[]});
 export type LineItem = {key:string;count:number};
 export type MarketAction =
   | {type:'organize';bind:boolean}
@@ -134,6 +136,7 @@ export function defaultCatalog():CatalogData {
   }
   add('renameCard','改名卡','market/rename-card','消耗一张，修改角色昵称。登录账号、好友和冒险进度保持不变。','史诗','道具',98,'diamonds',0,{stack:true});
   add('genderCard','变性卡','market/gender-card','改变角色性别，保留已购时装。使用后将自动下线，需重新输入密码登录。','史诗','道具',198,'diamonds',0,{stack:true});
+  add('vipCard','VIP 体验卡','market/vip-card',`使用后开通或续期 ${vipCardDays} 天 VIP。优先消耗绑定卡。`,'史诗','道具',0,'diamonds',0,{stack:true});
   doses.forEach((xp,i)=>add('potion:'+(i+1),(i+1)+'级经验药水','market/xp'+(i+1),
     '使用后增加 '+xp.toLocaleString('en-US')+' 点角色经验。',qualities[i]!,'道具',
     [50,200,350,18,12][i]!,i<3?'gold':i===3?'pollen':'diamonds',[5,20,35,90,250][i]!,{stack:true}));
@@ -192,6 +195,7 @@ export function owned(p:Profile,key:string):number {
     case 'egg': return p.pack.eggs[id]??0;
     case 'renameCard': return p.trade.renameCards??0;
     case 'genderCard': return p.trade.genderCards??0;
+    case 'vipCard': return p.trade.vipCards??0;
     case 'trainingPotion': return p.trade.trainingPotions??0;
     case 'petPill': case 'cardPack': case 'smith': return p.trade.supplies?.[key]??0;
     case 'orb': return p.trade.jewels;

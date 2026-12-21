@@ -2,7 +2,8 @@ import { fullMessage, storeOverflow, expireLetters } from './overflow';
 import { createHash, randomUUID } from 'node:crypto';
 import { dailyVouchers, validTune, type Attachment, type Letter } from '../assets/scripts/online/market';
 import type { SocialInput } from '../assets/scripts/online/social';
-import { maxVipLevel, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
+import { walletSnapshot, type Profile } from '../assets/scripts/online/progression';
+import { vipInfo } from '../assets/scripts/online/vip';
 import { amount, catalogFor, check, fields, patchItem, until, type Sanction } from './catalog';
 import { isFriend, online, social, socialTargets } from './relations';
 import { receive, withdraw } from './trade';
@@ -155,17 +156,18 @@ export function socialRequest(store:Store,id:string,input:PlayerInput) {
 }
 
 export function dashboard(store:Store) {
-  const users=store.db.prepare(`SELECT id,name,json_extract(profile,'$.level') AS level, json_extract(profile,'$.vipLevel') AS vip FROM users ORDER BY name`).all();
+  const now=Date.now();
+  const users=store.db.prepare(`SELECT id,name,json_extract(profile,'$.level') AS level, json_extract(profile,'$.vip') AS vip FROM users ORDER BY name`).all();
   const sanctions=store.db.prepare('SELECT mode,expires FROM sanctions WHERE user_id=? AND expires>?');
   return {...catalogFor(store).data,users:users.map(u=>({
-    id:String(u.id),name:String(u.name),level:Number(u.level),vip:Number(u.vip??0),online:online(store,String(u.id)),
-    until:Object.fromEntries(sanctions.all(String(u.id),Date.now()).map(r=>[r.mode,r.expires])),
+    id:String(u.id),name:String(u.name),level:Number(u.level),online:online(store,String(u.id)),
+    vip:vipInfo({vip:u.vip?JSON.parse(String(u.vip)):undefined},now).level,
+    until:Object.fromEntries(sanctions.all(String(u.id),now).map(r=>[r.mode,r.expires])),
   }))};
 }
 
 type Management = (MailBody & {type:'mail';attachments:Attachment[];order?:string}) |
   {type:'item';revision:number;key:string;patch:Parameters<typeof patchItem>[3]} |
-  {type:'vip';id:string;level:number} |
   {type:'restrict';id:string;mode:Sanction|'kick';minutes:number};
 export function manage(store:Store,camp:Camp,input:Management) {
   store.transaction(()=>{
@@ -179,13 +181,6 @@ export function manage(store:Store,camp:Camp,input:Management) {
       check(Array.isArray(attachments)&&attachments.length===1&&attachments[0]?.key==='currency:diamonds','充值订单只能发放钻石');
       const nonce=settlementKey('recharge/'+order);
       return send(store,supervisor,{id:input.id,nonce,subject:input.subject,body:input.body,attachments,order});
-    }
-    if(input.type==='vip') {
-      check(fields(input,['type','id','level']) && typeof input.id==='string' && amount(input.level,maxVipLevel,0),'VIP 等级无效');
-      const p=store.profile(input.id);
-      p.vipLevel=input.level;
-      store.save(input.id,p);
-      return;
     }
     check(input.type==='restrict','管理操作无效');
     const {id,mode,minutes}=input;

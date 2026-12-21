@@ -44,7 +44,7 @@ export function marketHairOffer(p: Profile, items: readonly Goods[], id: string)
 }
 type HairOffer = NonNullable<ReturnType<typeof marketHairOffer>>;
 const groups = new Map([['outfit',wardrobeCategories.clothes],['egg','宠物蛋'],['weapon','武器'],['offhand','副手'],
-  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['petPill','洗髓丹'],['accessory','饰品'],['renameCard','功能卡'],['genderCard','功能卡'],
+  ['material','材料'],['fragment','碎片'],['shard','宠物碎片'],['petPill','洗髓丹'],['accessory','饰品'],['vipCard','功能卡'],['renameCard','功能卡'],['genderCard','功能卡'],
   ['potion','经验药水'],['trainingPotion','修炼药水'],['cardPack','卡盒'],['smith','铁匠铺'],['orb','宝珠']]);
 const escapeHTML = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');

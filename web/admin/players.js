@@ -43,16 +43,6 @@ export function createPlayers(data, save, compose) {
     form.onsubmit = e => { e.preventDefault(); restrict(user, mode.value, minutes()); };
     dialog.showModal();
   }
-  async function setVip(user) {
-    const input=el('input');
-    Object.assign(input,{type:'number',min:'0',max:'99',step:'1',required:true,value:String(user.vip)});
-    input.setAttribute('aria-label','VIP 等级');
-    const label=el('label','','VIP 等级（0 至 99）');
-    label.append(input);
-    if(await confirmAction('登记 VIP 等级','保存',playerCard(user),label,'用于名人堂排行，不开通付费特权。')) {
-      await save({type:'vip',id:user.id,level:input.valueAsNumber});
-    }
-  }
   function row(user) {
     const state = user.online ? el('span', 'badge active', '在线') : el('span', 'badge', '离线');
     const limits = el('div', 'badges');
@@ -61,9 +51,12 @@ export function createPlayers(data, save, compose) {
       pill.title = '至 ' + timestamp(user.until[action]);
       limits.append(pill);
     }
-    const actions = group(button('发邮件', () => compose(user)), button('限制管理', () => open(user)));
+    const level = el('div', 'badges');
+    level.append('Lv.' + user.level, el('span', 'badge', user.vip ? 'VIP ' + user.vip : '未开通'));
+    const actions = group(button('发邮件', () => compose(user)), button('发 VIP 体验卡', () => compose(user, 'vipCard')),
+      button('限制管理', () => open(user)));
     if (user.online) actions.append(button('踢下线', () => restrict(user, 'kick', 0), 'text danger'));
-    return [playerCard(user), group(el('span','','Lv.' + user.level),button('VIP '+user.vip,()=>setVip(user))), state, limits.childElementCount ? limits : '—', actions];
+    return [playerCard(user), level, state, limits.childElementCount ? limits : '—', actions];
   }
   function render() {
     const online = data.users.filter(u => u.online).length;

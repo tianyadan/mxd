@@ -1,7 +1,7 @@
 import { crops, exchanges, farmLevel, pickable, type FarmAction, type FarmBoard, type FarmRequest } from '../assets/scripts/online/farm';
 import type { Profile } from '../assets/scripts/online/progression';
 import { clock, dialogView, fieldView, phase, plotFeedback, type Page, type Selection } from './farm-view';
-import { animateDraw } from './farm-gacha';
+import { animateDraw, gachaPrice } from './farm-gacha';
 import { gameAudio } from './game-audio';
 import { plotAt } from './farm-layout';
 import { FarmWalk } from './farm-walk';
@@ -107,7 +107,7 @@ export class FarmView {
       this.stamp=performance.now();
       this.board=data;
       if(quiet && previous?.revision===data.revision && previous.home?.gold===data.home?.gold &&
-        previous.home?.coins===data.home?.coins && previous.home?.diamonds===data.home?.diamonds &&
+        previous.home?.coins===data.home?.coins && previous.home?.diamonds===data.home?.diamonds && previous.home?.vipDraws===data.home?.vipDraws &&
         previous.home?.gacha.version===data.home?.gacha.version && previous.buddy===data.buddy && JSON.stringify(previous.home?.friends)===JSON.stringify(data.home?.friends)) return;
       const s=this.state;
       if(s.gacha.confirm && previous?.home?.gacha.version!==data.home?.gacha.version) {
@@ -281,7 +281,7 @@ export class FarmView {
       case 'draw': case 'confirm': {
         const {currency,confirm,result}=s.gacha;
         const n=cmd==='confirm'?confirm:index;
-        if(s.page!=='gacha'||result||(n!==1&&n!==10)||h[currency]<h.gacha[currency].price*n) return;
+        if(s.page!=='gacha'||result||(n!==1&&n!==10)||h[currency]<gachaPrice(h,currency,n)) return;
         if(currency==='diamonds'&&cmd!=='confirm') {s.gacha.confirm=n;break}
         this.run({type:'draw',currency,count:n,configVersion:h.gacha.version});
         return;

@@ -1,4 +1,4 @@
-#new-gift { margin-left:auto }
+#gift-batches .filters .actions { margin-left:auto; flex-wrap:wrap }
 #gift-query { width:clamp(255px,26vw,320px) }
 #gift-empty { padding:46px var(--pad) 68px; text-align:center; border-top:1px solid var(--line) }
 #gift-empty img { width:88px; height:88px; object-fit:contain; margin-bottom:10px }
@@ -9,6 +9,8 @@
 .gift-progress { white-space:nowrap }
 .gift-progress meter { margin-top:4px }
 #gift-editor { width:min(940px,calc(100% - 28px)) }
+#gift-editor:has(#gift-rewards[hidden]) { max-width:480px }
+#gift-editor:has(#gift-rewards[hidden]) .gift-layout { grid-template-columns:minmax(0,1fr) }
 #gift-form { display:grid; grid-template-rows:auto minmax(0,1fr) auto; max-height:calc(100dvh - 32px) }
 .gift-layout { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,5fr) }
 .gift-layout section { overflow:auto; min-width:0; gap:14px }
@@ -46,6 +48,8 @@
   #gift-rows td:nth-child(4)::before { display:none }
 }
 @media (max-width:580px) {
+  #gift-batches .filters .actions { width:100% }
+  #gift-batches .filters button { flex:1; padding-inline:8px }
   #gift-history > div { grid-template-columns:1fr 1fr; gap:6px }
   #gift-history .player { grid-column:1/-1 }
   #gift-history > div > small { text-align:right; font-size:12px }

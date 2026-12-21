@@ -70,8 +70,14 @@ export class FarmWalk {
       this.pos=keyboardStep(from,dx,dy,travel);
     }
     const dx=this.pos.x-from.x, step=Math.hypot(dx,this.pos.y-from.y);
-    if(Math.abs(dx)>.01) this.left=dx<0;
-    this.distance+=step;
+    // A vertical path can drift a fraction of a pixel along a plot edge.
+    // On a real reversal, reflect the stride within the same half-cycle.
+    // The supporting boot stays planted and the lifted knee stays lifted.
+    if(Math.abs(dx)>Math.max(.01,step*.06) && this.left!==(dx<0)) {
+      this.left=dx<0;
+      this.distance=(1.5*farmStride-this.distance)%farmStride;
+    }
+    this.distance=(this.distance+step)%farmStride;
     const active=!!(this.route.length || this.keys.size);
     this.paint(active && step>.01);
     if(step>.01) this.follow(this.pos);
@@ -82,8 +88,9 @@ export class FarmWalk {
     const {x,y}=this.pos;
     this.player.style.transform=`translate3d(${x-82}px,${y-173}px,0)`;
     this.player.style.zIndex=String(10+Math.floor((y-292)/52));
-    this.avatar.style.transform=`scaleX(${this.left?1:-1})`;
-    if(moving && !this.reduced.matches) this.avatar.dataset.stride=String((this.distance/farmStride)%1);
+    // Facing and stride are consumed together by the same canvas frame.
+    this.avatar.dataset.facing=this.left?'left':'right';
+    if(moving && !this.reduced.matches) this.avatar.dataset.stride=String(this.distance/farmStride);
     else delete this.avatar.dataset.stride;
     const goal=this.route[this.route.length-1];
     this.mark.hidden=!goal;

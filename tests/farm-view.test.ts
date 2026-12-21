@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { farmRequest } from '../server/farm';
 import { Store } from '../server/store';
-import { fieldView, type Selection } from '../web/farm-view';
+import { dialogView, fieldView, type Selection } from '../web/farm-view';
 import { gachaView } from '../web/farm-gacha';
 
 const selection:Selection={page:'',plot:1,item:0,amount:1,pet:'01',eating:false,gacha:{currency:'coins'}};
@@ -66,4 +66,18 @@ test('奖池按配置展示数量和概率，十连显示总价，余额不足�
   assert.match(egg,/egg03-4.webp/);
   assert.match(egg,/背包 → 道具/);
   assert.doesNotMatch(egg,/宠物 → 孵化/);
+});
+
+test('农场入口、手册和空状态统一称为宠物',async t=>{
+  const store=new Store(':memory:');
+  t.after(()=>store.close());
+  const id=store.authenticate(await store.register('杏仁','123456','female'));
+  const board=farmRequest(store,id,{});
+  board.home!.pets['01']={level:1,xp:0,stars:1,active:0};
+  const dock=fieldView(board,{...selection,plot:-1},board.now,store.profile(id));
+  assert.match(dock,/data-farm="pets" class="fm-icon"[^>]*><img[^>]*><b>宠物<\/b>/);
+  const help=dialogView(board,{...selection,page:'help'});
+  const empty=dialogView(board,{...selection,page:'pets',pet:''});
+  assert.doesNotMatch(dock+help+empty,/伙伴/);
+  assert.match(empty,/还没有宠物/);
 });

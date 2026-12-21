@@ -251,6 +251,7 @@ export async function buildArt() {
   }
 
   await exportSheet('../market/gender-card','market',[{name:'gender-card'}]);
+  await exportSheet('../../web/vip-card','market',[{name:'vip-card'}],false,'.svg');
   await exportSheet('../market/rename-card','market',[{name:'rename-card'}],false,'.svg');
   await buildHalos(output);
   await exportSheet('../ultimate/dawn','stage',[{name:'fury-dawn'}]);

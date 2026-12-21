@@ -1,3 +1,4 @@
+import { validVip, vipInfo, vipThresholds, maxVipLevel, type VipState } from './vip';
 import { suits, visibleLook, type Suit } from './suits';
 import type { PetAction } from './pets';
 import { petClothes, petGear, petXpNeeded, validPetBase, type PetBase, type PetGear } from './pet-growth';
@@ -57,11 +58,12 @@ export interface PetState {
 type Clear = { stars: number; bestRounds: number; ticket?: boolean };
 type Clears = Record<string, Clear>;
 
-export const maxVipLevel=99;
+export { maxVipLevel };
 export interface Profile extends Wallet {
   skills?:Tactic[];
   tacticLevels?:TacticLevels;
-  vipLevel?: number;
+  vip?: VipState;
+  vipLevel?: number; // Legacy manual ranks are imported without granting active time.
   suit?: Suit;
   version: number;
   pack: Pack;
@@ -97,6 +99,7 @@ export interface Profile extends Wallet {
 }
 
 export type ProfileAction = PetAction | PackAction | MarketAction | OrbAction | TrainingAction | CardAction | SmithAction
+  | { type: 'vipActivate' } | { type: 'vipClaim' }
   | { type: 'equipTactics'; skills:Tactic[] }
   | { type: 'upgradeTactic'; id:TacticId }
   | { type: 'drinkXp'; bound?:boolean }
@@ -231,7 +234,14 @@ function validateProgress(profile: Profile): void {
   if(profile.tacticLevels!==undefined) check(record(profile.tacticLevels) &&
     Object.entries(profile.tacticLevels).every(([id,level])=>isTactic(id) && integer(level,1,tacticMaxLevel)),error);
   if(profile.suit!==undefined) check(profile.gender && validSuit(profile.suit),error);
-  if(profile.vipLevel!==undefined) check(integer(profile.vipLevel,0,maxVipLevel),error);
+  if(profile.vipLevel!==undefined) {
+    check(integer(profile.vipLevel,0,99),error);
+    if(profile.vipLevel && !profile.vip) profile.vip={
+      until:0,xp:vipThresholds[Math.min(profile.vipLevel,maxVipLevel)-1]!,day:0,pvp:0,pve:0,bossPasses:0,draws:0,
+    };
+    delete profile.vipLevel;
+  }
+  if(profile.vip!==undefined) check(validVip(profile.vip),error);
   validatePack(profile.pack);
   if (profile.training!==undefined) validateTraining(profile.training,profile.level);
   if (profile.orbs!==undefined) validateOrbs(profile.orbs);
@@ -258,6 +268,8 @@ function validateProgress(profile: Profile): void {
       validInvestment(a,a.key.startsWith('weapon:'))),error);
   check((trade.renameCards===undefined || integer(trade.renameCards)) &&
     (trade.bound.renameCard??0)<=(trade.renameCards??0),error);
+  check((trade.vipCards===undefined || integer(trade.vipCards)) &&
+    (trade.bound.vipCard??0)<=(trade.vipCards??0),error);
   validateSupplies(trade);
   check(profile.gender === null || isGender(profile.gender), error);
   check(integer(profile.level, 1, limits.level) && integer(profile.xp, 0, Math.max(0, xpNeeded(profile.level) - 1)), error);
@@ -545,7 +557,7 @@ export function stats(profile: Profile) {
   return {...sheet,maxStamina:maxStamina(sheet.agility),delay:actionDelay(sheet),power:rating(sheet)};
 }
 
-export function fighter(profile: Profile, id: string): Fighter {
+export function fighter(profile: Profile, id: string, now=Date.now()): Fighter {
   const { name, weapon, pet, outfit, offhand } = profile;
   const { shot, power, delay, ...sheet } = stats(profile);
   const training=trainingLevels(profile);
@@ -554,7 +566,9 @@ export function fighter(profile: Profile, id: string): Fighter {
   const gilded=smithGilded(profile);
   const glow=fashionGlow(profile);
   const equipped = profile.weapons[weapon]!;
+  const vip=vipInfo(profile,now);
   return {
+    ...(vip.active?{vipLevel:vip.level}:{}),
     display: {
       level: profile.level, xp: profile.xp, power, baseDamage:sheet.damage, petLevel: profile.pets[pet]?.level ?? 0,
       ...(offhand ? {offhandLevel:profile.offhands[offhand]!.level} : {}),
@@ -638,6 +652,7 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
     (profile.tacticLevels??={})[action.id]=level+1;
     return;
   }
+  if (action.type==='vipActivate'||action.type==='vipClaim') throw Error('VIP 操作须经服务端确认');
   if (action.type==='petCare'||action.type==='cards'||action.type==='smith'||action.type==='training'||action.type==='orbs'||action.type==='organize'||action.type==='sellMany'||action.type==='checkout'||action.type==='sell'||action.type==='potion'||action.type==='orb'||action.type==='rename'||action.type==='changeGender'||action.type==='selectCopy')
     throw Error('该操作须经商城结算');
   if (action.type === 'drinkXp') {

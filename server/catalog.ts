@@ -11,7 +11,7 @@ function load(store:Store,revision:number) {
   const tuning:Record<string,WeaponTemplate>={};
   for(const row of store.db.prepare('SELECT code,patch FROM market_edits ORDER BY revision').all()) {
     const item=keyed.get(String(row.code));
-    if(!item) continue;
+    if(!item || item.kind==='vipCard') continue;
     const patch=JSON.parse(String(row.patch));
     // Older stat edits also saved the default name. Keep actual custom names.
     if(patch.name && patch.name===formerNames[item.key]) {
@@ -65,6 +65,7 @@ export function patchItem(store:Store,key:string,revision:number,patch:Partial<G
   if(next.kind==='renameCard') check(next.currency==='diamonds' && next.quality==='史诗','改名卡仅支持史诗品质和钻石定价');
   if(next.kind==='genderCard') check(next.currency==='diamonds' && next.quality==='史诗','变性卡仅支持史诗品质和钻石定价');
   check(next.kind!=='gift','补给礼盒不可修改');
+  check(next.kind!=='vipCard','VIP 体验卡不可修改、上架或出售');
   check(title(next.name,24)&&title(next.category,12)&&qualities.includes(next.quality),'请检查名称、分类和品质');
   check(typeof next.listed==='boolean' && amount(next.sell,1_000_000,0) &&
     amount(next.price,1_000_000,next.listed?1:0) && ['gold','pollen','diamonds'].includes(next.currency),'价格或币种无效');

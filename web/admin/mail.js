@@ -81,8 +81,16 @@ export function createMail(data, save) {
     recipients();
     editor.refresh();
   }
-  async function address(player) {
-    if (dirty() && player.id !== recipient.value &&
+  async function address(player, itemKey) {
+    if (itemKey) {
+      const item = itemFor(itemKey);
+      if (dirty() && !await confirmAction('替换邮件草稿', '新建邮件', playerCard(player),
+        '当前草稿将被清空，并添加一张绑定的' + item.name + '。')) return false;
+      clear();
+      subject.value = item.name;
+      body.value = '请领取附件后在背包中使用。' + item.description;
+      editor.set([{ key: item.key, count: 1, bound: true }]);
+    } else if (dirty() && player.id !== recipient.value &&
       !await confirmAction('更换草稿收件人', '使用此收件人', playerCard(player), '将保留现有标题、正文与附件。')) return false;
     search.value = '';
     recipients(player.id);

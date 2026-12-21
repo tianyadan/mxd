@@ -131,7 +131,7 @@ export function fieldView(board:FarmBoard,s:Selection,now:number,profile:Profile
     <div class="fm-zoom">${action('in','＋','fm-round')+action('reset','定位','fm-round')+action('out','−','fm-round')}</div>
     ${s.plot>=0?plotMenu(board,s,now):!h?`<div class="fm-guest">选中成熟作物后可偷菜 · 每茬每人限摘 1 份 ${cta('home','返回我的农场')}</div>`:
       `<nav class="fm-dock"><div>${icon('sowAll','seed','一键播种')+icon('waterAll','water','一键浇水')+icon('harvestAll','basket','一键收获',ripe)}</div>
-       <div>${icon('shop','shop','商店')+icon('stock','barn','仓库')+icon('gacha','machine','扭蛋')+(Object.keys(h.pets).length?icon('pets','pet','伙伴'):'')+icon('friends','friends','好友',h.friends.filter(f=>f.ripe>0).length)+icon('diary','log','动态')}</div></nav>`}`;
+       <div>${icon('shop','shop','商店')+icon('stock','barn','仓库')+icon('gacha','machine','扭蛋')+(Object.keys(h.pets).length?icon('pets','pet','宠物'):'')+icon('friends','friends','好友',h.friends.filter(f=>f.ripe>0).length)+icon('diary','log','动态')}</div></nav>`}`;
 }
 
 const picker=(id:number,image:string,name:string,info:string,current:number,locked=false)=>
@@ -193,7 +193,7 @@ function exchangePanel(h:Home,s:Selection) {
 
 function petsPanel(b:FarmBoard,s:Selection) {
   const h=b.home!,pet=h.pets[s.pet], active=h.active===s.pet;
-  if(!pet) return empty('还没有伙伴');
+  if(!pet) return empty('还没有宠物');
   const c=crops[s.item]!,n=h.stock[c.id]!;
   const left=petXpRoom(pet);
   const max=Math.min(n,Math.ceil(left/c.food));
@@ -218,7 +218,7 @@ function instructions(b:FarmBoard) {
     <p>点击草地自动绕田行走，也能用方向键或 WASD 移动。点田块查看信息，再选择开垦、播种或收获。先去商店买种子，或用一键播种把同种作物种满空地，种子不足时只种剩余数量。</p>
     <p>每茬可免费浇水一次、用肥料一次，分别减去地块生长时间的 15% 和 25%。离线照常生长，最长 24 小时。</p>
     <p>空闲的沃土可以升为红土或黑土。红土每茬多 2 份、缩时 10%，黑土多 5 份、缩时 20%。</p>
-    <h3>丰收扭蛋机</h3><p>自家每收获 1 份作物得 1 枚农场币。可用农场币或钻石扭蛋。钻石每抽 10 次必得一枚四星宠物蛋，可在「背包 → 道具」中孵化。果蔬可喂养伙伴。</p>
+    <h3>丰收扭蛋机</h3><p>自家每收获 1 份作物得 1 枚农场币。可用农场币或钻石扭蛋。钻石每抽 10 次必得一枚四星宠物蛋，可在「背包 → 道具」中孵化。果蔬可喂养宠物。</p>
     <p>拜访好友时可偷菜，每人每块地每茬 1 份，合计不超过产量的三分之一。拖动地图可查看四周。</p></article>
     <aside><h3>等级与解锁 · 累计 ${b.xp} 经验</h3>
     ${thresholds.map((goal,i)=>`<div class="${b.xp>=goal?'met':''}"><b>Lv.${i+1}</b><span>${goal}</span>

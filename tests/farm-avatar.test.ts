@@ -74,3 +74,46 @@ test('背带短裤和背带裙共用玩家头部图层，行走时双脚交替�
   }
   assert.equal(still.size,2);
 });
+
+test('前后发、面部和领口在待机、迈步和镜像转向时共用锚点，不受原时装骨骼干扰', t => {
+  const original = globalThis.Path2D;
+  Object.assign(globalThis,{Path2D});
+  t.after(()=>{ Object.assign(globalThis,{Path2D:original}); });
+  const c = createCanvas(400,546).getContext('2d') as unknown as CanvasRenderingContext2D;
+  const unused = {
+    get rig():never { return assert.fail('农装不应采样原时装的待机骨骼'); },
+    image:():never=>assert.fail('农装不应请求原时装贴图'),
+  };
+  for (const id of ['33','34']) {
+    const uniform = genderForSet(id)!;
+    const look = {...presetLook(id),glasses:'03'};
+    const layers = artwork(look,'stand');
+    for(const walk of [undefined,0,.125,.25,.5,.75,.875]) {
+      const anchors:DOMMatrix[]=[];
+      for(const right of [true,false]) {
+        c.clearRect(0,0,400,546);
+        const parts=new Map<string,DOMMatrix>();
+        paintAvatar(c,look,layers,{x:200,y:546,height:546,uniform,walk,right,time:(walk??1)*1960},
+          (ctx,key)=>parts.set(key,ctx.getTransform()),unused);
+        const jaw=parts.get(layers.fringe)!;
+        anchors.push(jaw);
+        const eyes=[layers.base,layers.focus,layers.closed].find(key=>parts.has(key))!;
+        for(const key of [eyes,layers.hat,layers.glasses]) {
+          assert.equal(parts.get(key)?.e,jaw.e);
+          assert.equal(parts.get(key)?.f,jaw.f);
+        }
+        // Back hair may swing, but its tie stays fixed to the portrait.
+        const rear=parts.get(layers.rear)!;
+        assert.ok(Math.abs(rear.e-186*rear.c - (jaw.e-186*jaw.c))<.001);
+        assert.ok(Math.abs(rear.f-186*rear.d - (jaw.f-186*jaw.d))<.001);
+        // Portrait callbacks only record transforms. The opaque span here
+        // must be the neck, collar and bib themselves, under the painted jaw.
+        const bridge=c.getImageData(Math.round(jaw.e)-8,Math.round(jaw.f),16,30).data;
+        for(let i=3;i<bridge.length;i+=4) assert.equal(bridge[i],255);
+        assert.ok(c.getTransform().isIdentity);
+      }
+      assert.ok(Math.abs(anchors[0]!.e + anchors[1]!.e - 400)<.001);
+      assert.equal(anchors[0]!.f,anchors[1]!.f);
+    }
+  }
+});

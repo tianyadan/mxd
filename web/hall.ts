@@ -16,7 +16,7 @@ const hints:Record<HallMetric,string>={
   power:'按当前装备和养成计算战斗力',
   level:'等级相同时，当前经验更多的玩家在前',
   win:'正式赛胜场 ÷ 总场次，未参赛者不上榜。同胜率多场优先',
-  vip:'按本服登记的 VIP 等级排名',
+  vip:'按当前有效的 VIP 等级排名',
   farm:'农场等级相同时，经验更多的玩家在前',
 };
 

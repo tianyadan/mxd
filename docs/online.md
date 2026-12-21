@@ -129,7 +129,7 @@ v5 存档保留背包和所有穿戴位置。饰品旧编号就是第一件实�
 | PVE 版本 | 在 [arena-data.ts](../assets/scripts/online/arena-data.ts) 的 arenaPacks 登记包 ID 和版本。副本 ID 用于存档，art 选择插画，deck 标每关地面位置，requires 决定前置。启动校验编号、前置与环路。沿用已支持的 rule 可复用规则，新玩法还要补 [关卡逻辑](../assets/scripts/online/arena-rules.ts)、目标提示及测试 |
 | 武器、宠物、副手、衣服 | 在 [progression-data.ts](../assets/scripts/online/progression-data.ts) 登记稳定 ID、属性、币种与价格。同步补战斗参数、技能、命中动效及 [素材构建清单](../tools/build-art.mjs)。检查装备、图鉴与结算。武器 +5、+9、+12 换形，进阶一、二共用造型，进阶三再换形 |
 | 货币与商城 | currencies 定义初值和显示，catalog 组织商品，rewards 配置额外掉落。购买价格和消耗由服务端重算，walletSnapshot 采集各币种流水。增加币种时补旧档默认值、相关 UI 与余额不足的测试。当前只有游戏货币交易 |
-| PVP、VIP | PVP 已开放同服 1 对 1、2 对 2 和 4 对 4 自由场，规则见上文。VIP 等级可由管理员登记，见[名人堂](hall.md)。付费权益、到期和校验流程暂未开放 |
+| PVP、VIP | PVP 已开放同服 1 对 1、2 对 2 和 4 对 4 自由场，规则见上文。[VIP 特权](vip.md)提供 14 级成长和每日礼包，仅支持体验卡与激活码 |
 
 内容随服务和网页一起构建发布。修改战斗、协议或奖励语义时提升相应内容包版本，CONTENT_VERSION 会随包版本变化。客户端版本不匹配时刷新。重启遇旧版本房间将快照转存到 retired_rooms，保留已结算进度，未完局需重开。兼容版本恢复已确认的局面，失效的蓄力和旧令牌不会重放。
 

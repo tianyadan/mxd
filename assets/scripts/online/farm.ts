@@ -81,14 +81,14 @@ export interface Plot {
   plant?:Plant & {picked:number;mine:boolean};
 }
 export interface Barn {
-  eggDraws?:number; // Paid diamond draws since the last guaranteed four-star egg.
+  eggDraws?:number; // Diamond pool draws since the last guaranteed four-star egg.
   seeds:number[]; stock:number[]; fertilizer:number; coins:number;
   log:{at:number;text:string}[];
 }
 export interface FarmBoard {
   owner:string; name:string; revision:number; now:number; xp:number;
   plots:Plot[]; buddy:string; buddyLevel?:number;
-  home?:Barn & {gold:number;diamonds:number;gacha:GachaConfig;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
+  home?:Barn & {vipDraws?:number;gold:number;diamonds:number;gacha:GachaConfig;active:string;pets:Profile['pets'];friends:{id:string;name:string;open:boolean;ripe:number}[]};
   draw?:GachaDraw;
   message?:string;
 }

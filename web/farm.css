@@ -44,6 +44,7 @@
 .fm-destination::before {content:'';position:absolute;left:14px;top:-29px;border:11px solid transparent;
   border-top-color:#fffde1;filter:drop-shadow(0 2px 2px #009bb5)}
 .fm-player moss-avatar {width:148px;height:173px;filter:drop-shadow(0 5px 3px #4c1e004f)}
+.fm-player moss-avatar[data-still][data-facing="right"] {transform:scaleX(-1)}
 .fm-player b {color:#a8ffef;font-size:18px;max-width:171px;overflow:hidden;text-overflow:ellipsis}
 .fm-animal {left:82px;top:371px}
 .fm-machine {left:1153px;top:247px;width:148px;display:grid;justify-items:center}

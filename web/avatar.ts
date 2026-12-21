@@ -238,7 +238,8 @@ function standing(sprite: Sprite, c: Ctx, o: Look, layers: Layers, opts: Motion,
 export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sprite = cachedSprite,
   source?: { rig:StarterRig; image:ImageLookup }) {
   const pose = opts.pose ?? 'stand';
-  if (useMaplePainting(o) && (pose==='prone' || (pose==='stand' && mapleKey(pose,opts.action)==='maple-stand'))) {
+  const uniform = pose==='stand' ? opts.uniform : undefined;
+  if (!uniform && useMaplePainting(o) && (pose==='prone' || (pose==='stand' && mapleKey(pose,opts.action)==='maple-stand'))) {
     const key=mapleKey(pose,opts.action);
     if (paintMaple(c,source?.image(key)??textures.get(key),opts)) return;
   }
@@ -251,7 +252,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   const low = pose === 'prone'
     ? pronePose(phase, unit(opts.walk), pull, kick, hurt, unit(opts.aim), unit(opts.guard), opts.cast)
     : undefined;
-  const fit=fitting(o,pose);
+  const fit=uniform ? undefined : fitting(o,pose);
   const rig=pose!=='face' && fit && (source?.rig ?? findRig(fit.key));
   const image:ImageLookup=source?.image ?? (key=>garmentImage(textures.get(key),key,o.skin));
   const atlas=fit && image(fit.key);
@@ -306,14 +307,17 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   const factor = Math.min(opts.height/h,(opts.width ?? Infinity)/w)*pad;
   c.save();
-  const step = opts.uniform && pose === 'stand' ? farmStep(opts.walk, pad) : undefined;
-  const rise=!step && pose==='stand' && opts.walk!==undefined ? 7*Math.abs(Math.sin(opts.walk*Math.PI*2))*factor : 0;
+  const rise=!uniform && pose==='stand' && opts.walk!==undefined ? 7*Math.abs(Math.sin(opts.walk*Math.PI*2))*factor : 0;
   c.translate(opts.x,opts.y-rise);
   c.scale(opts.right === false ? -factor : factor, factor);
   c.translate(-w/2, -h);
-  // The collar, back hair and portrait share one gait. Feet compensate
-  // for this bob so the supporting boot stays on the ground.
-  if (step) c.translate(step.sway, step.bob);
+  // The work clothes have their own shoulders. Never sample the idle
+  // neck of a different costume for either half of this portrait.
+  if (uniform) {
+    drawOveralls(c,uniform,o.skin,farmStep(opts.walk,pad,breath),{rear,front});
+    c.restore();
+    return;
+  }
   if (pose==='stand' && mapleLook(o) && opts.walk===undefined && !opts.spirit && mapleKey(pose,opts.action)==='maple-lobby') {
     const letter=image('maple-lobby');
     if(letter) {
@@ -344,7 +348,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   let suit:Costume|undefined;
   if (fit && rig && atlas) {
-    rig.pose(pose,step ? { ...opts, walk: undefined } : opts,fit);
+    rig.pose(pose,opts,fit);
     const replace=costumeSlots(fit,o,pose,image,time);
     suit={...fit,paint:(layer,decorate)=>rig.layer(c,atlas,pose,layer,decorate,replace,fit.blouse===daisyId)};
   }
@@ -376,8 +380,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
     c.restore();
   };
   atJaw(rear);
-  if (step && opts.uniform) drawOveralls(c, opts.uniform, o.skin, step);
-  const frontArms=!step && pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
+  const frontArms=pose==='stand' ? standing(sprite,c,o,a,opts,breath,phase,suit) : undefined;
   if (low && suit?.top) {
     const body=fit && articulated(fit.blouse) && image('silk-'+fit.blouse);
     if(body) basicProne(c,body,low,opts.cast?.show??0);
@@ -389,7 +392,7 @@ export function paintAvatar(c: Ctx, o: Look, a: Layers, opts: Motion, sprite: Sp
   }
   atJaw(front);
   frontArms?.();
-  if (!step && pose==='stand' && suit?.top) suit.paint('wave');
+  if (pose==='stand' && suit?.top) suit.paint('wave');
   if (low && !suit?.top) {
     // The near hand is animated separately while the far palm stays planted.
     c.globalAlpha*=1-(opts.cast?.show??0);
@@ -463,10 +466,11 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
       }
       const small = !!this.closest('.inv-grid,.inv-outfit,.mk-suits,.inv-square,.pack-slot');
       const still = small || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (uniform) this.toggleAttribute('data-still',still);
       const canvas = document.createElement('canvas');
       const [w,h] = windows[pose];
       const pixels = Math.min(qualityScale(), devicePixelRatio || 1);
-      const scale = !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
+      const scale = uniform ? Math.min(1.4,.95*pixels) : !fit ? (small ? .5 : Math.min(1.5,qualityScale())) :
         small ? .24 : this.closest('.your-hero') ? .95 : this.closest('.newcomer,.party,.town .face') ? .34*pixels :
         this.closest('.guide,.pack-stage') ? .95*pixels : .65*pixels;
       canvas.width = Math.round(w*scale);
@@ -483,7 +487,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         if (!this.isConnected || canvas.parentNode!==this) return;
         if (!still) this.frame = requestAnimationFrame(render);
         if (fit && town && !still && document.querySelector('#panel:not([hidden]),#dialog:not([hidden])')) return;
-        if (!gate.due(now,fit?30:undefined)) return;
+        const walk=this.dataset.stride;
+        if (!gate.due(now,fit && !(uniform && walk)?30:undefined)) return;
         c.clearRect(0,0,w,h);
         const elapsed = now-start;
         const pulse = still ? 1 : .5-.5*Math.cos(elapsed/290);
@@ -491,9 +496,9 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         if (mirror && action==='wave') {
           time = fit?.top ? 4800+(still?820:elapsed%2200) : 4050+(still?700:elapsed%1400);
         }
-        const walk=this.dataset.stride;
         if(this.dataset.glow) footLight(c,this.dataset.glow,w/2,h-24,w*.62,still?0:elapsed);
         paintAvatar(c,look,layers,{ x:w/2,y:h,height:h,pose,uniform,action:walk?'idle':action,time,
+          right:!uniform || still || this.dataset.facing!=='right',
           walk:walk?Number(walk):undefined,
           charge:action==='charge' ? pulse : 0, hurt:action==='hurt' ? pulse : 0,
           victory:action==='victory' ? 1 : 0 });
@@ -509,7 +514,8 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
         };
         // A failed accessory download must not blank the dressing room. Only
         // change this canvas's local copy, never the draft being saved.
-        const keys=[...keysFor(layers,look,pose)];
+        const required=()=>keysFor(layers,look,uniform?'face':pose);
+        const keys=[...required()];
         this.ready=Promise.allSettled(keys.map(pin)).then(async results=>{
           if (!this.isConnected || canvas.parentNode!==this) return;
           const missing=keys.filter((_,i)=>results[i]?.status==='rejected');
@@ -523,7 +529,7 @@ if (typeof customElements !== 'undefined' && !customElements.get('moss-avatar'))
             }
             this.title='部分装扮加载失败，暂用默认外观';
             layers=artwork(look,pose);
-            await Promise.all(Array.from(keysFor(layers,look,pose),pin));
+            await Promise.all(Array.from(required(),pin));
           }
           render(performance.now());
         });

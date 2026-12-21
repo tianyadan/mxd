@@ -6,7 +6,7 @@ export const limits = {
 } as const;
 
 export const extensions = {
-  vip: { name: 'VIP', enabled: false, description: '特权系统暂未开放' },
+  vip: { name: 'VIP', enabled: true, description: '使用 VIP 体验卡或激活码开启特权' },
   pvp: { name: 'PVP', enabled: true, description: '星雪竞技场 · 1 对 1 / 2 对 2 / 4 对 4 实时对战' },
 } as const;
 

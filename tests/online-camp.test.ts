@@ -1,3 +1,4 @@
+import { activateVip } from '../assets/scripts/online/vip';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -170,6 +171,9 @@ test('房间密码不外泄，四人上限、房主管理、准备版本、加�
 test('双人实际蓄力完成三关，重连与重启换令牌，结算故障恢复后每人只领一次', async t => {
   const h = fixture(t);
   const a = await h.player('松子'), b = await h.player('栗子');
+  const member=h.state(a).profile;
+  activateVip(member,7,100_000);
+  h.db.prepare("UPDATE users SET profile=json_set(profile,'$.vip',json(?)) WHERE id=?").run(JSON.stringify(member.vip),a);
   h.joinTeam(a, b);
   const beforeA = h.state(a).profile, beforeB = h.state(b).profile;
   h.send(b, { type: 'ready', ready: true });
@@ -240,6 +244,9 @@ test('双人实际蓄力完成三关，重连与重启换令牌，结算故障�
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM ledger').get()?.n, 4);
   h.db.exec('DROP TRIGGER reject_second');
   const final = h.execute(lastSeat, last);
+  assert.equal(h.state(a).profile.vip?.xp,3);
+  assert.equal(h.state(a).profile.vip?.pve,1);
+  assert.equal(h.state(b).profile.vip,undefined);
   assert.equal(final.room?.phase, 'result');
   assert.equal(final.room?.match, loading.match);
   assert.equal(final.room?.result?.won, true);

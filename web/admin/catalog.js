@@ -3,7 +3,7 @@ import { $, $$, el, button, group, art, clone, options, matches, segments, table
 export const kinds = {
   weapon: '武器', offhand: '副手', accessory: '饰品', outfit: '时装搭配', piece: '时装部件',
   renameCard: '功能卡', genderCard: '功能卡', orb: '宝珠', legacy: '旧版药剂', egg: '宠物蛋', potion: '药剂', trainingPotion: '修炼药水',
-  cardPack: '卡盒', smith: '铁匠铺',
+  vipCard: 'VIP 体验卡', cardPack: '卡盒', smith: '铁匠铺',
   material: '材料', fragment: '碎片', shard: '宠物碎片', petPill: '洗髓丹', currency: '货币',
 };
 const currencies = { gold: '金币', pollen: '点券', diamonds: '钻石' };
@@ -144,6 +144,7 @@ export function createCatalog(data, save) {
   function row(item) {
     const badge = el('span', 'badge', item.quality);
     badge.dataset.quality = item.quality;
+    if (item.kind === 'vipCard') return [identity(item), typeOf(item), badge, '—', '不可上架或出售'];
     const actions = group(button('编辑', () => edit(item)));
     if (tab === 'shop') {
       actions.append(button(item.listed ? '下架' : '上架', () => toggle(item), item.listed ? 'text caramel' : 'text'));
