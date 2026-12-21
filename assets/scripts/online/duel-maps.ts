@@ -1,8 +1,9 @@
 import { earlyMaps } from './duel-early';
 import { lateMaps } from './duel-late';
+import { frontierMaps } from './duel-frontiers';
 import type { DuelMap } from './duel-shapes';
 
-export const duelMaps:readonly DuelMap[]=[...earlyMaps,...lateMaps];
+export const duelMaps:readonly DuelMap[]=[...earlyMaps,...lateMaps,...frontierMaps];
 export function getDuelMap(id:string) {
   const map=duelMaps.find(m=>m.id===id);
   if(!map) throw new Error('竞技场地图不存在');

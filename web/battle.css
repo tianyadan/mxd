@@ -332,10 +332,11 @@
 .mb-team i,.mb-boss i {display:block; height:100%; background:linear-gradient(#93fcff,#1d9aff 37%,#0557c8)}
 .mb-team .self i {background:linear-gradient(#d3ff98,#5ae63b 37%,#149325)}
 .mb-team .rival i {background:linear-gradient(#ffcf92,#ff513a 37%,#c41336)}
-.mb-team .rival:disabled {filter:none;opacity:1;cursor:default}
+/* A private bot profile disables the button on either team, even at full HP. */
+.mb-team button:disabled:not(.dead) {filter:none;opacity:1;cursor:default}
 .mb-team button.current {border-color:#fff5a0; box-shadow:0 0 0 2px #ae5600,0 0 10px 2px #ffdf36}
 .mb-team .chosen,.mb-team button[aria-expanded=true] {outline:3px solid cyan}
-.mb-team .dead {filter:grayscale(1)}
+.mb-team button.dead {filter:grayscale(1)}
 .mb-team button.marked::before {content:'!'; position:absolute; right:-7px; top:-9px; background:#c53312; border:2px solid #ffc64a; width:20px; border-radius:50%; font-size:15px}
 .mb-dropdown {
   position:absolute; z-index:4; top:91px; transform:translateX(-77%); width:186px; padding:4px;
@@ -723,3 +724,48 @@
 .bp-window .bp-detail.bp-pet {gap:26px;padding:28px 38px}
 .bp-pet p {font-size:18px;line-height:1.4;margin:12px 0}
 .bp-pet p b {color:#8e420a}
+
+/* Team support stays below the playable ground and leaves the map draggable. */
+.mb-soul,.mb-spirited {
+  position:absolute; z-index:2; display:flex; align-items:center;
+  background:linear-gradient(180deg,#223d66f7,#0d1e3cf5 74%);
+  border:2px solid #ffdf93; box-shadow:0 3px 0 #5f330e,0 5px 16px #0b0b29a8,inset 0 0 0 3px #49718b;
+  border-radius:22px; color:#fff5cf; text-shadow:0 2px 2px #091237;
+}
+.mb .mb-soul[hidden],.mb .mb-spirited[hidden] { display:none }
+.mb-soul { left:32px; right:32px; bottom:12px; padding:10px 19px 13px; gap:18px }
+.mb-soul>div {
+  flex:0 0 183px; display:grid; justify-items:center; gap:2px;
+  border-right:1px solid #77e9fc55; padding-right:14px; font-size:16px;
+}
+.mb-soul strong { font-size:23px; color:#ffe6a4; letter-spacing:.08em }
+.mb-soul b { color:#7effff; font-size:21px }
+.mb-soul aside { flex:1 }
+.mb-soul header,.mb-soul nav { display:flex; align-items:center; justify-content:space-between }
+.mb-soul header { color:#a5fcff; margin:0 5px 7px; font-size:17px }
+.mb-soul header em { color:#ffeca6; font-style:normal }
+.mb-soul nav { gap:9px }
+.mb-soul button[data-gift] {
+  flex:1; display:grid; place-items:center; height:82px; border:2px solid #ffeaa1;
+  box-shadow:0 2px 0 #ae671e,inset 0 0 0 2px #387799; border-radius:13px;
+  background:linear-gradient(#4b94bb,#154782 54%,#182646); text-shadow:0 2px 2px #0b183d;
+}
+.mb-soul button[data-gift]:nth-child(-n+5) {
+  background:linear-gradient(#bc7461,#8a394a 60%,#3b1b40); box-shadow:0 2px 0 #ae671e,inset 0 0 0 2px #fa8754;
+}
+.mb-soul button[data-gift]:nth-child(5) { margin-right:12px }
+.mb-soul [data-gift] img.cast-icon { width:55px; height:55px; margin:0 auto }
+.mb-soul small { font-size:16px; color:white; line-height:21px }
+.mb-soul i {
+  position:absolute; top:-5px; right:-5px; background:#17395b; border:2px solid #80faff;
+  font-style:normal; color:#a1ffff; border-radius:50%; height:25px; width:25px; font-size:16px;
+}
+.mb-soul button[aria-disabled=true] { filter:saturate(.4) brightness(.73); cursor:help }
+.mb-soul button.spent::after { content:'✓'; position:absolute; font-size:45px; color:#7effbe }
+.mb-soul button[aria-disabled=false]:hover { filter:brightness(1.2) }
+.mb-soul button[data-grave],.mb-spirited button {
+  padding:3px 16px; color:white; border-radius:18px; border:1.5px solid #92fcff;
+  background:linear-gradient(#35b9cd,#15659b); box-shadow:0 2px 0 #082242; margin-top:3px;
+}
+.mb-spirited { left:50%; transform:translateX(-50%); bottom:184px; padding:5px 15px; gap:6px; font-size:17px }
+.mb-spirited button { margin:0 }

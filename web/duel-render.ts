@@ -1,3 +1,4 @@
+import { frontierSky, frontierWeather } from './duel-frontier-sky';
 import { winterSky, holidayLights } from './duel-christmas';
 import type { Crater, DuelMap, Terrain } from '../assets/scripts/online/duel-shapes';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
@@ -10,6 +11,7 @@ const viewport = 1280;
 const depth = 720;
 
 function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
+  if(map.fourOnly)return frontierSky(c,map,bg,width,noise(Number(map.id)*1601));
   if(map.id==='21')return winterSky(c,bg,width,noise(1225));
   const [cap,mid,deep,accent] = map.colors;
   const night = ['04','06','07','11','14','15','18','19','20'].includes(map.id);
@@ -47,6 +49,7 @@ function backdrop(c:Ctx,map:DuelMap,bg:HTMLImageElement,width:number) {
 }
 
 function motes(c:Ctx,map:DuelMap,camera:number,now:number) {
+  if(map.fourOnly)return frontierWeather(c,map,camera,now,effectScale());
   const flakes=map.material==='ice', bubble=map.material==='coral', holiday=map.id==='21';
   const t=now/1000;
   const n=effectScale()*(holiday?137:flakes?98:45);

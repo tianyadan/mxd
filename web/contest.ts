@@ -139,7 +139,7 @@ export function contestLoading(r:Room,self:string) {
     </div>`).join('')}</article>`;
   const map=getDuelMap(r.duel!.mapId!);
   return `<section class="ct-loading" style="--cover:url('${art(map.sky)}')" aria-label="竞技对战加载">
-    <h1>${safe(map.name)}</h1>${team(true)}
+    <h1>${safe(map.name)} · ${r.duel!.indestructible?'地形固定':'地形可破坏'}</h1>${team(true)}
     <div class="ct-count"><em>VS</em><time></time><b>等待就绪</b></div>${team(false)}
     </section>`;
 }

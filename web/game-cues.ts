@@ -304,6 +304,48 @@ export class GameCues {
         for(const t of [0,.092,.184]) this.note(t,318,52,.91,.063,.18,-.41+t*5,'triangle');
         air(1340,247);
         break;
+      case '22': // bees among the flowers
+        this.note(.1,225,318,.49,.033,.12,-.35,'triangle');
+        this.note(.51,318,214,.71,.032,.11,.27,'triangle');
+        chimes([1760,2217],.36,.022);
+        break;
+      case '23': // distant whale call
+        air(192,501,.054);
+        this.note(.13,182,335,.86,.06,.32,-.44);
+        this.note(.87,335,143,1.18,.044,.09,.16);
+        break;
+      case '24': // buckets tipping into the stream
+        for(const t of [0,.38,.76,1.14]) {
+          this.wind(t,4700,790,.29,.085,.073,.28-t*.39);
+          this.note(t,138,92,.122,.057,.014,.22,'triangle');
+        }
+        break;
+      case '25':
+        for(const t of [0,.29,.45,.79]) {
+          this.note(t,214,67,.42,.12,.005,.14-t*.43);
+          this.wind(t,1830,361,.084,.103,.005);
+        }
+        break;
+      case '26': air(553,1280,.061); chimes([880,1175,1319,1760],.186,.032); break;
+      case '27':
+        air(582,2120,.095);
+        for(let i=0;i<7;i++) this.wind(.14*i,126,485,.156,.109,.052,i*.1-.3);
+        break;
+      case '28':
+        this.wind(0,119,377,1.76,.13,.19);
+        for(const t of [.1,.22,.75,1.27]) this.wind(t,7231,1790,.09,.079,.009,t*.44-.25);
+        break;
+      case '29': chimes([440,659,880,1109,1319,1760],.112,.036); break;
+      case '30':
+        for(const [i,hz] of [328,619,452,1086,925].entries())
+          this.note(i*.15,hz,hz*1.83,.114,.062,.028,i*.18-.4);
+        break;
+      case '31':
+        air(1620,6170,.043);
+        this.note(.35,1740,2349,.18,.037,.025,-.36);
+        this.note(.56,2349,1810,.272,.031,.02,-.22);
+        chimes([740,988],.74,.023);
+        break;
       case '21': // sleigh bells over the snow
         for(const t of [0,.227,.34,.45,.68,.91,1.02]) {
           for(const hz of [2286,2921,3664,4119,5019]) {

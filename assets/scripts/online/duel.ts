@@ -94,7 +94,7 @@ export function duelTurn(a:Arena) {
   a.wind=a.windSeed%25-12;
   a.events=a.events.filter(e=>e.turn>=a.turn-1);
   const pressure=duelPressure(a.turn);
-  const goal=a.players.length===4 ? '击倒全部对手或使其坠落' : '击倒对手或使其坠落';
+  const goal=a.terrain?.indestructible ? '击倒全部对手' : a.players.length===4 ? '击倒全部对手或使其坠落' : '击倒对手或使其坠落';
   a.objective=pressure ? '增伤 +'+pressure+'% · 治疗 −'+pressure+'%' : a.terrain ? goal : '星雪竞技场 · 击败对手';
   a.hint='注意风向与行动延迟，回合上限时比较剩余生命比例';
 }

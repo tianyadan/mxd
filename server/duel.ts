@@ -1,3 +1,4 @@
+import { planeRoute } from '../assets/scripts/online/arena-aim';
 import { arrivalMs } from '../assets/scripts/online/flight-clock';
 import { act, angleRange, ground, trajectory, type Aim, type Arena, type Player } from '../assets/scripts/online/arena';
 import { traits } from '../assets/scripts/online/combat';
@@ -7,7 +8,7 @@ import { duelAim, duelRivals, duelWon, sameTeam } from '../assets/scripts/online
 // fixed set of legal arcs against the current terrain, without the opponent's
 // body. Avoid making a hole under the bot when it is already in a pit.
 function breach(a:Arena, actor:Player, rival:Player):Aim|undefined {
-  if (!a.terrain || rival.hidden) return;
+  if (!a.terrain || a.terrain.indestructible || rival.hidden) return;
   const [low,high]=angleRange(actor.weapon);
   const direction=actor.x<rival.x ? 1 : -1;
   const scene={...a,targets:[]};
@@ -36,6 +37,18 @@ export function botTurn(a:Arena, random=Math.random) {
   const solution=rival.hidden ? null : duelAim(a);
   const obstacle=solution ? undefined : breach(a,actor,rival);
   const [low,high]=angleRange(actor.weapon);
+  if(actor.soulBuff?.plane && !actor.rooted && !rival.hidden) {
+    // Do not waste a flight on a short hop or cross into the void.
+    const direction=actor.x<rival.x?1:-1;
+    for(const power of [48,40,32,24]) {
+      const aim={direction,angle:Math.round((low+high)/2),power} as const;
+      const landing=planeRoute(a,aim.angle,power,direction).landing;
+      if(!landing || Math.abs(landing.x-rival.x)<160 ||
+          Math.abs(landing.x-rival.x)+180>=Math.abs(actor.x-rival.x)) continue;
+      act(a,actor.id,{type:'fly',...aim});
+      return;
+    }
+  }
   const fallback={direction:actor.facing,angle:Math.round((low+high)/2),power:28+Math.floor(random()*26)};
   const {angle,power,direction}=solution??obstacle??fallback;
   const variance=obstacle ? 0 : Math.round((random()-.5)*7);
@@ -51,6 +64,11 @@ export function duelView(a:Arena,self:string):Arena {
   const hidden=new Set(a.players.filter(p=>p.hidden && !sameTeam(viewer,p) && a.status==='playing').map(p=>p.id));
   const players=a.players.map(p=>{
     const snapshot={...p};
+    if(!sameTeam(viewer,p)) {
+      delete snapshot.soul;
+      delete snapshot.soulBuff;
+      snapshot.spirit=0;
+    }
     if(p.id.startsWith('bot:')) {
       // Every bot, including an invited teammate, keeps its build private.
       for(const key of ['display','orbs','attack','agility','luck','defense',...traits] as const) delete snapshot[key];

@@ -1,3 +1,5 @@
+import { companion, giftReason, type Gift } from '../assets/scripts/online/duel-souls';
+import { soulPanel, SoulArt, syncSoul } from './duel-souls';
 import { cartX } from '../assets/scripts/online/mushroom';
 import { drawPetCast, drawPetShell, drawPetStrike, type PetStrike } from './pet-cast';
 import { petButtons, syncPetButtons } from './pet-battle';
@@ -6,7 +8,7 @@ import { petShell, petSkillCost } from '../assets/scripts/online/pets';
 import { petArt, petPosition } from './pet-art';
 import { sameTeam, duelWon } from '../assets/scripts/online/duel';
 import { throwFrame } from './throw-motion';
-import { arrivalMs, flightProgress, type TimedFlight } from '../assets/scripts/online/flight-clock';
+import { arrivalMs, flightProgress, windupMs, type TimedFlight } from '../assets/scripts/online/flight-clock';
 import { drawFlightGuide, drawPaperPlane } from './flight-guide';
 import { DuelRenderer } from './duel-render';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
@@ -49,7 +51,7 @@ type Move = Extract<ArenaAction, { type: 'skill' }>['skill'] | 'basic' | 'ultima
 type Replay = { shot: Shot; player: Player; track: Point[]; start: number; impact: number; end: number; launched: number; sounded: number };
 type TimedEvent = { action: BattleEvent; start: number; end: number; at: number; shown: boolean };
 type TerrainTrack = { terrain:Terrain; cuts:number[]; falls:VolleyFall[] };
-type Presentation = { end:number; actions:TimedEvent[]; cuts:number[]; falls?:VolleyFall[] };
+type Presentation = { end:number; actions:TimedEvent[]; cuts:number[]; falls?:VolleyFall[]; catchupScale?:number };
 type BubbleSize = { width: number; height: number };
 type Bubble = {
   id: string; text: string; until: number; warning: boolean;
@@ -132,6 +134,7 @@ const markup = `
     <button class="mb-ultimate" title="必杀 · 消耗全部怒气 (B)" aria-keyshortcuts="B"><span>必杀</span><b></b></button>
     <button class="mb-shoot" aria-label="按住蓄力" title="按住蓄力，松开发射 (空格)"><b></b><span></span></button>
   </div>
+  ${soulPanel}
   <div class="mb-spirit" hidden>
     <div class="mb-energy">精灵助战<b></b><small></small></div>
     ${(['guide', 'shield', 'heal'] as const).map((key, i) => `<button data-aid="${key}"><img src="${src('skill/' + ['05', '04', '03'][i])}" alt="">${aids[key]} · ${aidCosts[key]}</button>`).join('')}
@@ -215,6 +218,7 @@ export class BattleView {
   private camera = 0;
   private cameraAt = 0;
   private manual?: number;
+  private souls?:SoulArt;
   private locator = '';
   private hold?: {owner: string | number; dx:number; next:number};
   private predictedWalk?: WalkBuffer;
@@ -279,7 +283,7 @@ export class BattleView {
 
   private pan(x: number | null, released = false) {
     if (!this.arena) return;
-    // Competitive play keeps a manual view until panning is cancelled or the next local turn.
+    // Keep a manual view between shots until cancelled or the next local turn.
     const home = followX(this.arena, this.active.x);
     this.manual = x == null || (released && !this.arena.duel && nearHome(this.arena.width,x,home)) ? undefined : x;
     this.watch = x == null && this.self.hp > 0 && this.self !== this.active ? this.self.id : '';
@@ -344,6 +348,10 @@ export class BattleView {
     return this.gesture?.role === 'charge' ? chargePower(performance.now() - this.gesture.started) : this.currentPower;
   }
 
+  get remainingPlaybackMs() {
+    return Math.max(0,Math.ceil(this.waitingUntil-performance.now()));
+  }
+
   // The wire snapshot is authoritative. Keep the displayed copy separate while
   // individual effects are applied, so a heal and a hit never collapse to a net delta.
   update(arena: Arena, selfId: string, remainingMs: number, chargingId: string, room?: Room) {
@@ -405,10 +413,22 @@ export class BattleView {
     this.volleyDraft=undefined;
     this.volleyAimDirty=false;
     if (fresh) {
-
+      const contiguous=events[0]?.seq===previous.seq+1;
+      const shot=arena.lastShot;
+      // A missed push can leave less than one flight (or no time at all)
+      // on the server clock. Compress this one complete, visible release.
+      // Never restart a live volley or change the authoritative turn deadline.
+      if (arena.duel && contiguous && !previousLive && shot && shot.turn===previous.turn &&
+          shot.playerId===previous.active && span-left>windupMs &&
+          events.some(e=>e.kind==='shoot' && e.turn===shot.turn && e.source===shot.playerId)) {
+        const duration=Math.max(left,Math.min(900,span));
+        this.waitingUntil=now+duration;
+        this.startPlayback(previous,events,now,this.waitingUntil,undefined,duration/span);
+        return;
+      }
       // Ignore missing history after an extended disconnect. Only the current
       // segment can be replayed against the preceding snapshot.
-      if (left && span && events[0]?.seq === previous.seq + 1 &&
+      if (left && span && contiguous &&
           (span <= left + 1200 || previousLive && events.some(e=>e.kind==='shoot' && e.turn===previousLive.turn))) {
         this.startPlayback(previous, events, now + left - span, now + left, previousLive);
         return;
@@ -424,6 +444,10 @@ export class BattleView {
     // The server may already be on the next turn after a background tab
     // resumes. A partial replay has no natural end until the final packet.
     if(previousLive) this.replay=undefined;
+    if(this.playback?.catchupScale && now<this.playback.end) {
+      this.waitingUntil=this.playback.end;
+      return;
+    }
     if (this.playback && left <= 0) {
       for (const t of this.playback.actions) if (!t.shown) this.effect(t.action, t.at);
     }
@@ -461,6 +485,7 @@ export class BattleView {
       const start=base.start+base.introMs;
       const impact=start+Math.max(...shot.bullets.map(b=>arrivalMs(b)));
       const old=this.replay;
+      if(!old && this.arena.duel && this.gesture?.role!=='field') this.manual=undefined;
       this.replay={shot,player,start,impact,end:Infinity,track:shot.path,
         launched:old?.launched??-1,sounded:old?.sounded??0};
       if(player.id===this.selfId) this.currentPower=shot.power;
@@ -507,7 +532,7 @@ export class BattleView {
     while(cuts.length && cuts[0]!<=now) cuts.shift();
     const count=terrain.holes.length-cuts.length;
     if(this.arena.terrain?.holes.length!==count) {
-      this.arena.terrain={mapId:terrain.mapId,holes:terrain.holes.slice(0,count)};
+      this.arena.terrain={...terrain,holes:terrain.holes.slice(0,count)};
       this.map.invalidateMarkers();
     }
     for(const unit of this.arena.players) {
@@ -516,7 +541,7 @@ export class BattleView {
         if(f.at>now) break;
         if(f.target!==unit.id) continue;
         const dy=f.to-f.from;
-        const duration=f.fatal ? 600 : Math.min(280,Math.sqrt(dy)*38);
+        const duration=(f.fatal ? 600 : Math.min(280,Math.sqrt(dy)*38))*(this.playback?.catchupScale??1);
         const u=this.reduced || duration<=0 ? 1 : clamp((now-f.at)/duration);
         pending+=dy*(1-u*u);
         unit.y=f.to-pending;
@@ -528,6 +553,8 @@ export class BattleView {
     const before = this.arena, arena = this.latest;
     const next = first || before.turn !== arena.turn || before.active !== arena.active ||
       before.origin !== arena.origin || before.status !== arena.status;
+    if(arena.duel && arena.players.length===4)
+      (this.souls??=new SoulArt()).sync(first?undefined:before,arena,performance.now());
     this.arena = arena;
     this.self = arena.players.find(p => p.id === this.selfId)!;
     this.active = arena.players.find(p => p.id === arena.active) ?? this.self;
@@ -625,7 +652,7 @@ export class BattleView {
     this.map.prepare(src(scene), y, height, isMeadow(a)?a.width:undefined);
     const portrait = (bossStage(a) ? 'boss/' : 'mob/') + this.art + (this.art === '02' && a.stage === 2 ? '-night' : '');
     if (bossStage(a)) this.el<HTMLImageElement>('.mb-boss img').src = src(portrait);
-    this.write('.mb-title', field?.name ?? d.stages[a.stage - 1]!);
+    this.write('.mb-title',field ? field.name+(a.terrain?.indestructible?' · 地形固定':' · 可破坏') : d.stages[a.stage - 1]!);
     for (const path of [scene, ...(a.duel?[]:[portrait]), 'stage/fury-dawn', 'ui/fire-down',...(bossStage(a)?bossFrames(this.art):[])]) this.image(path);
     const team = this.el('.mb-team');
     const opponents = this.el('.mb-opponents');
@@ -676,7 +703,8 @@ export class BattleView {
     }
   }
 
-  private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number, live?:typeof this.liveVolley) {
+  private startPlayback(previous: Arena, events: BattleEvent[], start: number, end: number,
+      live?:typeof this.liveVolley, catchupScale?:number) {
     const dragging = previous.duel && this.gesture?.role === 'field';
     if (!dragging && !(previous.duel && this.gesture?.role === 'dial')) this.gesture = undefined;
     this.flying=false;
@@ -687,7 +715,13 @@ export class BattleView {
     this.move = this.predictedWalk = this.hold = undefined;
     if (!dragging && (!previous.duel || previous.active === this.selfId)) this.manual = undefined;
     this.bubble = undefined;
-    const shot = this.latest.lastShot;
+    let shot = this.latest.lastShot;
+    if(shot && catchupScale) {
+      events=events.map(e=>({...e,duration:e.duration*catchupScale}));
+      const bullets=shot.bullets.map(b=>({...b,delay:b.delay*catchupScale,
+        flightMs:b.flightMs===undefined ? undefined : b.flightMs*catchupScale}));
+      shot={...shot,bullets};
+    }
     const partial = live && live.turn===shot?.turn ? this.replay : undefined;
     this.replay=undefined;
     const cuts:number[]=[];
@@ -708,6 +742,7 @@ export class BattleView {
       if (e.kind === 'shoot' && shot && shot.turn === e.turn) {
         const shooter = previous.players.find(p => p.id === e.source);
         if (shooter) {
+          if(!dragging && !partial) this.manual=undefined;
           // The canvas clips the sprite, never the world trajectory. The
           // same unmodified samples drive the art, camera and minimap.
           if(shot.skill==='pet') this.active.petEnergy=Math.max(0,this.active.petEnergy-petSkillCost);
@@ -754,7 +789,7 @@ export class BattleView {
     // Polling can cross several impacts at once. Apply them in contact
     // order so a slow frame cannot restore HP from an earlier branch.
     actions.sort((a,b)=>a.at-b.at);
-    this.playback = { end, actions, cuts };
+    this.playback = { end, actions, cuts, catchupScale };
     this.combo = clearCombo();
     this.noteUntil = 0;
     this.refresh();
@@ -1055,6 +1090,16 @@ export class BattleView {
       if (!prefs.warning && this.bubble?.warning) this.bubble = undefined;
       this.refresh();
     }, opts);
+    onClick('[data-airlift]',()=>this.useTactic('fly'));
+    onClick('[data-grave]',()=>{ this.watch=''; this.manual=viewportX(this.arena.width,this.self.x); });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-gift]').forEach(btn=>btn.onclick=()=>{
+      const gift=btn.dataset.gift as Gift;
+      const q=companion(this.arena,this.self);
+      if(!q || !this.self.soul || this.soulBusy) return;
+      const reason=giftReason(this.arena,this.self,q,gift);
+      if(reason) return this.notice(reason);
+      this.commit({type:'soulGift',gift});
+    });
     onClick('.mb-skip', () => this.skipTurn());
     onClick('.mb-ultimate', () => this.select('ultimate'));
     onClick('.mb-lock', () => { this.manual = undefined; this.watch = this.watch ? '' : this.active.id; this.refresh(); });
@@ -1215,7 +1260,7 @@ export class BattleView {
     }
     if (hold || !e.isPrimary) return;
     const field = e.target === this.board || (this.arena.duel &&
-      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-conditions, .mb-settings, .mb-power-table, .bp-backdrop'));
+      !e.target.closest('button, input, label, select, a, [role="button"], .mb-map, .mb-dial, .mb-conditions, .mb-soul, .mb-spirited, .mb-settings, .mb-power-table, .bp-backdrop'));
     if (field) {
       // A press on an enemy can still be the start of a pan. Wait for release
       // before picking a target or aiming at an empty point.
@@ -1309,6 +1354,12 @@ export class BattleView {
       g.camera = clamp(g.camera - dx * span / width, 0, this.arena.width - screenWidth);
       g.x = e.clientX;
       this.pan(g.camera, released);
+      return;
+    }
+    if(released && !g.drag && this.self.soul && !this.soulBusy) {
+      if(this.self.soul.movedTurn===this.arena.turn) return this.notice('本回合已移动');
+      const {x,y}=this.position(e);
+      this.commit({type:'soulMove',x:clamp(x,0,this.arena.width),y:clamp(y,0,720)});
       return;
     }
     if (!g.canAim || !this.mine || (!released && !g.drag)) return;
@@ -1756,12 +1807,22 @@ export class BattleView {
     }
   }
 
+  private get soulBusy() {
+    return !!(this.locked || this.room?.volley || this.playback || this.waitingUntil || this.arena.status!=='playing');
+  }
+
   private commit(action: Input) {
     if (this.locked || this.disposed) return;
     this.locked = true;
+    const spiritBefore=action.type==='soulMove' ? this.self.spirit : 0;
     if(action.type==='hide' || action.type==='item' || action.type==='assist') gameAudio.item();
     this.refresh();
     void this.send(action).then(()=>{
+      if(!this.disposed && action.type==='soulGift') gameAudio.item();
+      if(!this.disposed && action.type==='soulMove' && this.self.spirit>spiritBefore) {
+        gameAudio.chime(660,1320,.22);
+        this.notice('灵力 +'+(this.self.spirit-spiritBefore));
+      }
       if(action.type==='tactic' && !this.disposed) {
         if(action.id==='heal' || action.id==='teamHeal' || action.id==='cleanse') gameAudio.chime(520,1100,.29);
         else if(action.id==='enrage') gameAudio.chime(200,790,.26);
@@ -1783,6 +1844,21 @@ export class BattleView {
     });
   }
 
+  private refreshPortraits() {
+    const a = this.arena;
+    if (this.portraits.size !== a.players.length || a.players.some(player=>!this.portraits.has(player.id))) this.prepare();
+    for (const player of a.players) {
+      const btn = this.portraits.get(player.id)!;
+      const marked = player.hp && !player.hidden && a.intents.some(t => t.target === player.id && !t.radius && !t.all);
+      btn.classList.toggle('marked', !!marked && !this.playback);
+      btn.classList.toggle('dead', player.hp <= 0);
+      btn.classList.toggle('current', player.id === a.active);
+      btn.classList.toggle('chosen', this.self.hp <= 0 && player.id === this.watch);
+      btn.querySelector('i')!.style.width = hpFraction(player)*100+'%';
+      btn.title = player.name+' · '+player.hp+'/'+player.maxHp;
+    }
+  }
+
   private refresh() {
     const a = this.arena, p = this.self;
     const holding = this.gesture?.role === 'charge';
@@ -1796,17 +1872,9 @@ export class BattleView {
     this.el('.mb-live').hidden = p.hp <= 0;
     this.el('.mb-spirit').hidden = !!a.duel || p.hp > 0;
     this.el('.mb-note').hidden = this.noteUntil <= performance.now();
-    if (this.portraits.size !== a.players.length || a.players.some(player=>!this.portraits.has(player.id))) this.prepare();
-    for (const player of a.players) {
-      const btn = this.portraits.get(player.id)!;
-      const marked = player.hp && !player.hidden && a.intents.some(t => t.target === player.id && !t.radius && !t.all);
-      btn.classList.toggle('marked', !!marked && !this.playback);
-      btn.classList.toggle('dead', !player.hp);
-      btn.classList.toggle('current', player.id === a.active);
-      btn.classList.toggle('chosen', p.hp <= 0 && player.id === this.watch);
-      btn.querySelector('i')!.style.width = hpFraction(player)*100+'%';
-      btn.title = player.name+' · '+player.hp+'/'+player.maxHp;
-    }
+    this.refreshPortraits();
+    syncSoul(this.root,a,p,this.soulBusy,this.flying);
+    if(!p.hp && a.duel) return;
     if (!p.hp) {
       const reason = this.assistReason(this.aid);
       this.write('.mb-energy b', '助力能量 ' + p.spirit + ' / 3');
@@ -2291,6 +2359,13 @@ export class BattleView {
   private drawPlayer(p: Player, actor: boolean, now: number) {
     const rival=!!this.arena.duel && !sameTeam(p,this.self);
     if(rival && p.hidden) return;
+    if(!p.hp && this.arena.duel && this.cue(p.id,now).kind!=='dead') {
+      if(p.soul && this.souls) {
+        const at=this.souls.draw(this.ctx,p,p.id===this.selfId,this.reduced?0:now);
+        this.label(p.name,at.x,at.y+46,16,'#d1ffff','#0d3267',100);
+      }
+      return;
+    }
     if(this.arena.terrain && (p.y??0)>610) return;
     const crawling = this.move?.id === p.id ? this.move : undefined;
     const step = crawling ? crawlProgress(crawling, now) : 1;
@@ -2360,7 +2435,7 @@ export class BattleView {
     const falls=this.playback?.falls ?? this.liveVolley?.track?.falls;
     const breach=falls?.find(f=>f.target===p.id && f.fatal && f.at<=now);
     if(breach && !this.reduced) {
-      const fall=clamp((now-breach.at)/600);
+      const fall=clamp((now-breach.at)/(600*(this.playback?.catchupScale??1)));
       c.translate(x,y-34);
       c.rotate(-dir*fall*1.25);
       c.scale(1-.37*fall,1-.37*fall);
@@ -2449,6 +2524,31 @@ export class BattleView {
     if(shot.skill==='pet') {
       drawPetShell(this.ctx,player,shot,this.image(petArt(player)),elapsed,fallback,this.arena.width,this.reduced);
     } else this.artboard.volley(player,bullets,elapsed,fallback,this.reduced,shot.skill);
+    if(shot.soul?.guide || shot.soul?.nuke) {
+      const c=this.ctx;
+      c.save();
+      c.lineWidth=3;
+      c.strokeStyle=shot.soul.nuke?'#ffc542':'#6affff';
+      c.shadowBlur=9;c.shadowColor=c.strokeStyle;
+      for(const point of livePoints(replay,now)) {
+        c.beginPath();c.arc(point.x,point.y,26,0,Math.PI*2);c.stroke();
+        if(shot.soul.guide) for(let i=0;i<4;i++){
+          const angle=i*Math.PI/2;
+          c.beginPath();
+          c.moveTo(point.x+Math.cos(angle)*19,point.y+Math.sin(angle)*19);
+          c.lineTo(point.x+Math.cos(angle)*33,point.y+Math.sin(angle)*33);c.stroke();
+        }
+      }
+      if(shot.soul.nuke) for(const b of bullets) {
+        if(!b.crater || b.crater.r<150) continue;
+        const t=(elapsed-arrivalMs(b,fallback))/350;
+        if(t>=0 && t<=1) {
+          c.globalAlpha=1-t; c.lineWidth=14*(1-t);
+          c.beginPath();c.arc(b.crater.x,b.crater.y,b.crater.r*Math.sqrt(t),0,Math.PI*2);c.stroke();
+        }
+      }
+      c.restore();
+    }
     const wave=currentWave(replay,now);
     if(wave.elapsed>=0 && replay.launched!==wave.index) {
       replay.launched=wave.index;
@@ -2482,7 +2582,8 @@ export class BattleView {
     const flight = this.playback?.actions.find(t => t.action.flight && t.start <= now && t.end >= now);
     const live=replay && now>=replay.start && now<replay.impact ? livePoints(replay,now) : [];
     let tracking = false;
-    if (replay && replay.start+replay.shot.bullets[0]!.delay <= now && replay.end > now && replay.track.length) {
+    const launch=replay ? replay.start+replay.shot.bullets[0]!.delay : Infinity;
+    if (replay && (a.duel ? replay.start : launch) <= now && replay.end > now && replay.track.length) {
       const wave=currentWave(replay,now,true);
       x=atProgress(wave.focus.path,flightProgress(wave.focus,wave.elapsed,fallbackMs(replay)));
       // Keep a distant impact in view across repeated shots at the same spot.
@@ -2512,6 +2613,7 @@ export class BattleView {
       if(player) { x=player.x; tracking=true; }
       if(fall.fatal) break;
     }
+    if(!tracking && this.self.soul && !this.watch) x=this.self.x;
     const follow = this.watch && this.watch !== this.self.id && !tracking
       ? viewportX(a.width,x) : followX(a,x,tracking);
     // No camera excursion for a shot already visible in the home view.
@@ -2519,7 +2621,13 @@ export class BattleView {
     const home=followX(a,focus.x);
     const goal=tracking && a.terrain ? viewportX(a.width,x)
       : tracking && x>=home+67 && x<=home+1160 ? home : follow;
-    const limit=this.cameraAt?Math.max(1,Math.min(56,now-this.cameraAt)*2.2):a.width;
+    const dt=now-this.cameraAt;
+    const speed=2.2/(this.playback?.catchupScale??1);
+    let limit=this.cameraAt?Math.max(1,Math.min(56,dt)*speed):a.width;
+    // A spectator can be looking a full screen away. Use the windup
+    // to reach the firing hand before the projectile leaves it.
+    if(a.duel && replay && now>=replay.start && this.cameraAt<launch)
+      limit=Math.max(limit,Math.abs(goal-this.camera)*Math.min(1,dt/(launch-this.cameraAt)));
     this.cameraAt=now;
     const camera = Math.round(this.manual ?? (this.camera + clamp(goal-this.camera,-limit,limit)));
     if (camera !== this.camera) {

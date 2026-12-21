@@ -128,6 +128,7 @@ let lastView = '',
   lastKey = '',
   noticeTimer = 0,
   phaseTimer = 0,
+  botTimer = 0,
   loadToken = '',
   finalToken = '';
 let receivedAt = 0;
@@ -298,6 +299,7 @@ function reset(name?:string) {
   closeBag();
   dismiss();
   clearTimeout(phaseTimer);
+  clearTimeout(botTimer);
   phaseTimer = 0;
   const fresh=!view.querySelector('.entrance');
   view.innerHTML = entrance(register, invitation);
@@ -482,7 +484,7 @@ function renderScene() {
     phaseTimer = window.setTimeout(() => {
       phaseTimer = 0;
       render();
-    }, r.playbackMs);
+    }, Math.max(r.playbackMs,battle.remainingPlaybackMs));
     return;
   }
   if (phaseTimer) return;
@@ -600,6 +602,12 @@ function receive(next: Snapshot, board?:QuestBoard) {
   if(quests && (board || session?.questRevision!==next.questRevision ||
     session?.questClaimable!==next.questClaimable || lastKey!==next.profileKey)) void syncQuests(board);
   session = next;
+  // If the socket drops, the regular heartbeat can miss an entire bot
+  // flight. Recheck just after its deadline and the server's 100 ms tick.
+  clearTimeout(botTimer);
+  const room=next.room;
+  if(room?.phase==='battle' && room.duel && room.arena?.active.startsWith('bot:'))
+    botTimer=window.setTimeout(refresh,room.playbackMs+room.remainingMs+150);
   if(next.overflow && overflowSeen!==next.overflow) {
     overflowSeen=next.overflow;
     window.setTimeout(()=>{

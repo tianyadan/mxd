@@ -19,7 +19,7 @@ function protectedPit(players:Player[], crater:Crater) {
 // Let the incoming direction bias the cavity. Glancing impacts chip a lip,
 // steep impacts dig farther into the floor. Direct hits transmit a shallower
 // shock to the footing, so an aimed excavation can beat pure damage.
-function cut(b:Bullet, victim:Player|undefined, offset:number, r:number, square:boolean):Crater|undefined {
+function cut(b:Bullet, victim:Player|undefined, offset:number, r:number, square:boolean,nuclear=false):Crater|undefined {
   if(b.offMap) return;
   const end=b.path.at(-1)!, prev=b.path.at(-2)??end;
   const length=Math.hypot(end.x-prev.x,end.y-prev.y)||1;
@@ -29,7 +29,7 @@ function cut(b:Bullet, victim:Player|undefined, offset:number, r:number, square:
   if(victim && victim.y!==undefined) {
     // The brick stamps a flat step even at shallow incidence. Movement
     // collides with the remaining wall; no movement status is applied.
-    const depth=Math.round(r*((square ? .35 : .20)+.27*Math.max(0,dy)));
+    const depth=nuclear ? r : Math.round(r*((square ? .35 : .20)+.27*Math.max(0,dy)));
     return hole((end.x+2*victim.x)/3,victim.y-r+depth);
   }
 }
@@ -41,7 +41,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const players=a.players.map(p=>({...p}));
   const shooter=players.find(p=>p.id===shot.playerId)!;
   const byId=new Map(players.map(p=>[p.id,p]));
-  const terrain={mapId:initial.mapId,holes:[...initial.holes]};
+  const terrain={...initial,holes:[...initial.holes]};
   const scene={...a,players:[{...shooter}],terrain};
   const traits=weaponTraits(shooter.weapon);
   const radius=32+traits.radius+Math.round(traits.extraRange/8)+(shot.skill==='ultimate'?9:0);
@@ -51,6 +51,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
   const feet=new Map(a.targets.map(t=>[t.id,[] as number[]]));
   const falls:Drop[]=[];
   const bullets=shot.bullets;
+  let nuclear=!!shot.soul?.nuke;
   for(let first=0;first<bullets.length;) {
     let last=first+1;
     while(last<bullets.length && bullets[last]!.delay===bullets[first]!.delay) last++;
@@ -70,7 +71,10 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       const bullet=pending.shift()!;
       const branch=bullets[bullet]!;
       for(const t of scene.targets) feet.get(t.id)![bullet]=t.footY!;
-      const crater=cut(branch,byId.get(branch.hit),traits.radius,r,square);
+      if(terrain.indestructible) continue;
+      const crater=nuclear ? cut(branch,byId.get(branch.hit),58,158,false,true)
+        : cut(branch,byId.get(branch.hit),traits.radius,r,square);
+      if(crater) nuclear=false;
       if(!crater || protectedPit(players,crater)) continue;
       branch.crater=crater;
       terrain.holes.push(crater);

@@ -9,7 +9,8 @@ export interface Solid {
   part?: string; // named details painted by this map's scenery artist
 }
 export interface DuelMap {
-  id: string; // '01' to '21'
+  id: string;
+  fourOnly?:true;
   name: string;
   width: number; // world units, 128 per distance
   sky: string; // e.g. 'stage/06-1'
@@ -21,7 +22,7 @@ export interface DuelMap {
 // Old room snapshots store only x, y and r. Keep the compact representation
 // for circles. For a square cut, r is half the side length.
 export interface Crater extends Point { r:number; shape?:'square' }
-export interface Terrain { mapId:string; holes:Crater[] }
+export interface Terrain { mapId:string; holes:Crater[]; indestructible?:boolean }
 
 export function normalizeCraterStars(value=2):number {
   return Number.isInteger(value) && value>=1 && value<=5 ? value : 2;

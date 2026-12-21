@@ -90,6 +90,12 @@ export function drawDuelMini(c:CanvasRenderingContext2D,a:Arena,terrain:Terrain,
     c.fillRect(miniX(a.width,i*distanceUnit),59-h,1,h);
   }
   const me=a.players.find(p=>p.id===self)!;
+  if(me.soul) {
+    c.fillStyle='#a7fcff';
+    for(const point of me.soul.points) c.fillRect(point.x*sx-1,point.y*sy-1,3,3);
+    c.beginPath(); c.arc(me.soul.x*sx,Math.min(55,me.soul.y*sy),4,0,Math.PI*2);
+    c.strokeStyle='#76eaff';c.lineWidth=2;c.stroke();
+  }
   for(const p of a.players) {
     if(!p.hp || !sameTeam(p,me) && p.hidden) continue;
     const x=p.x*sx,y=(p.y??510)*sy-6;

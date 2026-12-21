@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createArena } from '../assets/scripts/online/arena';
 import { screenWidth } from '../assets/scripts/online/arena-aim';
 import { duelMap } from '../assets/scripts/online/duel';
@@ -81,6 +82,44 @@ test('顶部头像组在风力两侧有各自的挂载点',()=>{
   assert.match(hudMarkup,/class="mb-team"[^>]*><\/div>\s*<div class="mb-wind"/);
   assert.match(hudMarkup,/<\/div>\s*<div class="mb-team mb-opponents" aria-label="敌方队员" hidden><\/div>/);
   assert.ok(hudMarkup.indexOf('mb-wind')<hudMarkup.indexOf('mb-opponents'));
+});
+
+test('2v2 隐藏机器人资料时，两侧存活头像均不继承禁用按钮的灰度',()=>{
+  const css=readFileSync(new URL('../web/battle.css',import.meta.url),'utf8');
+  assert.match(css,/\.mb-team button:disabled:not\(\.dead\)\s*\{[^}]*filter:\s*none/);
+  assert.match(css,/\.mb-team button\.dead\s*\{[^}]*filter:\s*grayscale\(1\)/);
+});
+
+test('2v2 回放按各自当前生命置灰，玩家倒地时隐身机器人队友仍存活',()=>{
+  const players=party.map((p,i)=>i<2?p:{...p,id:'bot:'+i});
+  const arena=createArena(duelMap,1,players,4,'easy',true,13);
+  const [self,rival,ally,enemy]=arena.players;
+  assert.ok(self && rival && ally && enemy);
+  ally.hidden=enemy.hidden=true;
+  ally.hp=1;
+  const latest=structuredClone(arena);
+  latest.players[0]!.hp=latest.players[3]!.hp=0;
+  const dead=new Map<string,boolean>();
+  const portraits=new Map(arena.players.map(p=>[p.id,{
+    disabled:p.id.startsWith('bot:'),
+    classList:{toggle(name:string,enabled:boolean){if(name==='dead') dead.set(p.id,enabled);}},
+    querySelector:()=>({style:{}}),
+  }]));
+  const view=Object.assign(Object.create(BattleView.prototype),{
+    latest,selfId:self.id,portraits,effects:new Map(),floats:[],camera:0,
+  });
+  view.refresh=()=>view.refreshPortraits();
+  const hits=[self,enemy].map(target=>({
+    kind:'hit',source:rival.id,target:target.id,turn:arena.turn,after:0,amount:target.hp,duration:100,
+  }));
+  const states=()=>arena.players.map(p=>dead.get(p.id));
+  view.startPlayback(arena,hits,0,500);
+  view.tickPlayback(99);
+  assert.deepEqual(states(),[false,false,false,false]);
+  view.tickPlayback(100);
+  assert.deepEqual(states(),[true,false,false,false]);
+  view.tickPlayback(200);
+  assert.deepEqual(states(),[true,false,false,true]);
 });
 
 function mockBattleDocument(t:TestContext) {

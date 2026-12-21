@@ -191,8 +191,18 @@ export class Camp {
           .replace(/\+pack-[45]\+/, '+pack-6+')
           .replace('+market-3+quests-2','+market-5+quests-3')
           .replace('+market-4+quests-3','+market-5+quests-3');
-        const pve = compatible?.replace(/\+duel-[123]$/, '');
-        if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===compatible.replace(/\+duel-3$/, '+duel-4')) {
+        const pve = compatible?.replace(/\+duel-[1234]$/, '');
+        const previousDuel = compatible?.endsWith('+duel-3') || compatible?.endsWith('+duel-4');
+        if (previousDuel && CONTENT_VERSION===pve+'+duel-5') {
+          r.version=CONTENT_VERSION;
+          // A prepared lobby stores a seed, not a map. Keep both the selected
+          // field and the three spawn bits when the pool grows from 21 to 31.
+          if(r.duel && r.phase==='loading' && r.duel.seed!==undefined) {
+            const seed=r.duel.seed>>>0;
+            r.duel.seed=(Math.floor(seed/21)%8)*duelMaps.length+seed%21;
+          }
+        }
+        if (r.duel && compatible?.endsWith('+duel-3') && CONTENT_VERSION===pve+'+duel-5') {
           // A v3 duel was always 1v1. Keep the original combatants, terrain
           // and outcome, even if the first player has already left a result.
           const old=r.duel as {bot?:DuelBot};
@@ -204,7 +214,7 @@ export class Camp {
             for(const member of group) member.team=member.id===first ? 0 : 1;
           r.version=CONTENT_VERSION;
         }
-        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-4')) r.version=CONTENT_VERSION;
+        if (CONTENT_VERSION===compatible || (!r.duel && CONTENT_VERSION===pve+'+duel-5')) r.version=CONTENT_VERSION;
         if (r.version !== CONTENT_VERSION) {
           // Never run an old snapshot against changed rules or award it a second time.
           this.db
@@ -333,13 +343,18 @@ export class Camp {
     if(lesson) coachTurn(r.arena!,lesson);
     const guided=lesson || (!r.duel && r.partySize===1 && r.dungeon==='first-seed' &&
       r.difficulty==='easy' && this.needsSeedGuide(r.owner));
-    r.deadline = r.opensAt + (bot ? 1450 : guided ? lessonTurnMs : turnMs);
+    // A human ghost needs a real input window even in a bots-only endgame.
+    const support=bot && r.seats.some(s=>r.arena?.players.some(p=>p.id===s.id && p.soul && !p.forfeit));
+    r.deadline = r.opensAt + (support ? 6000 : bot ? 1450 : guided ? lessonTurnMs : turnMs);
   }
   private loading(r: RecordRoom) {
     if(r.duel) {
-      const index=duelMaps.findIndex(m=>m.id===r.duel!.chosenMap);
+      const pool=duelMaps.filter(m=>r.partySize===4 || !m.fourOnly);
+      const map=pool.find(m=>m.id===r.duel!.chosenMap) ?? pool[randomInt(pool.length)]!;
+      const index=duelMaps.indexOf(map);
+      r.duel.indestructible=!r.duel.lesson && randomInt(2)===1;
       // The quotient still randomises sides and near/far spawns on a fixed map.
-      r.duel.seed=r.duel.lesson ? 1 : index<0 ? randomInt(0x100000000)
+      r.duel.seed=r.duel.lesson ? 1
         : randomInt(Math.floor(0x100000000/duelMaps.length))*duelMaps.length+index;
       r.duel.searching=false;
       r.match=randomUUID();
@@ -445,6 +460,7 @@ export class Camp {
       if(c.type==='duelMode') {
         if(![0,1,2].includes(c.size)) fail('比赛人数无效',400);
         if(c.size===1 && occupied) fail('请先移出队友');
+        if(c.size!==2 && duelMaps.some(m=>m.id===duel.chosenMap && m.fourOnly)) delete duel.chosenMap;
         duel.size=c.size;
         duel.partnerSlot=c.size===1?0:1;
       } else if(c.type==='duelSeat') {
@@ -454,6 +470,10 @@ export class Camp {
         duel.partnerSlot=(duel.partnerSlot??1)===c.slot ? 0 : c.slot;
       } else {
         if(c.mapId!=='' && !duelMaps.some(m=>m.id===c.mapId)) fail('竞技地图不存在',400);
+        if(duelMaps.some(m=>m.id===c.mapId && m.fourOnly)) {
+          duel.size=2;
+          duel.partnerSlot=1;
+        }
         duel.chosenMap=c.mapId||undefined;
       }
     } else if(c.type==='duelBot') {
@@ -510,6 +530,10 @@ export class Camp {
     }
     r.initialHp=players.reduce((sum,p)=>sum+p.hp,0);
     r.arena=createArena(r.dungeon,r.stage,players,r.partySize,r.difficulty,!!r.duel,r.duel?.seed);
+    if(r.arena.terrain && r.duel?.indestructible) {
+      r.arena.terrain.indestructible=true;
+      r.arena.objective='击倒全部对手';
+    }
     if(r.duel?.lesson) prepareMentor(r.arena);
     r.arena.roundOffset = r.priorRounds;
     if(!r.duel) r.arena.limit = dungeonRounds - r.priorRounds;
@@ -744,6 +768,10 @@ export class Camp {
     if (input?.type==='volleyAim') return fail('这轮连发已出手');
     if (now < r.opensAt) fail('演出中，请稍候');
     if (r.deadline && now >= r.deadline) fail('本回合操作时间已到');
+    if(input?.type==='soulMove'||input?.type==='soulGift') {
+      rule(()=>act(a,id,input));
+      return; // A teammate may be charging. Preserve their timer, input and token.
+    }
     if (!input || !['cancel', 'charge', 'shoot', 'move', 'fly', 'hide', 'skill', 'tactic', 'skip', 'assist', 'item'].includes(input.type))
       fail('无效操作', 400);
     if (a.active !== id && input.type !== 'assist') fail('还没轮到你', 403);
@@ -1157,7 +1185,7 @@ export class Camp {
         arena: r.arena && r.duel ? duelView(r.arena,id) : r.arena,
         duel: r.duel && {
           mapId:r.arena?.terrain?.mapId ?? (r.duel.seed===undefined?undefined:pickDuelMap(r.duel.seed).id),
-          size:r.duel.size, partnerSlot:r.duel.partnerSlot, chosenMap:r.duel.chosenMap,
+          indestructible:r.duel.indestructible, size:r.duel.size, partnerSlot:r.duel.partnerSlot, chosenMap:r.duel.chosenMap,
           searching:r.duel.searching,lesson:r.duel.lesson,
           waitedMs:r.duel.searching ? Math.max(0,now-r.duel.since) : 0,
         },

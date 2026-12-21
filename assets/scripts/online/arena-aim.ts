@@ -150,10 +150,32 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
   // A slower fork branch keeps its launch point and every sample already
   // flown. Test moved bodies and newly exposed surfaces only from contact on.
   const resume=afterMs/(FIXED_STEP*1000);
+  // Once within reach, steer towards the nearest visible body. Keep
+  // sweeping the curved path at the same frequency, including against walls.
+  const seekers=mode==='shot' && a.duel && player.soulBuff?.guide ?
+    a.targets.filter(t=>t.kind==='enemy' && !t.hidden && targetable(t)) : [];
+  let lock:Target|undefined;
+  let tangent:Point|undefined;
   let prev = start;
-  for (let i = 1; i <= steps; i++) {
+  for (let i = 1; i <= steps+(lock?40:0); i++) {
     const t = i * FIXED_STEP;
     const next = { x: start.x + velocity.x * t + acceleration * t * t / 2, y: start.y + velocity.y * t + GRAVITY * t * t / 2 };
+    if(seekers.length && !lock) {
+      let nearest=136;
+      for(const target of seekers) {
+        const d=Math.hypot(prev.x-target.x,prev.y-target.y);
+        if(d<nearest) { lock=target; nearest=d; }
+      }
+      if(lock) tangent={x:next.x-prev.x,y:next.y-prev.y};
+    }
+    if(lock && tangent) {
+      const dx=lock.x-prev.x, dy=lock.y-prev.y, d=Math.max(1,Math.hypot(dx,dy));
+      const step=Math.max(5,Math.hypot(tangent.x,tangent.y));
+      tangent.x=.62*tangent.x+.38*step*dx/d;
+      tangent.y=.62*tangent.y+.38*step*dy/d;
+      next.x=prev.x+tangent.x;
+      next.y=prev.y+tangent.y;
+    }
     if(i<=resume) {
       if(i%flightStride===0) path.push(next);
       prev=next;

@@ -7,7 +7,7 @@ import { Store } from '../server/store';
 import { saveBot } from '../server/bots';
 import { duelRewardPool, savePool } from '../server/loot';
 import { CONTENT_VERSION, type Command, type Input } from '../assets/scripts/online/protocol';
-import { chargeStepMs } from '../assets/scripts/online/arena';
+import { chargeStepMs, playbackDuration } from '../assets/scripts/online/arena';
 import { duelAim } from '../assets/scripts/online/duel';
 import { totalXp, xpNeeded } from '../assets/scripts/online/experience';
 
@@ -198,7 +198,7 @@ test('旧版竞技房归档，玩家保留原档案并可重新匹配',async t=>
   const key=state(alice).profileKey;
   match(alice); match(bob); load(alice);
   const before=load(bob);
-  const old=CONTENT_VERSION.replace(/duel-4$/, 'duel-2');
+  const old=CONTENT_VERSION.replace(/duel-5$/, 'duel-2');
   store.db.prepare("UPDATE rooms SET body=json_set(body,'$.version',?) WHERE code=?").run(old,before.code);
   restart();
   assert.equal(room(alice),null);
@@ -427,7 +427,13 @@ test('真人和机器人共同排队，不足两个敌人时不凑局，补齐�
       tick(turn.playbackMs);
       play(id,{type:'skip'});
     } else {
-      tick(turn.playbackMs+1500);
+      tick(turn.playbackMs+turn.remainingMs-1);
+      assert.equal(room(alice).arena!.seq,turn.arena!.seq);
+      tick(1);
+      const shot=room(alice);
+      assert.equal(shot.arena!.lastShot?.playerId,id);
+      assert.ok(shot.playbackMs>0);
+      assert.equal(shot.playbackMs,playbackDuration(shot.arena!,turn.arena!.seq));
       acted.add(id);
     }
   }
@@ -492,7 +498,7 @@ test('旧 duel-3 机器人战保留原图、玩家和机器人，房间号不变
   match(alice);
   tick(7000);
   const r=load(alice);
-  const old=CONTENT_VERSION.replace(/duel-4$/, 'duel-3');
+  const old=CONTENT_VERSION.replace(/duel-5$/, 'duel-3');
   store.db.prepare(`UPDATE rooms SET body=json_remove(
     json_set(body,'$.version',?,'$.duel.bot',json_extract(body,'$.duel.bots[0]'),'$.duel.seed',?),
     '$.duel.bots','$.duel.searching','$.duel.bot.team','$.seats[0].team',
@@ -688,3 +694,63 @@ for (const humanWins of [true,false]) {
     assert.equal(store.db.prepare("SELECT count(*) AS n FROM ledger WHERE source LIKE 'flip:%'").get()?.n,1);
   });
 }
+
+test('四人专用地图切换模式，加载和开战继承服务端地形规则，旧加载保持原图',async t=>{
+  const {alice,send,match,load,store,restart,room}=await pair(t);
+  send(alice,{type:'duelCreate'});
+  const selected=send(alice,{type:'duelMap',mapId:'31'})!;
+  assert.equal(selected.duel!.size,2);
+  assert.equal(selected.duel!.indestructible,undefined);
+  const solo=send(alice,{type:'duelMode',size:1})!;
+  assert.equal(solo.duel!.chosenMap,undefined);
+  send(alice,{type:'duelMap',mapId:'22'});
+  const lobby=match(alice);
+  assert.equal(lobby.seats.length,4);
+  assert.equal(typeof lobby.duel!.indestructible,'boolean');
+  assert.equal(lobby.duel!.mapId,'22');
+  restart();
+  const arena=load(alice).arena!;
+  assert.equal(!!arena.terrain!.indestructible,lobby.duel!.indestructible);
+  assert.equal(arena.terrain!.mapId,'22');
+  send(alice,{type:'leave'});
+  send(alice,{type:'duelCreate'});
+  send(alice,{type:'duelMap',mapId:'20'});
+  const old=match(alice);
+  const version=CONTENT_VERSION.replace(/duel-5$/, 'duel-4');
+  store.db.prepare(`UPDATE rooms SET body=json_remove(json_set(body,'$.version',?,'$.duel.seed',?),'$.duel.indestructible') WHERE code=?`)
+    .run(version,21*15+19,old.code);
+  restart();
+  assert.equal(room(alice).duel?.mapId,'20');
+  assert.equal(load(alice).arena!.terrain!.mapId,'20');
+});
+
+test('灵魂指令走真实房间，队友蓄力时可移动助战，不改行动者、凭据或蓄力计时',async t=>{
+  const {alice,bob,send,room,match,load,store,play,advance}=await pair(t);
+  const {code}=send(alice,{type:'duelCreate'})!;
+  send(bob,{type:'join',code,password:''});
+  send(alice,{type:'duelMap',mapId:'24'});
+  match(alice);load(alice);load(bob);
+  const row=store.db.prepare('SELECT body FROM rooms WHERE code=?').get(code)!;
+  const saved=JSON.parse(String(row.body));
+  const a=saved.arena;
+  const p=a.players.find((u:{id:string})=>u.id===bob);
+  p.hp=0;
+  p.soul={x:p.x,y:250,points:[{x:p.x+50,y:250}],serial:1,total:0,used:[],movedTurn:0};
+  a.active=alice;
+  store.db.prepare('UPDATE rooms SET body=? WHERE code=?').run(JSON.stringify(saved),code);
+  const charging=play(alice,{type:'charge'});
+  advance(120);
+  const move={type:'soulMove',x:p.x+80,y:250} as const;
+  play(bob,move);
+  assert.throws(()=>play(bob,move),/已移动/);
+  play(bob,{type:'soulGift',gift:'boost10'});
+  const after=room(alice);
+  assert.equal(after.token,charging.token);
+  assert.equal(after.chargingId,alice);
+  assert.equal(after.chargeMs,120);
+  assert.equal(after.remainingMs,charging.remainingMs);
+  assert.equal(after.arena!.active,alice);
+  const release=play(alice,{type:'shoot',angle:48,power:1,direction:1});
+  assert.equal(release.arena!.lastShot!.soul?.boost,10);
+  assert.equal(release.arena!.players.find(u=>u.id===alice)!.soulBuff,undefined);
+});

@@ -1,3 +1,4 @@
+import { soulTurn, useSoul, type Soul, type SoulAction, type SoulBuff } from './duel-souls';
 import { petShell, petSkillCost, petTurn } from './pets';
 import { followPet, petAttackState } from './pet-attack';
 import { arrivalMs, scheduleVolley, scheduleWave, type SkyInterval } from './flight-clock';
@@ -40,6 +41,7 @@ export interface Bullet extends Flight { flightMs?:number; sky?:SkyInterval; cra
 export type ShotSkill = 'basic' | 'ultimate' | 'pet';
 export interface Shot extends Flight, Aim {
   playerId: string; turn: number; damage: number; skill: ShotSkill;
+  soul?:SoulBuff;
   bullets: Bullet[]; critical: boolean; combo?: Combo;
 }
 export interface BattleEvent {
@@ -90,13 +92,14 @@ export interface Player extends Fighter {
   skills:Tactic[]; hideUses:number; hideUntil:number; hidden:boolean; extraDelay:number; hideAt:number; flyAt:number;
   stamina: number; maxStamina:number; readyAt:number; turns:number; poison?:Poison; moved: number; protection: number;
   uses: number; ward: boolean;
+  soul?:Soul; soulBuff?:SoulBuff; forfeit?:true;
   spirit: number; assisted: boolean; guide: boolean; barrier: number; warmed: boolean;
   shield: number; rooted: number; lastAim: Aim | null;
 }
 export interface Poison { amount:number; left:number }
 export interface Target extends Point, Ratings {
   weaken?:number;
-  footY?:number; chill?:number;
+  footY?:number; chill?:number; hidden?:boolean;
   guard?: Guard;
   behavior?: 'melee' | 'ranged';
   spawnX?: number;
@@ -110,7 +113,7 @@ export interface Intent {
   breakDamage?: number;
   source: string; target: string; x: number; radius: number; amount: number; text: string; all?: boolean;
 }
-export type ArenaAction =
+export type ArenaAction = SoulAction
   | { type: 'shoot'; power: number; angle: number; direction?: Direction; skill?: ShotSkill; combo?: Combo }
   | { type: 'move'; dx: number }
   | ({ type:'fly' } & Aim)
@@ -196,7 +199,7 @@ function startTurn(a: Arena, p: Player): void {
   if (p.turns++ > 0 && p.pet) p.petEnergy = Math.min(60, p.petEnergy + 10);
   p.hidden=p.turns<p.hideUntil;
   if(p.noPit && --p.noPit===0) delete p.noPit;
-  if(a.duel) duelTurn(a);
+  if(a.duel) { duelTurn(a); soulTurn(a); }
   for (const event of petTurn(a,p)) {
     const {kind,target,text,before,after}=event;
     emit(a,{kind,source:p.id,target:target.id,before,after,amount:after-before,text,petSkill:p.pet,
@@ -341,6 +344,8 @@ export function abandon(a: Arena, id: string): void {
   if (index < 0 || a.status !== 'playing') return;
   if(a.duel) {
     const quitter=a.players[index]!;
+    quitter.forfeit=true;
+    delete quitter.soul;
     if(!quitter.hp) return;
     quitter.hp=0;
     quitter.hidden=false;
@@ -679,6 +684,11 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
   if(a.duel && p.frost) unit*=1-p.frost/100;
   const shot: Shot = { ...aim, hit: primary.hit, path: primary.path, offMap: primary.offMap,
     damage: 0, turn: a.turn, playerId: p.id, skill, combo, bullets, critical:false };
+  if(a.duel && p.soulBuff) {
+    const {plane,...attack}=p.soulBuff;
+    if(attack.boost || attack.guide || attack.nuke) shot.soul=attack;
+    unit*=1+(attack.boost??0)/100;
+  }
   const dig=a.terrain ? carveVolley(a,shot,a.terrain) : undefined;
   const contacts=traceContacts(a,p,shot,unit,range,orb,dig?.feet);
   const first=bullets[0]!;
@@ -723,7 +733,11 @@ function shoot(a: Arena, p: Player, action: Extract<ArenaAction, {type: 'shoot'}
     }
   }
   followPet(a,p,shot,contacts);
-  if(a.duel) delete p.frost;
+  if(a.duel) {
+    delete p.frost;
+    if(p.soulBuff?.plane) p.soulBuff={plane:true};
+    else delete p.soulBuff;
+  }
   delete p.weaken;
   if (shot.damage && skill !== 'ultimate') p.rage = Math.min(100, p.rage + 25);
 }
@@ -741,6 +755,7 @@ export function act(a: Arena, playerId: string, action: ArenaAction, waveAngles:
   const p = a.players[index];
   if (!p || !action || typeof action !== 'object') throw new Error('无效的行动者或指令');
   if (action.type !== 'shoot' && 'combo' in action) throw new Error('只有投射允许组合');
+  if(action.type==='soulMove'||action.type==='soulGift') return useSoul(a,p,action);
   if (a.duel && (action.type==='assist' || action.type==='item')) throw new Error('竞技场不可使用副本支援');
   if (action.type === 'assist') { assist(a, p, action); return; }
   if (playerId !== a.active || p.hp <= 0) throw new Error('还没轮到你行动');
@@ -762,7 +777,10 @@ export function act(a: Arena, playerId: string, action: ArenaAction, waveAngles:
       p.stamina -= cost;
       p.facing = direction;
       p.extraDelay += toolsCost.delay;
-      p.flyAt = p.turns + cooldown;
+      if(p.soulBuff?.plane) {
+        delete p.soulBuff.plane;
+        if(!Object.keys(p.soulBuff).length) delete p.soulBuff;
+      } else p.flyAt = p.turns + cooldown;
       const text = flight.hit === 'wall' ? '撞墙滑落' : flight.hit ? '纸飞机落地' : flight.reason + ' · 留在原位';
       emit(a,{kind:'move',source:p.id,target:p.id,flight,text,staminaAfter:p.stamina,from:{x:p.x,y:p.y??ground},to:{x,y},
         duration:scheduleWave([flight])});

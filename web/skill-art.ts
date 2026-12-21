@@ -1,8 +1,9 @@
 import type { TacticId } from '../assets/scripts/online/tactics';
 
 // Shared vector tiles for the action rail, preflight kit and queued-shot strip.
-type Tile = 'plus1' | 'plus2' | 'fork' | 'boost' | TacticId | 'ultimate';
+type Tile = 'guide' | 'nuke' | 'plus1' | 'plus2' | 'fork' | 'boost' | TacticId | 'ultimate';
 const colors = {
+  nuke:['#fffce2','#ffbb3c','#ff451e'], guide:['#edffff','#85faff','#127bd7'],
   ultimate:['#fffbbb','#ffb509','#e1280a'],
   plus1:['#fff999','#ffbd19','#fc4807'], plus2:['#ffdf65','#ff6026','#d80b2c'],
   fork:['#deffff','#23dfff','#1259fa'], boost:['#fff469','#ff6716','#da0832'],
@@ -21,6 +22,8 @@ const shroud = `<path d="M12 51Q18 44 17 26A17 17 0 1 1 51 26Q50 45 57 51L45 48L
     <path stroke="#fffdd5" stroke-width="4.5" stroke-linecap="round" d="M28 25V29M40 25V29"/>`;
 const shimmer = '<path fill="none" stroke="#eaffff" stroke-linecap="round" d="M9 39H29M38 39H56M12 47H39M49 47H61M5 55H23"/>';
 const art = {
+  nuke:'<circle cx="34" cy="34" r="27"/><path stroke="none" fill="#43263a" d="M26 33L11 33A23 23 0 0 1 22 14L30 27ZM38 27L46 14A23 23 0 0 1 57 33L42 33ZM30 41L22 54A23 23 0 0 0 46 54L38 41Z"/><circle cx="34" cy="34" r="5" fill="#43263a"/>',
+  guide:'<circle cx="34" cy="34" r="22" fill="none" stroke-width="6"/><path d="M31 4H37V23H31ZM31 45H37V64H31ZM4 31H23V37H4ZM45 31H64V37H45Z"/><circle cx="34" cy="34" r="6" fill="#ff4939"/>',
   ultimate:`<path d="M32 3C49 12 41 23 50 24L55 14Q75 51 36 63Q-2 57 11 19L19 32C20 16 35 19 32 3Z"/>
     <path fill="#ffe63a" stroke="none" d="M35 20L41 32L55 34L45 43L48 55L35 50L21 56L24 43L14 34L28 32Z"/>
     <path fill="#fffbd2" stroke="none" d="M35 24L38 36L48 38L38 41L35 50L32 41L22 38L32 35Z"/>`,

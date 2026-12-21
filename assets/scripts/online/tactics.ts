@@ -64,6 +64,8 @@ export function tacticState(p:Player,id:TacticId,reserved=0,a?:Arena) {
   if(!isTactic(id)) throw Error('战斗道具无效');
   const level=p.tacticLevels?.[id]??1;
   const info=tacticInfo(id,level);
+  if(id==='fly' && p.soulBuff?.plane) return {...info,level,cost:0,remaining:1,cd:0,
+    reason:!p.hp?'已倒下':p.rooted?'定身中':''};
   const enemies=a && id==='weaken' ? weakenTargets(a,p) : undefined;
   const uses=p.tacticUses?.[id];
   const remaining=info.limit-(id==='hide'?p.hideUses:uses?.used??0);
@@ -75,6 +77,7 @@ export function tacticState(p:Player,id:TacticId,reserved=0,a?:Arena) {
     cd ? tactics[id]+'冷却中' :
     id!=='fly' && p.tacticTurn===p.turns ? '本回合已使用道具' :
     p.stamina-reserved<info.cost ? '体力不足' :
+    id==='noPit' && a?.terrain?.indestructible ? '地形固定，无需免坑' :
     id==='fly' && p.rooted ? '定身中' :
     id==='hide' && p.hidden ? '已隐身' :
     id==='heal' && p.hp>=p.maxHp ? '生命已满' :

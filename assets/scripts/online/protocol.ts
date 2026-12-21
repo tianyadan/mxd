@@ -5,7 +5,7 @@ import type { Gender, Look } from './look';
 import type { Profile, ProfileAction } from './progression';
 
 // Bump when the wire format, live rules or reward interpretation changes.
-export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-4';
+export const CONTENT_VERSION = arenaPacks.map((pack) => pack.id + '-' + pack.version).join('+') + '+look-4+pack-6+combat-17+market-5+quests-3+duel-5';
 export const signals = ['✦ 大家好！','✓ 我准备好了','◷ 等我换装','♥ 谢谢队友','↻ 再来一局'];
 export const turnMs = 10_000;
 export const lessonTurnMs = 45_000;
@@ -120,6 +120,7 @@ export interface DuelOptions {
   // 0 follows the actual party size. 1/2 are explicit 1v1 and 2v2.
   size?: 0 | 1 | 2;
   partnerSlot?: number; // 1 to 3, or 0 when the host closed the slot
+  indestructible?: boolean;
   chosenMap?: string; // a selected map is a bot match, never a public queue
 }
 export interface DuelHall {

@@ -17,10 +17,10 @@ function match(seed:number,weapon='16') {
   return a;
 }
 
-test('21 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、上有趴姿净空',()=>{
-  assert.equal(duelMaps.length,21);
-  assert.equal(new Set(duelMaps.map(map=>map.name)).size,21);
-  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,21);
+test('31 张实体地图覆盖 10 到 20 距，四个出生点下有落脚面、上有趴姿净空',()=>{
+  assert.equal(duelMaps.length,31);
+  assert.equal(new Set(duelMaps.map(map=>map.name)).size,31);
+  assert.equal(new Set(duelMaps.map(map=>JSON.stringify(map.solids.map(s=>s.points)))).size,31);
   assert.deepEqual(new Set(duelMaps.map(map=>map.width/distanceUnit)),
     new Set(Array.from({length:11},(_,i)=>i+10)));
   for(const [index,map] of duelMaps.entries()) {
@@ -185,8 +185,9 @@ test('三叉连发混合命中角色和平台，每次按实际到达顺序扣�
   assert.equal(rival.hp,hp);
 });
 
-test('连续挖同侧脚下，后续炮弹随地表下降，仍有剩余生命时坠落判负',()=>{
+test('原有薄地形连续挖同侧脚下，后续炮弹随地表下降，仍有剩余生命时坠落判负',()=>{
   for(const [index,map] of duelMaps.entries()) {
+    if(map.fourOnly) continue; // Thick fields have their own survival checks in duel-frontiers.
     let a=match(index);
     const start=a.players[1]!;
     let direct=0;

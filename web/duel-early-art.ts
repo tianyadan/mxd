@@ -10,7 +10,7 @@ const jade = ['#e2ffff','#7ff2ff','#1798c9','#164288','#271a61'];
 
 // Local paint coordinates are measured from the clipped solid's upper left.
 // Axles and sails use the first edge as a tangent so paint rotates with it.
-class Painter {
+export class Painter {
   constructor(readonly c:Canvas) {}
   grad(x:number,y:number,X:number,Y:number,colors:string[]) {
     const g=this.c.createLinearGradient(x,y,X,Y);
