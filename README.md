@@ -70,4 +70,4 @@ MOSS_DB="$HOME/StarPrologueData/moss.sqlite" PORT=4180 sh start.sh
 
 新服或升级后，首次请在开服电脑直连 `http://127.0.0.1:4173/admin/`，设置管理员账号、密码和密保问题及答案。云服务器可用 [SSH 隧道完成首次设置](docs/camp.md#运营管理台)。
 
-完整开服、管理、备份与恢复流程见[玩家与管理员手册](docs/camp.md)。玩法细节见[游戏设计文档](docs/game-design/README.md)，联机实现见[架构说明](docs/online.md)。
+完整开服、管理、备份与恢复流程见[玩家与管理员手册](docs/camp.md)。玩法细节见[游戏设计文档](docs/game-design/README.md)，联机实现见[架构说明](docs/online.md)。新建或改造远征副本见[副本创建与修改规范](docs/dungeon-creation-spec.md)。
