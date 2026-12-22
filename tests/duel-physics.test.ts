@@ -112,3 +112,27 @@ test('高低台互射从实际手部高度发射且瞄准与命中使用相同�
     assert.equal(flight.terrainHit,undefined);
   }
 });
+
+test('竞技场低射和高抛都飞进趴姿角色再爆炸，头顶掠过不触发直击',()=>{
+  const {arena,player}=stage('02');
+  delete arena.terrain;
+  arena.duel={};
+  arena.active=player.id;
+  player.x=150;
+  player.y=510;
+  arena.width=3000;
+  for(const angle of [15,48,78]) {
+    const path=trajectory(arena,angle,40).path;
+    const point=path.find((p,i)=>i>0 && p.y>=470 && p.y>path[i-1]!.y)!;
+    const target={...player,kind:'enemy' as const,id:'rival',x:point.x,footY:510,y:473,radius:24,lit:false,burn:0};
+    arena.targets=[target];
+    const shot=trajectory(arena,angle,40);
+    assert.equal(shot.hit,target.id);
+    const end=shot.path.at(-1)!;
+    assert.ok(Math.hypot(end.x-target.x,end.y-473)<=25,JSON.stringify(end));
+    arena.targets=[];
+  }
+  const start=trajectory(arena,15,40).path[0]!;
+  arena.targets=[{...player,kind:'enemy',id:'rival',x:start.x+5,footY:start.y+95,y:start.y+58,radius:24,lit:false,burn:0}];
+  assert.equal(trajectory(arena,15,40).hit,'');
+});

@@ -100,10 +100,17 @@ export function referencePower(angle:number, distance:number,highland=false):num
 // about two distances per unit. A shorter flight experiences less drift.
 const windAcceleration = (wind:number) => wind/10*19.5;
 
+// The prone battle sprite is 78 units tall including hair and padding.
+export const proneCenter = 37;
+export const proneRadius = 24;
+
 // The head and torso share one id. An area effect overlapping both still hits once.
-export function volumes(t: Target): { id: string; x: number; y: number; radius: number }[] {
+export function volumes(t: Target, duel=false): { id: string; x: number; y: number; radius: number }[] {
   const { id, x } = t;
   const feet=t.footY ?? ground;
+  if (duel && t.kind === 'enemy') return [
+    { id, x, y: feet - proneCenter, radius: proneRadius }, { id, x, y: feet - 15, radius: 15 },
+  ];
   if (t.stance !== undefined) return [t];
   if (t.guarded) return [{ ...t, y: ground-88, radius:65 }];
   if (t.kind === 'boss') return [
@@ -153,7 +160,7 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
     if(wall<=1 && wall<=contact) return {path:[body,{x:body.x+26*direction*wall,y:body.y}],hit:'wall',simMs:0};
     if(contact<=1) return {path:[body,{x:body.x+26*direction*contact,y:body.y}],hit:'',terrainHit:true,simMs:0};
   }
-  const circles = mode==='plane' ? [] : a.targets.filter(t => t.kind!=='ground' && targetable(t)).flatMap(volumes);
+  const circles = mode==='plane' ? [] : a.targets.filter(t => t.kind!=='ground' && targetable(t)).flatMap(t=>volumes(t,!!a.duel));
   // The lower world boundary determines the time horizon, including arcs
   // far above the viewport. One extra step covers a sample exactly on it.
   const drop = (surface ? abyss : floor) - start.y;
@@ -207,7 +214,8 @@ function traceFlight(a:Arena, player:Player, angle:number, power:number, directi
       if(wall<=1 && wall<=first) { first=wall; hit='wall'; }
     }
     for (const target of circles) {
-      const fraction = segmentCircle(prev, next, target, target.radius + radius);
+      // On a player the explosion origin itself must enter the sprite.
+      const fraction = segmentCircle(prev, next, target, target.radius + (a.duel ? 0 : radius));
       if (fraction !== null && fraction < first) { first = fraction; hit = target.id; }
     }
     // Keep the first sample outside the world, unless we actually landed or

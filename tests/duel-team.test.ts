@@ -56,7 +56,7 @@ test('同队不挡弹也不受溅射，敌方两名玩家分别结算并保留�
   const a=pair();
   delete a.terrain;
   a.players.forEach((p,i)=>{ p.x=[126,475,450,500][i]!;p.y=ground; });
-  act(a,'A',{type:'shoot',angle:21,power:35,direction:1});
+  act(a,'A',{type:'shoot',angle:21,power:29,direction:1});
   assert.equal(a.lastShot!.hit,'B');
   assert.deepEqual(a.events.filter(e=>e.kind==='hit').map(e=>e.target),['B','D']);
   for(const p of a.players) assert.equal(p.hp<p.maxHp,p.team===1);

@@ -513,7 +513,7 @@ function traceContacts(a:Arena,p:Player,shot:Shot,unit:number,range:number,orb?:
     for(const t of scene.targets) {
       const y=feet?.get(t.id)?.[i];
       if(t.hp<=0 || mechanism(t) || (feet && y===undefined) ||
-        !volumes(feet ? {...t,footY:y} : t).some(v=>Math.hypot(v.x-to.x,v.y-to.y)<=range+v.radius)) continue;
+        !volumes(feet ? {...t,footY:y} : t,!!a.duel).some(v=>Math.hypot(v.x-to.x,v.y-to.y)<=range+v.radius)) continue;
       let series=contacts.get(t);
       if(!series) {
         const chance=critRate(p,t);

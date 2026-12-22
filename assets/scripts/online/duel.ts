@@ -1,6 +1,6 @@
 import type { Arena, Fighter, Player, ShotSkill, Target } from './arena';
 import { duelRules, duelPressure, maxStamina, spiritCrit, spiritGuard, type Ratings } from './combat';
-import { aim, ground } from './arena-aim';
+import { aim, ground, proneCenter, proneRadius } from './arena-aim';
 
 export const duelLimit = 200;
 export const duelMap = 'snow-observatory';
@@ -66,7 +66,7 @@ export function duelWon(a:Arena,id:string):boolean {
 function opponentBody(rival:Player):Target {
   // Only use collision volumes while resolving a shot. No duplicate monsters
   // or co-op aim hints should appear over opposing characters.
-  return {...rival, kind:'enemy', footY:rival.y, y:(rival.y??ground)-47, radius:36, lit:false, burn:0};
+  return {...rival, kind:'enemy', footY:rival.y, y:(rival.y??ground)-proneCenter, radius:proneRadius, lit:false, burn:0};
 }
 export function duelTargets(a:Arena):Target[] {
   return duelRivals(a).map(opponentBody);

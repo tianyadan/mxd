@@ -1,4 +1,4 @@
-import { trajectory } from './arena-aim';
+import { trajectory, proneCenter } from './arena-aim';
 import { weaponTraits } from './arena-data';
 import { standingY } from './duel-physics';
 import type { Arena, Bullet, Player, Shot } from './arena';
@@ -90,7 +90,7 @@ export function carveVolley(a:Arena,shot:Shot,initial:Terrain) {
       }
       scene.targets=scene.targets.filter(t=>byId.get(t.id)!.hp).map(t=>{
         const y=byId.get(t.id)!.y!;
-        return {...t,footY:y,y:y-47};
+        return {...t,footY:y,y:y-proneCenter};
       });
       for(const i of pending) {
         if(bullets[i]!.simMs!>branch.simMs!) retrace(i,branch.simMs!);

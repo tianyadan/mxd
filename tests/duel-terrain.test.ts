@@ -148,7 +148,7 @@ test('三叉连发混合命中角色和平台，每次按实际到达顺序扣�
   const a=match(2);
   const rival=a.players[1]!;
   let hp=rival.hp,feet=rival.y!;
-  act(a,a.active,{type:'shoot',angle:50,power:38,direction:1,combo:{...barrage,fork:true}});
+  act(a,a.active,{type:'shoot',angle:50,power:37,direction:1,combo:{...barrage,fork:true}});
   const {bullets}=a.lastShot!;
   assert.equal(bullets.length,9);
   assert.ok(bullets.some(b=>b.terrainHit) && bullets.some(b=>b.hit===rival.id));
@@ -156,10 +156,10 @@ test('三叉连发混合命中角色和平台，每次按实际到达顺序扣�
     const x=bullets[i]!,y=bullets[j]!;
     return (x.delay+x.flightMs!)-(y.delay+y.flightMs!);
   });
-  // The lower branch arrives first. The middle and upper branches trade
-  // places in wave two: the first three hits already lowered the rival,
-  // so the middle branch passes overhead and lands in the cut platform.
-  assert.deepEqual(order,[2,0,1,5,4,3,8,7,6]);
+  // As the rival drops, the middle branch passes overhead in wave two.
+  // The upper branch then overtakes the middle one in wave three.
+  assert.deepEqual(order,[2,0,1,5,3,4,8,7,6]);
+  assert.equal(bullets[0]!.hit,rival.id);
   assert.ok(bullets[3]!.terrainHit);
   assert.deepEqual(a.terrain!.holes,order.map(i=>bullets[i]!.crater));
   const drops=a.events.filter(e=>e.kind==='fall' && e.target===rival.id);
@@ -200,7 +200,9 @@ test('原有薄地形连续挖同侧脚下，后续炮弹随地表下降，仍�
       act(a,a.active,{type:'shoot',...solution,combo:barrage});
       const {bullets,damage}=a.lastShot!;
       direct+=damage;
-      assert.deepEqual(a.terrain!.holes,[...before.holes,...bullets.map(b=>b.crater)]);
+      // A repeat can clear the lowered player and leave the map.
+      for(const b of bullets) assert.equal(!!b.crater,!b.offMap);
+      assert.deepEqual(a.terrain!.holes,[...before.holes,...bullets.filter(b=>!b.offMap).map(b=>b.crater)]);
       assert.ok(a.players[1]!.y!>prevY,map.name);
       if(a.status==='playing') {
         const q=a.players[1]!;
