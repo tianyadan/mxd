@@ -307,7 +307,7 @@ test('管理接口独立授权，禁止跨站、无效物品、零权重与冲�
   assert.equal((await fetch(origin+'/api/quests')).status,401);
   assert.equal((await tasks('')).status,401);
   const {revision,quests}=await (await tasks(admin)).json();
-  assert.equal(quests.length,88);
+  assert.equal(quests.length,87);
   const save={revision,quest:{...quests[0],id:'',title:'星树下的约定'}};
   assert.equal((await tasks(admin,save)).status,200);
   assert.equal((await tasks(admin,save)).status,400);

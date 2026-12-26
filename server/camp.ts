@@ -42,6 +42,7 @@ import { presetLook } from '../assets/scripts/online/look';
 import { fashionGlow } from '../assets/scripts/online/smith';
 import { catalogFor, until } from './catalog';
 import { playerCatalog } from './discounts';
+import { dungeonModes, stageNumber } from '../assets/scripts/online/arena-data';
 import { onFirstDuel, onVictory, questClaimable, questRevision, seedQuests } from './quests';
 import { bossSupplies, type Attachment } from '../assets/scripts/online/market';
 import { trainingDrops, trainingUnlock } from '../assets/scripts/online/training';
@@ -49,7 +50,7 @@ import { latestOverflow, storeOverflow } from './overflow';
 import { deliverDaily } from './post';
 import { announce } from './relations';
 import { fits, receive, tradeAction } from './trade';
-import { seedPools, deal, duelBaseRewards, duelRewardPool, face, grantCard, marketKey, type Deck } from './loot';
+import { seedPools, deal, duelBaseRewards, duelRewardPool, face, fitDrop, grantCard, marketKey, type Deck } from './loot';
 import { Store, AuthError, recordHash as digest } from './store';
 
 type Team = 0 | 1;
@@ -121,6 +122,7 @@ function rule<T>(run: () => T): T {
 function selection(c: Selection): Selection {
   const difficulty = c.difficulty === undefined ? 'easy' : c.difficulty;
   if (!['easy', 'normal', 'hard'].includes(difficulty)) fail('副本难度无效', 400);
+  if (!dungeonModes({id:c.dungeon}).includes(difficulty)) fail('第一颗种子仅开放简单和普通',400);
   if (c.trial !== undefined && c.trial !== '') fail('正式副本不支持试装',400);
   if (c.practice!==false) fail('只开放正式挑战',400);
   if (c.stage!==1 || !dungeons.some(d=>d.id===c.dungeon)) fail('副本或关序无效',400);
@@ -213,7 +215,7 @@ export class Camp {
           else r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
         }
         const previousGrove=r.version?.match(/^grove-[6-9]\+/);
-        const compatible = r.version?.replace(/^grove-[6-9]\+/, 'grove-10+').replace(/\+combat-1[1-6]\+/, '+combat-17+')
+        const compatible = r.version?.replace(/^grove-(?:[6-9]|10)\+/, 'grove-11+').replace(/\+combat-1[1-6]\+/, '+combat-17+')
           .replace(/\+pack-[45]\+/, '+pack-6+')
           .replace('+market-3+quests-2','+market-7+quests-3')
           .replace(/\+market-[456]\+quests-3/,'+market-7+quests-3');
@@ -250,6 +252,9 @@ export class Camp {
           this.db.prepare('DELETE FROM rooms WHERE code=?').run(r.code);
           continue;
         }
+        // An already running hard battle settles at its original difficulty.
+        // Idle rooms and later checkpoints keep their position on the normal route.
+        if(r.dungeon==='first-seed' && r.difficulty==='hard' && !r.arena) r.difficulty='normal';
         // Drop obsolete bridge targets, preserving HP, cart damage, active
         // shots, this round's attacks and any interrupts already earned.
         const a=r.arena;
@@ -335,6 +340,7 @@ export class Camp {
     r.opensAt = 0;
     r.notice = notice;
     if(r.arena?.legacyTwilight && r.stage===2) r.stage=stageOrder(dungeonFor(r.dungeon),r.difficulty).at(-1)!;
+    if(r.dungeon==='first-seed' && r.difficulty==='hard') r.difficulty='normal';
     delete r.arena;
     delete r.deck;
     for (const s of r.seats) {
@@ -745,6 +751,7 @@ export class Camp {
     card.ownerName = seat.name;
     const p = this.store.profile(seat.id), before = wallet(p);
     const next=structuredClone(p);
+    card.key = fitDrop(next,card.key);
     card.converted = grantCard(next,card,deck.duplicate);
     const key=card.converted?'material:sand':marketKey(card.key);
     const items=catalogFor(this.store).data.items;
@@ -785,10 +792,11 @@ export class Camp {
       this.reveal(r);
       return;
     }
+    const cleared=stageNumber(r.arena!);
     const next=nextStage(r.arena!);
     if(next) r.stage=next;
     else this.firstStage(r);
-    this.reset(r,next ? '第 '+(next-1)+' 关胜利 · 整备后挑战第 '+next+' 关' : '远征胜利 · 已返回整备');
+    this.reset(r,next ? '第 '+cleared+' 关胜利 · 整备后挑战第 '+(cleared+1)+' 关' : '远征胜利 · 已返回整备');
   }
   private cancelCharge(r: RecordRoom) {
     if (!r.charge) return;
@@ -1193,7 +1201,7 @@ export class Camp {
         if(r.phase!=='result' || r.arena?.status!=='lost' || c.token!==r.token || this.clock()<r.opensAt)
           fail('仅在本关失败结算时可以复活');
         this.pay(r,'revive',c.currency,e.nonce);
-        this.reset(r,'全队已复活 · 整备后重试第 '+r.stage+' 关');
+        this.reset(r,'全队已复活 · 整备后重试第 '+stageNumber({dungeonId:r.dungeon,stage:r.stage,difficulty:r.difficulty})+' 关');
       } else if (c.type === 'return') {
         if (r.phase !== 'result' || r.owner !== id) fail('请等待房主返回整备');
         if (r.deadline) fail('胜利演出结束后自动返回');

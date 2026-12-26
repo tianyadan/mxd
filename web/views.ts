@@ -8,12 +8,12 @@ import { petArt } from './pet-art';
 import { petMotion } from './pet-motion';
 import { fashionGlow, smithGilded } from '../assets/scripts/online/smith';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
-import { guardArt, guardCount, formations, guards } from '../assets/scripts/online/meadow';
+import { guardArt } from '../assets/scripts/online/meadow';
 import { tile } from './skill-art';
 import { weaponKey } from './weapon-forms';
 import { levelBadge, xpBar } from './level';
-import { qualityColors } from '../assets/scripts/online/progression-data';
-import { requiredLevel, sceneKey, stageOrder, type Stage, dungeonFor, encounterArt, routeDifficulty, bossStage } from '../assets/scripts/online/arena-data';
+import { qualityColors, deerRelics } from '../assets/scripts/online/progression-data';
+import { requiredLevel, sceneKey, stageOrder, stageNumber, dungeonModes, type Stage, dungeonFor, encounterArt, routeDifficulty, bossStage } from '../assets/scripts/online/arena-data';
 import type { DropPreview } from '../assets/scripts/online/protocol';
 import { questButton } from './quests';
 import { defaultLook, starterSets } from '../assets/scripts/online/look';
@@ -44,8 +44,13 @@ const back = (go: string) =>
   `<button data-go="${go}" class="back-btn" aria-label="返回">${pic('ui/back')}</button>`;
 const stars = (count: number) =>
   `<span class="medals">${[1, 2, 3].map((i) => pic('ui/star', i > count ? 'off' : '')).join('')}</span>`;
-const stageTitle = (d:Dungeon,n:Stage) => '第'+'一二三四'[n-1]+'关 · '+d.stages[n-1];
-const mode = (s:Selection) => difficultyNames[s.difficulty??'easy']+' · 第 '+s.stage+' / '+stageOrder(getDungeon(s.dungeon),s.difficulty).length+' 关';
+// The old easy meadow checkpoint remains resumable, but is not a new route option.
+export const legacyMeadow = (s:Selection) => s.dungeon==='first-seed' && s.stage===2 && (s.difficulty??'easy')==='easy';
+export const roomStageName = (s:Selection) => legacyMeadow(s)?'露风草甸':getDungeon(s.dungeon,s.difficulty).stages[s.stage-1]!;
+const stageTitle = (d:Dungeon,n:Stage,difficulty=d.variant) =>
+  '第'+'一二三四'[stageNumber({dungeonId:d.id,stage:n,difficulty})-1]+'关 · '+d.stages[n-1];
+export const roomStage = (s:Selection) => stageNumber({dungeonId:s.dungeon,stage:s.stage,difficulty:s.difficulty});
+const mode = (s:Selection) => legacyMeadow(s)?'简单 · 旧版草甸':difficultyNames[s.difficulty??'easy']+' · 第 '+roomStage(s)+' / '+stageOrder(getDungeon(s.dungeon),s.difficulty).length+' 关';
 export const stageArt = (s: Selection & Pick<Room,'duel'|'arena'>, stage: Stage) => {
   const difficulty=s.arena ? routeDifficulty(s.arena) : s.difficulty;
   return s.duel?.mapId ? getDuelMap(s.duel.mapId).sky : sceneKey(getDungeon(s.dungeon,difficulty),stage,difficulty==='hard');
@@ -56,7 +61,6 @@ function featuredStage(d:Dungeon,stage:Stage) {
   return bossStage({dungeonId:d.id,stage,difficulty:d.variant}) ? stage : stageOrder(d).at(-1)!;
 }
 export const story: Record<string, string[]> = {
-  'first-seed': ['避开芽灵，先近后远播种', '击退三波共 12 名芽灵', '接露破角，避开藤圈，击败鹿王'],
   'mushroom-crossing': ['按圆帽、尖帽、圆帽的顺序装货', '直击菇王，打断重锤保住矿车'],
   'twilight-warden': ['听果铃回声，按叶、月、叶点亮', '打断落枝，破除树皮护盾'],
   'sand-workshop': ['看风向，依次击中三片迎风叶', '平衡沙漏两轮，击败风驼王'],
@@ -210,28 +214,79 @@ export function prizeDetails(prize:DropPreview) {
     <p>${safe(item?.description||'挑战副本首领时有机会获得。')}</p>
     ${stats?'<div class="loot-values">'+stats+'</div>':''}</section>`;
 }
-export function prizeList(groups:DropPreview[][]) {
-  const boss=groups[1]!;
-  return `<button class="loot-page" data-slide="-1" aria-label="上一组奖励">‹</button>
-    <div class="prize-scroll" aria-label="首领掉落">${boss.map((prize,index)=>{
+// A reordered reward keeps its original response index for the detail dialog.
+export function prizeList(groups:DropPreview[][], dungeon?:string) {
+  const boss=groups[1]!.map((prize,index)=>({prize,index,featured:
+    dungeon==='first-seed' && deerRelics.some(key=>key===prize.key)}));
+  if(dungeon==='first-seed') boss.sort((a,b)=>Number(b.featured)-Number(a.featured));
+  return `<button type="button" class="loot-page" data-slide="-1" aria-label="上一组奖励">‹</button>
+    <div class="prize-scroll" aria-label="首领掉落">${boss.map(({prize,index,featured})=>{
       const name=safe(prize.name);
-      return `<button type="button" data-prize="${index}" aria-haspopup="dialog" class="preview-loot ${prize.rare?'special':''}" title="${name} ×${prize.count}">
+      return `<button type="button" data-prize="${index}" aria-haspopup="dialog" class="preview-loot ${featured?'seed-treasure':prize.rare?'special':''}" title="${name} ×${prize.count}">
         ${prizeIcon(prize.art)}${prize.count>1?'<b>×'+prize.count+'</b>':''}
         <span>${name}</span></button>`;
     }).join('')}</div>
-    <button class="loot-page" data-slide="1" aria-label="下一组奖励">›</button>`;
+    <button type="button" class="loot-page" data-slide="1" aria-label="下一组奖励">›</button>`;
+}
+// The canal's emblem is also used in party preparation. No enemy to target here.
+const morningDew = `<svg class="seed-dew" aria-hidden="true" viewBox="0 0 160 150">
+  <defs>
+    <linearGradient id="dew-gold" x2=".2" y2="1"><stop stop-color="#fffbc5"/><stop offset=".38" stop-color="#ffe569"/><stop offset=".7" stop-color="#df8210"/><stop offset="1" stop-color="#fff797"/></linearGradient>
+    <radialGradient id="dew-jewel" cy=".77" r=".76"><stop stop-color="#dbffff"/><stop offset=".3" stop-color="#46f5ff"/><stop offset=".65" stop-color="#007ccb"/><stop offset=".9" stop-color="#38dafe"/><stop offset="1" stop-color="#c8fffc"/></radialGradient>
+    <linearGradient id="dew-leaf" x1="0" y1=".5" x2="1" y2=".3"><stop stop-color="#e1ff61"/><stop offset=".55" stop-color="#5ab730"/><stop offset="1" stop-color="#067866"/></linearGradient>
+    <g id="dew-petal" stroke-linejoin="round">
+      <path d="M80 129C42 145 22 127 6 91Q67 78 80 129Z" fill="url(#dew-leaf)" stroke="#6f4814" stroke-width="5"/>
+      <path d="M80 129C42 145 22 127 6 91Q67 78 80 129ZM80 129Q48 112 20 99" fill="none" stroke="url(#dew-gold)" stroke-width="3"/>
+    </g>
+  </defs>
+  <path d="M80 10C70 37 37 61 39 86C44 141 119 137 121 86C123 62 90 36 80 10Z" fill="url(#dew-jewel)" stroke="#713515" stroke-width="10"/>
+  <path d="M80 10C70 37 37 61 39 86C44 141 119 137 121 86C123 62 90 36 80 10Z" fill="none" stroke="url(#dew-gold)" stroke-width="7"/>
+  <path d="M78 34C54 62 43 78 52 86Q60 90 63 73Z" fill="white" opacity=".84"/>
+  <circle cx="94" cy="95" r="6" fill="white"/>
+  <use href="#dew-petal"/><use href="#dew-petal" transform="translate(160) scale(-1 1)"/>
+  <path fill="#fffcc1" stroke="#ed990a" stroke-width="2" d="M80 105L87 121L103 126L87 132L80 148L73 132L57 126L73 121ZM118 26L123 39L137 44L123 49L118 62L113 49L100 44L113 39Z"/>
+</svg>`;
+function seedPicture(stage:Stage) {
+  return stage===1 ? pic(guardArt('acorn'),'seed-guard')+pic(guardArt('berry'),'seed-scout')
+    : stage===2 ? morningDew : pic('boss/01','seed-deer');
+}
+function seedHero(d:Dungeon,s:Selection,min:number) {
+  const stage=s.stage;
+  const lore=stage===1 ? d.story
+    : stage===2 ? '水渠干涸，铃兰沉睡。首发打两侧水闸引来晨露，或打中央月印，守护花灯直到天亮。'
+    : '花冠上的金叶一片片落下，鹿王举起花杖。只有唤醒星种，才能让温室重回春天。';
+  return `<div class="atlas-hero seed-cover" style="background-image:url(${art(stageArt(s,stage))})">
+    ${seedPicture(stage)}<strong>${min} 级开启　·　首领 ${d.boss}</strong>
+    <h2>${d.name}</h2><div>${lore}</div></div>`;
+}
+export function routeGuide(r:Room) {
+  const d=getDungeon(r.dungeon,r.difficulty);
+  const legacy=legacyMeadow(r);
+  const hints=[
+    r.difficulty==='normal'?'清理两波守卫。先打能威胁全队的葵冠长，再处理近身的橡盔卫。':'清理两波守卫后，让主弹落进金色土床，播下星种。',
+    '打闸引露，耐久低时打中央修渠。首发打中央改走守夜，给双灯添火撑过 4 轮。',
+    '走出藤圈，击破藤心。鹿王举杖蓄力时，集中火力打断「万花齐放」。',
+  ];
+  return (legacy?[2 as const]:stageOrder(d,r.difficulty)).map(n=>{
+    const tip=legacy?'击退三波守卫，再前往金叶温室。':hints[n-1];
+    return `<article ${r.stage===n?'aria-current="step"':''}>
+      ${pic(stageArt(r,n))}<div><b>${legacy?roomStageName(r):stageTitle(d,n,r.difficulty)}</b>
+      <span>${safe(tip??'')}</span></div></article>`;
+  }).join('');
 }
 export function atlas(state: Snapshot, s: Selection) {
   const p = state.profile,
     d = getDungeon(s.dungeon,s.difficulty),
     difficulty = s.difficulty ?? 'easy';
   const cards = dungeons.map(e=>{
-    const open=canEnter(p,e.id,difficulty);
+    const modes=dungeonModes(e);
+    const selectedMode=modes.includes(difficulty)?difficulty:modes[0]!;
+    const open=canEnter(p,e.id,selectedMode);
     const image = Number(e.art)>8 ? 'map/'+e.art : 'stage/'+e.art+'-1';
     return `<button data-go="select:${e.id}" class="route ${e.id===d.id?'chosen':''}" aria-pressed="${e.id===d.id}">
       <img loading="lazy" src="${art(image)}" class="route-art" alt="">
-      <b>${e.art}</b><span>${e.name}<small>${requiredLevel(e,difficulty)} 级开启</small></span>
-      ${open ? (clearRecord(p,e.id,difficulty) ? pic('ui/check') : '') : pic('ui/lock')}</button>`;
+      <b>${e.art}</b><span>${e.name}<small>${requiredLevel(e,selectedMode)} 级开启</small></span>
+      ${open ? (clearRecord(p,e.id,selectedMode) ? pic('ui/check') : '') : pic('ui/lock')}</button>`;
   }).join('');
   const list = state.rooms.filter((room) => room.dungeon === d.id);
   const rooms = list
@@ -243,7 +298,7 @@ export function atlas(state: Snapshot, s: Selection) {
     )
     .join('');
   const min = requiredLevel(d,difficulty);
-  const meadow=d.rule==='first-seed' && s.stage===2;
+  const seed=d.id==='first-seed';
   const previewStage=featuredStage(d,s.stage);
   const previewName=d.variant==='hard' && previewStage===3?'月翎枭王':d.boss;
 
@@ -252,25 +307,22 @@ export function atlas(state: Snapshot, s: Selection) {
     ${questButton('route',state.questClaimable)}
     <div class="routes">${cards}</div>
     <div class="paper chapter">
-      <section class="chapter-info">
-        ${meadow?`<div class="atlas-hero atlas-meadow" style="background-image:url(${art(stageArt(s,2))})">
-          <h2>${d.stages[1]} <small>${d.distances[1]} 距　·　${formations.length} 波 ${guardCount} 名</small></h2>
-          <div>${formations[0]!.map(id=>`<figure>${pic(guardArt(id))}<figcaption>${guards[id].name}</figcaption></figure>`).join('')}</div>
-        </div>`:`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,previewStage))})">
+      <section class="chapter-info${seed?' seed-atlas':''}">
+        ${seed?seedHero(d,s,min):`<div class="atlas-hero" style="background-image:url(${art(stageArt(s,previewStage))})">
           ${pic(bossArt(d,previewStage))}<h2>${d.name}</h2>
           <strong>${min} 级　·　${previewName}</strong>
           <div>${d.story}</div>
         </div>`}
         <div class="prize-preview" data-drops="${d.id}">正在读取首领掉落…</div>
-        <div class="difficulty" aria-label="选择难度">${(['easy','normal','hard'] as const).map(key =>
+        <div class="difficulty" aria-label="选择难度">${dungeonModes(d).map(key =>
           `<button data-go="difficulty:${key}" aria-pressed="${difficulty===key}">${difficultyNames[key]}${!canEnter(p,d.id,key) ? pic('ui/lock') : ''}</button>`).join('')}</div>
         <div class="route-options"><b>关卡预览</b>
           <button type="button" data-go="boss" title="选择次数、点券或钻石直达首领关">Boss 战 ›</button>
         </div>
-        <div class="atlas-stages">${stageOrder(d)
+        <div class="atlas-stages">${stageOrder(d,difficulty)
           .map(
-            (n) => `<button class="stage-line ${s.stage === n ? 'chosen' : ''}" data-go="stage:${n}">
-          ${pic(stageArt(s,n))}<b>${stageTitle(d,n)}</b></button>`,
+            (n) => `<button class="stage-line ${s.stage === n ? 'chosen' : ''}" data-go="stage:${n}" aria-pressed="${s.stage===n}">
+          ${pic(stageArt(s,n))}<b>${stageTitle(d,n,difficulty)}</b></button>`,
           )
           .join('')}
         </div>
@@ -310,16 +362,16 @@ export function team(s: Snapshot) {
     ${r.result ? '<button class="room-receipt" data-go="receipt">上局战果 ›</button>' : ''}
     <div class="lock-room">${button('guide', '攻略与掉落', 'cream')}${owner ? button('password', r.locked ? '更改密码' : '设定密码', 'cream') : ''}</div>
     <div class="seats">${[0, 1, 2, 3].map((i) => member(i, r.seats[i])).join('')}</div>
-    <div class="paper prep"><div class="cover" style="background-image:url(${art(stageArt(r,r.stage))})">
-      ${pic(bossArt(d,featuredStage(d,r.stage)))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
-      <p>${stageTitle(d,r.stage)}</p><button data-go="bag" class="equipped">${prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
+    <div class="paper prep"><div class="cover${d.id==='first-seed'?' seed-cover':''}" style="background-image:url(${art(stageArt(r,r.stage))})">
+      ${d.id==='first-seed'?seedPicture(legacyMeadow(r)?1:r.stage):pic(bossArt(d,featuredStage(d,r.stage)))}<h2>${d.name}</h2><span>${mode(r)}</span></div>
+      <p>${legacyMeadow(r)?roomStageName(r):stageTitle(d,r.stage,r.difficulty)}</p><button data-go="bag" class="equipped">${prizeIcon('weapon/' + weaponKey(me.weapon, me.form)) + weapons.find((w) => w.id === s.profile.weapon)?.name + '　+' + s.profile.weapons[s.profile.weapon]!.level}　换装 ›</button>
       <button class="skill-row" data-go="skills">${me.skills.map(k=>`<span>${k?tile(k):'<i>＋</i>'}${k?tactics[k]:'空位'}</span>`).join('')}　战斗道具 ›</button>
       <nav class="prep-tools">${[['shop','商城'],['bag','背包'],['pet','宠物'],['forge','铁匠铺'],['quests','任务']].map(([go,label])=>
         go==='quests'?questButton('prep',s.questClaimable):`<button data-go="${go}">${pic('dock/'+go)}${label}</button>`).join('')}</nav>
     </div>
     <div class="team-footer">
       ${roomChat}
-      ${owner ? button('adventure', '地图选择', 'cream') : ''}${button('room-tools', '功能', 'cream')}${button('signals', '消息', 'cream')}${button('invite', '邀请好友', 'teal')}${owner ? button('start', r.stage===1?'开始游戏':'挑战第 '+r.stage+' 关') : button('ready', me.ready ? '取消准备' : '准备')}</div>
+      ${owner ? button('adventure', '地图选择', 'cream') : ''}${button('room-tools', '功能', 'cream')}${button('signals', '消息', 'cream')}${button('invite', '邀请好友', 'teal')}${owner ? button('start', r.stage===1?'开始游戏':'挑战第 '+roomStage(r)+' 关') : button('ready', me.ready ? '取消准备' : '准备')}</div>
   </section>`;
 }
 
@@ -327,27 +379,41 @@ export function arrival(r: Room) {
   const d = getDungeon(r.dungeon,r.difficulty),
     stage = loadingStage(r);
   return `<section class="arrival" style="background-image:url(${art(stageArt(r,stage))})">
-    <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+d.stages[stage - 1]}</h1>
-    <p>${r.duel?duelModeName(r.seats.length/2)+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[stage-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${playerLabel(m.name,m.vipLevel)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
+    <h1>${r.duel?.mapId?getDuelMap(r.duel.mapId).name:r.duel?'星雪竞技场':d.name+' · '+roomStageName(r)}</h1>
+    <p>${r.duel?duelModeName(r.seats.length/2)+' · 实时对战':difficultyNames[r.difficulty ?? 'easy']+' · 第'+'一二三四'[roomStage(r)-1]+'关'}</p><div class="party">${r.seats.map((m, i) => `<div>${avatarHtml(m.look, 'stand', 'ready-' + i,'idle',undefined,m.fashionGlow)}${playerLabel(m.name,m.vipLevel)} ${m.loaded ? '✓' : '…'}</div>`).join('')}</div>
     <strong>正在集结　${r.seats.filter((s) => s.loaded).length} / ${r.seats.length}</strong>${back('askleave')}</section>`;
 }
+// Give the counter to the move that actually knocked out the last player.
+const seedCounters:Record<string,string>={
+  '万花齐放':'花杖蓄力时用连发集火，打断全队攻击。',
+  '飞枝落印':'先走出落印范围，再瞄准鹿王。',
+  '鹿鸣追矢':'追矢会跟随目标，被点名时可用隐身。',
+  '藤圈':'把主弹打向藤心，鹿王下轮就会休整。',
+  '盾叶冲撞':'与橡盔卫拉开距离，别让它靠近。',
+  '酸莓飞星':'优先击退莓果哨，阻止追踪弹。',
+  '落露':'铃兰使锁定地面，出手前先走出蓝圈。',
+  '金铃回响':'先打葵冠长，保护全队免受铃声伤害。',
+};
 export function result(r: Room, owner: boolean) {
   const a=r.arena!, d=getDungeon(r.dungeon,routeDifficulty(a));
   const scene=art(stageArt(r,a.stage));
-  const title=d.name+' · '+d.stages[a.stage-1];
+  const title=d.name+' · '+(legacyMeadow(r)?roomStageName(r):d.stages[a.stage-1]);
   if(a.status==='won') return `<section class="arrival triumph" role="status" style="background-image:url(${scene})">
     <div class="triumph-title"><b>胜利</b>${r.result ? stars(r.result.stars) : pic('ui/star','trail-star')}
-      <small>${title}　·　第 ${a.stage} 关</small></div>
+      <small>${title}　·　第 ${stageNumber(a)} 关</small></div>
     ${r.result ? `<div class="prizes">${safe(r.result.reward.split(/ · (?:小关)?翻卡 /)[0]!)}</div>` : ''}
     <div class="laurel-sparks" aria-hidden="true">${Array.from({length:18},(_,i)=>`<i style="--i:${i}"></i>`).join('')}</div>
   </section>`;
+  const last=a.seedTrial && a.events.slice().reverse().find(e=>e.kind==='hit' && e.after===0 &&
+    a.players.some(p=>p.id===e.target));
+  const counter=last && last.text && seedCounters[last.text];
   return `<section class="arrival defeat" style="background-image:url(${scene})">
     <div class="finish-party">${r.seats.map((m,i)=>`<figure>
       ${avatarHtml(m.look,'stand','finish-'+i,'idle',undefined,m.fashionGlow)}<figcaption>${playerLabel(m.name,m.vipLevel)}</figcaption></figure>`).join('')}</div>
     <div class="paper conclusion">${banner('挑战未完成')}
-      <h2>${title}　·　第 ${a.stage} 关</h2>
+      <h2>${title}　·　第 ${stageNumber(a)} 关</h2>
       <p>${safe(a.message)}　·　${a.round} 回合</p>
-      <p>${owner?'复活可回到房间，整备后重新挑战本关。':'等待房主选择复活或从第一关重开。'}</p>
+      <p>${counter || (owner?'复活可回到房间，整备后重新挑战本关。':'等待房主选择复活或从第一关重开。')}</p>
       <div>${button('leave','离开','cream')}${owner ? button('return','从头重开','teal')+button('revive','复活重试') : ''}</div>
     </div></section>`;
 }

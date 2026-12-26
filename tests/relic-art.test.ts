@@ -9,7 +9,7 @@ import { impactMs, projectileStyle } from '../web/projectile';
 
 const festival = [
   ['12','bubble'], ['13','porcelain'], ['14','scalpel'],
-  ['15','orchard'], ['16','gale'], ['17','comet'], ['18','kiln'],
+  ['15','orchard'], ['16','gale'], ['17','comet'], ['18','kiln'], ['19','bloom'],
 ] as const;
 const themes = [
   ...festival,
@@ -35,7 +35,7 @@ test('主题武器各有独立弹体、尾迹配色和六套贴图', () => {
 for (const [weapon,name,gold] of [['07','星翎回环','#ffb516'],['08','竹灵团团','#ffb51c'],['09','曜晶裂月','#ffae17'],['10','啾啾飞航','#ffbc11'],['11','祥云火炬','#ffb827'],
   ['12','虹糖泡泡','#ffbf2b'],['13','青瓷破浪','#ffb134'],['14','星芒手术刀','#ffbc43'],
   ['15','引力果篮','#ffb72a'],['16','神风旋扇','#ffb529'],['17','星河飞帚','#ffb82e'],
-  ['18','窑火金砖','#ffbe32'],
+  ['18','窑火金砖','#ffbe32'], ['19','鹿鸣花杖','#ffb426'],
 ] as const) {
   test(`${name}进阶一、二共用外观，进阶三使用金色特效`, () => {
     const effects = Array.from({length:7}, (_,form)=>projectileStyle({weapon,form},false));
@@ -118,7 +118,7 @@ test('祥云火炬用真实技能区分普通三叉和虹焰流云，连击逐�
   assert.deepEqual(waves,before);
 });
 
-test('七款主题的普攻和必杀在实际弹道上分波显示，出界时不显示命中特效', () => {
+test('八款主题的普攻和必杀在实际弹道上分波显示，出界时不显示命中特效', () => {
   const c=createCanvas(660,340).getContext('2d') as unknown as CanvasRenderingContext2D;
   const requested:string[]=[];
   const art=new BattleArt(c,key=>{

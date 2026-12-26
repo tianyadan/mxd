@@ -59,6 +59,11 @@ const formColors: Record<string, Palette[]> = {
     ['#62eaff','#523bbf','#ffe375'], ['#ff9efa','#7127b5','#93c5ff'],
     ['#bea3ff','#382998','#ff9c46'], ['#fff4a7','#722fa7','#ffb82e'],
   ],
+  '19': [
+    ['#97ffcc','#086751','#fff3a3'], ['#87ffbb','#007358','#fceba5'],
+    ['#a5fff3','#176157','#faffda'], ['#e0ffd6','#196652','#ffca73'],
+    ['#8affef','#0a9486','#ffd867'], ['#fff5ab','#007759','#ffb426'],
+  ],
   '18': [
     ['#ff9746','#9e1a21','#ffe366'], ['#ffbe67','#ac261b','#ff6634'],
     ['#77ffeb','#086b85','#ffb335'], ['#ffc4f9','#772080','#ff8346'],
@@ -70,7 +75,7 @@ export const palette = (id: string, form = 0) =>
 
 export const festivalMotifs = {
   '12':'bubble', '13':'porcelain', '14':'scalpel', '15':'orchard', '16':'gale', '17':'comet',
-  '18':'kiln',
+  '18':'kiln', '19':'bloom',
 } as const;
 export type FestivalMotif = typeof festivalMotifs[keyof typeof festivalMotifs];
 export type RelicMotif = FestivalMotif | 'starplume' | 'bamboo' | 'lunacrest' | 'chick' | 'torch';

@@ -269,7 +269,7 @@ export class QuestView {
   private page(q:JournalTask) {
     const duel = q.id===firstDuelId;
     const dungeon = dungeons.some(d => d.id === q.dungeon) ? dungeonFor(q.dungeon,q.difficulty||'easy') : undefined;
-    const last=dungeon?stageOrder(dungeon).at(-1)!:1;
+    const last=dungeon?stageOrder(dungeon,q.difficulty||'easy').at(-1)!:1;
     const title = this.board.dungeons.find(d => d.id === q.dungeon)?.name ?? dungeon?.name ?? '任意副本';
     const night = q.difficulty === 'hard' && dungeon?.id === 'mushroom-crossing';
     const stage = duel ? 'sky-garden' : dungeon ? sceneKey(dungeon,last,night) : 'town';
@@ -298,7 +298,7 @@ export class QuestView {
       ${pic(stage,'qt-scene')}${pic(boss,'qt-boss')}
       <div><strong>${questGroups[q.group]}</strong><span>${states[q.status]}</span></div>
       <h2>${safe(q.title)}</h2>
-      <p>${duel ? '竞技场　›　新手教学' : dungeon ? dungeon.stages.map(safe).join('　›　') : '任意正式副本'}</p>
+      <p>${duel ? '竞技场　›　新手教学' : dungeon ? stageOrder(dungeon,q.difficulty||'easy').map(n=>safe(dungeon.stages[n-1]!)).join('　›　') : '任意正式副本'}</p>
     </div>
     <div class="qt-copy">
       <p>${safe(q.description)}</p>${available}${schedule(q)}

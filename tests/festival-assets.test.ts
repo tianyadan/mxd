@@ -9,7 +9,7 @@ import { drawBlessing, drawHealNumber } from '../web/healing';
 import { festivalMotifs } from '../web/projectile';
 import { mainArt, steps } from '../web/weapon-forms';
 
-test('七款武器的实战和图鉴贴图能独立构建，进阶二仅复用进阶一图像', async t=>{
+test('八款武器的实战和图鉴贴图能独立构建，进阶二仅复用进阶一图像', async t=>{
   const root='../tools/';
   const {buildRelics}=await import(root+'build-relics.mjs');
   const dir=await mkdtemp(path.join(tmpdir(),'star-weapons-'));
@@ -28,7 +28,7 @@ test('七款武器的实战和图鉴贴图能独立构建，进阶二仅复用�
       assert.equal(Math.max(img.width,img.height),480,file);
     }
   }
-  assert.equal(hashes.size,84);
+  assert.equal(hashes.size,96);
   assert.deepEqual(await readFile(path.join(dir,'offhand/03.webp')),await readFile('art-source/weapon/angel.webp'));
 });
 

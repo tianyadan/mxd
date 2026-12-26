@@ -45,7 +45,8 @@ export function createPools(save) {
     $('#title').textContent = pvp ? '竞技奖池 · 3 × 3' : map.selectedOptions[0].textContent + ' · ' + (stage === 1 ? '小关' : '首领') + '奖励';
     for (const b of $$('[data-stage]')) b.setAttribute('aria-pressed', String(+b.dataset.stage === stage));
     tbody.replaceChildren();
-    const choices = data.items.map(x => [x.key, x.group + ' · ' + x.name]);
+    const choices = data.items.filter(x=>!x.seedBossOnly || dungeon==='first-seed' && stage===2)
+      .map(x => [x.key, x.group + ' · ' + x.name + (x.key==='outfit/38'?'／祭裙（按角色性别）':'')]);
     pool.entries.forEach((entry, i) => {
       const tr = clone('#pool-template');
       const pick = $('select', tr), [count, weight] = $$('input', tr);

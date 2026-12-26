@@ -6,6 +6,7 @@ import { bagRows } from '../assets/scripts/online/market';
 import { listings } from '../web/catalog';
 import { EquipmentDialog } from '../web/inventory';
 import { pieceIcon, pieceTexture } from '../web/avatar-art';
+import { grantCard } from '../server/loot';
 
 function harness(player:Profile) {
   const orders:ProfileAction[]=[], messages:string[]=[];
@@ -36,6 +37,24 @@ function collect(p:Profile,ids:string[]) {
   p.outfits=[...new Set([...p.outfits,...ids])];
   p.wardrobe=ownedPieces(p.outfits);
 }
+
+test('鹿王翻牌按性别发衣服和鹿冠，背包可分开穿戴且保留脸型与发型',()=>{
+  for(const [gender,id,garment,crown] of [['male','38','花冠祭衣','金枝鹿冠'],['female','39','花冠祭裙','花角鹿冠']] as const) {
+    const p=newProfile('鹿鸣',gender), original={...p.look};
+    grantCard(p,{key:'outfit/38',weight:6,count:1});
+    const {grid,orders,click}=harness(p);
+    const clothes=grid('clothes');
+    assert.ok(clothes.includes('clothing-'+id));
+    assert.doesNotMatch(clothes,/购买|试穿|\/hero\/|\/costume\//);
+    click(clothes,'穿戴'+garment);
+    editProfile(p,orders[0]!);
+    assert.deepEqual(p.look,wearClothes(original,presetLook(id)));
+    click(grid('hat'),'穿戴'+crown);
+    if(orders[1])editProfile(p,orders[1]);
+    assert.equal(p.look.hat,id);
+    assert.equal(p.look.top,id);
+  }
+});
 
 test('所有分类只列已有物品，空位填满 20 格，衣服无头部，套装也用单格缩略图',()=>{
   for(const gender of ['male','female'] as const) {

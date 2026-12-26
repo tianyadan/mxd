@@ -51,13 +51,13 @@ test('任务日志保留进行中和跨日待领奖励，领取后隐藏已完�
   assert.equal(journalTasks(board(tomorrow)).some(q=>q.id==='easy-first-seed'),false);
 });
 
-test('主线覆盖全部副本及三档难度，前置条件、生效窗口、完成记录和每日零点独立',async t=>{
+test('主线覆盖全部副本开放难度，前置条件、生效窗口、完成记录和每日零点独立',async t=>{
   const {board,victory,claim,profile,camp,id}=await fixture(t);
   const main=board().filter(q=>q.group==='main');
-  assert.equal(main.length,3*dungeons.length);
+  assert.equal(main.length,3*dungeons.length-1);
   assert.deepEqual(new Set(board().map(q=>q.group)),new Set(Object.keys(questGroups)));
   for(const difficulty of ['easy','normal','hard'])
-    assert.deepEqual(main.filter(q=>q.difficulty===difficulty).map(q=>q.dungeon),dungeons.map(d=>d.id));
+    assert.deepEqual(main.filter(q=>q.difficulty===difficulty).map(q=>q.dungeon),dungeons.filter(d=>difficulty!=='hard'||d.id!=='first-seed').map(d=>d.id));
   assert.equal(main.filter(q=>q.status==='active').length,1);
   assert.equal(board(now-1).find(q=>q.group==='limited')!.status,'upcoming');
   assert.equal(board(now+7*86400000).find(q=>q.group==='limited')!.status,'expired');
@@ -81,7 +81,7 @@ test('主线覆盖全部副本及三档难度，前置条件、生效窗口、�
   assert.equal(board(midnight).find(q=>q.id===first!.id)!.status,'claimable');
   assert.deepEqual(victory(midnight,next!.dungeon).completed,[next!.id]);
   assert.deepEqual(victory(midnight,'first-seed','normal').completed,['normal-first-seed']);
-  assert.deepEqual(victory(midnight,'first-seed','hard').completed,['hard-first-seed','daily-trek','limited-first-week']);
+  assert.deepEqual(victory(midnight,'mushroom-crossing','hard').completed,['hard-mushroom-crossing','daily-trek','limited-first-week']);
   assert.deepEqual(profile(),start);
   assert.equal(camp.state(id).questClaimable,8);
   assert.equal(board(midnight).filter(q=>q.group==='daily'&&q.status==='claimable').length,2);
@@ -246,4 +246,24 @@ test('满包手动领奖和寄存邮件、资产流水原子提交，失败后�
   assert.equal(countMail(),1);
   assert.equal(camp.state(id).questClaimable,0);
   assert.equal(store.db.prepare('SELECT count(*) n FROM ledger').get()!.n,1);
+});
+
+test('旧版首本困难编辑记录不会再分配，后继任务沿用普通首通，待领快照保留', async t=>{
+  const {store,id,board,list,victory}=await fixture(t);
+  const prev=list().quests.find(q=>q.id==='normal-first-seed')!;
+  const next=list().quests.find(q=>q.id==='hard-mushroom-crossing')!;
+  const old={...prev,id:'hard-first-seed',difficulty:'hard',prerequisite:prev.id};
+  for(const q of [old,{...next,prerequisite:old.id}])
+    store.db.prepare('INSERT INTO quest_edits(code,body,created) VALUES(?,?,?)').run(q.id,JSON.stringify(q),now);
+  assert.ok(!board().some(q=>q.id===old.id));
+  victory();victory(now,'first-seed','normal');
+  assert.equal(board().find(q=>q.id===next.id)!.status,'active');
+  const pending={...board().find(q=>q.id===prev.id)!,...old};
+  store.db.prepare('INSERT INTO quest_progress(user_id,quest,period,progress,completed) VALUES(?,?,0,1,?)')
+    .run(id,old.id,now);
+  store.db.prepare('INSERT INTO quest_pending(user_id,quest,period,body) VALUES(?,?,0,?)')
+    .run(id,old.id,JSON.stringify(pending));
+  assert.equal(board().find(q=>q.id===old.id)?.status,'claimable');
+  assert.equal(claimQuest(store,id,{id:old.id,period:0}).claimed,true);
+  assert.ok(!board().some(q=>q.id===old.id));
 });

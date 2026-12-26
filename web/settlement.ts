@@ -1,4 +1,4 @@
-import { isFinal } from '../assets/scripts/online/arena-data';
+import { isFinal, stageNumber } from '../assets/scripts/online/arena-data';
 import { duelWon } from '../assets/scripts/online/duel';
 import { getDuelMap } from '../assets/scripts/online/duel-maps';
 import type { Prize, Room } from '../assets/scripts/online/protocol';
@@ -14,7 +14,7 @@ export function renderCards(view: HTMLElement,r: Room,self:string,remaining:numb
   const boss=isFinal(r.arena!);
   if (view.firstElementChild?.getAttribute('data-board')!==r.token) {
     view.innerHTML=`<section class="spoils ${boss?'raid':'trail'}" data-board="${r.token}" style="--scene:url(${art(stageArt(r,stage))})">
-      <header><div><b>${getDungeon(r.dungeon).name}</b><small>第 ${stage} 关　·　${r.arena!.round} 回合</small></div>
+      <header><div><b>${getDungeon(r.dungeon).name}</b><small>第 ${stageNumber(r.arena!)} 关　·　${r.arena!.round} 回合</small></div>
         <h1>${boss?'首领宝藏':'通关奖励'}</h1>
         <div><span>胜利结算</span><time></time></div>
       </header>

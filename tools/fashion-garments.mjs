@@ -21,15 +21,16 @@ export function garment(id,part,b) {
     wash,silk,halo,gold,silver,cloth,surface:p,line,oval,dot,place,mirror,
     clip,spark,pearl,gem,jewel,star,bloom,leaf,feather,bow,bell,chain } = b;
   const is = (...ids)=>ids.includes(+id);
-  const formal=is(7,10,14), robe=is(8,9,16,21), puff=is(12,13,18,19,20,22,23,24,25,26);
-  const skirt = +id>=17&&!is(23);
+  const formal=is(7,10,14), robe=is(8,9,16,21,38,39), puff=is(12,13,18,19,20,22,23,24,25,26);
+  const skirt = +id>=17&&!is(23,38);
   const darkPants=is(8,10,14,15);
   const contrast=is(7,10,13,16,17,18,19,21,22,23,25,26) ? trim : cream;
   const satin=(left,right)=>silk(left,right,dark,main,light,main,dark);
   const ivory=(top,bottom)=>wash(top,bottom,'#fff',cream,'#d4b8b7');
   // The same design is embroidered on sleeves, cuffs, skirt panels and shoes.
   function crest(x,y,r) {
-    if (is(18,19,21,23,25)) bloom(x,y,r,is(23)?stone:is(21)?trim:main,is(23)?12:6,is(23)?honey:sun);
+    if(is(38,39)) bloom(x,y,r,trim,5,sun);
+    else if (is(18,19,21,23,25)) bloom(x,y,r,is(23)?stone:is(21)?trim:main,is(23)?12:6,is(23)?honey:sun);
     else if (is(7,14,15,26)) star(x,y,r,sun);
     else if (is(9,17)) {
       leaf(x-r*.1,y+r*.6,r*1.64,.54,is(9)?light:trim,dark);
@@ -98,7 +99,17 @@ export function garment(id,part,b) {
       p('M-25 3L14 43L5 55L-45 18Z',is(16,21)?gold(10,48):ivory(10,48),dark,2);
       line('M29 13L-40 81M-32 13L7 48',dark,2);
       crest(24,65,14);
-      if (is(16,21)) {
+      if (is(38,39)) {
+        mirror(()=>{
+          leaf(8,57,49,.95,main);
+          leaf(8,49,46,1.25,light);
+          chain(0,51,50,30,21,2.2);
+          bloom(39,36,14,trim,5);
+          line('M10 34L32 12M24 21L22 10M16 30L36 27',sun,3);
+        });
+        jewel(0,43,17,stone);
+        pearl(0,74,5);
+      } else if (is(16,21)) {
         chain(25,61,-26,72,10,2.5);
         crest(-28,63,8);
       } else {
@@ -198,7 +209,7 @@ export function garment(id,part,b) {
         p(`M5 ${hem-10}Q28 ${hem-1} 46 ${hem-10}L43 ${hem+7}H7Z`,
           silk(4,46,dark,main,light,main,dark),dark,1.7);
         line(`M8 ${hem+3}H42`,gold(hem,hem+4),3);
-        if(is(8,9,15,16)) {
+        if(is(8,9,15,16,38)) {
           const tip=is(16) ? 217 : is(8) ? 174 : 196;
           p(`M10 93H41L79 ${tip-31}L45 ${tip}L16 137Z`,silk(8,77,dark,main,light,main,dark),dark,2.3);
           line(`M22 123L47 ${tip-8}L73 ${tip-32}`,sun,3);
@@ -206,13 +217,13 @@ export function garment(id,part,b) {
           else crest(48,tip-42,14);
         }
       });
-      if (is(16)) {
+      if (is(16,38)) {
         p('M-18 99H18L22 186L0 209L-22 186Z',satin(-21,21),honey,2);
         line('M-15 114L-17 185L0 201L17 185L15 114',sun,2.8);
         jewel(0,140,14,trim); pearl(0,170,5);
       }
     } else {
-      const hem=is(21,26) ? 221 : is(20,24,25) ? 198 : is(17) ? 155 : 178;
+      const hem=is(21,26) ? 221 : is(20,24,25,39) ? 198 : is(17) ? 155 : 178;
       function flounce(y,w,color,edge=sun) {
         const shape=`M-41 89Q${-w*.84} ${y-42} ${-w} ${y-18}Q${-w} ${y-4} ${-w*.62} ${y-7}Q${-w*.29} ${y+6} 0 ${y-2}Q${w*.29} ${y+6} ${w*.62} ${y-7}Q${w} ${y-4} ${w} ${y-18}Q${w*.84} ${y-42} 41 89Z`;
         p(shape,silk(-w,w,dark,color,light,color,dark,color,light,color,dark),dark,2);
@@ -225,6 +236,11 @@ export function garment(id,part,b) {
         for(let i=-6;i<=6;i++) pearl(i*w/7,y-7-i*i*.29,3.4);
       }
       flounce(hem,94,is(17,18)?trim:main);
+      if(is(39)) {
+        flounce(hem-18,84,trim);
+        flounce(hem-39,70,main);
+        for(let i=-2;i<=2;i++) crest(i*24,140-i*i*3,12);
+      }
       if(is(18,19,22,24,26)) flounce(hem-19,82,is(18,19)?main:trim);
       if(is(18,22)) flounce(hem-38,71,is(22)?main:trim);
       if(is(17)) {

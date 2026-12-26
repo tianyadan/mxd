@@ -1,3 +1,4 @@
+import { classicSeed } from './classic-seed';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { act, aim, comboCost, createArena, nextActor, type Fighter } from '../assets/scripts/online/arena';
@@ -63,7 +64,7 @@ test('副本隐身避开点名，范围照常命中，飞行消耗行动且非�
   act(a, 'b', { type: 'skip' });
   assert.equal(p.hidden, true);
   assert.throws(() => act(a, 'a', { type: 'fly', angle:45,direction:1,power:20 }), /冷却/);
-  const b = createArena('first-seed', 1, [hero]);
+  const b = classicSeed([hero]);
   act(b, 'a', { type: 'hide' });
   act(b, 'a', { type: 'skip' });
   assert.equal(b.players[0]!.hp, 151);

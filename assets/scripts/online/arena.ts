@@ -1,3 +1,4 @@
+import { lampCapacity } from './first-seed';
 import { soulTurn, useSoul, type Gift, type Soul, type SoulAction, type SoulBuff } from './duel-souls';
 import { petShell, petSkillCost, petTurn } from './pets';
 import { followPet, petAttackState } from './pet-attack';
@@ -130,6 +131,9 @@ export type ArenaAction = SoulAction
 
 export interface Arena {
   legacyTwilight?:true;
+  /** Absent on archived battles which must finish under their original rules. */
+  seedTrial?:'nursery'|'canal'|'stag';
+  watch?: { west:number; east:number; screen:boolean; started:number };
   duel?:{ winner?:string };
   terrain?:Terrain;
   dungeonId: string; stage: Stage; status: 'playing' | 'won' | 'lost'; round: number; turn: number;
@@ -217,7 +221,7 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
   difficulty: Difficulty = 'easy', duel = false, mapSeed?:number): Arena {
   const dungeon = dungeonFor(dungeonId,difficulty);
   if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('未知副本难度');
-  if (!stageOrder(dungeon).includes(stage)) throw new Error('找不到关卡');
+  if (!stageOrder(dungeon).includes(stage) && !(dungeonId==='first-seed' && stage===2 && difficulty==='easy')) throw new Error('找不到关卡');
   if (!players.length || players.length > partySize || partySize > (duel?8:4) || !Number.isInteger(partySize) ||
     new Set(players.map(p => p.id)).size !== players.length) throw new Error(duel?'竞技场需要人数对等且不重复的玩家':'队伍需要 1 至 4 名不同的玩家');
   const seats: Player[] = players.map((p, i) => {
@@ -283,6 +287,8 @@ export function createArena(dungeonId: string, stage: Stage, players: Fighter[],
     startTurn(a,seats[0]!);
     return a;
   }
+  if(dungeonId==='first-seed' && !(stage===2 && difficulty==='easy'))
+    a.seedTrial=stage===1?'nursery':stage===2?'canal':'stag';
   spawn(a, partySize);
   beginRound(a);
   startTurn(a, seats[0]!);
@@ -319,8 +325,12 @@ function advanceTurn(a: Arena): void {
     return;
   }
   const next=soonest(a);
-  // Start the next wave at a round boundary, without empty turns for teammates.
-  if (isMeadow(a) && !a.targets.some(t=>t.hp)) a.enemyAt=Math.min(next.readyAt,a.enemyAt);
+  // Do not hand out empty turns after clearing a wave or breaking the heart.
+  const waveCleared=(a.seedTrial==='nursery' || (isMeadow(a) && !a.seedTrial)) && !a.targets.some(t=>t.hp);
+  const stagChanging=a.seedTrial==='stag' && a.phase===2 && !a.interrupt;
+  // No more targets can benefit from another action when both lamps are full.
+  const lampsReady=a.watch && (a.watch.started===a.round || (a.watch.west===lampCapacity && a.watch.east===lampCapacity));
+  if(waveCleared || stagChanging || lampsReady) a.enemyAt=Math.min(next.readyAt,a.enemyAt);
   if (next.readyAt<a.enemyAt) { startTurn(a, next); return; }
   const before = a.seq;
   enemyPhase(a);

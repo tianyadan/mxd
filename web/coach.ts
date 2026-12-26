@@ -3,6 +3,7 @@ import type { BattleView } from './battle';
 import { lessonTurnMs, adventureGuideLevel, type Journey, type Snapshot } from '../assets/scripts/online/protocol';
 import { comboTotal } from '../assets/scripts/online/combat';
 import { tacticState } from '../assets/scripts/online/tactics';
+import { legacyMeadow, roomStageName } from './views';
 import { lessonAim } from './coach-aim';
 
 interface Tip {
@@ -111,8 +112,8 @@ function outside(s:Snapshot,j:Journey) {
   }
   if(r?.dungeon==='first-seed')
     return tip(r.owner===s.self?'[data-go="start"]':'[data-go="ready"]:not([aria-pressed="true"])',
-      ['','晨露苗圃','露风草甸','金叶温室'][r.stage]??'第一颗种子',
-      r.stage===1?'准备好后出发，第一关要在两处土床播种。':r.stage===2?'穿过草甸，清理三波芽灵。':'先用两片露叶解开藤蔓，再打败鹿王！');
+      roomStageName(r),
+      legacyMeadow(r)?'穿过草甸，清理三波芽灵。':r.stage===1?'先清理守卫。简单难度还要在土床播种一次。':r.stage===2?'看准风向引露，修好水渠。':'瞄准鹿王，看到藤圈记得移开。护盾出现时打藤心！');
   return tip('.place[data-go="adventure"]','第一颗种子','你已经 '+s.profile.level+' 级了！点冒险大厅，去副本救出鹿王。');
 }
 
@@ -206,10 +207,11 @@ export class Coach {
       this.solution=lessonAim(a,state.angle,state.flying,state.fork);
     }
     const aim=state.assist?.aim ?? this.solution;
-    const name=a.targets.find(t=>t.id===a.recommended)?.name;
+    const targetInfo=a.targets.find(t=>t.id===a.recommended);
+    const name=targetInfo?.name;
     const subject=lesson?(state.flying?'飞到前方':state.mode==='ultimate'?'必杀一击':'瞄准教练'):
-      a.stage===3 && a.phase===2?'击中亮根，解除藤圈':a.stage===3 && a.progress<2?'接露，让鹿角开花':
-      a.stage===1?'播种':a.stage===2?'清除芽灵':'击败鹿王';
+      a.stage===1?(targetInfo?.kind==='ground'?'在土床播种':'击退守卫'):
+      a.stage===2?(a.seedTrial==='canal'?a.watch?'守住花灯':'引露灌溉':'清理芽灵'):a.recommended==='boss'?'击败鹿王':'打破藤心';
     if(!aim) return tip('.mb-dial',subject,state.flying?'换个角度，找一块空地降落。':
       a.duel?'调整角度或位置，避开障碍后再瞄准。':'调整位置或清空组合，避开障碍后再瞄准。');
     const target=name?'瞄准'+name+'，':'';

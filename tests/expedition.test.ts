@@ -91,7 +91,7 @@ test('不同品质的强化系数一致，限定卓越武器不走商城与合�
   assert.deepEqual(new Set(weapons.map(w=>w.quality)),new Set(Object.keys(qualityColors)));
   const bases=weapons.map(w=>w.damage);
   assert(Math.max(...bases)-Math.min(...bases)<=150);
-  assert.equal(weapons.filter(w=>w.dropOnly).length,7);
+  assert.equal(weapons.filter(w=>w.dropOnly).length,8);
   for(const w of weapons){
     assert.equal(weaponDamage(w.id,0),w.damage);
     assert.equal(weaponDamage(w.id,12),Math.round(w.damage*3.14));

@@ -231,7 +231,7 @@ test('前五名首领使用专属移动、施法和受击素材，技能在目�
     for(const kind of ['move','attack','hit'] as const){
       clear();
       art.enemy(a,boss,'0'+(n+1),{kind,t:kind==='attack'?.8:.42,to:{x:180,y:460}},1800,false);
-      const sprite=id==='mushroom-crossing' ? 'boss/02-night' : 'boss/0'+(n+1)+'-'+kind;
+      const sprite=id==='first-seed'?'boss/01-rig':id==='mushroom-crossing' ? 'boss/02-night' : 'boss/0'+(n+1)+'-'+kind;
       assert.ok(requested.includes(sprite),id+' '+kind);
       if(kind==='attack')assert.ok(c.getImageData(110,370,140,145).data.some((v,i)=>i%4===3&&v>70),id);
     }

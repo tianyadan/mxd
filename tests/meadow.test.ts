@@ -15,10 +15,11 @@ function shoot(a: Arena, id = a.recommended) {
   act(a, a.active, { type:'shoot', ...prediction });
 }
 
-test('只有第一颗种子新增中间关，练习入口与原鹿王场景保持对应', () => {
+test('第一颗种子普通档开放水渠，旧草甸存档仍可进入原鹿王场景', () => {
   const seed = dungeons.find(d => d.id === 'first-seed')!;
-  assert.deepEqual(seed.stages, ['晨露苗圃','露风草甸','金叶温室']);
-  assert.deepEqual(stageOrder(seed), [1,2,3]);
+  assert.deepEqual(seed.stages, ['晨露苗圃','露风水渠','金叶温室']);
+  assert.deepEqual(stageOrder(seed), [1,3]);
+  assert.deepEqual(stageOrder(seed,'normal'), [1,2,3]);
   assert.equal(nextStage(meadow()), 3);
   assert.equal(sceneKey(seed, 2, false), 'stage/01-meadow');
   assert.equal(sceneKey(seed, 3, true), 'stage/01-2');
@@ -90,7 +91,7 @@ test('同一投射按玩家攻击、目标护甲与队伍配置结算，击退�
   assert.ok(damage(70,78)>damage(35,78));
   assert.ok(damage(70,78)<damage(70,0));
   const a = meadow();
-  const party = createArena('first-seed',2,[acorn,{...acorn,id:'p2'}],2,'hard');
+  const party = createArena('first-seed',2,[acorn,{...acorn,id:'p2'}],2,'easy');
   assert.ok(party.targets[0]!.maxHp > a.targets[0]!.maxHp);
   act(party,'p1',{type:'skip'});
   act(party,'p2',{type:'skip'});

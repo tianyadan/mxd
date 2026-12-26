@@ -20,7 +20,7 @@ test('新旧套装和收费散件都有穿戴性别，预设中被遮住的分�
   assert.equal(presetLook('04').top,'00');
   assert.equal(presetLook('04').bottom,'00');
   for (const {id} of outfits) {
-    const gender = ['01','03','07','08','09','10','11','12','13','14','15','16','29','30','33'].includes(id) ? 'male' : 'female';
+    const gender = ['01','03','07','08','09','10','11','12','13','14','15','16','29','30','33','38'].includes(id) ? 'male' : 'female';
     const other = gender === 'male' ? 'female' : 'male';
     assert.equal(genderForSet(id), gender);
     const look = presetLook(id);
@@ -77,10 +77,10 @@ test('跨性别切换套装预览不能带入被锁定或被裙装遮住的异�
 });
 
 test('基础二十套和专属造型时装的藏品价格、归属及展示保持一致', () => {
-  assert.deepEqual(outfits.slice(6).map(set=>set.id),[...Array.from({length:28},(_,i)=>num(i+7)),'37']);
-  assert.equal(fashion.length,29);
-  assert.equal(new Set(fashion.map(x=>x.name)).size,29);
-  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [13,16]);
+  assert.deepEqual(outfits.slice(6).map(set=>set.id),[...Array.from({length:28},(_,i)=>num(i+7)),'37','38','39']);
+  assert.equal(fashion.length,31);
+  assert.equal(new Set(fashion.map(x=>x.name)).size,31);
+  assert.deepEqual(['male','female'].map(g=>fashion.filter(x=>x.gender===g).length), [14,17]);
   const products = new Map(defaultCatalog().items.map(item=>[item.key,item]));
   const names = new Set<string>();
   for (const {id,price,gender,quality} of fashion) {
@@ -106,7 +106,7 @@ test('基础二十套和专属造型时装的藏品价格、归属及展示保�
       assert.ok(pieceIcon(part.part,look).includes('/game-art/'+art+'.webp'));
     }
   }
-  assert.equal(names.size,143);
+  assert.equal(names.size,151);
 });
 
 test('在售帽子和曾购衣服部件可保存并同步到战斗，隐藏帽子仍检查归属', () => {

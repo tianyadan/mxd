@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dungeonFor, dungeons, stageOrder } from '../assets/scripts/online/arena-data';
-import { newProfile } from '../assets/scripts/online/progression';
+import { dungeonFor, dungeons, stageOrder, dungeonModes } from '../assets/scripts/online/arena-data';
+import {createArena,act} from '../assets/scripts/online/arena';
+import { fighter, newProfile } from '../assets/scripts/online/progression';
 import type { Room, Seat, Snapshot } from '../assets/scripts/online/protocol';
 import type { ChatMessage } from '../assets/scripts/online/social';
-import { arrival, atlas, goal, team, prizeDetails, prizeList } from '../web/views';
+import { result, arrival, atlas, goal, team, prizeDetails, prizeList, routeGuide } from '../web/views';
 import { roomSpeech } from '../web/social';
 
 function lobby(): Snapshot {
@@ -43,13 +44,14 @@ test('全部难度、关卡仅列出序号和关卡名，保留难度与首领�
   for(const difficulty of ['easy','normal','hard'] as const) {
     for(const {id} of dungeons) {
       const d=dungeonFor(id,difficulty);
-      const order=stageOrder(d);
+      if(!dungeonModes(d).includes(difficulty)) continue;
+      const order=stageOrder(d,difficulty);
       const html=atlas(state,{dungeon:id,practice:false,stage:order.at(-1)!,difficulty});
       assert.doesNotMatch(html,/单人生命|普攻均伤|翻卡|依次挑战|经验 \+|金币 \+|最佳 |每关结算/);
       assert.ok(html.includes('data-go="difficulty:'+difficulty+'" aria-pressed="true"'));
       assert.match(html,/data-go="boss"/);
-      for(const n of order) {
-        assert.ok(html.includes('第'+'一二三四'[n-1]+'关 · '+d.stages[n-1]));
+      for(const [index,n] of order.entries()) {
+        assert.ok(html.includes('第'+'一二三四'[index]+'关 · '+d.stages[n-1]));
         assert.ok(!html.includes(goal(d,n)!));
       }
     }
@@ -73,4 +75,55 @@ test('首领掉落用道具标识查询，宝珠和戒指即使同图也能打�
   assert.match(prizeDetails(ring),/攻击 <b>\+2/);
   assert.match(prizeDetails(gem),/&lt;赤焰&gt; ×3/);
   assert.doesNotMatch(prizeDetails(gem),/0\.016|1\.6%|攻击 <b>\+2/);
+});
+
+test('第一本简单首领为第二关，普通路线水渠居中，房间和加载界面与选关一致',()=>{
+  const s=lobby(), r=s.room!;
+  r.stage=3;
+  for(const difficulty of ['easy','normal'] as const) {
+    r.difficulty=difficulty;
+    const simple=difficulty==='easy';
+    const label=simple?'第二关':'第三关';
+    const n=simple?2:3;
+    const html=atlas(s,r);
+    assert.doesNotMatch(html,/difficulty:hard/);
+    assert.equal(html.includes('第二关 · 露风水渠'),!simple);
+    assert.equal(html.match(/data-go="stage:/g)?.length,n);
+    for(const view of [html,team(s),routeGuide(r)]) assert.ok(view.includes(label+' · 金叶温室'));
+    assert.ok(team(s).includes('挑战第 '+n+' 关'));
+    assert.ok(team(s).includes('第 '+n+' / '+n+' 关'));
+    assert.ok(arrival(r).includes(label));
+  }
+});
+
+test('首领专属物品只使用实际掉落，前置后详情仍指向响应中的原索引',()=>{
+  const stone={key:'stone',name:'强化石',art:'market/stones',count:2,chance:.1};
+  const weapon={...stone,key:'weapon:19',name:'鹿鸣花杖',art:'weapon/19-01'};
+  const outfit={...stone,key:'outfit:38',name:'花冠祭衣',art:'costume/38'};
+  const entries=[stone,weapon,outfit];
+  const html=prizeList([[],entries],'first-seed');
+  assert.deepEqual([...html.matchAll(/data-prize="(\d+)"/g)].map(m=>m[1]),['1','2','0']);
+  assert.deepEqual(entries,[stone,weapon,outfit]);
+  assert.doesNotMatch(prizeList([[weapon],[stone]],'first-seed'),/鹿鸣花杖|花冠祭衣/);
+});
+
+test('旧简单草甸存档继续显示守卫关，不会出现新水渠攻略',()=>{
+  const state=lobby(), room=state.room!;
+  room.stage=2;
+  room.difficulty='easy';
+  for(const screen of [arrival(room),team(state),routeGuide(room)]) {
+    assert.match(screen,/露风草甸/);
+    assert.doesNotMatch(screen,/水渠/);
+  }
+});
+
+test('败因来自最后一击，鹿王的全队技提示具体打断方法',()=>{
+  const s=lobby(),r=s.room!;
+  r.stage=3;
+  const hero=fighter(s.profile,'a');
+  const a=r.arena=createArena(r.dungeon,3,[{...hero,hp:1}]);
+  act(a,'a',{type:'move',dx:60});
+  while(a.status==='playing' && a.round<=2) act(a,'a',{type:'skip'});
+  assert.equal(a.status,'lost');
+  assert.match(result(r,true),/万花齐放[^]*?花杖蓄力时用连发集火/);
 });

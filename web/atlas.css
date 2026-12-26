@@ -62,14 +62,6 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .preview-loot {scroll-snap-align:start}
 .bp-xp .lv-xp-count::before {content:none}
 
-.atlas-meadow::before {background:linear-gradient(#165e7fb5,transparent 45%,#76471824)}
-.atlas-meadow h2 {font-size:24px;line-height:1.25}
-.atlas-meadow h2 small {position:static;color:white;letter-spacing:0}
-.atlas-meadow>div {display:flex;justify-content:space-evenly;width:100%;margin:0}
-.atlas-meadow figure {margin:0;text-align:center}
-.atlas-meadow figure img {display:block;position:static;width:95px;height:99px}
-.atlas-meadow figcaption {display:inline-block;font-size:15px;font-weight:900;background:#542d14cd;color:#fff2c0;padding:1px 10px;border-radius:14px}
-
 .prize-scroll .preview-loot {color:inherit;cursor:pointer;touch-action:pan-x}
 .preview-loot:is(:hover,:focus-visible) {border-color:#fff19e;box-shadow:inset 0 0 8px #ffba47}
 .loot-info {padding:8px 24px 20px;text-align:left;color:#713917}
@@ -85,3 +77,86 @@ img.quality-edge {filter:drop-shadow(1.5px 0 var(--edge)) drop-shadow(-1.5px 0 v
 .expedition-pay:has(.vip-pass) label {grid-template-columns:auto auto 1fr;column-gap:4px;padding:8px 4px}
 .expedition-pay:has(.vip-pass) img {width:32px}
 .expedition-pay:has(.vip-pass) b {font-size:17px;white-space:nowrap}
+
+/* First Seed • greenhouse glass, leaf enamel and gilded rails. */
+.map-view .seed-cover {
+  position:relative;isolation:isolate;
+  border:2px solid #835429;box-shadow:inset 0 0 0 2px #ffe392,0 2px 3px #59341542;
+  color:#fff7d9;text-shadow:0 2px 2px #09241f;
+}
+.seed-cover::before {background:linear-gradient(105deg,#072b29f2,#113a35cc 45%,#126b6315 80%)}
+.seed-cover::after {
+  content:'';position:absolute;inset:6px;pointer-events:none;
+  border:1px solid #ffebac82;border-radius:16px 3px;
+}
+.seed-atlas .seed-cover {padding:12px 18px}
+.seed-atlas .seed-cover strong {
+  color:#ffefb5;font-size:16px;letter-spacing:1px;
+  padding:0 0 2px;border-bottom:1px solid #d9b87892;
+}
+.seed-atlas .seed-cover h2 {font-size:30px;letter-spacing:2px;margin:2px 0 5px}
+.seed-atlas .seed-cover div {font-size:16px;width:63%;margin:0;line-height:1.42}
+.seed-cover img {z-index:-1}
+.seed-cover .seed-guard {width:27%;height:76%;right:12%;top:9%}
+.seed-cover .seed-scout {width:18%;height:60%;right:1%;top:31%}
+.seed-cover .seed-deer {height:91%;top:4%;right:2%}
+.seed-cover .seed-dew {
+  position:absolute;width:31%;height:78%;right:4%;top:10%;z-index:-1;
+  filter:drop-shadow(0 4px 4px #0039457a) drop-shadow(0 0 7px #fffcca9e);
+}
+.expedition .seed-cover h2 {margin-top:20px}
+.expedition .seed-cover span {padding:4px 9px;background:#06332ebd;color:#fcf3c3;border:1px solid #ffe6887a}
+.expedition .seed-cover + p {color:#16574a}
+.expedition .seed-cover + p::before,.expedition .seed-cover + p::after {
+  display:inline-block;content:'';width:42px;height:2px;vertical-align:middle;
+  margin:0 10px;background:linear-gradient(90deg,transparent,#ab7936);
+}
+.expedition .seed-cover + p::after {transform:scaleX(-1)}
+.seed-atlas .difficulty [aria-pressed=true] {
+  color:#fffcdb;text-shadow:0 2px #104632;border-color:#1d675a;
+  background:linear-gradient(#40cba3,#13856f 52%,#076753);
+  box-shadow:inset 0 2px #c7ffdc,inset 0 -2px #124c45,0 2px #714618;
+}
+.seed-atlas .route-options b {color:#155748}
+.seed-atlas .route-options button {
+  background:linear-gradient(#fff3bd,#ffd483);
+  color:#8b3d0e;border-color:#c17926;box-shadow:inset 0 2px 0 #fff8d6,0 2px #c88031;
+}
+.seed-atlas .route-options button:hover {filter:brightness(1.05)}
+.seed-atlas .stage-line {overflow:hidden;isolation:isolate;position:relative;border:2px solid #a9743d;color:white;box-shadow:0 2px 2px #52280f4d}
+.seed-atlas .stage-line img {position:absolute;inset:0;width:100%;height:100%;border-radius:0;z-index:-2;transition:transform .2s}
+.seed-atlas .stage-line::before {content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(#32201012,#25162764 47%,#271513ec)}
+.seed-atlas .stage-line b {margin-top:auto;padding-bottom:5px;color:#fff8e1;white-space:nowrap;font-size:17px;text-shadow:0 1px 3px #311721,0 0 3px #210a04}
+.seed-atlas .stage-line:is(:hover,.chosen) {border-color:#14725e;box-shadow:inset 0 0 0 2px #ffed95,0 2px 3px #13776269}
+.seed-atlas .stage-line.chosen::before {background:linear-gradient(#0a947510,#003c3e3d 40%,#033d36f5)}
+.seed-atlas .stage-line.chosen::after {position:absolute;content:'◆';top:-9px;color:#ffe46d;text-shadow:0 1px 2px #4b2504}
+@media (prefers-reduced-motion:no-preference) {
+  .seed-atlas .stage-line:hover img {transform:scale(1.1)}
+}
+.prize-preview[data-drops=first-seed] {
+  border-color:#775225;background:linear-gradient(#206863,#0a373a);padding-inline:7px;
+}
+.prize-preview[data-drops=first-seed]::before {
+  content:'首领掉落';flex:none;writing-mode:vertical-rl;font-size:16px;letter-spacing:3px;
+  color:#fff1b6;font-weight:900;text-shadow:0 1px 3px #092322;
+}
+.prize-preview[data-drops=first-seed] .loot-page {background:linear-gradient(#1d6860,#0d443c);box-shadow:inset 0 0 0 1px #77baa0}
+.prize-preview[data-drops=first-seed] .loot-page:hover {background:#269d7e}
+.prize-preview .seed-treasure {
+  border:2px solid #ffda6f;color:#ffefab;
+  background:radial-gradient(ellipse at top,#ffc861,#aa5824 47%,#692c12 79%);
+  box-shadow:inset 0 0 0 1px #96421a;text-shadow:0 1px 1px #542515;
+}
+.seed-treasure img {filter:drop-shadow(0 1px 2px #391807)}
+#seed-guide {width:676px}
+#seed-guide h2 {color:#16574a;margin:0 0 12px}
+#seed-guide article {
+  display:flex;align-items:center;text-align:left;gap:14px;
+  margin:7px 0;padding:7px;border-radius:9px;border:2px solid #e4b570;
+  background:linear-gradient(#fff9e3,#ffeabf);
+}
+#seed-guide article[aria-current] {border-color:#137764;background:#e5fbd4;color:#155947}
+#seed-guide article img {width:125px;height:68px;object-fit:cover;border-radius:5px}
+#seed-guide article span {display:block;font-size:18px;margin-top:4px;font-weight:600}
+#seed-guide article[aria-current] b::after {content:'当前';font-size:15px;color:#fff;padding:2px 10px;background:#26886c;border-radius:14px;margin-left:12px;vertical-align:middle}
+#seed-guide .prize-preview {margin-top:14px}

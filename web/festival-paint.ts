@@ -125,6 +125,21 @@ export function festivalMote(c:Canvas,m:FestivalMotif,x:number,y:number,r:number
       break;
     case 'orchard': harvest(c,i);break;
     case 'gale': feather(c,color);break;
+    case 'bloom':
+      if(i%2) {
+        c.beginPath(); c.moveTo(0,1); c.bezierCurveTo(-1.1,.39,-.72,-.66,.25,-1.1);
+        c.quadraticCurveTo(1.34,.31,0,1); c.fillStyle='#4dca89'; c.fill();
+        c.lineWidth=.1; c.strokeStyle='#fbffb7'; c.stroke();
+      } else {
+        for(let j=0;j<5;j++) {
+          c.rotate(turn/5);
+          c.beginPath(); c.ellipse(0,-.55,.34,.61,0,0,turn);
+          c.fillStyle='#fffdf1'; c.fill();
+          c.lineWidth=.056; c.strokeStyle='#e49a52'; c.stroke();
+        }
+        disc(c,0,0,.31,'#ffa638');
+      }
+      break;
     case 'kiln':
       if(i%2){
         c.beginPath();c.moveTo(-.87,0);c.lineTo(0,-.49);c.lineTo(1,0);c.lineTo(0,.51);c.closePath();

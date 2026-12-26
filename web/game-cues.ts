@@ -446,6 +446,10 @@ export class GameCues {
         this.wind(.016,2700,5800,.33,.19,.084);
         this.note(.054,1250,2220,.25,.047,.06);
         break;
+      case '19':
+        this.wind(.012,950,3850,.27,.11,.037);
+        this.note(.018,735,1470,.24,.095,.024);
+        break;
       case '18':
         this.note(.008,468,321,.14,.12,.003,0,'triangle');
         this.wind(.028,690,1730,.37,.18,.063);
@@ -541,6 +545,11 @@ export class GameCues {
         for(const [i,f] of [2093,1661,1397,1047,831].entries()) {
           this.bell(.047+i*.054,f,.071,.52-i*.26);
         }
+        break;
+      case '19':
+        this.wind(.01,2100,132,.39,.26,.006);
+        this.note(.012,165,73,.37,.14,.008,0,'triangle');
+        for(const side of [-1,1]) this.note(.083,1160+side*19,1110,.56,.063,.014,side*.49);
         break;
       case '18': // 窑火金砖 · clay striking stone, followed by scattering chips
         this.note(0,187,68,.39,.22,.003,0,'triangle');

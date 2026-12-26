@@ -1,6 +1,6 @@
 import { recordEventClear } from './events';
 import { randomUUID } from 'node:crypto';
-import { dungeons, requiredLevel } from '../assets/scripts/online/arena-data';
+import { dungeons, dungeonModes, requiredLevel } from '../assets/scripts/online/arena-data';
 import type { Difficulty } from '../assets/scripts/online/arena';
 import { awardXp, clearXp, totalXp } from '../assets/scripts/online/experience';
 import { clearGold, walletSnapshot, type Profile } from '../assets/scripts/online/progression';
@@ -28,6 +28,7 @@ function campaign() {
   for(const difficulty of Object.keys(modes) as Difficulty[]) {
     let previous=difficulty==='easy'?'':(difficulty==='normal'?'easy-':'normal-')+maps[0]!.id;
     for(const map of dungeons) {
+      if(!dungeonModes(map).includes(difficulty)) continue;
       const level=requiredLevel(map,difficulty);
       const id=difficulty+'-'+map.id;
       list.push({...defaultQuest,id,dungeon:map.id,difficulty,prerequisite:previous,
@@ -79,6 +80,7 @@ export function saveQuest(store:Store,input:{revision:number;quest:Quest}) {
     check(validText(q.title,30)&&validText(q.description,300),'请检查任务名称和描述');
     check((q.dungeon===''||maps.some(d=>d.id===q.dungeon)) && typeof q.difficulty==='string' &&
       (!q.difficulty||Object.prototype.hasOwnProperty.call(modes,q.difficulty)) && amount(q.target),'请检查副本、难度和目标次数');
+    if(q.dungeon && q.difficulty) check(dungeonModes({id:q.dungeon}).includes(q.difficulty),'该副本未开放此难度');
     check(amount(q.start,8640000000000000,0) && amount(q.end,8640000000000000,0) &&
       (!q.end||q.start<q.end) && (q.group!=='limited'||q.end),'请检查任务时间');
     const byId=new Map(quests.map(t=>[t.id,t]));
@@ -112,10 +114,14 @@ function currentQuests(store:Store,id:string,now:number):QuestViewData[] {
   if(progress.get(firstDuelId+'@0')?.completed || needsMentor(store,id)) quests.unshift(firstDuel);
   const period=(q:Quest)=>q.group==='daily'?today:0;
   const state=new Map(quests.map(q=>[q.id,progress.get(q.id+'@'+period(q))]));
-  return quests.filter(q=>q.enabled).map(q=>{
+  // Old editor overrides remain available to administrators. Pending awards
+  // are restored separately, even for a route retired after completion.
+  return quests.filter(q=>q.enabled && (!q.dungeon || !q.difficulty ||
+    dungeonModes({id:q.dungeon}).includes(q.difficulty))).map(q=>{
     const row=state.get(q.id);
     const status=row?.completed?'done':q.end && now>=q.end?'expired':now<q.start?'upcoming':
-      q.prerequisite && !state.get(q.prerequisite)?.completed?'locked':'active';
+      q.prerequisite && !state.get(q.prerequisite)?.completed &&
+      !(q.prerequisite==='hard-first-seed' && state.get('normal-first-seed')?.completed)?'locked':'active';
     return {...q,period:period(q),status,progress:status==='done'?q.target:Math.min(q.target,Number(row?.progress??0))};
   });
 }

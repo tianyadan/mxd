@@ -65,6 +65,9 @@ interface Pet extends Entry {
   growth: Omit<Attributes, 'damage'>;
 }
 
+// A single reward card grants the wearable cut for the recipient.
+export const deerRelics = ['weapon:19','outfit:38','outfit:39'] as const;
+
 export const weapons: Weapon[] = [
   { id: '01', name: '橡果手炮', description: '林叶流光 · 均衡单发', damage: 110,
     quality:'普通', style:'均衡', ultimate:'橡果雨', base:[4, 4, 0, 2],
@@ -120,6 +123,9 @@ export const weapons: Weapon[] = [
   { id: '18', name: '窑火金砖', description: '窑火沿着金纹流淌。金砖翻转落下，在竞技场的地面砸出方坑。', damage: 129,
     quality:'史诗', style:'均衡', ultimate:'四方镇印', base:[6, 6, 1, 2],
     currency: 'gold', price: 450, activation: 60, bonus: '防御 +1', attributes: { defense: 1 } },
+  { id:'19', name:'鹿鸣花杖', description:'花冠鹿王的金枝。翡翠种子落地时绽开白花，进阶三时双角环抱金轮。第一颗种子首领翻卡获得。', damage:136,
+    quality:'卓越', style:'均衡', ultimate:'万木逢春', base:[6,5,2,5], dropOnly:true,
+    currency:'gold', price:0, activation:100, bonus:'生命 +5', attributes:{hp:5} },
 ];
 
 export const offhands: (Entry & { quality:Quality })[] = [

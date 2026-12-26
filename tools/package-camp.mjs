@@ -27,7 +27,7 @@ await cp(path.join(root, 'dist'), path.join(out, 'dist'), {
 });
 await cp(path.join(root, 'docs/camp.md'), path.join(out, 'README.md'));
 for (const arenaDoc of ['camp.md', 'hall.md', 'vip.md', 'events.md', 'discounts.md', 'first-journey.md', 'level-effects.md', 'orb-growth.md', 'quest-claims.md', 'weapon-growth.md',
-  'crater-admin.md', 'craters.md', 'paper-plane.md', 'twilight.md',
+  'crater-admin.md', 'craters.md', 'paper-plane.md', 'twilight.md', 'first-seed.md', 'dungeon-creation-spec.md', 'expedition.md', 'dungeon-rules.md',
   'game-design/field-items.md', 'game-design/arena-balance.md', 'game-design/duel-maps.md', 'game-design/training.md',
   'game-design/pets.md', 'game-design/pet-reference.md', 'game-design/cards.md', 'game-design/smith.md', 'game-design/pc-systems-reference.md', 'game-design/pve-balance.md']) {
   await cp(path.join(root, 'docs', arenaDoc), path.join(out, arenaDoc));

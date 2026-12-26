@@ -129,7 +129,7 @@ test('免费穿戴、连击、飞行、必杀、手动领取首战经验后引�
   assert.equal(act({type:'match'})!.duel!.lesson,undefined);
   act({type:'leave'});
   act({type:'create',solo:false,password:'',dungeon:'first-seed',stage:1,difficulty:'easy',practice:false});
-  for(const stage of [1,2,3]) {
+  for(const stage of [1,3]) {
     assert.equal(room().stage,stage);
     act({type:'start'});
     assert.equal(load().remainingMs,45000);

@@ -1,3 +1,4 @@
+import { canalCapacity, canalEnd, nurseryGoal, nurseryWaves, stagPlan } from './first-seed';
 import { bossHealth, bossGuarded, escortBoss, sealCount, planExpedition, checkTrial } from './encounter';
 import { critRate, critBonus, enemyRatings, multiplier, poisonTick } from './combat';
 import { emit, triggerOrb } from './arena';
@@ -70,7 +71,8 @@ export function mob(a: Arena, index: number, name: string, x: number, hp: number
 
 export function spawn(a: Arena, count: number): void {
   const { rule, boss } = dungeonFor(a.dungeonId);
-  if (isMeadow(a)) return; // Formation and intent are both established in beginRound.
+  if (a.seedTrial==='canal') { a.durability=canalCapacity; return; }
+  if (isMeadow(a) || a.seedTrial==='nursery') return; // Formation and intent are both established in beginRound.
   const position = positions[rule];
   const scene=twilight(a);
   if(scene==='firefly' || scene==='briar') {
@@ -128,6 +130,9 @@ export function beginRound(a: Arena): void {
   const wind = (a.windSeed & 0x10000 ? 1 : -1) * (1 + (a.windSeed >>> 8) % max);
   a.wind = rule === 'sand-workshop' && a.stage === 2 && a.round % 2 === 0 ?
     (a.wind > 0 ? -1 : 1) * Math.max(1, Math.abs(wind)) : wind;
+  // The canal reverses its current each round so consecutive low-level
+  // turns don't all reward shooting the same gate.
+  if(a.seedTrial==='canal' && a.prevWind) a.wind=-Math.sign(a.prevWind)*Math.abs(wind);
   a.waiting = false;
   a.interrupt = a.threat = '';
   for (const p of a.players) {
@@ -143,13 +148,17 @@ export function beginRound(a: Arena): void {
 // 只在新一轮开场确定攻击对象。中途刷新瞄准、换席、玩家退出都不能重选目标。
 function planMeadow(a:Arena) {
   const players=living(a);
-  const wave=guardWave(a.progress);
+  const nursery=a.seedTrial==='nursery';
+  const waves=nursery?nurseryWaves(a):formations;
+  const size=nursery?waves[0]!.length:waveSize;
+  const wave=nursery?Math.floor(a.progress/size):guardWave(a.progress);
+  if(wave>=waves.length) return;
   a.targets=a.targets.filter(t=>t.hp>0);
   if(!a.targets.length) {
-    a.origin=Math.round((a.width-10*distanceUnit)*wave/(formations.length-1));
+    a.origin=Math.round((a.width-10*distanceUnit)*wave/(waves.length-1));
     // Reserve the original positions first. Only relocate new arrivals whose
     // spawn points are occupied. Never push a player to clear a spawn.
-    const positions=[574,754,925,1096].map(x=>a.origin+x);
+    const positions=(nursery?[574,821,1050].slice(0,size):[574,754,925,1096]).map(x=>a.origin+x);
     const free=(x:number)=>players.every(p=>Math.abs(x-p.x)>=96);
     const occupied=positions.filter(free);
     for (const [index,want] of positions.entries()) {
@@ -163,10 +172,13 @@ function planMeadow(a:Arena) {
         break;
       }
     }
-    formations[wave]!.forEach((guard,i)=>{
+    waves[wave]!.forEach((guard,i)=>{
       const g=guards[guard], x=positions[i]!;
-      const t=target('mob'+(wave*waveSize+i),g.name,x,ground-52,'enemy',43,guardHealth(guard,a.partySize,a.difficulty));
+      const t=target('mob'+(wave*size+i),g.name,x,ground-52,'enemy',43,guardHealth(guard,a.partySize,a.difficulty));
       Object.assign(t,enemyRatings('first-seed',a.difficulty,false,1));
+      if(nursery) {
+        t.maxHp=t.hp=Math.round(t.hp*(a.difficulty==='easy' ? .65 : .88));
+      }
       t.guard=guard;
       t.armor=(t.armor??0)+g.armor;
       t.behavior=guard==='acorn'?'melee':'ranged';
@@ -180,12 +192,14 @@ function planMeadow(a:Arena) {
     const g=guards[t.guard!];
     const p=t.behavior==='melee'?players.reduce((l,r)=>Math.abs(l.x-t.x)<Math.abs(r.x-t.x)?l:r):players[turn++%players.length]!;
     a.intents.push({source:t.id,target:p.id,x:p.x,radius:t.guard==='dew'?65:0,all:t.guard==='sun',
-      text:g.skill,amount:g.damage});
+      text:g.skill,amount:nursery?g.damage+3:g.damage});
   }
 }
 
 function planAttacks(a: Arena, rule: Dungeon['rule']): void {
-  if (isMeadow(a)) return planMeadow(a);
+  if (a.seedTrial==='canal') return;
+  if (a.seedTrial==='stag') return stagPlan(a,a.targets.find(t=>t.kind==='boss')!);
+  if (a.seedTrial==='nursery' || isMeadow(a)) return planMeadow(a);
   const scene=twilight(a);
   if(scene) return twilightPlan(a,scene);
   if (rule==='expedition') return planExpedition(a);
@@ -338,11 +352,20 @@ export function strike(a: Arena, t: Target, amount: number, fire = false, source
     }
   } else {
     a.message = t.name + ' −' + (hp - t.hp);
+    if(boss && t.hp && a.seedTrial==='stag') {
+      const bloom=a.intents.find(i=>i.source===t.id && i.breakDamage);
+      if(bloom?.breakDamage) {
+        bloom.breakDamage=Math.max(0,bloom.breakDamage-(hp-t.hp));
+        if(!bloom.breakDamage) cancel(a,t.id,'万花齐放已打断','花杖的共鸣被切断了！');
+      }
+    }
     if (boss && t.hp && rule==='mushroom-crossing') hitMushroom(a,t,hp-t.hp);
     if (!t.hp) {
       emit(a, { kind: 'death', source, target: t.id, bullet, to: pos(t), text: t.name + '退场', duration: 240 });
       a.intents = a.intents.filter(i => i.source !== t.id);
-      if (t.guard && ++a.progress===guardCount) finish(a,true,'草甸畅通 · 击退 '+guardCount+' 名芽灵');
+      if(t.guard && a.seedTrial==='nursery') {
+        if(++a.progress===nurseryGoal(a) && a.difficulty!=='easy') finish(a,true,'苗圃守卫已清退');
+      } else if (t.guard && ++a.progress===guardCount) finish(a,true,'草甸畅通 · 击退 '+guardCount+' 名芽灵');
       if (boss) finish(a, true, '击败' + t.name);
     }
   }
@@ -487,6 +510,10 @@ function resolveEnemies(a: Arena): void {
       if(a.status!=='playing') return;
       continue;
     }
+    if(t.kind==='boss' && a.seedTrial==='stag' && a.phase!==2 && a.round>a.restUntil && a.intents.length) {
+      const x=a.origin+[938,1060,1150,1020][(a.round-1)%4]!;
+      if(living(a).every(p=>Math.abs(p.x-x)>closeRange+32)) walk(a,t,x,'踏花移步');
+    }
     if(t.kind==='boss' && a.dungeonId==='mushroom-crossing') {
       const x=mushroomStep(a,t);
       walk(a,t,x,x<t.x?'进逼':'后撤');
@@ -520,6 +547,7 @@ export function enemyPhase(a: Arena): void {
     event.after=t.hp;
     if(a.status!=='playing') return;
   }
+  if(a.seedTrial==='canal') return canalEnd(a);
   if (isMeadow(a)) return;
   const scene=twilight(a);
   if(scene==='briar') return bridgeEnd(a);

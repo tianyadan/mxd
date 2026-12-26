@@ -141,7 +141,7 @@ async function icons(id,sheet,file) {
   } else {
     // Pose the sleeves at the shoulders, behind the bodice. Crop at the
     // cuffs, before the hands that share these atlas regions in battle.
-    const narrow=['04','06','17','18','19','20','21','22','23','24','25','26',starIds.singer].includes(id);
+    const narrow=['04','06','17','18','19','20','21','22','23','24','25','26','38','39',starIds.singer].includes(id);
     const shoulder=narrow?50:68;
     const cuff=({'18':134,[summerIds.spring]:179,[starIds.prince]:148,[starIds.singer]:167})[id] ?? 205;
     for(const [part,side] of [['left',-1],['right',1]]) {

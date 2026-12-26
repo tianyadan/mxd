@@ -1,3 +1,4 @@
+import { classicSeed } from './classic-seed';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -261,7 +262,7 @@ test('落空仍计费，三叉触及角度边缘时预览与结算一致', () =>
 
 test('左右飞出地图的投射不产生落点或溅射，照常交棒', () => {
   for (const direction of [-1, 1] as const) {
-    const a = createArena('first-seed', 1, [{...hero, weapon:'02'}, ally]);
+    const a = classicSeed([{...hero, weapon:'02'}, ally]);
     a.wind = 0;
     const edge = direction === -1 ? 0 : a.width;
     const p = a.players[0]!;
@@ -297,7 +298,7 @@ test('三叉逐路判断出界，跨屏和越过上沿后仍能在地图内落�
 });
 
 test('同一步跨过地面和地图边缘时，只有先落地才触发土床', () => {
-  const a = createArena('first-seed', 1, [hero, ally]);
+  const a = classicSeed([hero, ally]);
   a.wind = 0;
   a.targets = [{ ...a.targets.find(t => t.id === 'left')!, x:a.width-2, radius:5 }];
   const p = a.players[0]!;
@@ -365,7 +366,7 @@ test('伤害超过当前血段 89 点换 8 点盾，精灵护盾另计', () => {
   assert.equal(shot.damage, 8);
   const p = a.players[0]!;
   assert.deepEqual([p.protection, p.barrier], [8, 0]);
-  const b = createArena('first-seed', 1, [{...hero,agility:0}, ally]);
+  const b = classicSeed([{...hero,agility:0}, ally]);
   Object.assign(b.players[1]!, { hp: 0, spirit: 1 });
   act(b, ally.id, { type: 'assist', skill: 'shield' });
   assert.equal(b.turn, 1);

@@ -4,7 +4,7 @@
 import {
   act, aim, createArena, dungeons, bossStage, type Arena, type Stage,
 } from '../assets/scripts/online/arena';
-import { requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { dungeonModes, requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
 import { cardDecks, cardMax, firstCards } from '../assets/scripts/online/cards';
 import { fighter, newProfile, upgradeProfile } from '../assets/scripts/online/progression';
 import { firstTraining, trainingStats } from '../assets/scripts/online/training';
@@ -62,7 +62,7 @@ function play(a:Arena) {
 }
 console.log('各档显示面板伤害、单人、四人，再依次检查中间关卡的单人、四人。每场记录回合数 / 对首领的攻击次数 / 剩余总生命。');
 for (const d of dungeons.slice(0,5)) {
-  for (const difficulty of ['easy','normal','hard'] as const) {
+  for (const difficulty of dungeonModes(d)) {
     const trials=builds.map(build=>{
       const h=hero(requiredLevel(d,difficulty),build);
       const stages=stageOrder(d,difficulty);

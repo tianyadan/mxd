@@ -16,7 +16,7 @@ const palette:Record<string,string[]>={
   '05':['#155cc0','#61ebff','#e5fbff'],
 };
 export const hasBossFrames=(family:string)=>Array.isArray(palette[family]);
-export const bossFrames=(family:string)=>hasBossFrames(family)?
+export const bossFrames=(family:string)=>family==='01'?['boss/01-rig','weapon/19-06']:hasBossFrames(family)?
   ['move','attack','hit'].map(pose=>'boss/'+family+'-'+pose):[];
 
 function ellipse(c:Ctx,x:number,y:number,w:number,h:number,color:string,outline='') {

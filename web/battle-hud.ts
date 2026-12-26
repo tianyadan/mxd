@@ -2,7 +2,7 @@ import { duelModeName, playerLabel } from './views';
 import { duelRules } from '../assets/scripts/online/combat';
 import { guards, guardArt } from '../assets/scripts/online/meadow';
 import { twilight, isFinal, isMeadow, dungeonFor, type Arena, type Player, type Target } from '../assets/scripts/online/arena';
-import { tactics } from '../assets/scripts/online/arena-data';
+import { tactics, stageNumber } from '../assets/scripts/online/arena-data';
 import { tacticState, type TacticId } from '../assets/scripts/online/tactics';
 import { profileMarkup } from './battle-profile';
 import { tile } from './skill-art';
@@ -27,6 +27,7 @@ export function tacticButtonState(a:Arena,p:Player,id:TacticId,reserved:number,f
 export function lossConditions(a: Arena) {
   const rules = ['我方全体倒下', '第 '+(a.limit+a.roundOffset)+' 回合结束仍未通关'];
   const rule = dungeonFor(a.dungeonId).rule;
+  if(a.seedTrial==='canal') rules.push('引露时渠壁耐久归零，或守夜时任一花灯熄灭');
   if(a.stage===1 && dungeonFor(a.dungeonId).route?.trial==='relay') rules.push('星舟耐久归零');
   if (a.stage === 1 && rule === 'sand-workshop') rules.push('积沙达到 4 格');
   if(twilight(a)==='briar') rules.push('栈道耐久归零（整轮未破棘核扣一格）');
@@ -218,7 +219,7 @@ export class BattleHud {
       line.textContent = text;
       return line;
     }));
-    this.showConditions(a.status === 'playing' && !a.duel && !isMeadow(a));
+    this.showConditions(a.status === 'playing' && !a.duel && !a.seedTrial && !isMeadow(a));
     this.conditions.classList.add('auto');
     this.collapseTimer = window.setTimeout(() => this.showConditions(false), 3000);
   }
@@ -254,9 +255,11 @@ export class BattleHud {
       boss.querySelector('span')!.textContent = role ? leader.hp+' / '+leader.maxHp : leader.maxHp ? Math.ceil(ratio*100)+'%' : leader.stance ? '架势' : '已压制';
     }
     this.quest.querySelector('.mb-round')!.textContent = '回合 '+(a.round+a.roundOffset)+' / '+(a.limit+a.roundOffset);
-    this.quest.querySelector('.mb-stage')!.textContent = a.duel?duelModeName(a.players.length/2):'第 '+a.stage+' 关';
+    this.quest.querySelector('.mb-stage')!.textContent = a.duel?duelModeName(a.players.length/2):'第 '+stageNumber(a)+' 关';
     this.quest.querySelector('.mb-goal')!.textContent = leader?.maxHp && a.objective.startsWith(leader.name) ?
       '击败'+leader.name : a.objective;
-    this.quest.querySelector('.mb-ritual')!.textContent=twilight(a) || (a.dungeonId==='mushroom-crossing' && a.stage===2) ? a.hint : '';
+    const detailed=a.seedTrial || twilight(a) || (a.dungeonId==='mushroom-crossing' && a.stage===2);
+    const repeated=leader?.guard && guards[leader.guard].tip===a.hint;
+    this.quest.querySelector('.mb-ritual')!.textContent=detailed && !repeated ? a.hint : '';
   }
 }

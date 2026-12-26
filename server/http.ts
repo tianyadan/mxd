@@ -312,7 +312,7 @@ export function gameServer(database: string, dist = 'dist') {
         if (req.method==='GET' && url.startsWith('/api/drops/')) {
           const dungeon = url.slice('/api/drops/'.length);
           if (!dungeons.some(d=>d.id===dungeon)) throw new AuthError('副本不存在',404);
-          json(preview(store,dungeon));
+          json(preview(store,dungeon,dungeon==='first-seed'?store.profile(id):undefined));
           return;
         }
         if (!posted && url === '/api/state') {

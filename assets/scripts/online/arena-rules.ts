@@ -1,3 +1,4 @@
+import { seedHit, seedTargets } from './first-seed';
 import { bossGuarded, escortBoss, expeditionTargets, hitExpedition } from './encounter';
 import { ground, aim } from './arena-aim';
 import { emit } from './arena';
@@ -82,7 +83,7 @@ export function refresh(a: Arena): void {
   const mobs = a.targets.filter(t => t.kind === 'enemy');
   const first = a.stage === 1, odd = a.round % 2 === 1, hard = a.difficulty === 'hard';
   const counter = a.phase === 2;
-  if(isMeadow(a)) {
+  if(isMeadow(a) && !a.seedTrial) {
     const priority=mobs.slice().sort((l,r)=>Number(r.guard==='sun')-Number(l.guard==='sun')||l.hp-r.hp);
     const focus=priority.find(t=>aim(a,t.id)) ?? priority[0];
     prompt('第 '+(guardWave(n)+1)+'/'+formations.length+' 波 · 击退 '+n+'/'+guardCount,
@@ -91,7 +92,8 @@ export function refresh(a: Arena): void {
   }
   if(boss) boss.guarded = bossGuarded(a);
   const scene=twilight(a);
-  if(scene) twilightTargets(a,scene,add,prompt,bossHp);
+  if(a.seedTrial) seedTargets(a,add,prompt,mobs,bossHp);
+  else if(scene) twilightTargets(a,scene,add,prompt,bossHp);
   else if (!first && escortBoss(rule) && !bossGuarded(a)) prompt(bossHp,'','boss');
   else switch (rule) {
     case 'expedition': expeditionTargets(a,add,prompt,bossHp,mobs); break;
@@ -303,6 +305,7 @@ export function hitMechanism(a: Arena, t: Target): void {
     cancel(a, 'boss', text, bubble);
   }
   if(id==='ridge') { a.broken=true; a.message='晶岩崩裂'; return; }
+  if(a.seedTrial) return seedHit(a,id);
   if(rule==='expedition') return hitExpedition(a,t);
   const scene=twilight(a);
   if(scene) return hitTwilight(a,scene,t);

@@ -11,7 +11,7 @@ const event=(props: Partial<BattleEvent>):BattleEvent=>({
   seq:1, round:1, turn:1, stage:1, kind:'attack', source:'hero', target:'mob0', duration:220, ...props,
 });
 
-test('前五副本的 11 个场景有各自台词，按真实预告对象轮换，摄像机外的 NPC 保持安静',()=>{
+test('前五副本的 10 个简单场景有各自台词，按真实预告对象轮换，摄像机外的 NPC 保持安静',()=>{
   const initial=new Set<string>();
   for(const d of dungeons.slice(0,5)) for(const stage of stageOrder(d)) {
     const arena=scene(d.id,stage);
@@ -30,7 +30,7 @@ test('前五副本的 11 个场景有各自台词，按真实预告对象轮换�
       if(round===1) initial.add(line);
     }
   }
-  assert.equal(initial.size,11);
+  assert.equal(initial.size,10);
 });
 
 test('玩家技能和道具的服务端气泡不冒充 NPC 台词，打断由受击 NPC 说话，死亡不留悬空气泡',()=>{

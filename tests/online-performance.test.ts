@@ -1,3 +1,4 @@
+import { classicSeed } from './classic-seed';
 import { stageOrder } from '../assets/scripts/online/arena-data';
 import { WalkBuffer } from '../web/walk';
 import assert from 'node:assert/strict';
@@ -64,7 +65,7 @@ test('95 力高抛按顺风加角，逆风减角，左右镜像，30 度 48 力�
 });
 
 test('同一区域保留相对站位，屏外机关可被实际命中，旧路径保持原坐标', () => {
-  const a = createArena('first-seed',1,[hero]);
+  const a = classicSeed([hero]);
   const before = a.players[0]!.x;
   const target = aim(a)!;
   const flight = trajectory(a,target.angle,target.power,target.direction);

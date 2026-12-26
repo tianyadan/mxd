@@ -9,6 +9,7 @@ export const starShelf = [starIds.prince, starIds.singer] as const;
 export const isStarSet = (id:string) => starShelf.some(set=>set===id);
 export const mapleId = '37';
 export const isMapleSet = (id:string) => id===mapleId;
+export const isDeerRaiment = (id:string) => id==='38' || id==='39';
 export const fashion = [
   { id:'07', name:'逐浪领航', gender:'male', quality:'优秀', price:80, description:'白帆帽沿缠着金色船索，海军领上藏着一枚小锚。' },
   { id:'08', name:'枫火小狐', gender:'male', quality:'精良', price:120, description:'赤狐面具系着一双金铃，和枫红交领衫相映。' },
@@ -39,6 +40,8 @@ export const fashion = [
   { id:starIds.prince, name:'星轨王子', gender:'male', quality:'史诗', price:160, description:'头戴小金冠，紫披风上缀满星光。坐上金色星环，去听今晚的第一首歌。' },
   { id:starIds.singer, name:'虹音公主', gender:'female', quality:'史诗', price:160, description:'彩珠在鬓边轻晃，金色话筒前响起歌声，花瓣裙后飘出一道彩虹。' },
   { id:mapleId, name:'枫糖书信', gender:'female', quality:'史诗', price:160, description:'奶白翻领别着金信封，枫红外套配墨蓝百褶裙。放学后，把封蜡的信递给你。' },
+  { id:'38', name:'花冠祭衣', gender:'male', quality:'卓越', price:240, dropOnly:true, description:'第一颗种子 · 首领限定。金角冠下，白花缀在翡翠祭袍上。翻卡按角色性别获得祭衣或祭裙。' },
+  { id:'39', name:'花冠祭裙', gender:'female', quality:'卓越', price:240, dropOnly:true, description:'第一颗种子 · 首领限定。白花垂落在双角之间，层层裙摆绽如花萼。翻卡按角色性别获得祭衣或祭裙。' },
 ] as const;
 
 type Design = {
@@ -50,6 +53,8 @@ type Design = {
   dyes: [string, string, string, string, string];
 };
 export const designs: Record<string, Design> = {
+  '38': { hair:['01','01','05'], names:['金枝鹿冠','翡翠祭衣','白露束裤','鹿鸣云靴'], dyes:['#73efba','#067864','#06334b','#fffce5','#00ecb0'] },
+  '39': { hair:['02','02','03'], names:['花角鹿冠','露华披肩','翡翠祭裙','花铃舞鞋'], dyes:['#b3ffd9','#129781','#0c4154','#fffbea','#00f6d4'] },
   [mapleId]: {
     hair:[mapleId,mapleId,'01'], salon:{frontHair:'枫影刘海',backHair:'焦糖卷发',faceType:'琥珀秋眸'},
     names:['枫糖头饰','奶油翻领衫','枫红裙摆','焦糖系带鞋'],

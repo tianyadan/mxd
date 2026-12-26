@@ -8,7 +8,12 @@ function warningLines(a: Arena, npc: Target, intent: Intent): string[] {
   const skill = intent.text;
   switch (a.dungeonId) {
     case 'first-seed':
-      if (a.stage === 1) return a.progress ?
+      if (a.seedTrial==='stag') {
+        if(skill==='万花齐放') return ['花杖在蓄力，敢打断我吗？','一杖落，万花开！'];
+        if(skill==='鹿鸣追矢') return ['听见鹿鸣了吗？','躲好，别让花箭看见你！'];
+        if(skill==='飞枝落印') return ['落印之处，百枝齐发！','看清脚下的花纹！'];
+      }
+      if (a.stage === 1 && !npc.guard) return a.progress ?
         ['新芽怕痒，别碰它！', '那颗星种要飞去哪？', '看我把远田也种满！'] :
         ['那是鹿王的星种！', '我的籽也会飞！', '这块苗圃归我守！'];
       if (npc.guard) return {
@@ -96,7 +101,7 @@ export function npcWarning(a: Arena, camera: number): NpcCue | undefined {
   if (king) return {id:king.source, lines:warningLines(a,speaker(a,king.source)!,king)};
   const area = available.filter(i => i.all || i.radius > 0);
   // All four meadow guards have different roles, including the melee guard.
-  const pool = a.dungeonId === 'first-seed' && a.stage === 2 ?
+  const pool = a.dungeonId === 'first-seed' && (a.stage === 2 || a.seedTrial==='nursery') ?
     [...area, ...available.filter(i => !i.all && !i.radius)] : area.length ? area : available;
   if (!pool.length) return;
   const intent = pool[(a.round - 1) % pool.length]!;

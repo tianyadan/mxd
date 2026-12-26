@@ -17,7 +17,7 @@ import { SceneLoad } from './scene-load';
 import { bossFrames } from './boss-fx';
 import { startFriends } from './summer-party';
 import { weaponKey } from './weapon-forms';
-import { bossStage, encounterArt, requiredLevel, stageOrder } from '../assets/scripts/online/arena-data';
+import { bossStage, encounterArt, requiredLevel, stageOrder, stageNumber, dungeonModes } from '../assets/scripts/online/arena-data';
 import { tile } from './skill-art';
 import { guardSprites } from '../assets/scripts/online/meadow';
 import { Guide } from './guide';
@@ -56,7 +56,7 @@ import { preloadAvatar, releaseParty } from './avatar';
 import { animateTown } from './town-life';
 import { bindPlaza } from './plaza';
 import { EquipmentDialog, type EquipmentTarget } from './inventory';
-import { playerLabel, prizeList, prizeDetails, entrance, town, arrival, team, goal, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
+import { playerLabel, prizeList, prizeDetails, entrance, town, arrival, team, goal, routeGuide, roomStage, roomStageName, legacyMeadow, result, atlas, safe, button, pic, number, getDungeon, loadingStage, stageArt } from './views';
 
 import { duelVerdictMarkup, lockDuelPick, renderCards, renderDuelCards } from './settlement';
 const host = document.querySelector<HTMLElement>('#stage')!;
@@ -336,6 +336,36 @@ function failure(e: unknown) {
   if (e instanceof ServiceError && e.status === 0) disconnected = true;
   toast(errorText(e));
 }
+function showDropsIn(root:HTMLElement) {
+  const panel=root.querySelector<HTMLElement>('[data-drops]');
+  if(!panel) return;
+  const showDrops=()=>fetchDrops(panel.dataset.drops!).then(groups=>{
+    if(!panel.isConnected) return;
+    panel.innerHTML=prizeList(groups,panel.dataset.drops);
+    panel.onclick=e=>{
+      const prize=(e.target as Element).closest<HTMLElement>('[data-prize]');
+      if(prize) {
+        const reward=groups[1]?.[Number(prize.dataset.prize)];
+        if(reward) {
+          popup('物品详情',prizeDetails(reward),'loot-detail');
+          dialog.querySelector<HTMLButtonElement>('.pop-close')?.focus({preventScroll:true});
+        }
+        return;
+      }
+      const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
+      if(slide) {
+        const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
+        track.scrollBy({left:Number(slide.dataset.slide)*(track.clientWidth-72),behavior:'smooth'});
+      }
+    };
+  }).catch(()=>{
+    if(panel.isConnected) {
+      panel.innerHTML='<button type="button">无法读取掉落，点击重试</button>';
+      panel.onclick=showDrops;
+    }
+  });
+  void showDrops();
+}
 function show(markup: string) {
   if (markup === lastView) return;
   stopTown?.();
@@ -350,35 +380,7 @@ function show(markup: string) {
     const y=chosen.offsetTop, end=y+chosen.offsetHeight;
     routes.scrollTop = y<top ? y-5 : end>top+routes.clientHeight ? end-routes.clientHeight+5 : top;
   }
-  const panel = view.querySelector<HTMLElement>('[data-drops]');
-  if(panel) {
-    const showDrops=()=>fetchDrops(panel.dataset.drops!).then(groups=>{
-      if(!panel.isConnected) return;
-      panel.innerHTML=prizeList(groups);
-      panel.onclick=e=>{
-        const prize=(e.target as Element).closest<HTMLElement>('[data-prize]');
-        if(prize) {
-          const reward=groups[1]?.[Number(prize.dataset.prize)];
-          if(reward) {
-            popup('物品详情',prizeDetails(reward),'loot-detail');
-            dialog.querySelector<HTMLButtonElement>('.pop-close')?.focus({preventScroll:true});
-          }
-          return;
-        }
-        const slide=(e.target as Element).closest<HTMLElement>('[data-slide]');
-        if(slide) {
-          const track=panel.querySelector<HTMLElement>('.prize-scroll')!;
-          track.scrollBy({left:Number(slide.dataset.slide)*(track.clientWidth-72),behavior:'smooth'});
-        }
-      };
-    }).catch(()=>{
-      if(panel.isConnected) {
-        panel.innerHTML='<button>无法读取掉落，点击重试</button>';
-        panel.onclick=showDrops;
-      }
-    });
-    void showDrops();
-  }
+  showDropsIn(view);
   const scene = view.querySelector<HTMLCanvasElement>('.town-life');
   gameAudio.town(!!scene);
   if(session && view.querySelector('.ct-hall')) stopTown=followContest(view,session.self);
@@ -404,7 +406,7 @@ function stageResources(r:Room) {
   const paths=[
     stageArt(r,stage),'stage/fury-dawn','ui/fire-down','ui/fire',...(r.duel?[]:['mob/'+key]),
     ...(guest && boss ? [guest==='02'?'boss/02-night':'boss/'+guest] : []),
-    ...(d.rule==='first-seed' && stage===2 ? guardSprites : []),
+    ...(d.rule==='first-seed' && (stage===1 || legacyMeadow(r)) ? guardSprites : []),
     ...(boss ? ['boss/'+family,...bossFrames(family)] : []),
     ...(key==='02' && boss ? ['boss/02-night'] : []),
   ];
@@ -433,7 +435,7 @@ function loadStage(r: Room) {
   if (r.token === loadToken) return;
   loadToken = r.token;
   releaseParty();
-  const id=curtain.begin(r.duel?'正在载入竞技地图':'前往'+getDungeon(r.dungeon,r.difficulty).stages[loadingStage(r)-1],!!r.duel);
+  const id=curtain.begin(r.duel?'正在载入竞技地图':'前往'+roomStageName(r),!!r.duel);
   const {paths,jobs}=stageResources(r);
   let reported=0, pending=false;
   const progress=(percent:number)=>{
@@ -798,6 +800,10 @@ async function enter(form: HTMLFormElement, values: FormData) {
 const passwordField =
   '<input type="password" autocomplete="off" name="pass" maxlength="32" placeholder="房间密码（可留空）">';
 const submit = (label: string) => `<button class="wood">${label}</button>`;
+function selectDifficulty(dungeon:string,requested:Selection['difficulty']) {
+  const modes=dungeonModes(getDungeon(dungeon));
+  return requested && modes.includes(requested) ? requested : modes[0]!;
+}
 function pick(id?: string) {
   const s = session!,
     r = s.room;
@@ -808,7 +814,7 @@ function pick(id?: string) {
     selection.dungeon;
   selection = {
     dungeon: next, practice: false, stage: 1,
-    difficulty: r?.difficulty ?? 'easy',
+    difficulty: selectDifficulty(next,r?.difficulty),
   };
   picking = true;
   render();
@@ -884,7 +890,7 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   const boss=action==='boss', route=boss?selection:s.room!;
   const d=getDungeon(route.dungeon,route.difficulty);
   const classicRetry=!boss && s.room?.arena?.legacyTwilight;
-  const stage=boss||classicRetry?stageOrder(d).at(-1)!:route.stage;
+  const stage=boss||classicRetry?stageOrder(d,route.difficulty).at(-1)!:route.stage;
   const prices=expeditionPrices[action];
   const choices=(['pollen','diamonds'] as const).map(currency=>{
     const cost=prices[currency], balance=s.profile[currency];
@@ -896,7 +902,7 @@ function expeditionPayment(action:keyof typeof expeditionPrices,s:Snapshot) {
   if(boss && passes) choices.unshift(`<label class="vip-pass"><input type="radio" name="currency" value="vip" required>
     ${pic('market/smith-dragon')}<b>次数 ×1</b><small>持有 ${passes}</small></label>`);
   popup(boss?'直达 Boss 战':'复活重试',
-    `<p>${d.name} · ${difficultyNames[route.difficulty??'easy']} · 第 ${stage} 关「${d.stages[stage-1]}」</p>
+    `<p>${d.name} · ${difficultyNames[route.difficulty??'easy']} · 第 ${stageNumber({dungeonId:d.id,stage,difficulty:route.difficulty})} 关「${roomStageName({...route,stage})}」</p>
      <p>${boss?(s.room?'将重置当前进度，':'')+'直达最终首领，不领取跳过的翻卡奖励。':classicRetry?'旧版首领已轮换，全队满血回房挑战本档最终首领。':'回到原房间，整备后全队满血重试本关。'}<br>房主为全队支付一次，请选择支付方式。</p>
      <div class="expedition-pay">${choices.join('')}</div>
      ${boss&&!s.room?passwordField:''}<button class="wood" disabled>确认支付并${boss?(s.room?'换图':'建房'):'复活'}</button>`,action);
@@ -1060,6 +1066,7 @@ async function choose(key: string) {
       break;
     case 'select':
       selection.dungeon = arg;
+      selection.difficulty = selectDifficulty(arg,selection.difficulty);
       selection.stage = 1;
       break;
     case 'stage':
@@ -1067,8 +1074,8 @@ async function choose(key: string) {
       break;
     case 'difficulty':
       if (arg === 'easy' || arg === 'normal' || arg === 'hard') {
-        selection.difficulty = arg;
-        if(!stageOrder(getDungeon(selection.dungeon),arg).includes(selection.stage)) selection.stage=1;
+        selection.difficulty = selectDifficulty(selection.dungeon,arg);
+        if(!stageOrder(getDungeon(selection.dungeon),selection.difficulty).includes(selection.stage)) selection.stage=1;
       }
       break;
     case 'revive':
@@ -1081,7 +1088,7 @@ async function choose(key: string) {
       if(s.profile.level<min) return toast('达到 '+min+' 级开启');
       if(!canEnter(s.profile,d.id,selection.difficulty)) return toast('请先通过前置副本或上一难度');
       if(cmd==='boss'){
-        if(r && r.dungeon===d.id && r.difficulty===selection.difficulty && r.stage===stageOrder(d).at(-1))
+        if(r && r.dungeon===d.id && r.difficulty===selection.difficulty && r.stage===stageOrder(d,selection.difficulty).at(-1))
           return toast('当前已在首领关');
         return expeditionPayment('boss',s);
       }
@@ -1111,7 +1118,7 @@ async function choose(key: string) {
       return popup('房间密码', `<p>留空保存可解除密码</p>${passwordField}${submit('保存')}`, 'password');
     case 'map':
       if (r && r.stage>1) {
-        return popup('重新选择副本', `<p>换图将放弃当前第 ${r.stage} 关进度，从「${getDungeon(selection.dungeon).name}」第一关重新开始。</p>${submit('确认换图')}`,'map');
+        return popup('重新选择副本', `<p>换图将放弃当前第 ${roomStage(r)} 关进度，从「${getDungeon(selection.dungeon).name}」第一关重新开始。</p>${submit('确认换图')}`,'map');
       }
       await send({ type: 'map', ...selection, stage: 1 });
       picking = false;
@@ -1137,7 +1144,7 @@ async function choose(key: string) {
     }
     case 'tasks':
       return popup('副本任务 · ' + difficultyNames[r!.difficulty ?? 'easy'],
-        `<div class="room-tasks">${dungeons.map(d=>{
+        `<div class="room-tasks">${dungeons.filter(d=>dungeonModes(d).includes(r!.difficulty??'easy')).map(d=>{
           const record = clearRecord(s.profile,d.id,r!.difficulty);
           const open = canEnter(s.profile,d.id,r!.difficulty);
           const label = record ? record.stars+' 星 · '+record.bestRounds+' 回合' : open ? '待挑战' : '待解锁';
@@ -1149,6 +1156,11 @@ async function choose(key: string) {
       return;
     case 'guide': {
       const d = getDungeon(r!.dungeon,r!.difficulty);
+      if(d.id==='first-seed') {
+        popup(d.name+' · '+difficultyNames[r!.difficulty??'easy'],
+          routeGuide(r!)+'<div class="prize-preview" data-drops="first-seed">正在读取首领掉落…</div>', 'seed-guide');
+        return showDropsIn(dialog);
+      }
       return popup(d.name + ' · 攻略', stageOrder(d).map(n=>
         `<p>第 ${n} 关 · ${d.stages[n-1]}<br>${goal(d,n)}</p>`).join('') +
         `<p>通关获得金币与经验，每关翻卡后返回房间整备</p>${button('dismiss','知道了')}`);

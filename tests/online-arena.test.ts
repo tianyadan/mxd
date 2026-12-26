@@ -1,5 +1,6 @@
+import { classicSeed } from './classic-seed';
 import { closeRange, inDanger } from '../assets/scripts/online/arena-enemies';
-import { stageOrder } from '../assets/scripts/online/arena-data';
+import { stageOrder, dungeonModes } from '../assets/scripts/online/arena-data';
 import { editProfile, fighter, newProfile } from '../assets/scripts/online/progression';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,9 +54,9 @@ function play(a: Arena): Arena {
 }
 
 const difficulties=['easy','normal','hard'] as const;
-for(const base of dungeons) for(const route of (base.id==='twilight-warden'?difficulties:['easy'] as const)) {
+for(const base of dungeons) for(const route of (base.id==='twilight-warden' || base.id==='first-seed'?dungeonModes(base):['easy'] as const)) {
   const dungeon=dungeonFor(base.id,route);
-  const modes=base.id==='twilight-warden'?[route]:difficulties;
+  const modes=base.id==='twilight-warden' || base.id==='first-seed'?[route]:difficulties;
   for(const stage of stageOrder(dungeon)) {
     test(dungeon.name + (dungeon.variant?' · '+route:'') + ' · ' + dungeon.stages[stage - 1] + ' 可通关、可失败、重开清零', () => {
       for (const difficulty of modes) for (const { id: weapon } of weapons) {
@@ -88,7 +89,7 @@ test('蓄力曲线、越界输入、未装备技能与越权操作', () => {
     [0, 0, 0, 1, 25, 50, 75, 99, 100, 99, 50, 1, 0, 0]);
   const roster = team(2, '04');
   roster[0]!.skills = ['hide'];
-  const a = createArena('first-seed', 1, roster);
+  const a = classicSeed(roster);
   const snapshot = JSON.stringify(a);
   const invalid: unknown[] = [
     { type: 'shoot', power: 100, angle: 71 }, { type: 'shoot', power: -1, angle: 42 },
@@ -334,7 +335,7 @@ test('冰灯相隔两轮会熄灭，已封镜面每大轮只能推进一次', ()
 
 test('副本按稳定 ID 引用美术和地面，跨包前置不受登记顺序影响', () => {
   const grove = arenaPacks.find(p => p.id === 'grove')!;
-  assert.equal(grove.version, 10);
+  assert.equal(grove.version, 11);
   const first = dungeonFor('first-seed');
   const extra = { ...first, id: 'orchard', art: '09', requires: ['star-tide-court'] };
   const list = registerDungeons([
@@ -379,7 +380,7 @@ test('新增武器沿用默认参数，未开放宠物技能', () => {
   assert.equal(a.players[0]?.hp, 160 - 28);
 });
 
-test('全部 57 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
+test('全部 56 关首轮均有真实意图和可追溯的主动行动，压制关不冒充生命条', () => {
   for (const d of dungeons) for (const stage of stageOrder(d)) {
     const a = createArena(d.id, stage, team());
     const source = (a.intents.find(i => a.targets.some(t => t.id === i.source && t.guard==='berry')) ?? a.intents[0]!).source;
@@ -393,21 +394,21 @@ test('全部 57 关首轮均有真实意图和可追溯的主动行动，压制�
   }
 });
 
-test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别结算', () => {
-  const stationary = createArena('first-seed', 1, team());
+test('旧存档芽灵锁定原地，站定、走出、压制和多人首轮扎根分别结算', () => {
+  const stationary = classicSeed(team());
   shot(stationary);
   assert.equal(stationary.progress, 1);
   assert.equal(stationary.players[0]!.hp, 151);
   shot(stationary, 'mob0');
   assert.equal(stationary.players[0]!.hp, 151);
   assert.equal(stationary.intents[0]!.source, 'mob0');
-  const dodge = createArena('first-seed', 1, team());
+  const dodge = classicSeed(team());
   act(dodge, '1', { type: 'move', dx: 60 });
   assert.equal(dodge.intents[0]!.x, 126);
   skip(dodge);
   assert.equal(dodge.players[0]!.hp, 160);
   assert.ok(dodge.events.some(e => e.kind === 'miss' && e.to?.x === 126));
-  const coop = createArena('first-seed', 1, team(3));
+  const coop = classicSeed(team(3));
   shot(coop, 'left');
   assert.equal(coop.recommended, 'mob0');
   shot(coop, 'right');
@@ -419,8 +420,8 @@ test('芽灵锁定原地，站定、走出、压制和多人首轮扎根分别�
   assert.equal(coop.status, 'won');
 });
 
-test('鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
-  const a = createArena('first-seed', 3, team().map(p => ({ ...p, damage: 420 })));
+test('旧存档鹿王护层、花芽卫延迟出手、半血反击和藤圈打断', () => {
+  const a = classicSeed(team().map(p => ({ ...p, damage: 420 })),3);
   const p = a.players[0]!;
   assert.equal(a.limit, 200);
   shot(a, 'boss');

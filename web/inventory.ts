@@ -169,8 +169,8 @@ const weaponName = (item: Weapon) =>
   `<span class="inv-weapon-name"${qualityAttr(item)}>${item.name}</span>`;
 const itemName = (kind: ItemKind, item: { id: string; name: string }) =>
   kind === 'weapon' ? weaponName(weaponFor(item.id)) : item.name;
-const dropSource = (id: string) => dungeons.filter(d => d.rare === id).map(d => d.name).join('、');
-const dropRule = '首领翻卡 · 每张 '+(100/rareDenominator)+'%';
+const dropSource = (id: string) => id==='19'?'第一颗种子':dungeons.filter(d => d.rare === id).map(d => d.name).join('、');
+const dropRule = (id:string) => id==='19'?'首领翻卡':'首领翻卡 · 每张 '+(100/rareDenominator)+'%';
 const weaponAngle = (id: string) => weaponTraits(id).angles.join('°～') + '°';
 const ultimateName = (item: Weapon) => `${item.ultimate}（${item.fork?'三叉':'单发'}）×${weaponTraits(item.id).ultimate.toFixed(2)}`;
 const coreStats = ['attack', 'defense', 'agility', 'luck'] as const;
@@ -1416,7 +1416,7 @@ export class EquipmentDialog {
       </table>
       <div class="gear-lines">${lines.map(([k,v]) => `<div>${traitNames[k]}<b>+${v}</b></div>`).join('')}</div>
       <footer>图鉴　${item.bonus} · ${owned?.active ? '已激活' : '未激活'} <span>${upgrade}</span></footer>
-      ${item.dropOnly ? `<div class="weapon-source">副本限定　${dropSource(id)}　${dropRule}</div>` : ''}
+      ${item.dropOnly ? `<div class="weapon-source">副本限定　${dropSource(id)}　${dropRule(id)}</div>` : ''}
     </article>`;
   }
 
@@ -1634,7 +1634,7 @@ export class EquipmentDialog {
     };
     const reason = rank ? `进阶保留 +12　下次 ${rateText(rank.rate)} · ${rank.remaining} 颗内必成` :
       main ? '换形 +5 / 9 / 12　光圈 +5 / 8 / 12 / 进阶三' : '强化至 +5、+10 各增加 1 次使用机会';
-    const info = !gear ? (weapon?.dropOnly ? `<div class="inv-drop">副本限定　${dropSource(id)}<br>${dropRule}</div>` : '未持有，可在下方购买')
+    const info = !gear ? (weapon?.dropOnly ? `<div class="inv-drop">副本限定　${dropSource(id)}<br>${dropRule(id)}</div>` : '未持有，可在下方购买')
       : capped ? (main ? '进阶三 · 已满阶' : '已满级') :
       canAdvance ? this.cost('stones', advanceCost(tier)) : this.cost('sand', cost.sand) + this.cost('gold', cost.gold);
     const shortage = p.sand < cost.sand || p.gold < cost.gold;

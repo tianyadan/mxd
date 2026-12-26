@@ -21,9 +21,15 @@ export interface Dungeon {
   rule: typeof rules[number]; art: string; deck: Sequence<number>;
 }
 const standardStages = [1, 2] as const;
+const nurseryStages = [1,3] as const;
+export function dungeonModes(d:Pick<Dungeon,'id'>):readonly Difficulty[] {
+  return d.id==='first-seed' ? ['easy','normal'] : ['easy','normal','hard'];
+}
 const seedStages = [1, 2, 3] as const;
 const courtStages = [1, 2, 3, 4] as const;
 export function stageOrder(d: Pick<Dungeon,'rule'|'variant'>, difficulty=d.variant): readonly Stage[] {
+  // Stable art/checkpoint IDs: the greenhouse is still stage 3 on both routes.
+  if (d.rule==='first-seed' && (!difficulty || difficulty==='easy')) return nurseryStages;
   if (d.rule==='twilight-warden' && difficulty==='hard') return courtStages;
   return d.rule==='first-seed' || (d.rule==='twilight-warden' && difficulty==='normal') ? seedStages : standardStages;
 }
@@ -50,8 +56,15 @@ export function bossStage(a:Encounter) {
 export function isMeadow(a: {dungeonId:string;stage:Stage}) {
   return a.stage===2 && dungeonFor(a.dungeonId).rule==='first-seed';
 }
+export function stageNumber(a:Encounter) {
+  const order=stageOrder(dungeonFor(a.dungeonId),routeDifficulty(a));
+  const index=order.indexOf(a.stage);
+  return index<0 ? a.stage : index+1;
+}
 export function nextStage(a: Encounter) {
-  return stageOrder(dungeonFor(a.dungeonId),routeDifficulty(a))[a.stage];
+  // Existing rooms at the former easy meadow checkpoint still finish at the greenhouse.
+  if(a.dungeonId==='first-seed' && a.stage===2) return 3;
+  return stageOrder(dungeonFor(a.dungeonId),routeDifficulty(a))[stageNumber(a)];
 }
 export function isFinal(a: Encounter) {
   return nextStage(a)===undefined;
@@ -87,10 +100,10 @@ export interface ArenaPack {
 // deck 是每一关的原画缩放到 720 高度后的地面纵坐标。
 export const arenaPacks: ArenaPack[] = [{
   id: 'grove',
-  version: 10,
+  version: 11,
   dungeons: [
-    { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。种下新苗，穿过芽灵把守的草甸，找回晨露，驱散缠住鹿王的藤蔓。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
-      requires: [], stages: ['晨露苗圃', '露风草甸', '金叶温室'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
+    { id: 'first-seed', rule: 'first-seed', story:'一颗从星空坠下的种子让鹿角长出花苞。穿过芽灵把守的苗圃，让第一颗星种发芽。循着花杖的回声，救出被藤蔓缠住的鹿王。', art: '01', deck: [548, 550, 532], name: '第一颗种子',
+      requires: [], stages: ['晨露苗圃', '露风水渠', '金叶温室'], goals:['击退两波芽灵，播下星种','看风引露，修复水渠','打断花杖蓄力，避开藤圈'], distances: [13, 15, 12], wind: 8, boss: '花冠鹿王', level: 1 },
     { id: 'mushroom-crossing', rule: 'mushroom-crossing', story:'种子要搭蘑菇车穿过废矿。拦路菇王举起了重锤，快打退它，保住车上的星图！', art: '02', deck: [464, 482], name: '蘑菇岔路',
       requires: ['first-seed'], stages: ['菌伞车站', '铃桥矿谷'], distances: [11, 14], wind: 10, boss: '拦路菇王', level: 2 },
     { id: 'twilight-warden', rule: 'twilight-warden', story:'钟声唤醒了沉睡的哨鸟。敲开守林者的树皮，取回通往镜桥的第一片叶钥。', art: '03', deck: [468, 470], name: '暮光守林者',
@@ -124,7 +137,7 @@ export function registerDungeons(packs: readonly ArenaPack[]): Dungeon[] {
       const { id, art, deck, rule, stages } = dungeon;
       if (entries.has(id)) throw new Error('副本 ID 重复 ' + id);
       if (!validKey(id) || !validKey(art) || !rules.includes(rule)) throw new Error('副本 ID、美术 ID 或玩法无效 ' + id);
-      const order = stageOrder(dungeon);
+      const order = rule==='first-seed' ? seedStages : stageOrder(dungeon);
       if (dungeon.distances?.length !== order.length || dungeon.distances.some((n,i) => !Number.isInteger(n) || n < encounterDistance(rule, order[i]!) || n > 20)
           || !Number.isInteger(dungeon.wind) || dungeon.wind < 1 || dungeon.wind > 25)
         throw new Error('关卡距离或风力无效 ' + id);
@@ -174,6 +187,8 @@ const echoes:Record<'normal'|'hard',Dungeon>={
 export function dungeonFor(id: string,difficulty:Difficulty='easy'): Dungeon {
   const dungeon = dungeonMap.get(id);
   if (!dungeon) throw new Error('找不到关卡');
+  if(id==='first-seed' && difficulty!=='easy') return {...dungeon,variant:difficulty,
+    goals:['击退两波苗圃守卫','看风引露，修复水渠','打断花杖蓄力，避开藤圈']};
   if(id===grove.id && difficulty!=='easy') return echoes[difficulty];
   return dungeon;
 }
@@ -200,6 +215,7 @@ const weaponOverrides = new Map<string, WeaponTraits>([
   ['15', { ...standard, angles:[20,80], radius:9, extraRange:32 }],
   ['16', { ...standard, angles:[15,83], radius:8, extraRange:15, ultimate:1.6 }],
   ['17', { ...standard, angles:[16,84], radius:7, extraRange:27, ultimate:1.55 }],
+  ['19', { ...standard, angles:[15,80], radius:8, extraRange:48, ultimate:1.56 }],
   ['18', { ...standard, angles:[20,80], radius:10, extraRange:40, ultimate:1.55 }],
 ]);
 

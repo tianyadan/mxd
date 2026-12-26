@@ -368,7 +368,83 @@ function illustration(id, stage, effect) {
     if (stage>=2) glint(-144,33,17,light);
     if (stage>=4) glint(144,-33,17,light);
   }
-  const draw = effect ? [effectStarplume,effectBamboo,effectLunacrest][id-7] : bamboo;
+  // The same enamel seed is suspended between the tines and carried by the projectile.
+  function deer() {
+    const enamel = ['#efffec','#afffc2','#0bb882','#057462','#052e3e'];
+    const trim = stage===6 ? gold : enamel;
+    const bud = ['#ffffff','#fdfef4','#fff3d3','#ffc996','#ed8869'];
+    const leaf = (x,y,r,a)=>place(x,y,r/37,a,()=>{
+      shape('M0 5C-27 -17 -4 -45 17 -62C16 -33 32 -12 0 5Z',vertical(-55,7,enamel),bronze,3);
+      line('M0 3Q8 -21 14 -48','#fffbb2',2);
+    });
+    const flower = (x,y,r)=>place(x,y,r/32,-.32,()=>{
+      radial(5,0,()=>{
+        shape('M0 0C-26 -19 -10 -40 0 -29C12 -38 24 -20 0 0Z',vertical(-32,0,bud),'#a35e2b',1.6);
+        line('M0 -19L0 -3','#fff',2);
+      });
+      bead(0,0,9);
+    });
+    const antler='M0 65C36 46 57 16 51 -50Q57 -55 63 -22Q85 -40 82 -84Q89 -89 92 -63Q116 -60 124 -103Q130 -107 126 -75Q149 -83 153 -107Q163 -98 146 -77Q183 -78 183 -120C195 -94 176 -65 142 -63Q124 -59 121 -44Q166 -46 189 -78C187 -46 155 -37 115 -31Q96 -13 89 4Q127 -18 141 -6C114 1 85 19 73 33C40 77 27 75 0 92Z';
+    function crown() {
+      sides(()=>{
+        shape(antler,vertical(-107,80,gold),bronze,4);
+        line('M9 72Q68 37 61 -11Q86 -16 88 -51M72 12L112 -40Q126 -53 121 -61','#ffffbe',4);
+        leaf(41,59,40,.88);
+        if(stage>=2) leaf(68,32,37,1.4);
+        if(stage>=3) flower(100,19,24);
+        if(stage>=4) {
+          line('M133 -39L132 8',bronze,6);
+          line('M133 -39L132 8','#fff092',3);
+          gem(132,10,15,jade);
+          flower(133,-39,18);
+        }
+        flower(49,46,34);
+        if(stage>=5) {
+          leaf(96,-33,28,-.43);
+          flower(86,-32,25);
+          glint(126,-84,19);
+        }
+      });
+      gem(0,-20,60+stage,jade);
+      glint(-14,-41,21,'#96ffc5');
+      if(stage===6) flower(0,-107,19);
+      flower(0,66,29);
+    }
+    if(effect) {
+      if(stage>=4) halo(0,0,141,jade);
+      radial(5+stage,0,()=>{
+        leaf(0,-54,69,-.1);
+        if(stage>=2) flower(0,-123,24);
+      });
+      radial(5,.26,()=>flower(0,-68,42));
+      gem(0,0,74,jade);
+      glint(-13,-17,19);
+      if(stage>=3) radial(stage,.3,()=>glint(0,-152,17));
+      return;
+    }
+    place(0,0,.88,.785,()=>{
+      if(stage>=3) sides(()=>{
+        shape('M7 -82C25 43 149 -55 135 113L111 81L90 119C137 1 8 56 7 -82Z',vertical(-80,109,trim),bronze,3);
+        line('M19 -32C38 32 127 -19 117 67','#fff4c8',4);
+      });
+      shape('M-17 -90L-10 267L10 267L17 -90Z',linear(-16,0,16,0,trim),bronze,4);
+      for(let i=0;i<9;i++) {
+        const y=-43+i*34;
+        line('M-13 '+y+'l27 13',bronze,7);
+        line('M-13 '+y+'l27 13','#ffed95',4);
+      }
+      for(const y of [-71,74,232]) place(0,y,1,0,()=>{
+        shape('M-25 -16Q0 -10 25 -16L17 11L-17 11Z',linear(-25,0,25,0,gold),bronze,4);
+        gem(0,-3,12,jade);
+      });
+      gem(0,268,24,jade);
+      if(stage>=5) halo(0,-168,106,jade);
+      place(0,-153,1,0,crown);
+      gem(0,-67,26,jade);
+      if(stage===6) { glint(-23,-82,16); glint(7,246,12); }
+    });
+  }
+  const draw = id===19 ? deer : effect ? [effectStarplume,effectBamboo,effectLunacrest][id-7] : bamboo;
   draw();
   return source;
 }
@@ -407,6 +483,7 @@ const sheets = {
   15: { name:'orchard.webp', shots:true, cuts:[0,506,1013,1536], row:490 },
   16: { name:'zephyr.webp', shots:true, cuts:[0,512,1024,1536], row:508 },
   17: { name:'comet.webp', vfx:'comet.webp', cuts:[0,500,994,1536], lowerCuts:[0,489,994,1536], row:497 },
+  19: { source:new URL(import.meta.url) },
   18: { draw:kilnFrame, source:new URL('./kiln-art.mjs',import.meta.url) },
 };
 function paintedFrame(sheet, stage, {cuts,row,lowerCuts}) {

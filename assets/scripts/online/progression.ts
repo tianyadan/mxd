@@ -11,13 +11,13 @@ import { newTrade, validateSupplies, validTune, type Tune, type WeaponTemplate, 
 import { normalizeCraterStars } from './duel-shapes';
 import { awardXp, xpNeeded, clearXp, rescaleXp } from './experience';
 import { enhanceCost, enhancePlan, rollAdvance, setInvestment, validInvestment, type Investment } from './weapon-growth';
-import { isTactic, requiredLevel, skillLoadout, type Tactic } from './arena-data';
+import { dungeonModes, isTactic, requiredLevel, skillLoadout, type Tactic } from './arena-data';
 import { tacticInfo, tacticMaxLevel, type TacticId, type TacticLevels } from './tactics';
 export { xpNeeded } from './experience';
 import { actionDelay, agilityScale, maxStamina, rating } from './combat';
 import { equippedTraits, ornament, accessories, type Pack, type PackAction, newPack, packBonus, validatePack, editPack } from './pack';
 import { dungeons, type Difficulty, type Fighter } from './arena';
-import { isMapleSet } from './fashion';
+import { isMapleSet, isDeerRaiment } from './fashion';
 import { isOutfitOnlyPart,
   type Gender, isGender, canWearLook, compatibleLook, type Look, type LookPart, type LookSlot, applyPreset, missingPieces, ownedPieces, pieces, presetLook, starterLook, defaultLook,
   setPrice, wearsPreset,
@@ -602,7 +602,7 @@ function purchase(profile: Profile, kind: ItemKind, id: string, activate: boolea
   const product = item(catalog[kind], id);
   check(kind!=='pet','宠物暂不支持直接购买');
   check(kind!=='weapon'||item(weapons,id).quality!=='传说','传说武器不可购买');
-  check(!('dropOnly' in product && product.dropOnly), '副本限定武器只能翻卡获得');
+  check(!('dropOnly' in product && product.dropOnly), '副本限定装备只能翻卡获得');
   check(!hasItem(profile, kind, id), '已经拥有该物品');
   check(!activate || kind !== 'outfit', '装扮无需激活');
   const fee = activate && kind !== 'outfit' ? item(catalog[kind], id).activation : 0;
@@ -706,7 +706,7 @@ export function editProfile(profile: Profile, action: ProfileAction, randomInt?:
   if (action.type === 'buyPart') {
     check(Object.keys(action).every(key => ['type', 'part', 'id'].includes(key)), '单件购买参数无效');
     const piece = pieces.find(entry => entry.part === action.part && entry.id === action.id);
-    check(piece && !isMapleSet(piece.id) && !isOutfitOnlyPart(piece.part), '散件已下架或部件不存在');
+    check(piece && !isDeerRaiment(piece.id) && !isMapleSet(piece.id) && !isOutfitOnlyPart(piece.part), '散件已下架或部件不存在');
     check(!profile.wardrobe.includes(piece.key), '已经拥有该部件');
     pay(profile, 'pollen', piece.price);
     profile.wardrobe.push(piece.key);
@@ -845,6 +845,12 @@ export function clearRecord(profile: Profile, dungeonId: string, difficulty: Dif
 
 export function canEnter(profile: Profile, dungeonId: string, difficulty: Difficulty = 'easy'): boolean {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
+  return !!dungeon && dungeonModes(dungeon).includes(difficulty) && unlocked(profile,dungeonId,difficulty);
+}
+
+// A retired difficulty may still have an active battle or an unclaimed deck.
+function unlocked(profile:Profile,dungeonId:string,difficulty:Difficulty) {
+  const dungeon=dungeons.find(entry=>entry.id===dungeonId);
   if (!dungeon || profile.level < requiredLevel(dungeon,difficulty)) return false;
   if (difficulty === 'normal') return !!profile.cleared[dungeonId];
   if (difficulty === 'hard') return !!profile.records.normal[dungeonId];
@@ -856,7 +862,7 @@ export function grantVictory(profile: Profile, dungeonId: string, rounds: number
   difficulty: Difficulty = 'easy', ticket = false): string {
   const dungeon = dungeons.find(entry => entry.id === dungeonId);
   check(dungeon, '副本编号无效');
-  check(canEnter(profile, dungeonId, difficulty), '等级不足、前置副本或上一难度尚未通关');
+  check(unlocked(profile, dungeonId, difficulty), '等级不足、前置副本或上一难度尚未通关');
   check(integer(rounds, 1) && integer(stars, 1, 3), '结算成绩无效');
   const previous = clearRecord(profile, dungeonId, difficulty);
   const first = !previous;

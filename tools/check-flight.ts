@@ -8,6 +8,7 @@ import {
 } from '../assets/scripts/online/arena';
 import { duelAim, duelMap, duelTarget } from '../assets/scripts/online/duel';
 import { duelMaps, ordinaryMaps } from '../assets/scripts/online/duel-maps';
+import { dungeonModes } from '../assets/scripts/online/arena-data';
 import { weapons } from '../assets/scripts/online/progression-data';
 import { botTurn } from '../server/duel';
 
@@ -37,8 +38,8 @@ function verify(a:Arena, target:string, hint:Aim|null) {
 
 // All legal opening targets (pressure plates require movement), every
 // wind value in each dungeon's configured range, plus calm weather.
-for (const d of dungeons) for (const difficulty of ['easy','normal','hard'] as const) {
-  if(difficulty!=='easy' && d.rule!=='twilight-warden') continue;
+for (const d of dungeons) for (const difficulty of dungeonModes(d)) {
+  if(difficulty!=='easy' && d.rule!=='twilight-warden' && d.rule!=='first-seed') continue;
   for (const stage of stageOrder(d,difficulty)) {
     const a = createArena(d.id,stage,[hero],1,difficulty);
     for (const {id} of weapons) {

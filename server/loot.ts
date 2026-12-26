@@ -1,9 +1,10 @@
 import { catalogFor } from './catalog';
+import { isDeerRaiment } from '../assets/scripts/online/fashion';
 import { doses } from '../assets/scripts/online/market';
 import { randomInt } from 'node:crypto';
 import { dungeons, dungeonFor } from '../assets/scripts/online/arena';
 import { awardPetXp } from '../assets/scripts/online/pet-growth';
-import { rewards, rareDenominator } from '../assets/scripts/online/progression-data';
+import { rewards, rareDenominator, deerRelics } from '../assets/scripts/online/progression-data';
 import { currencies, weapons, outfits, offhands, pets, type Profile, type Currency } from '../assets/scripts/online/progression';
 import { ownedPieces } from '../assets/scripts/online/look';
 import { accessories, fragments, addOrnament } from '../assets/scripts/online/pack';
@@ -57,25 +58,30 @@ export function marketKey(code:string) {
 }
 function display(store:Store,item:Item) {
   const current=catalogFor(store).keyed.get(marketKey(item.key));
-  return current?{...item,name:current.name,art:current.art}:item;
+  const result=current?{...item,name:current.name,art:current.art}:item;
+  const outfit=item.key.startsWith('outfit/')?item.key.slice(7):'';
+  return isDeerRaiment(outfit)?{...result,art:'doll/clothing-'+outfit}:result;
 }
 const byKey = new Map(items.map(item=>[item.key,item]));
 const maps = dungeons.map(({id,name,rare})=>({id,name,
   special:rare?{name:byKey.get('weapon/'+rare)!.name,chance:1/rareDenominator}:undefined,
 }));
 const exclusive = new Set(weapons.filter(w=>w.dropOnly).map(w=>'weapon/'+w.id));
-const ordinaryItems = items.filter(item=>!exclusive.has(item.key)&&!item.key.startsWith('egg/'));
+const seedRewards = deerRelics.filter(key=>key!=='outfit:39').map(key=>key.replace(':','/'));
+const ordinaryItems = items.filter(item=>!item.key.startsWith('egg/') &&
+  item.key!=='outfit/39' && (!exclusive.has(item.key) || seedRewards.includes(item.key)));
 
 // Eggs come from diamond gacha. Preserve historical dungeon weights and revisions.
 function available(entries:Drop[]) {
   return entries.map(row=>row.key.startsWith('egg/')?{...row,key:'potion/2'}:row);
 }
 
-// Revision 1 was shipped by the application. A custom revision or an unknown
-// revision-1 payload is never overwritten on upgrade.
+// Only upgrade exact shipped payloads. The previous migration produced
+// revision 2 with the same defaults as a fresh installation's revision 1.
 export function seedPools(store: Store) {
   const insert = store.db.prepare('INSERT OR IGNORE INTO loot_pools(dungeon,stage,revision,entries,updated) VALUES (?,?,?,?,?)');
-  const read = store.db.prepare('SELECT revision,entries FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1');
+  const migrate = store.db.prepare('INSERT OR IGNORE INTO loot_pools(dungeon,stage,revision,entries,updated,seconds,duplicate) VALUES (?,?,?,?,?,?,?)');
+  const read = store.db.prepare('SELECT revision,entries,seconds,duplicate FROM loot_pools WHERE dungeon=? AND stage=? ORDER BY revision DESC LIMIT 1');
   const drop = (key:string, count:number, weight:number) => ({key,count,weight});
   insert.run(duelRewardPool,1,1,JSON.stringify({baseRewards:defaultDuelRewards,
     entries:[drop('gold',100,60),drop('sand',2,30),drop('potion/2',1,10)]}),Date.now());
@@ -100,10 +106,14 @@ export function seedPools(store: Store) {
     for (const [iStage, entries] of [small,boss].entries()) {
       const stage=iStage+1;
       const old=read.get(id,stage);
-      if (!old) insert.run(id,stage,1,JSON.stringify(available(entries)),Date.now());
+      const seedBoss=id==='first-seed' && stage===2;
+      const base=available(entries);
+      const defaults=JSON.stringify(seedBoss ? [...seedRewards.map(key=>drop(key,1,6)),...base] : base);
+      if (!old) insert.run(id,stage,1,defaults,Date.now());
       else if((old.revision===1 && old.entries===JSON.stringify(legacy[iStage])) ||
-        (old.revision===1 && old.entries===JSON.stringify(previous[iStage])))
-        insert.run(id,stage,2,JSON.stringify(available(entries)),Date.now());
+        (old.revision===1 && old.entries===JSON.stringify(previous[iStage])) ||
+        (seedBoss && (old.revision===1 || old.revision===2) && old.entries===JSON.stringify(base)))
+        migrate.run(id,stage,Number(old.revision)+1,defaults,Date.now(),old.seconds!,old.duplicate!);
     }
   });
 }
@@ -113,7 +123,8 @@ export function adminData(store: Store) {
     WHERE revision=(SELECT max(revision) FROM loot_pools WHERE dungeon=l.dungeon AND stage=l.stage)`)
     .all().map(row=>{
       const config=poolContents(String(row.entries));
-      const fields={...row,dungeon:String(row.dungeon),stage:Number(row.stage)};
+      const fields={...row,dungeon:String(row.dungeon),stage:Number(row.stage),revision:Number(row.revision),
+        seconds:Number(row.seconds),duplicate:Number(row.duplicate)};
       return row.dungeon===duelRewardPool
         ? {...fields,seconds:duelSeconds,entries:config.entries,baseRewards:config.baseRewards ?? defaultDuelRewards}
         : {...fields,entries:available(config.entries)};
@@ -121,7 +132,8 @@ export function adminData(store: Store) {
   return {maps:[...maps.map(m=>{
     const id=dungeonFor(m.id).rare;
     return id?{...m,special:{...m.special,name:catalogFor(store).keyed.get('weapon:'+id)!.name}}:m;
-  }),{id:duelRewardPool,name:'竞技奖池',pvp:true,special:undefined}],items:ordinaryItems.map(i=>display(store,i)),pools};
+  }),{id:duelRewardPool,name:'竞技奖池',pvp:true,special:undefined}],items:ordinaryItems.map(i=>seedRewards.includes(i.key)
+    ? {...display(store,i),seedBossOnly:true} : display(store,i)),pools};
 }
 export function savePool(store: Store, pool: Pool) {
   const {dungeon,stage,entries,revision,duplicate=5,baseRewards}=pool;
@@ -136,6 +148,8 @@ export function savePool(store: Store, pool: Pool) {
     !bounded(baseRewards.gold,10000000))) throw new AuthError('竞技经验比例须为 0 至 100，金币须为 0 至 10000000 的整数');
   const clean=entries.map(e=>{
     const item=byKey.get(e?.key);
+    if(item && seedRewards.includes(item.key) && (dungeon!=='first-seed' || stage!==2))
+      throw new AuthError('鹿王限定装备只能配置在第一颗种子的首领奖池');
     if(!item || !ordinaryItems.includes(item) || !Number.isInteger(e.count) || e.count<1 || e.count>(item.stack?9999:1) ||
         !Number.isInteger(e.weight) || e.weight<1 || e.weight>1000000) throw new AuthError('物品、数量或权重无效');
     return {key:e.key,count:e.count,weight:e.weight};
@@ -169,7 +183,7 @@ export function deal(store: Store, dungeon: string, stage: number, opens: number
   const {revision,seconds,duplicate}=pool;
   return {cards,revision,seconds,duplicate,opens,picks:stage,revealed:false};
 }
-export function preview(store: Store, dungeon:string): DropPreview[][] {
+export function preview(store: Store, dungeon:string, wearer?: Pick<Profile,'gender'>): DropPreview[][] {
   return [1,2].map(stage=>{
     const {entries,total,rare}=poolFor(store,dungeon,stage);
     const chance = rare ? 1/rareDenominator : 0;
@@ -181,7 +195,10 @@ export function preview(store: Store, dungeon:string): DropPreview[][] {
       if (item) item.weight+=d.weight;
       else drops.set(key,{...d});
     }
-    const ordinary = [...drops.values()].map(d=>({...face(d,store),key:marketKey(d.key),chance:(1-chance)*d.weight/total}));
+    const ordinary = [...drops.values()].map(d=>{
+      const key=wearer?fitDrop(wearer,d.key):d.key;
+      return {...face({...d,key},store),key:marketKey(key),chance:(1-chance)*d.weight/total};
+    });
     return rare ? [{...face(rare,store),key:marketKey(rare.key),chance,rare:true},...ordinary] : ordinary;
   });
 }
@@ -192,9 +209,15 @@ export function face(card: Deck['cards'][number],store?:Store): Prize {
   return {name,art,count,owner,ownerName,converted};
 }
 
+// Match the garment cut before the flip receipt, bag capacity check and
+// overflow delivery. Both cuts have the same stats and take a single roll.
+export function fitDrop(p:Pick<Profile,'gender'>,key:string) {
+  return key==='outfit/38' && p.gender==='female'?'outfit/39':key;
+}
+
 // Never replace enhanced gear. Unusable duplicates convert at grant time.
 export function grantCard(p: Profile, card: Drop, duplicate=5): number {
-  const {key,count}=card, [kind,id='']=key.split('/');
+  const {count}=card, key=fitDrop(p,card.key), [kind,id='']=key.split('/');
   const bag=p.pack;
   if (Object.prototype.hasOwnProperty.call(currencies,key)) p[key as Currency]+=count;
   else if(kind==='potion' && id) p.trade.potions[+id-1]!+=count;

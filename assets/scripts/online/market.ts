@@ -4,7 +4,7 @@ import { vipTrialCards } from './vip';
 import { cardDecks, cardDungeonPack, cardOddsText, cardPackIds, cardPacks, cardUnlock, openingSouls } from './cards';
 import type { Difficulty } from './arena';
 import { craterShape, normalizeCraterStars } from './duel-shapes';
-import { designs, fashion, isMapleSet } from './fashion';
+import { designs, fashion, isMapleSet, isDeerRaiment } from './fashion';
 import { pieces, genderForPart, genderForSet, isOutfitOnlyPart, pairedHairIds, pairedHairPartKeys, presetLook, type Gender } from './look';
 import { accessories, fragments, type Fragment } from './pack';
 import { currencies, offhands, outfits, pets, weapons, qualityColors, type Quality } from './progression-data';
@@ -123,13 +123,13 @@ export function defaultCatalog():CatalogData {
     const q=style?.quality ?? qualities[Math.min(5,+id-1)]!;
     const currency=style?.quality==='传说' ? 'diamonds' : 'pollen';
     const gender=genderForSet(id);
-    add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,price*2,{gender});
+    add('outfit:'+id,name,(style?'costume/':'hero/')+id,description,q,'服饰',price,currency,isDeerRaiment(id)?0:price*2,{gender,...(isDeerRaiment(id)?{shop:false,listed:false}:{})});
     for (const piece of pieces.filter(x=>x.id===id && x.price>0)) {
       const part=piece.part;
       const dye=designs[id]?.hair[2]??'01';
       const suffix=part==='frontHair'||part==='backHair' ? '-'+dye : part==='faceType'?'-01':'';
       const art='doll/'+(pieceImage[part]??part)+'-'+id+suffix;
-      const retired=isMapleSet(id) || isOutfitOnlyPart(part);
+      const retired=isDeerRaiment(id) || isMapleSet(id) || isOutfitOnlyPart(part);
       add('piece:'+piece.key,piece.name,art,name+' · 同款式散件，可与同性别服饰搭配',q,'服饰',piece.price,currency,retired?0:piece.price*2,{
         gender:genderForPart(part,id),
         ...(retired ? {retired:true, shop:false, listed:false, hairBundle:pairedHairIds.includes(id) &&

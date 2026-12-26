@@ -1,3 +1,4 @@
+import { flowerStag } from './flower-stag';
 import { petStage } from '../assets/scripts/online/pet-growth';
 import { petPose } from './pet-motion';
 import { monkeyKing } from './monkey-king';
@@ -70,10 +71,6 @@ function pose(id: string, beat: number, flap: number, windup: number, swing: num
   const arm = .065 * beat + .32 * windup - .59 * swing;
   const wings = .16 * flap + .23 * windup - .22 * swing;
   switch (id) {
-    case 'boss/01': return [
-      ['M0 0H100V46H74L69 40H29L19 42H0Z', 40, 47, nod],
-      ['M0 100V80L26 78L37 82L31 100Z', 29, 78, stride * .44 + swing * .5],
-    ];
     case 'boss/02': return [
       ['M0 0H100V40H79Q55 57 28 43H0Z', 51, 44, nod * .65],
     ];
@@ -284,6 +281,7 @@ export class BattleArt {
     const hit = action === 'hit' || action === 'interrupt';
     const warn = action === 'warn', dying = action === 'dead';
     if (t.maxHp && t.hp <= 0 && !dying && !hit) return;
+    if (boss && family === '01') return flowerStag(c,this.image,a,t,cue,now,reduced);
     if (boss && family === '02') return mushroomKing(c,this.image('boss/02-night'),a,t,cue,now,reduced);
 
     // An id is stable through server snapshots, object identity is not.
@@ -367,7 +365,7 @@ export class BattleArt {
       this.oval(-size * .327 - puff * 21, -height * .43 - puff * 23, 3 + puff * 6, 2 + puff * 5, '#fdf1ff96');
     }
     // Emission follows the heart, hourglass or hands.
-    const sourceX = t.guard ? -.37 : boss && family === '01' ? -.14 : 0;
+    const sourceX = t.guard ? -.37 : 0;
     const sourceY = boss && family === '03' ? .42 : boss && family === '08' ? .55 : .57;
     const strength = windup || swing || phase || (a.phase >= 3 && boss ? .4 : 0);
     if (strength) {

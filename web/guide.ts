@@ -37,7 +37,7 @@ const levels=[0,5,9,limits.enhance];
 const pageSize=8;
 const previewScenes:Record<string,string>={
   '11':'09','12':'10','13':'18','14':'26','15':'15','16':'14','17':'12',
-  '18':'20',
+  '18':'20', '19':'01',
 };
 
 // Only read the public template and current ownership. Inspecting an entry
@@ -120,7 +120,7 @@ function facts(p:Profile,e:Entry,step:number,scene:number) {
     const s=entry.stats;
     const chance='翻卡 '+(100/rareDenominator)+'%';
     const craft=recipes.find(r=>r.kind==='weapon' && r.output===id);
-    const source=drops.length ? drops[0]!.name+' · '+chance :
+    const source=id==='19'?'第一颗种子 · 首领翻卡':drops.length ? drops[0]!.name+' · '+chance :
       [id==='01'||id==='16'?'新手赠送':'',goods('weapon:'+id)?.listed?'商城':'',
         craft?craft.cost+' 枚武器碎片合成':''].filter(Boolean).join(' · ');
     const locations=drops.length>1 ? `<div class="gd-locations" role="group" aria-label="切换掉落副本场景">

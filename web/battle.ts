@@ -1,3 +1,4 @@
+import { canal, seedObject } from './seed-field';
 import { battleName, vipMark } from './vip-effects';
 import { companion, giftReason, type Gift } from '../assets/scripts/online/duel-souls';
 import { activeGifts, appendGiftBadges, soulPanel, SoulArt, syncSoul } from './duel-souls';
@@ -2235,7 +2236,7 @@ export class BattleView {
     // character can leave the zone without moving its warning marker.
     for (const intent of a.intents) {
       if (!intent.radius && !intent.all) continue;
-      if (isMeadow(a)) {
+      if (isMeadow(a) || a.seedTrial==='nursery') {
         // The bell hits the party wherever they stand. Only the dew pool can be dodged.
         if (intent.all) continue;
         const x=intent.x, r=intent.radius;
@@ -2265,7 +2266,8 @@ export class BattleView {
       c.fillRect(x, ground - 2, width, 6);
       for (let dx = 0; dx < width - 8; dx += 15) c.fillRect(x + dx, ground + 4, 8, 4);
     }
-    if (a.stage === 1 && this.art === '01' && a.progress) this.sprite('skill/03', a.origin + 525, ground, 58, 58);
+    if (a.seedTrial==='canal') canal(c,a,this.reduced?0:now);
+    if (!a.seedTrial && a.stage === 1 && this.art === '01' && a.progress) this.sprite('skill/03', a.origin + 525, ground, 58, 58);
     const route = dungeons[this.region]!.route;
     if (a.stage===2 && route?.guest && a.round%3===1) {
       const guest=dungeons.find(d=>d.art===route.guest)!;
@@ -2372,7 +2374,7 @@ export class BattleView {
       const head = this.artboard.enemy(this.arena, t, this.art, cue, now, this.reduced);
       if (this.bubble?.id === t.id) this.speaker = head;
       const guarded = boss && t.guarded;
-      if (guarded) {
+      if (guarded && this.art!=='01') {
         this.oval(x, ground - 128, 144, 133, '#57c7fd31', '#8cf6ff', 4);
         this.sprite('skill/04', x, ground - 34, 50, 50);
       }
@@ -2384,6 +2386,8 @@ export class BattleView {
       this.healthBar(t,x,ground);
       if (t.stance === 0) this.label('已压制', x, tag + 22, 16, '#91fbff');
       if (t.burn) this.label('灼烧 ' + t.burn, x, tag + 25, 17, '#ff9340');
+    } else if(seedObject(c,this.arena,t,this.reduced?0:now)) {
+      // Keep the shared targeting rings, names and click bounds below.
     } else if (t.kind === 'ground' || t.kind === 'plate') {
       const plate = t.kind === 'plate';
       const highlight = t.lit ? '#fff130' : '#91e4ff';
@@ -2426,7 +2430,7 @@ export class BattleView {
     }
     if (selected || t.lit) {
       const radius = r + (boss ? 7 : 1);
-      if (t.kind !== 'ground' && t.kind !== 'plate') {
+      if (t.kind !== 'ground' && t.kind !== 'plate' && !(boss && this.art==='01')) {
         c.lineCap = 'round';
         for (let i = 0; i < 4; i++) {
           c.beginPath(); c.arc(x, y, radius + pulse * 2, i * Math.PI / 2 + .4, i * Math.PI / 2 + 1.12);

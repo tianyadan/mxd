@@ -60,6 +60,10 @@ function wake(c:Canvas,m:Exclude<FestivalMotif,'comet'>,points:Ribbon,fx:Project
   band(narrow ? .46 : 1.12,0,shade,light+'d8');
   band(narrow ? .085 : .19,0,light,'#fffffd');
   switch(m){
+    case 'bloom':
+      band(.16,.87,'#0eb875','#ffffea',12);
+      band(.12,-.87,'#eca326','#fff8be',12);
+      break;
     case 'kiln':
       for(const side of [-1,1]){
         band(.18,side*.62,shade,accent);
@@ -163,6 +167,31 @@ function flourish(c:Canvas,m:FestivalMotif,paint:Paint,r:number,t:number,ultimat
   const {light,accent,shade}=paint;
   const open=ease(t*2.5), spin=t*turn;
   switch(m){
+    case 'bloom': {
+      // Two layers of petals unfurl out of a single jade seed at contact.
+      const count=ultimate ? 9 : 6;
+      c.rotate(t*.37);
+      for(const inner of [false,true]) {
+        c.rotate(PI/count);
+        const height=r*(inner?.62:1.06)*ease(2.7*t);
+        for(let i=0;i<count;i++) {
+          c.rotate(turn/count);
+          c.save(); c.scale(height,height);
+          const gradient=c.createLinearGradient(0,0,0,-1);
+          gradient.addColorStop(0,shade);
+          gradient.addColorStop(.7,inner?'#fff3aa':light);
+          gradient.addColorStop(1,inner?'#ffffff':'#ffffd5');
+          c.beginPath(); c.moveTo(0,0);
+          c.bezierCurveTo(-.18,-.25,-.33,-.93,0,-1);
+          c.bezierCurveTo(.33,-.93,.18,-.25,0,0);
+          c.fillStyle=gradient; c.fill();
+          c.lineWidth=.018; c.strokeStyle=inner?'#eab437':'#fffbd1'; c.stroke();
+          glint(c,0,-.83,.11,'#fff');
+          c.restore();
+        }
+      }
+      break;
+    }
     case 'kiln':kilnBurst(c,paint,r,t,ultimate);break;
     case 'bubble': {
       // Confetti streamers curl off the popping rim.

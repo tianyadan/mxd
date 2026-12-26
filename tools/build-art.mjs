@@ -1,3 +1,4 @@
+import { buildFlowerStag } from './build-flower-stag.mjs';
 import { buildTwilightArt } from './twilight-art.mjs';
 import { buildHalos } from './build-halos.mjs';
 import { buildFarm } from './build-farm.mjs';
@@ -332,7 +333,7 @@ export async function buildArt() {
   const modelCuts = [[568, 602], [526, 597], [581, 540], [540, 570], [560, 610], [546, 590], [545, 586], [608, 625]];
   for (const [i, [width, split]] of modelCuts.entries()) {
     const name = id(i);
-    await exportSheet('models/' + name, 'boss', [{ name, box: [0, 0, width, split] }], true);
+    if(i) await exportSheet('models/' + name, 'boss', [{ name, box: [0, 0, width, split] }], true);
     await exportSheet('models/' + name, 'mob', [{ name, box: [0, split, width, 1024 - split] }], true);
     for (const stage of [1, 2]) {
       const level = name + '-' + stage;
@@ -365,6 +366,7 @@ export async function buildArt() {
   await (await import('./build-pets.mjs')).buildPets(output);
   await (await import('./build-fashion.mjs')).buildFashion(output);
   await buildBeasts(output);
+  await buildFlowerStag(output);
   await buildAtlas(output);
   const bottle = path.join(output,'pack/xp.webp');
   if(await modified(bottle) < scriptTime) {

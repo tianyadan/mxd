@@ -1,3 +1,4 @@
+import { classicSeed } from './classic-seed';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -116,7 +117,7 @@ test('副本引导只锁定敌人，机关和落点提示不受影响',()=>{
   act(a,'A',{type:'shoot',angle:48,power:41});
   assert.equal(a.lastShot!.hit,'mob3');
   assert.equal(a.players[0]!.guided,undefined);
-  const b=createArena('first-seed',1,[member('A',['guide'])]);
+  const b=classicSeed([member('A',['guide'])]);
   b.targets.find(t=>t.stance)!.stance=0;
   assert.equal(b.players[0]!.guide,true);
   assert.throws(()=>use(b,'guide'),/可见/);
@@ -213,7 +214,7 @@ test('弱化降低下一次攻击，跳过隐藏目标，净化同时解除友�
     assert.equal(!!q.rooted,q.team===0);
     assert.equal(q.weaken,undefined);
   }
-  const b=createArena('first-seed',1,[member('A',['weaken'])]);
+  const b=classicSeed([member('A',['weaken'])]);
   const me=b.players[0]!, intent=b.intents[0]!;
   const before=incoming(b,me,intent);
   use(b,'weaken');

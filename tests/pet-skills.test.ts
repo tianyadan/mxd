@@ -78,9 +78,9 @@ test('追击按实际落地先后判断，末弹落空、击杀、没有宠物�
   assert.equal(a.lastShot!.bullets[1]!.damage,0);
   assert.ok(!a.events.some(e=>e.petStrike));
   for(const mode of ['dead','absent','mechanism']) {
-    const b=mode==='mechanism'?createArena('first-seed',1,[owner('甲')]):training(mode==='absent'?'':'05');
+    const b=mode==='mechanism'?createArena('first-seed',2,[owner('甲')],1,'normal'):training(mode==='absent'?'':'05');
     if(mode==='dead') b.targets[0]!.hp=1;
-    act(b,'甲',{type:'shoot',...aim(b,mode==='mechanism'?'left':'dummy')!});
+    act(b,'甲',{type:'shoot',...aim(b,mode==='mechanism'?'west':'dummy')!});
     assert.ok(!b.events.some(e=>e.petStrike));
   }
   const fork=training();

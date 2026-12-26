@@ -7,7 +7,7 @@ import { cancel, finish, mob } from './arena-enemies';
 // Fixed encounter budgets. Party size is captured when the battle starts;
 // equipment upgrades, a dropped connection or a KO never move the goalposts.
 const earlyHp:Partial<Record<Dungeon['rule'],number>>={
-  'first-seed':600, 'mushroom-crossing':680, 'twilight-warden':990,
+  'first-seed':660, 'mushroom-crossing':680, 'twilight-warden':990,
   'sand-workshop':1215, 'snow-observatory':1460,
 };
 
@@ -51,6 +51,7 @@ export function bossPreview(d:Dungeon,difficulty:Difficulty,player:Ratings & {sh
 export function bossGuarded(a: Arena) {
   if (!bossStage(a)) return false;
   if (a.phase === 2) return true;
+  if (a.seedTrial==='stag') return false;
   switch (dungeonFor(a.dungeonId).rule) {
     case 'dew-gallery': return a.progress < 3;
     case 'sand-workshop': return a.progress < 2;

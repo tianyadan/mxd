@@ -90,6 +90,11 @@ test('仍在售的散件可抵扣整套，退役散件与重复购买均不扣�
     assert.equal(setPrice(p.wardrobe, outfit.id), outfit.price);
     assert.equal(all.reduce((sum, piece) => sum + piece.price, 0), outfit.price);
     if (outfit.price === 0) continue;
+    if (['38','39'].includes(outfit.id)) {
+      for(const piece of all) assert.throws(()=>editProfile(p,{type:'buyPart',part:piece.part,id:piece.id}),/下架/);
+      assert.throws(()=>editProfile(p,{type:'buy',kind:'outfit',id:outfit.id}),/副本限定/);
+      continue;
+    }
     if (isMapleSet(outfit.id)) {
       const before=p.pollen;
       for(const piece of all) assert.throws(()=>editProfile(p,{type:'buyPart',part:piece.part,id:piece.id}),/下架/);
