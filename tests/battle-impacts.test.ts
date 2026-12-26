@@ -11,7 +11,7 @@ import { BattleView } from '../web/battle';
 import { healGreen } from '../web/healing';
 
 const hero:Fighter={id:'A',name:'晴空',weapon:'18',hp:300,damage:130,agility:2000,pet:'',form:0,outfit:'01'};
-const shot={type:'shoot',angle:48,power:44,direction:1,combo:{extra:2,fork:false,boost:0}} as const;
+const shot={type:'shoot',angle:48,power:43,direction:1,combo:{extra:2,fork:false,boost:0}} as const;
 
 function duel(seed=0,weapon='18') {
   const a=createArena(duelMap,1,[{...hero,weapon},{...hero,id:'B',name:'星辰',weapon}],2,'easy',true,seed);
@@ -41,22 +41,22 @@ test('连发锁定前每次落弹即刻挖坑并下落，重连和最终回放�
   assert.equal(view.arena.terrain.holes.length,0);
   view.paintLiveTerrain(first+80);
   assert.equal(view.arena.terrain.holes.length,1);
-  assert.ok(view.self.y>400 && view.self.y<425);
+  assert.ok(view.self.y>400 && view.self.y<426);
   view.paintLiveTerrain(first+250);
-  assert.equal(view.self.y,425);
+  assert.equal(view.self.y,426);
   const reconnect=display(a);
   reconnect.updateLiveVolley(volleyView(a,v,'B',first+250),first+250);
   reconnect.paintLiveTerrain(first+250);
-  assert.equal(reconnect.self.y,425);
+  assert.equal(reconnect.self.y,426);
   assert.deepEqual(a,raw);
   const final=launchVolleyWave(a,v)!;
   view.latest=final;
   view.startPlayback(a,final.events.filter(e=>e.seq>a.seq),0,playbackDuration(final,a.seq),view.liveVolley);
   view.tickPlayback(v.next);
-  assert.equal(view.self.y,425);
+  assert.equal(view.self.y,426);
   const second=arrivalMs(final.lastShot!.bullets[1]!);
   view.tickPlayback(second+250);
-  assert.equal(view.self.y,451);
+  assert.equal(view.self.y,452);
   assert.equal(view.arena.terrain.holes.length,2);
   assert.deepEqual(a,raw);
 });
@@ -77,7 +77,7 @@ test('隐身射手不显示弹道，受击者仍在每次落弹时看到自己�
   view.updateLiveVolley(partial,time);
   view.paintLiveTerrain(time);
   assert.equal(view.arena.terrain.holes.length,1);
-  assert.equal(view.self.y,425);
+  assert.equal(view.self.y,426);
   Object.assign(view,{image(){},positionTools(){},el:()=>({})});
   Object.assign(view.map,{paint(){},flights(){}});
   view.updateCamera(view.arena,time);
@@ -87,23 +87,26 @@ test('隐身射手不显示弹道，受击者仍在每次落弹时看到自己�
   view.latest=final;
   view.startPlayback(before,final.events.filter(e=>e.seq>a.seq),0,playbackDuration(final,a.seq),view.liveVolley);
   view.tickPlayback(v.next);
-  assert.equal(view.self.y,425);
+  assert.equal(view.self.y,426);
   assert.equal(view.arena.terrain.holes.length,1);
   assert.equal(view.arena.players[0].y,undefined);
 });
 
 test('同一波三叉的慢弹与已下落的新碰撞体接触，不能在原来的头顶凭空爆炸',()=>{
   const a=duel(2,'16');
-  act(a,'A',{...shot,angle:50,power:38,combo:{...shot.combo,extra:0,fork:true}});
+  act(a,'A',{...shot,angle:50,power:36,combo:{...shot.combo,extra:0,fork:true}});
   const [middle,,lower]=a.lastShot!.bullets;
   assert.ok(arrivalMs(lower!)<arrivalMs(middle!));
   const first=a.events.find(e=>e.kind==='fall')!;
   assert.equal(first.bullet,2);
-  assert.equal(first.to!.y,398);
+  assert.equal(lower!.hit,'B');
+  // The first crater is centred seven units left of the rival's feet.
+  const lowered=364+Math.sqrt(35**2-7**2);
+  assert.ok(Math.abs(first.to!.y-lowered)<.001);
   assert.equal(middle!.hit,'B');
   const contact=middle!.path.at(-1)!;
-  // 36 px head radius + 8 px projectile radius at the new height.
-  assert.ok(Math.abs(Math.hypot(contact.x-980,contact.y-(398-70))-44)<.001);
+  // The explosion centre enters the prone sprite itself after the drop.
+  assert.ok(Math.abs(Math.hypot(contact.x-980,contact.y-(lowered-37))-24)<.001);
   assert.ok(middle!.crater!.y>lower!.crater!.y);
 });
 
@@ -217,15 +220,16 @@ test('最后一击致死不会抹去前两击仍存活时的下落',()=>{
   launchVolleyWave(a,v);
   launchVolleyWave(a,v);
   const partial=volleyView(a,v,'B',v.next);
-  assert.deepEqual(partial.falls?.map(f=>f.to),[425,451]);
+  assert.deepEqual(partial.falls?.map(f=>f.to),[426,452]);
   const final=launchVolleyWave(a,v)!;
+  assert.deepEqual(final.lastShot!.bullets.map(b=>b.hit),['B','B','B']);
   const hits=final.events.filter(e=>e.kind==='hit');
   assert.equal(hits[2]!.after,0);
   const falls=final.events.filter(e=>e.kind==='fall');
-  assert.deepEqual(falls.map(e=>e.to!.y),[425,451]);
+  assert.deepEqual(falls.map(e=>e.to!.y),[426,452]);
   assert.equal(falls[0]!.after,hits[0]!.after);
   assert.equal(falls[1]!.after,hits[1]!.after);
-  assert.equal(final.players[1]!.y,451);
+  assert.equal(final.players[1]!.y,452);
 });
 
 test('错过最终回放时清除无限期的临时弹道，避免镜头锁在旧落点',()=>{
@@ -256,6 +260,6 @@ test('隐身受击者的下落位置仅向本方公开，减少动态效果模�
   view.reduced=true;
   view.updateLiveVolley(volleyView(a,v,'B',time),time);
   view.paintLiveTerrain(time);
-  assert.equal(view.self.y,425);
+  assert.equal(view.self.y,426);
   assert.equal(a.players[1]!.y,400);
 });
